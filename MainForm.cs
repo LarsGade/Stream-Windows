@@ -91,8 +91,8 @@ public sealed class MainForm : Form
 
         _contentSplitContainer.Dock = DockStyle.Fill;
         _contentSplitContainer.IsSplitterFixed = false;
-        _contentSplitContainer.Panel1MinSize = 250;
-        _contentSplitContainer.Panel2MinSize = 400;
+        _contentSplitContainer.Panel1MinSize = 0;
+        _contentSplitContainer.Panel2MinSize = 0;
 
         _channelList.Dock = DockStyle.Fill;
         _channelList.Font = new Font(Font.FontFamily, 10);
@@ -114,16 +114,19 @@ public sealed class MainForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        SetInitialSplitterDistance();
+        ConfigureSplitContainerLayout();
     }
 
-    private void SetInitialSplitterDistance()
+    private void ConfigureSplitContainerLayout()
     {
+        _contentSplitContainer.Panel1MinSize = 250;
+        _contentSplitContainer.Panel2MinSize = 400;
+
         var desiredLeftWidth = 320;
         var maxLeftWidth = _contentSplitContainer.Width - _contentSplitContainer.Panel2MinSize;
         var safeLeftWidth = Math.Max(_contentSplitContainer.Panel1MinSize, Math.Min(desiredLeftWidth, maxLeftWidth));
 
-        if (safeLeftWidth > _contentSplitContainer.Panel1MinSize)
+        if (safeLeftWidth >= _contentSplitContainer.Panel1MinSize)
         {
             _contentSplitContainer.SplitterDistance = safeLeftWidth;
         }
