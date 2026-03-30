@@ -20,12 +20,29 @@ dotnet run
 
 ## Byg en `.exe`
 
-Byg self-contained Windows x64 udgave:
+### Hurtig metode (Windows)
+
+Kør filen:
+
+```bat
+build-exe.bat
+```
+
+### Manuel metode
 
 ```bash
-dotnet publish -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true
+dotnet publish -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
 Den færdige `.exe` ligger i:
 
 `bin/Release/net8.0-windows/win-x64/publish/IPTVPlayer.exe`
+
+## Få en færdig EXE uden lokal build
+
+Der er tilføjet en GitHub Actions workflow, som bygger en færdig Windows `.exe` og uploader den som artifact:
+
+- Workflow: `.github/workflows/build-windows-exe.yml`
+- Artifact navn: `IPTVPlayer-win-x64`
+
+Du kan hente den kompilerede `IPTVPlayer.exe` direkte fra workflow-kørslen.
