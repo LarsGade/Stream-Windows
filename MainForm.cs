@@ -15,6 +15,7 @@ public sealed class MainForm : Form
     private readonly ListBox _channelList = new();
     private readonly Label _statusLabel = new();
     private readonly VideoView _videoView = new();
+    private readonly SplitContainer _contentSplitContainer = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -88,14 +89,10 @@ public sealed class MainForm : Form
         topPanel.SetColumnSpan(_statusLabel, 3);
         topPanel.Controls.Add(_statusLabel, 0, 1);
 
-        var content = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            SplitterDistance = 320,
-            IsSplitterFixed = false,
-            Panel1MinSize = 250,
-            Panel2MinSize = 400
-        };
+        _contentSplitContainer.Dock = DockStyle.Fill;
+        _contentSplitContainer.IsSplitterFixed = false;
+        _contentSplitContainer.Panel1MinSize = 250;
+        _contentSplitContainer.Panel2MinSize = 400;
 
         _channelList.Dock = DockStyle.Fill;
         _channelList.Font = new Font(Font.FontFamily, 10);
@@ -105,13 +102,31 @@ public sealed class MainForm : Form
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
 
-        content.Panel1.Controls.Add(_channelList);
-        content.Panel2.Controls.Add(_videoView);
+        _contentSplitContainer.Panel1.Controls.Add(_channelList);
+        _contentSplitContainer.Panel2.Controls.Add(_videoView);
 
         root.Controls.Add(topPanel, 0, 0);
-        root.Controls.Add(content, 0, 1);
+        root.Controls.Add(_contentSplitContainer, 0, 1);
 
         Controls.Add(root);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        SetInitialSplitterDistance();
+    }
+
+    private void SetInitialSplitterDistance()
+    {
+        var desiredLeftWidth = 320;
+        var maxLeftWidth = _contentSplitContainer.Width - _contentSplitContainer.Panel2MinSize;
+        var safeLeftWidth = Math.Max(_contentSplitContainer.Panel1MinSize, Math.Min(desiredLeftWidth, maxLeftWidth));
+
+        if (safeLeftWidth > _contentSplitContainer.Panel1MinSize)
+        {
+            _contentSplitContainer.SplitterDistance = safeLeftWidth;
+        }
     }
 
     private async Task LoadChannelsAsync()
