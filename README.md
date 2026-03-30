@@ -1,51 +1,31 @@
 # IPTV Player (Windows)
 
-En simpel Windows desktop-app til IPTV, hvor du kan:
+Windows IPTV app med Xtream credentials og LibVLC.
 
-- Indtaste Xtream server URL
-- Indtaste Xtream username + password
-- Hente live-kanaler
-- Dobbeltklikke på en kanal for at starte afspilning
+## Funktioner
+
+- Xtream playlist-profiler med eget navn (kun listenavn vises i toppen)
+- Rediger credentials via **Rediger**
+- **Refresh** af aktiv playlist
+- Sorteret i faner: **Kanaler**, **Film**, **Serier**
+- Fuldskærm-afspilning
+- Dark mode toggle
+- Favoritter (tilføj valgt element)
+- Download af film og serier (serier downloader første episode)
 
 ## Krav
 
 - Windows 10/11
 - .NET 8 SDK (kun nødvendigt hvis du selv vil bygge)
 
-## Kør lokalt (udvikling)
-
-```bash
-dotnet restore
-dotnet run
-```
-
-## Byg en `.exe`
-
-### Hurtig metode (Windows)
-
-Dobbeltklik eller kør i terminal:
+## Byg og kør
 
 ```bat
 build-exe.bat
 ```
 
-Når build lykkes, ligger filen her:
+Output:
 
 `dist/win-x64/IPTVPlayer.exe`
 
-> Vigtigt: Dette er en **folder publish** (ikke single-file), fordi det er mere stabilt med LibVLC på Windows. Kør altid `IPTVPlayer.exe` direkte fra `dist/win-x64` sammen med de øvrige filer i samme mappe.
-
-### Manuel metode
-
-```bash
-dotnet publish IPTVPlayer.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
-```
-
-## Få en færdig EXE uden lokal build
-
-Der er en GitHub Actions workflow, som bygger en færdig Windows publish-mappe og uploader den som artifact:
-
-- Workflow: `.github/workflows/build-windows-exe.yml`
-- Artifact navn: `IPTVPlayer-win-x64`
-
-Download artifact og kør `IPTVPlayer.exe` fra den udpakkede mappe.
+> Kør `IPTVPlayer.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.
