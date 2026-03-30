@@ -8,7 +8,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - Rediger credentials via **Rediger**
 - **Refresh** af aktiv playlist
 - Sorteret i faner: **Kanaler**, **Film**, **Serier**
-- Fuldskærm-afspilning
+- Fuldskærm på video (hover over videoen og klik ⛶ eller dobbeltklik video)
 - Dark mode toggle
 - Favoritter (tilføj valgt element)
 - Download af film og serier (serier downloader første episode)

@@ -17,7 +17,6 @@ public sealed class MainForm : Form
     private readonly ComboBox _playlistSelector = new();
     private readonly Button _editCredentialsButton = new();
     private readonly Button _refreshButton = new();
-    private readonly Button _fullscreenButton = new();
     private readonly CheckBox _darkModeCheckBox = new();
 
     private readonly Panel _credentialsPanel = new();
@@ -38,6 +37,8 @@ public sealed class MainForm : Form
     private readonly Button _downloadButton = new();
     private readonly Label _statusLabel = new();
     private readonly VideoView _videoView = new();
+    private readonly Panel _videoHostPanel = new();
+    private readonly Button _videoFullscreenButton = new();
     private readonly SplitContainer _contentSplitContainer = new();
 
     private readonly LibVLC _libVlc;
@@ -47,8 +48,8 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _favorites = [];
 
     private bool _isFullscreen;
-    private FormBorderStyle _previousBorderStyle;
-    private FormWindowState _previousWindowState;
+    private Form? _videoFullscreenForm;
+    private Control? _videoOriginalParent;
     private bool _splitConfigured;
 
     public MainForm()
@@ -95,7 +96,7 @@ public sealed class MainForm : Form
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
 
         _activeListLabel.Text = "Liste:";
         _activeListLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -122,15 +123,9 @@ public sealed class MainForm : Form
         _downloadButton.Click += async (_, _) => await DownloadSelectedAsync();
 
         var rightPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
-        _fullscreenButton.Text = "Fuldskærm";
-        _fullscreenButton.AutoSize = true;
-        _fullscreenButton.Click += (_, _) => ToggleFullscreen();
-
         _darkModeCheckBox.Text = "Dark mode";
         _darkModeCheckBox.AutoSize = true;
         _darkModeCheckBox.CheckedChanged += (_, _) => ApplyTheme(_darkModeCheckBox.Checked);
-
-        rightPanel.Controls.Add(_fullscreenButton);
         rightPanel.Controls.Add(_darkModeCheckBox);
 
         top.Controls.Add(_activeListLabel, 0, 0);
@@ -223,12 +218,36 @@ public sealed class MainForm : Form
         left.Controls.Add(_tabControl, 0, 0);
         left.Controls.Add(actionRow, 0, 1);
 
+        _videoHostPanel.Dock = DockStyle.Fill;
+        _videoHostPanel.BackColor = Color.Black;
+
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
+        _videoView.MouseEnter += (_, _) => _videoFullscreenButton.Visible = true;
+        _videoView.MouseLeave += (_, _) => _videoFullscreenButton.Visible = false;
+        _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
+
+        _videoFullscreenButton.Text = "⛶";
+        _videoFullscreenButton.Width = 38;
+        _videoFullscreenButton.Height = 30;
+        _videoFullscreenButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _videoFullscreenButton.Location = new Point(_videoHostPanel.Width - _videoFullscreenButton.Width - 8, 8);
+        _videoFullscreenButton.Visible = false;
+        _videoFullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
+        _videoFullscreenButton.MouseEnter += (_, _) => _videoFullscreenButton.Visible = true;
+        _videoFullscreenButton.MouseLeave += (_, _) => _videoFullscreenButton.Visible = false;
+        _videoHostPanel.Resize += (_, _) =>
+        {
+            _videoFullscreenButton.Location = new Point(_videoHostPanel.Width - _videoFullscreenButton.Width - 8, 8);
+        };
+        _videoHostPanel.MouseEnter += (_, _) => _videoFullscreenButton.Visible = true;
+        _videoHostPanel.MouseLeave += (_, _) => _videoFullscreenButton.Visible = false;
+        _videoHostPanel.Controls.Add(_videoView);
+        _videoHostPanel.Controls.Add(_videoFullscreenButton);
 
         _contentSplitContainer.Panel1.Controls.Add(left);
-        _contentSplitContainer.Panel2.Controls.Add(_videoView);
+        _contentSplitContainer.Panel2.Controls.Add(_videoHostPanel);
 
         root.Controls.Add(_contentSplitContainer, 0, 2);
     }
@@ -531,26 +550,60 @@ public sealed class MainForm : Form
         }
     }
 
-    private void ToggleFullscreen()
+    private void ToggleVideoFullscreen()
     {
         if (!_isFullscreen)
         {
-            _previousBorderStyle = FormBorderStyle;
-            _previousWindowState = WindowState;
+            _videoOriginalParent = _videoView.Parent;
+            var fullscreenHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            fullscreenHost.Controls.Add(_videoView);
+            _videoView.Dock = DockStyle.Fill;
 
-            FormBorderStyle = FormBorderStyle.None;
-            WindowState = FormWindowState.Maximized;
-            TopMost = true;
-            _fullscreenButton.Text = "Afslut fullscreen";
+            _videoFullscreenForm = new Form
+            {
+                FormBorderStyle = FormBorderStyle.None,
+                WindowState = FormWindowState.Maximized,
+                BackColor = Color.Black,
+                TopMost = true,
+                KeyPreview = true
+            };
+            _videoFullscreenForm.Controls.Add(fullscreenHost);
+            _videoFullscreenForm.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode == Keys.Escape)
+                {
+                    ToggleVideoFullscreen();
+                }
+            };
+            _videoFullscreenForm.DoubleClick += (_, _) => ToggleVideoFullscreen();
+            _videoFullscreenForm.FormClosed += (_, _) =>
+            {
+                if (_isFullscreen && _videoOriginalParent is not null)
+                {
+                    _videoOriginalParent.Controls.Add(_videoView);
+                    _videoView.Dock = DockStyle.Fill;
+                    _isFullscreen = false;
+                }
+            };
+            _videoFullscreenForm.Show();
             _isFullscreen = true;
         }
         else
         {
-            TopMost = false;
-            FormBorderStyle = _previousBorderStyle;
-            WindowState = _previousWindowState;
-            _fullscreenButton.Text = "Fuldskærm";
-            _isFullscreen = false;
+            if (_videoOriginalParent is not null)
+            {
+                _videoOriginalParent.Controls.Add(_videoView);
+                _videoView.Dock = DockStyle.Fill;
+            }
+
+            if (_videoFullscreenForm is not null)
+            {
+                var form = _videoFullscreenForm;
+                _videoFullscreenForm = null;
+                _isFullscreen = false;
+                form.Close();
+                form.Dispose();
+            }
         }
     }
 
@@ -573,10 +626,24 @@ public sealed class MainForm : Form
                 continue;
             }
 
-            control.BackColor = control is TextBox or ListBox or ComboBox or TabPage
-                ? (dark ? Color.FromArgb(45, 45, 45) : Color.White)
-                : back;
-            control.ForeColor = fore;
+            if (control is Button button)
+            {
+                button.UseVisualStyleBackColor = false;
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderColor = dark ? Color.FromArgb(85, 85, 85) : Color.Silver;
+                button.BackColor = dark ? Color.FromArgb(60, 60, 60) : SystemColors.ControlLight;
+                button.ForeColor = fore;
+            }
+            else if (control is TextBox or ListBox or ComboBox or TabPage)
+            {
+                control.BackColor = dark ? Color.FromArgb(45, 45, 45) : Color.White;
+                control.ForeColor = fore;
+            }
+            else
+            {
+                control.BackColor = back;
+                control.ForeColor = fore;
+            }
 
             ApplyThemeToControlTree(control, back, fore, dark);
         }
