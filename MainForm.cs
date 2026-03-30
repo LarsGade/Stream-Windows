@@ -49,6 +49,7 @@ public sealed class MainForm : Form
     private bool _isFullscreen;
     private FormBorderStyle _previousBorderStyle;
     private FormWindowState _previousWindowState;
+    private bool _splitConfigured;
 
     public MainForm()
     {
@@ -185,8 +186,8 @@ public sealed class MainForm : Form
     private void BuildContent(TableLayoutPanel root)
     {
         _contentSplitContainer.Dock = DockStyle.Fill;
-        _contentSplitContainer.Panel1MinSize = 300;
-        _contentSplitContainer.Panel2MinSize = 420;
+        _contentSplitContainer.Panel1MinSize = 0;
+        _contentSplitContainer.Panel2MinSize = 0;
 
         var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -228,9 +229,35 @@ public sealed class MainForm : Form
 
         _contentSplitContainer.Panel1.Controls.Add(left);
         _contentSplitContainer.Panel2.Controls.Add(_videoView);
-        _contentSplitContainer.SplitterDistance = 380;
 
         root.Controls.Add(_contentSplitContainer, 0, 2);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ConfigureSplitContainerLayout();
+    }
+
+    private void ConfigureSplitContainerLayout()
+    {
+        if (_splitConfigured)
+        {
+            return;
+        }
+
+        _contentSplitContainer.Panel1MinSize = 300;
+        _contentSplitContainer.Panel2MinSize = 420;
+
+        var desiredLeft = 380;
+        var maxLeft = _contentSplitContainer.Width - _contentSplitContainer.Panel2MinSize;
+        var safeLeft = Math.Max(_contentSplitContainer.Panel1MinSize, Math.Min(desiredLeft, maxLeft));
+
+        if (safeLeft >= _contentSplitContainer.Panel1MinSize)
+        {
+            _contentSplitContainer.SplitterDistance = safeLeft;
+            _splitConfigured = true;
+        }
     }
 
     private static TabPage CreatePage(string title, ListBox list)
