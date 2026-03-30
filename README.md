@@ -2,8 +2,9 @@
 
 En simpel Windows desktop-app til IPTV, hvor du kan:
 
-- Indsætte en M3U URL
-- Hente kanallisten
+- Indtaste Xtream server URL
+- Indtaste Xtream username + password
+- Hente live-kanaler
 - Dobbeltklikke på en kanal for at starte afspilning
 
 ## Krav
@@ -39,12 +40,6 @@ Når build lykkes, ligger filen her:
 ```bash
 dotnet publish IPTVPlayer.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
 ```
-
-## Hvis `.exe` åbner og lukker med det samme
-
-1. Sørg for at alle filer i `dist/win-x64` er med (ikke kun `.exe`).
-2. Kør `IPTVPlayer.exe` inde fra `dist/win-x64`.
-3. Byg igen med `build-exe.bat`.
 
 ## Få en færdig EXE uden lokal build
 

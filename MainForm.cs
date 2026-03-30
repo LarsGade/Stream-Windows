@@ -10,7 +10,9 @@ namespace IPTVPlayer;
 
 public sealed class MainForm : Form
 {
-    private readonly TextBox _m3uUrlTextBox = new();
+    private readonly TextBox _serverUrlTextBox = new();
+    private readonly TextBox _usernameTextBox = new();
+    private readonly TextBox _passwordTextBox = new();
     private readonly Button _loadButton = new();
     private readonly ListBox _channelList = new();
     private readonly Label _statusLabel = new();
@@ -46,26 +48,40 @@ public sealed class MainForm : Form
             Padding = new Padding(10)
         };
 
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var topPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 2,
+            ColumnCount = 4,
+            RowCount = 4,
             Padding = new Padding(0)
         };
 
+        topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
-        topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
+        topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
 
-        topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
-        topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+        topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
 
-        _m3uUrlTextBox.Dock = DockStyle.Fill;
-        _m3uUrlTextBox.PlaceholderText = "Indsæt M3U URL her (f.eks. https://example.com/playlist.m3u)";
+        var serverLabel = new Label { Text = "Server URL:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var usernameLabel = new Label { Text = "Username:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var passwordLabel = new Label { Text = "Password:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+
+        _serverUrlTextBox.Dock = DockStyle.Fill;
+        _serverUrlTextBox.PlaceholderText = "f.eks. http://example.com:8080";
+
+        _usernameTextBox.Dock = DockStyle.Fill;
+        _usernameTextBox.PlaceholderText = "Xtream username";
+
+        _passwordTextBox.Dock = DockStyle.Fill;
+        _passwordTextBox.PlaceholderText = "Xtream password";
+        _passwordTextBox.UseSystemPasswordChar = true;
 
         _loadButton.Dock = DockStyle.Fill;
         _loadButton.Text = "Hent kanaler";
@@ -82,12 +98,22 @@ public sealed class MainForm : Form
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
         _statusLabel.Text = "Klar";
 
-        topPanel.Controls.Add(_m3uUrlTextBox, 0, 0);
-        topPanel.Controls.Add(_loadButton, 1, 0);
-        topPanel.Controls.Add(hint, 2, 0);
+        topPanel.Controls.Add(serverLabel, 0, 0);
+        topPanel.Controls.Add(_serverUrlTextBox, 1, 0);
+        topPanel.SetColumnSpan(_serverUrlTextBox, 3);
 
-        topPanel.SetColumnSpan(_statusLabel, 3);
-        topPanel.Controls.Add(_statusLabel, 0, 1);
+        topPanel.Controls.Add(usernameLabel, 0, 1);
+        topPanel.Controls.Add(_usernameTextBox, 1, 1);
+
+        topPanel.Controls.Add(passwordLabel, 0, 2);
+        topPanel.Controls.Add(_passwordTextBox, 1, 2);
+        topPanel.Controls.Add(_loadButton, 2, 1);
+        topPanel.SetRowSpan(_loadButton, 2);
+        topPanel.Controls.Add(hint, 3, 1);
+        topPanel.SetRowSpan(hint, 2);
+
+        topPanel.SetColumnSpan(_statusLabel, 4);
+        topPanel.Controls.Add(_statusLabel, 0, 3);
 
         _contentSplitContainer.Dock = DockStyle.Fill;
         _contentSplitContainer.IsSplitterFixed = false;
@@ -134,19 +160,28 @@ public sealed class MainForm : Form
 
     private async Task LoadChannelsAsync()
     {
-        var url = _m3uUrlTextBox.Text.Trim();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        var serverUrl = _serverUrlTextBox.Text.Trim();
+        var username = _usernameTextBox.Text.Trim();
+        var password = _passwordTextBox.Text.Trim();
+
+        if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out _))
         {
-            MessageBox.Show("Indtast en gyldig URL til en M3U playlist.", "Ugyldig URL", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("Indtast en gyldig server URL.", "Ugyldig URL", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            MessageBox.Show("Indtast både username og password.", "Manglende credentials", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
         try
         {
             ToggleLoading(true);
-            _statusLabel.Text = "Henter M3U playlist...";
+            _statusLabel.Text = "Henter kanaler fra Xtream API...";
 
-            _channels = await M3UParser.LoadFromUrlAsync(url);
+            _channels = await XtreamClient.LoadLiveChannelsAsync(serverUrl, username, password);
 
             _channelList.BeginUpdate();
             _channelList.Items.Clear();
@@ -160,13 +195,13 @@ public sealed class MainForm : Form
 
             if (_channels.Count == 0)
             {
-                MessageBox.Show("Playlisten indeholdt ingen afspilbare kanaler.", "Ingen kanaler", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Ingen live-kanaler fundet for de credentials.", "Ingen kanaler", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
         catch (Exception ex)
         {
             _statusLabel.Text = "Fejl ved hentning.";
-            MessageBox.Show($"Kunne ikke hente M3U URL.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Kunne ikke hente kanaler fra Xtream API.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -196,7 +231,9 @@ public sealed class MainForm : Form
     private void ToggleLoading(bool isLoading)
     {
         _loadButton.Enabled = !isLoading;
-        _m3uUrlTextBox.Enabled = !isLoading;
+        _serverUrlTextBox.Enabled = !isLoading;
+        _usernameTextBox.Enabled = !isLoading;
+        _passwordTextBox.Enabled = !isLoading;
         Cursor = isLoading ? Cursors.WaitCursor : Cursors.Default;
     }
 
