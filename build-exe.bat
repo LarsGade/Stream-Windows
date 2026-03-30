@@ -13,10 +13,10 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [2/3] Publishing single-file Windows EXE...
+echo [2/3] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 
-dotnet publish "%PROJECT%" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o "%OUT_DIR%"
+dotnet publish "%PROJECT%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%"
 if errorlevel 1 goto :error
 
 echo [3/3] Verifying output...
@@ -29,6 +29,7 @@ if not exist "%EXE_PATH%" (
 
 echo.
 echo OK: EXE er dannet.
+echo Kør denne fil:
 echo %EXE_PATH%
 exit /b 0
 

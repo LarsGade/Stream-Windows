@@ -8,11 +8,10 @@
     <AssemblyName>IPTVPlayer</AssemblyName>
     <RootNamespace>IPTVPlayer</RootNamespace>
 
-    <!-- Ensure publish always emits a Windows .exe by default -->
+    <!-- Reliable publish defaults for LibVLC (folder publish, not single-file) -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
