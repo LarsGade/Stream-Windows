@@ -13,338 +13,215 @@ namespace IPTVPlayer;
 
 public sealed class MainForm : Form
 {
-    private readonly Label _activeListLabel = new();
-    private readonly ComboBox _playlistSelector = new();
-    private readonly Button _editCredentialsButton = new();
-    private readonly Button _refreshButton = new();
-    private readonly CheckBox _darkModeCheckBox = new();
+    private readonly MenuStrip _menu = new();
+    private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
+    private readonly ToolStripButton _credentialsButton = new("Credentials");
+    private readonly ToolStripButton _refreshButton = new("Refresh");
+    private readonly ToolStripButton _favoriteButton = new("Tilføj favorit");
+    private readonly ToolStripButton _downloadButton = new("Download");
+    private readonly ToolStripButton _darkModeButton = new("Dark mode");
+    private readonly ToolStripTextBox _searchBox = new();
 
-    private readonly Panel _credentialsPanel = new();
-    private readonly TextBox _listNameTextBox = new();
-    private readonly TextBox _serverUrlTextBox = new();
-    private readonly TextBox _usernameTextBox = new();
-    private readonly TextBox _passwordTextBox = new();
-    private readonly Button _saveCredentialsButton = new();
-
-    private readonly TabControl _tabControl = new();
+    private readonly SplitContainer _layout = new();
+    private readonly TabControl _tabs = new();
     private readonly ListBox _channelsList = new();
     private readonly ListBox _moviesList = new();
     private readonly ListBox _seriesList = new();
-    private readonly ListBox _favoritesList = new();
+    private readonly DataGridView _favoritesGrid = new();
 
-    private readonly Button _playButton = new();
-    private readonly Button _favoriteButton = new();
-    private readonly Button _downloadButton = new();
-    private readonly Label _statusLabel = new();
+    private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
-    private readonly Panel _videoHostPanel = new();
-    private readonly Button _videoFullscreenButton = new();
-    private readonly SplitContainer _contentSplitContainer = new();
+    private readonly Label _statusLabel = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
 
-    private readonly List<PlaylistProfile> _profiles = [];
+    private PlaylistProfile? _activeProfile;
+    private readonly List<PlaylistItem> _allChannels = [];
+    private readonly List<PlaylistItem> _allMovies = [];
+    private readonly List<PlaylistItem> _allSeries = [];
     private readonly List<PlaylistItem> _favorites = [];
+    private readonly Dictionary<int, string> _epgCache = [];
 
-    private bool _isFullscreen;
-    private Form? _videoFullscreenForm;
+    private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
+    private bool _darkMode;
     private bool _splitConfigured;
 
     public MainForm()
     {
         Text = "IPTV Player";
         Width = 1280;
-        Height = 800;
-        MinimumSize = new Size(1000, 650);
+        Height = 820;
+        MinimumSize = new Size(1000, 680);
 
         Core.Initialize();
         _libVlc = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVlc);
 
         BuildLayout();
-        ApplyTheme(false);
+        ApplyTheme();
     }
 
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            RowCount = 3,
-            ColumnCount = 1,
-            Padding = new Padding(10)
-        };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        BuildMenu();
 
-        BuildTopBar(root);
-        BuildCredentialsPanel(root);
-        BuildContent(root);
+        _layout.Dock = DockStyle.Fill;
+        _layout.Panel1MinSize = 0;
+        _layout.Panel2MinSize = 0;
+
+        BuildTabs();
+        BuildVideoPanel();
+
+        _layout.Panel1.Controls.Add(_tabs);
+        _layout.Panel2.Controls.Add(_videoHost);
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.Controls.Add(_menu, 0, 0);
+        root.Controls.Add(_layout, 0, 1);
 
         Controls.Add(root);
-    }
-
-    private void BuildTopBar(TableLayoutPanel root)
-    {
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 7 };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
-
-        _activeListLabel.Text = "Liste:";
-        _activeListLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _activeListLabel.Dock = DockStyle.Fill;
-
-        _playlistSelector.Dock = DockStyle.Fill;
-        _playlistSelector.DropDownStyle = ComboBoxStyle.DropDownList;
-        _playlistSelector.SelectedIndexChanged += (_, _) => OnProfileSelected();
-
-        _editCredentialsButton.Text = "Rediger";
-        _editCredentialsButton.Dock = DockStyle.Fill;
-        _editCredentialsButton.Click += (_, _) => ToggleCredentialsVisibility();
-
-        _refreshButton.Text = "Refresh";
-        _refreshButton.Dock = DockStyle.Fill;
-        _refreshButton.Click += async (_, _) => await RefreshActiveProfileAsync();
-
-        _favoriteButton.Text = "Favorit";
-        _favoriteButton.Dock = DockStyle.Fill;
-        _favoriteButton.Click += (_, _) => AddSelectedToFavorites();
-
-        _downloadButton.Text = "Download";
-        _downloadButton.Dock = DockStyle.Fill;
-        _downloadButton.Click += async (_, _) => await DownloadSelectedAsync();
-
-        var rightPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
-        _darkModeCheckBox.Text = "Dark mode";
-        _darkModeCheckBox.AutoSize = true;
-        _darkModeCheckBox.CheckedChanged += (_, _) => ApplyTheme(_darkModeCheckBox.Checked);
-        rightPanel.Controls.Add(_darkModeCheckBox);
-
-        top.Controls.Add(_activeListLabel, 0, 0);
-        top.Controls.Add(_playlistSelector, 1, 0);
-        top.Controls.Add(_editCredentialsButton, 2, 0);
-        top.Controls.Add(_refreshButton, 3, 0);
-        top.Controls.Add(_favoriteButton, 4, 0);
-        top.Controls.Add(_downloadButton, 5, 0);
-        top.Controls.Add(rightPanel, 6, 0);
-
-        root.Controls.Add(top, 0, 0);
-    }
-
-    private void BuildCredentialsPanel(TableLayoutPanel root)
-    {
-        _credentialsPanel.Dock = DockStyle.Fill;
-
-        var cred = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 2 };
-        cred.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        cred.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        cred.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        cred.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        cred.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        cred.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        cred.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        cred.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-
-        _listNameTextBox.PlaceholderText = "Navn på liste (fx Stue)";
-        _serverUrlTextBox.PlaceholderText = "http://server:port";
-        _usernameTextBox.PlaceholderText = "Username";
-        _passwordTextBox.PlaceholderText = "Password";
-        _passwordTextBox.UseSystemPasswordChar = true;
-
-        _saveCredentialsButton.Text = "Gem liste";
-        _saveCredentialsButton.Dock = DockStyle.Fill;
-        _saveCredentialsButton.Click += async (_, _) => await SaveOrUpdateProfileAsync();
-
-        cred.Controls.Add(new Label { Text = "Listenavn:", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill }, 0, 0);
-        cred.Controls.Add(_listNameTextBox, 1, 0);
-        cred.Controls.Add(new Label { Text = "Server URL:", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill }, 2, 0);
-        cred.Controls.Add(_serverUrlTextBox, 3, 0);
-        cred.Controls.Add(new Label { Text = "Username:", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill }, 4, 0);
-        cred.Controls.Add(_usernameTextBox, 5, 0);
-
-        cred.Controls.Add(new Label { Text = "Password:", TextAlign = ContentAlignment.MiddleLeft, Dock = DockStyle.Fill }, 0, 1);
-        cred.Controls.Add(_passwordTextBox, 1, 1);
-        cred.Controls.Add(_saveCredentialsButton, 5, 1);
-
-        _credentialsPanel.Controls.Add(cred);
-        root.Controls.Add(_credentialsPanel, 0, 1);
-    }
-
-    private void BuildContent(TableLayoutPanel root)
-    {
-        _contentSplitContainer.Dock = DockStyle.Fill;
-        _contentSplitContainer.Panel1MinSize = 0;
-        _contentSplitContainer.Panel2MinSize = 0;
-
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        left.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-
-        _tabControl.Dock = DockStyle.Fill;
-        _tabControl.TabPages.Add(CreatePage("Kanaler", _channelsList));
-        _tabControl.TabPages.Add(CreatePage("Film", _moviesList));
-        _tabControl.TabPages.Add(CreatePage("Serier", _seriesList));
-        _tabControl.TabPages.Add(CreatePage("Favoritter", _favoritesList));
-
-        foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _favoritesList })
-        {
-            list.Dock = DockStyle.Fill;
-            list.Font = new Font(Font.FontFamily, 10);
-            list.DoubleClick += async (_, _) => await PlaySelectedAsync();
-        }
-
-        _playButton.Text = "Afspil valgt";
-        _playButton.Dock = DockStyle.Right;
-        _playButton.Click += async (_, _) => await PlaySelectedAsync();
-
-        _statusLabel.Text = "Tilføj en Xtream-liste for at starte.";
-        _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _statusLabel.Dock = DockStyle.Fill;
-
-        var actionRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
-        actionRow.Controls.Add(_statusLabel, 0, 0);
-        actionRow.Controls.Add(_playButton, 1, 0);
-
-        left.Controls.Add(_tabControl, 0, 0);
-        left.Controls.Add(actionRow, 0, 1);
-
-        _videoHostPanel.Dock = DockStyle.Fill;
-        _videoHostPanel.BackColor = Color.Black;
-
-        _videoView.Dock = DockStyle.Fill;
-        _videoView.BackColor = Color.Black;
-        _videoView.MediaPlayer = _mediaPlayer;
-        _videoView.MouseEnter += (_, _) => _videoFullscreenButton.Visible = true;
-        _videoView.MouseLeave += (_, _) => _videoFullscreenButton.Visible = false;
-        _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
-
-        _videoFullscreenButton.Text = "⛶";
-        _videoFullscreenButton.Width = 38;
-        _videoFullscreenButton.Height = 30;
-        _videoFullscreenButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _videoFullscreenButton.Location = new Point(_videoHostPanel.Width - _videoFullscreenButton.Width - 8, 8);
-        _videoFullscreenButton.Visible = false;
-        _videoFullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
-        _videoFullscreenButton.MouseEnter += (_, _) => _videoFullscreenButton.Visible = true;
-        _videoFullscreenButton.MouseLeave += (_, _) => _videoFullscreenButton.Visible = false;
-        _videoHostPanel.Resize += (_, _) =>
-        {
-            _videoFullscreenButton.Location = new Point(_videoHostPanel.Width - _videoFullscreenButton.Width - 8, 8);
-        };
-        _videoHostPanel.MouseEnter += (_, _) => _videoFullscreenButton.Visible = true;
-        _videoHostPanel.MouseLeave += (_, _) => _videoFullscreenButton.Visible = false;
-        _videoHostPanel.Controls.Add(_videoView);
-        _videoHostPanel.Controls.Add(_videoFullscreenButton);
-
-        _contentSplitContainer.Panel1.Controls.Add(left);
-        _contentSplitContainer.Panel2.Controls.Add(_videoHostPanel);
-
-        root.Controls.Add(_contentSplitContainer, 0, 2);
     }
 
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        ConfigureSplitContainerLayout();
+        ConfigureSplitterSafe();
     }
 
-    private void ConfigureSplitContainerLayout()
+    private void ConfigureSplitterSafe()
     {
         if (_splitConfigured)
         {
             return;
         }
 
-        _contentSplitContainer.Panel1MinSize = 300;
-        _contentSplitContainer.Panel2MinSize = 420;
+        _layout.Panel1MinSize = 340;
+        _layout.Panel2MinSize = 420;
+        var maxLeft = _layout.Width - _layout.Panel2MinSize;
+        var safe = Math.Max(_layout.Panel1MinSize, Math.Min(420, maxLeft));
 
-        var desiredLeft = 380;
-        var maxLeft = _contentSplitContainer.Width - _contentSplitContainer.Panel2MinSize;
-        var safeLeft = Math.Max(_contentSplitContainer.Panel1MinSize, Math.Min(desiredLeft, maxLeft));
-
-        if (safeLeft >= _contentSplitContainer.Panel1MinSize)
+        if (safe >= _layout.Panel1MinSize)
         {
-            _contentSplitContainer.SplitterDistance = safeLeft;
+            _layout.SplitterDistance = safe;
             _splitConfigured = true;
         }
     }
 
-    private static TabPage CreatePage(string title, ListBox list)
+    private void BuildMenu()
+    {
+        _menu.Dock = DockStyle.Fill;
+
+        _credentialsButton.Click += async (_, _) => await EditCredentialsAsync();
+        _refreshButton.Click += async (_, _) => await RefreshAsync();
+        _favoriteButton.Click += (_, _) => AddSelectedToFavorites();
+        _downloadButton.Click += async (_, _) => await DownloadSelectedAsync();
+        _darkModeButton.CheckOnClick = true;
+        _darkModeButton.CheckedChanged += (_, _) =>
+        {
+            _darkMode = _darkModeButton.Checked;
+            ApplyTheme();
+        };
+
+        _searchBox.ToolTipText = "Søg i valgt fane";
+        _searchBox.AutoSize = false;
+        _searchBox.Width = 180;
+        _searchBox.TextChanged += (_, _) => ApplySearchFilter();
+
+        _menu.Items.Add(_activeListLabel);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_credentialsButton);
+        _menu.Items.Add(_refreshButton);
+        _menu.Items.Add(_favoriteButton);
+        _menu.Items.Add(_downloadButton);
+        _menu.Items.Add(_darkModeButton);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(new ToolStripLabel("Søg:"));
+        _menu.Items.Add(_searchBox);
+    }
+
+    private void BuildTabs()
+    {
+        _tabs.Dock = DockStyle.Fill;
+        _tabs.TabPages.Add(CreateListTab("Kanaler", _channelsList));
+        _tabs.TabPages.Add(CreateListTab("Film", _moviesList));
+        _tabs.TabPages.Add(CreateListTab("Serier", _seriesList));
+        _tabs.TabPages.Add(CreateFavoritesTab());
+        _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedAsync();
+
+        foreach (var list in new[] { _channelsList, _moviesList, _seriesList })
+        {
+            list.Dock = DockStyle.Fill;
+            list.Font = new Font(Font.FontFamily, 10);
+            list.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        }
+
+        _favoritesGrid.Dock = DockStyle.Fill;
+        _favoritesGrid.AllowUserToAddRows = false;
+        _favoritesGrid.RowHeadersVisible = false;
+        _favoritesGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _favoritesGrid.MultiSelect = false;
+        _favoritesGrid.Columns.Add("name", "Kanal");
+        _favoritesGrid.Columns.Add("epg", "EPG");
+        _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
+    }
+
+    private void BuildVideoPanel()
+    {
+        _videoHost.Dock = DockStyle.Fill;
+        _videoHost.BackColor = Color.Black;
+
+        _videoView.Dock = DockStyle.Fill;
+        _videoView.BackColor = Color.Black;
+        _videoView.MediaPlayer = _mediaPlayer;
+        _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
+
+        _statusLabel.Dock = DockStyle.Bottom;
+        _statusLabel.Height = 24;
+        _statusLabel.Text = "Indtast credentials i menuen for at starte.";
+        _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+
+        _videoHost.Controls.Add(_videoView);
+        _videoHost.Controls.Add(_statusLabel);
+    }
+
+    private static TabPage CreateListTab(string title, ListBox list)
     {
         var page = new TabPage(title);
         page.Controls.Add(list);
         return page;
     }
 
-    private async Task SaveOrUpdateProfileAsync()
+    private TabPage CreateFavoritesTab()
     {
-        var name = _listNameTextBox.Text.Trim();
-        var server = _serverUrlTextBox.Text.Trim();
-        var user = _usernameTextBox.Text.Trim();
-        var pass = _passwordTextBox.Text.Trim();
-
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            MessageBox.Show("Du skal angive et navn på listen.");
-            return;
-        }
-
-        if (!Uri.TryCreate(server, UriKind.Absolute, out _))
-        {
-            MessageBox.Show("Server URL er ugyldig.");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
-        {
-            MessageBox.Show("Username og password skal udfyldes.");
-            return;
-        }
-
-        var existing = _profiles.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (existing is null)
-        {
-            existing = new PlaylistProfile(name, server, user, pass);
-            _profiles.Add(existing);
-            _playlistSelector.Items.Add(existing);
-        }
-        else
-        {
-            existing.ServerUrl = server;
-            existing.Username = user;
-            existing.Password = pass;
-        }
-
-        _playlistSelector.SelectedItem = existing;
-        _credentialsPanel.Visible = false;
-        await RefreshActiveProfileAsync();
+        var page = new TabPage("Favoritter");
+        page.Controls.Add(_favoritesGrid);
+        return page;
     }
 
-    private void OnProfileSelected()
+    private async Task EditCredentialsAsync()
     {
-        if (_playlistSelector.SelectedItem is not PlaylistProfile profile)
+        var dialog = new CredentialsDialog(_activeProfile);
+        if (dialog.ShowDialog() != DialogResult.OK)
         {
             return;
         }
 
-        _activeListLabel.Text = $"Liste: {profile.Name}";
+        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password);
+        _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
+        await RefreshAsync();
     }
 
-    private async Task RefreshActiveProfileAsync()
+    private async Task RefreshAsync()
     {
-        if (_playlistSelector.SelectedItem is not PlaylistProfile profile)
+        if (_activeProfile is null)
         {
-            MessageBox.Show("Tilføj eller vælg først en liste.");
+            MessageBox.Show("Tilføj credentials først.");
             return;
         }
 
@@ -353,19 +230,23 @@ public sealed class MainForm : Form
             ToggleLoading(true);
             _statusLabel.Text = "Henter kanaler, film og serier...";
 
-            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password);
+            var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+            _allChannels.Clear();
+            _allChannels.AddRange(catalog.LiveChannels);
+            _allMovies.Clear();
+            _allMovies.AddRange(catalog.Movies);
+            _allSeries.Clear();
+            _allSeries.AddRange(catalog.Series);
 
-            BindList(_channelsList, catalog.LiveChannels);
-            BindList(_moviesList, catalog.Movies);
-            BindList(_seriesList, catalog.Series);
-            BindList(_favoritesList, _favorites);
+            ApplySearchFilter();
+            await RefreshFavoritesGridAsync();
 
-            _statusLabel.Text = $"Opdateret: {catalog.LiveChannels.Count} kanaler, {catalog.Movies.Count} film, {catalog.Series.Count} serier.";
+            _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
         }
         catch (Exception ex)
         {
-            _statusLabel.Text = "Fejl ved refresh.";
             MessageBox.Show($"Kunne ikke hente data fra Xtream API.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            _statusLabel.Text = "Refresh fejlede.";
         }
         finally
         {
@@ -373,11 +254,69 @@ public sealed class MainForm : Form
         }
     }
 
-    private static void BindList(ListBox list, IReadOnlyList<PlaylistItem> data)
+    private async Task HandleTabChangedAsync()
+    {
+        if (_tabs.SelectedTab?.Text == "Favoritter")
+        {
+            _layout.Orientation = Orientation.Horizontal;
+            _layout.Panel1MinSize = 220;
+            _layout.Panel2MinSize = 260;
+            _layout.Panel1.Controls.Clear();
+            _layout.Panel2.Controls.Clear();
+            _layout.Panel1.Controls.Add(_videoHost);
+            _layout.Panel2.Controls.Add(_tabs);
+            var maxTop = _layout.Height - _layout.Panel2MinSize;
+            var safeTop = Math.Max(_layout.Panel1MinSize, Math.Min(Math.Max(260, _layout.Height / 2), maxTop));
+            if (safeTop >= _layout.Panel1MinSize)
+            {
+                _layout.SplitterDistance = safeTop;
+            }
+            await RefreshFavoritesGridAsync();
+        }
+        else
+        {
+            _layout.Orientation = Orientation.Vertical;
+            _layout.Panel1MinSize = 340;
+            _layout.Panel2MinSize = 420;
+            _layout.Panel1.Controls.Clear();
+            _layout.Panel2.Controls.Clear();
+            _layout.Panel1.Controls.Add(_tabs);
+            _layout.Panel2.Controls.Add(_videoHost);
+            var maxLeft = _layout.Width - _layout.Panel2MinSize;
+            var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(420, maxLeft));
+            if (safeLeft >= _layout.Panel1MinSize)
+            {
+                _layout.SplitterDistance = safeLeft;
+            }
+        }
+
+        ApplySearchFilter();
+    }
+
+    private void ApplySearchFilter()
+    {
+        var term = (_searchBox.Text ?? string.Empty).Trim();
+
+        BindList(_channelsList, Filter(_allChannels, term));
+        BindList(_moviesList, Filter(_allMovies, term));
+        BindList(_seriesList, Filter(_allSeries, term));
+    }
+
+    private static IReadOnlyList<PlaylistItem> Filter(IReadOnlyList<PlaylistItem> source, string term)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return source;
+        }
+
+        return source.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private static void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
     {
         list.BeginUpdate();
         list.Items.Clear();
-        foreach (var item in data)
+        foreach (var item in items)
         {
             list.Items.Add(item);
         }
@@ -386,16 +325,14 @@ public sealed class MainForm : Form
 
     private PlaylistItem? GetSelectedItem()
     {
-        var source = _tabControl.SelectedTab?.Text switch
+        return _tabs.SelectedTab?.Text switch
         {
-            "Kanaler" => _channelsList.SelectedItem,
-            "Film" => _moviesList.SelectedItem,
-            "Serier" => _seriesList.SelectedItem,
-            "Favoritter" => _favoritesList.SelectedItem,
+            "Kanaler" => _channelsList.SelectedItem as PlaylistItem,
+            "Film" => _moviesList.SelectedItem as PlaylistItem,
+            "Serier" => _seriesList.SelectedItem as PlaylistItem,
+            "Favoritter" => _favoritesGrid.CurrentRow?.Tag as PlaylistItem,
             _ => null
         };
-
-        return source as PlaylistItem;
     }
 
     private async Task PlaySelectedAsync()
@@ -406,17 +343,15 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_playlistSelector.SelectedItem is not PlaylistProfile profile)
+        if (_activeProfile is null)
         {
-            MessageBox.Show("Vælg en liste først.");
             return;
         }
 
-        PlaylistItem? playable = selected;
+        var playable = selected;
         if (selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            _statusLabel.Text = "Henter første episode...";
-            playable = await XtreamClient.ResolveFirstSeriesEpisodeAsync(profile.ServerUrl, profile.Username, profile.Password, selected);
+            playable = await XtreamClient.ResolveFirstSeriesEpisodeAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
             if (playable is null)
             {
                 MessageBox.Show("Kunne ikke finde episode til serien.");
@@ -432,7 +367,7 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Kunne ikke afspille element.\n\n{ex.Message}", "Afspilningsfejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Afspilning fejlede.\n\n{ex.Message}");
         }
     }
 
@@ -444,14 +379,61 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_favorites.Any(f => f.ItemType == selected.ItemType && f.ItemId == selected.ItemId && f.Name == selected.Name))
+        if (_favorites.Any(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId))
         {
             return;
         }
 
-        _favorites.Add(selected with { ItemType = PlaylistItemType.Favorite });
-        BindList(_favoritesList, _favorites);
-        _statusLabel.Text = $"Tilføjet til favoritter: {selected.Name}";
+        _favorites.Add(selected);
+        _ = RefreshFavoritesGridAsync();
+    }
+
+    private async Task RefreshFavoritesGridAsync()
+    {
+        _favoritesGrid.Rows.Clear();
+
+        foreach (var item in _favorites)
+        {
+            var epg = string.Empty;
+            if (_activeProfile is not null && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
+            {
+                epg = await GetEpgTextAsync(item.ItemId);
+            }
+
+            var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
+            row.Tag = item;
+        }
+    }
+
+    private async Task<string> GetEpgTextAsync(int streamId)
+    {
+        if (_activeProfile is null || streamId <= 0)
+        {
+            return string.Empty;
+        }
+
+        if (_epgCache.TryGetValue(streamId, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            var baseUrl = _activeProfile.ServerUrl.Trim().TrimEnd('/');
+            var url = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(_activeProfile.Username)}&password={Uri.EscapeDataString(_activeProfile.Password)}&action=get_short_epg&stream_id={streamId}&limit=1";
+
+            using var client = new HttpClient();
+            var json = await client.GetStringAsync(url);
+
+            var match = System.Text.RegularExpressions.Regex.Match(json, "\\\"title\\\"\\s*:\\s*\\\"(?<t>[^\\\"]*)\\\"");
+            var epg = match.Success ? System.Net.WebUtility.HtmlDecode(match.Groups["t"].Value) : "Ingen EPG";
+            _epgCache[streamId] = epg;
+            return epg;
+        }
+        catch
+        {
+            return "Ingen EPG";
+        }
     }
 
     private async Task DownloadSelectedAsync()
@@ -462,13 +444,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_playlistSelector.SelectedItem is not PlaylistProfile profile)
+        if (_activeProfile is null)
         {
-            MessageBox.Show("Vælg en liste først.");
+            MessageBox.Show("Vælg credentials først.");
             return;
         }
 
-        PlaylistItem? downloadItem = selected;
+        PlaylistItem? target = selected;
         if (selected.ItemType == PlaylistItemType.Live)
         {
             MessageBox.Show("Download understøttes kun for film og serier.");
@@ -477,19 +459,17 @@ public sealed class MainForm : Form
 
         if (selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            downloadItem = await XtreamClient.ResolveFirstSeriesEpisodeAsync(profile.ServerUrl, profile.Username, profile.Password, selected);
-            if (downloadItem is null)
+            target = await XtreamClient.ResolveFirstSeriesEpisodeAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
+            if (target is null)
             {
-                MessageBox.Show("Kunne ikke finde en episode til serien.");
+                MessageBox.Show("Kunne ikke finde episode til serien.");
                 return;
             }
         }
 
-        var extension = downloadItem.ContainerExtension ?? "mp4";
         using var dialog = new SaveFileDialog
         {
-            Title = "Gem fil",
-            FileName = SanitizeFileName(downloadItem.Name) + "." + extension,
+            FileName = SanitizeFileName(target.Name) + "." + (target.ContainerExtension ?? "mp4"),
             Filter = "Video files|*.mp4;*.mkv;*.avi;*.ts|All files|*.*"
         };
 
@@ -501,19 +481,15 @@ public sealed class MainForm : Form
         try
         {
             ToggleLoading(true);
-            _statusLabel.Text = "Downloader...";
-
             using var client = new HttpClient();
-            await using var input = await client.GetStreamAsync(downloadItem.Url);
+            await using var input = await client.GetStreamAsync(target.Url);
             await using var output = File.Create(dialog.FileName);
             await input.CopyToAsync(output);
-
-            _statusLabel.Text = $"Download færdig: {dialog.FileName}";
+            _statusLabel.Text = "Download færdig.";
         }
         catch (Exception ex)
         {
-            _statusLabel.Text = "Download fejlede.";
-            MessageBox.Show($"Kunne ikke downloade filen.\n\n{ex.Message}", "Download fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Download fejlede.\n\n{ex.Message}");
         }
         finally
         {
@@ -527,39 +503,17 @@ public sealed class MainForm : Form
         {
             name = name.Replace(c, '_');
         }
-
         return string.IsNullOrWhiteSpace(name) ? "video" : name;
-    }
-
-    private void ToggleCredentialsVisibility()
-    {
-        var visible = !_credentialsPanel.Visible;
-        _credentialsPanel.Visible = visible;
-
-        if (!visible)
-        {
-            return;
-        }
-
-        if (_playlistSelector.SelectedItem is PlaylistProfile profile)
-        {
-            _listNameTextBox.Text = profile.Name;
-            _serverUrlTextBox.Text = profile.ServerUrl;
-            _usernameTextBox.Text = profile.Username;
-            _passwordTextBox.Text = profile.Password;
-        }
     }
 
     private void ToggleVideoFullscreen()
     {
-        if (!_isFullscreen)
+        if (_fullscreenForm is null)
         {
             _videoOriginalParent = _videoView.Parent;
-            var fullscreenHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
-            fullscreenHost.Controls.Add(_videoView);
-            _videoView.Dock = DockStyle.Fill;
+            _videoView.Parent?.Controls.Remove(_videoView);
 
-            _videoFullscreenForm = new Form
+            _fullscreenForm = new Form
             {
                 FormBorderStyle = FormBorderStyle.None,
                 WindowState = FormWindowState.Maximized,
@@ -567,96 +521,76 @@ public sealed class MainForm : Form
                 TopMost = true,
                 KeyPreview = true
             };
-            _videoFullscreenForm.Controls.Add(fullscreenHost);
-            _videoFullscreenForm.KeyDown += (_, e) =>
-            {
-                if (e.KeyCode == Keys.Escape)
-                {
-                    ToggleVideoFullscreen();
-                }
-            };
-            _videoFullscreenForm.DoubleClick += (_, _) => ToggleVideoFullscreen();
-            _videoFullscreenForm.FormClosed += (_, _) =>
-            {
-                if (_isFullscreen && _videoOriginalParent is not null)
-                {
-                    _videoOriginalParent.Controls.Add(_videoView);
-                    _videoView.Dock = DockStyle.Fill;
-                    _isFullscreen = false;
-                }
-            };
-            _videoFullscreenForm.Show();
-            _isFullscreen = true;
+            _fullscreenForm.Controls.Add(_videoView);
+            _videoView.Dock = DockStyle.Fill;
+            _fullscreenForm.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) ToggleVideoFullscreen(); };
+            _fullscreenForm.DoubleClick += (_, _) => ToggleVideoFullscreen();
+            _fullscreenForm.Show();
         }
         else
         {
+            _fullscreenForm.Controls.Remove(_videoView);
             if (_videoOriginalParent is not null)
             {
                 _videoOriginalParent.Controls.Add(_videoView);
                 _videoView.Dock = DockStyle.Fill;
             }
-
-            if (_videoFullscreenForm is not null)
-            {
-                var form = _videoFullscreenForm;
-                _videoFullscreenForm = null;
-                _isFullscreen = false;
-                form.Close();
-                form.Dispose();
-            }
+            _fullscreenForm.Close();
+            _fullscreenForm.Dispose();
+            _fullscreenForm = null;
         }
     }
 
-    private void ApplyTheme(bool dark)
+    private void ApplyTheme()
     {
-        var back = dark ? Color.FromArgb(32, 32, 32) : SystemColors.Control;
-        var fore = dark ? Color.WhiteSmoke : SystemColors.ControlText;
+        var back = _darkMode ? Color.FromArgb(34, 34, 34) : SystemColors.Control;
+        var fore = _darkMode ? Color.WhiteSmoke : SystemColors.ControlText;
 
         BackColor = back;
         ForeColor = fore;
-        ApplyThemeToControlTree(this, back, fore, dark);
+        ApplyThemeRecursive(this, back, fore);
+        _menu.BackColor = _darkMode ? Color.FromArgb(45, 45, 45) : SystemColors.Control;
+        _menu.ForeColor = fore;
     }
 
-    private static void ApplyThemeToControlTree(Control parent, Color back, Color fore, bool dark)
+    private void ApplyThemeRecursive(Control parent, Color back, Color fore)
     {
-        foreach (Control control in parent.Controls)
+        foreach (Control c in parent.Controls)
         {
-            if (control is VideoView)
+            if (c is VideoView)
             {
                 continue;
             }
 
-            if (control is Button button)
+            if (c is Button b)
             {
-                button.UseVisualStyleBackColor = false;
-                button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderColor = dark ? Color.FromArgb(85, 85, 85) : Color.Silver;
-                button.BackColor = dark ? Color.FromArgb(60, 60, 60) : SystemColors.ControlLight;
-                button.ForeColor = fore;
+                b.UseVisualStyleBackColor = false;
+                b.FlatStyle = FlatStyle.Flat;
+                b.BackColor = _darkMode ? Color.FromArgb(60, 60, 60) : SystemColors.ControlLight;
+                b.ForeColor = fore;
             }
-            else if (control is TextBox or ListBox or ComboBox or TabPage)
+            else if (c is TextBox or ListBox or ComboBox or TabPage or DataGridView)
             {
-                control.BackColor = dark ? Color.FromArgb(45, 45, 45) : Color.White;
-                control.ForeColor = fore;
+                c.BackColor = _darkMode ? Color.FromArgb(45, 45, 45) : Color.White;
+                c.ForeColor = fore;
             }
             else
             {
-                control.BackColor = back;
-                control.ForeColor = fore;
+                c.BackColor = back;
+                c.ForeColor = fore;
             }
 
-            ApplyThemeToControlTree(control, back, fore, dark);
+            ApplyThemeRecursive(c, back, fore);
         }
     }
 
-    private void ToggleLoading(bool isLoading)
+    private void ToggleLoading(bool loading)
     {
-        _saveCredentialsButton.Enabled = !isLoading;
-        _refreshButton.Enabled = !isLoading;
-        _playButton.Enabled = !isLoading;
-        _favoriteButton.Enabled = !isLoading;
-        _downloadButton.Enabled = !isLoading;
-        Cursor = isLoading ? Cursors.WaitCursor : Cursors.Default;
+        _credentialsButton.Enabled = !loading;
+        _refreshButton.Enabled = !loading;
+        _favoriteButton.Enabled = !loading;
+        _downloadButton.Enabled = !loading;
+        Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
     protected override void Dispose(bool disposing)
@@ -670,20 +604,68 @@ public sealed class MainForm : Form
         base.Dispose(disposing);
     }
 
-    private sealed class PlaylistProfile
+    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password)
     {
-        public PlaylistProfile(string name, string serverUrl, string username, string password)
-        {
-            Name = name;
-            ServerUrl = serverUrl;
-            Username = username;
-            Password = password;
-        }
+        public string Name { get; } = name;
+        public string ServerUrl { get; } = serverUrl;
+        public string Username { get; } = username;
+        public string Password { get; } = password;
+    }
 
-        public string Name { get; }
-        public string ServerUrl { get; set; }
-        public string Username { get; set; }
-        public string Password { get; set; }
-        public override string ToString() => Name;
+    private sealed class CredentialsDialog : Form
+    {
+        private readonly TextBox _name = new();
+        private readonly TextBox _server = new();
+        private readonly TextBox _user = new();
+        private readonly TextBox _pass = new();
+
+        public string ListName => _name.Text.Trim();
+        public string ServerUrl => _server.Text.Trim();
+        public string Username => _user.Text.Trim();
+        public string Password => _pass.Text.Trim();
+
+        public CredentialsDialog(PlaylistProfile? existing)
+        {
+            Text = "Xtream credentials";
+            Width = 560;
+            Height = 250;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Padding = new Padding(10) };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+            grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            grid.Controls.Add(_name, 1, 0);
+            grid.Controls.Add(new Label { Text = "Server URL", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            grid.Controls.Add(_server, 1, 1);
+            grid.Controls.Add(new Label { Text = "Username", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
+            grid.Controls.Add(_user, 1, 2);
+            grid.Controls.Add(new Label { Text = "Password", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 3);
+            _pass.UseSystemPasswordChar = true;
+            grid.Controls.Add(_pass, 1, 3);
+
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
+            var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+            buttons.Controls.Add(ok);
+            buttons.Controls.Add(cancel);
+            grid.Controls.Add(buttons, 1, 4);
+
+            Controls.Add(grid);
+            AcceptButton = ok;
+            CancelButton = cancel;
+
+            if (existing is not null)
+            {
+                _name.Text = existing.Name;
+                _server.Text = existing.ServerUrl;
+                _user.Text = existing.Username;
+                _pass.Text = existing.Password;
+            }
+        }
     }
 }
