@@ -480,7 +480,9 @@ public sealed class MainForm : Form
             var nowX = _epgNowLineX + (int)Math.Round(nowOffsetMinutes * _epgPixelsPerMinute);
             var x = nowX + _epgTimelineScroll.AutoScrollPosition.X;
             using var pen = new Pen(Color.Red, 2);
-            e.Graphics.DrawLine(pen, x, 0, x, _epgTimelineScroll.Height);
+            var startY = _epgTimelineScroll.AutoScrollPosition.Y;
+            var endY = startY + _epgTimelineContent.Height;
+            e.Graphics.DrawLine(pen, x, startY, x, endY);
         };
         _epgTimelineContent.Dock = DockStyle.Top;
         _epgTimelineContent.AutoSize = true;
@@ -1001,8 +1003,16 @@ public sealed class MainForm : Form
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
         var nowUtc = DateTime.UtcNow;
-        var windowStartUtc = nowUtc.AddHours(-2);
-        var windowEndUtc = nowUtc.AddHours(8);
+        var alignedNowUtc = new DateTime(
+            nowUtc.Year,
+            nowUtc.Month,
+            nowUtc.Day,
+            nowUtc.Hour,
+            nowUtc.Minute < 30 ? 0 : 30,
+            0,
+            DateTimeKind.Utc);
+        var windowStartUtc = alignedNowUtc.AddHours(-2);
+        var windowEndUtc = windowStartUtc.AddMinutes(windowMinutes);
         _epgTimelineStartUtc = windowStartUtc;
         _epgNowLineX = channelLabelWidth;
 
@@ -1048,6 +1058,13 @@ public sealed class MainForm : Form
                 _selectedFavoriteTimelineItem = favorite;
                 await PlaySelectedAsync();
             };
+            rowHost.MouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+                {
+                    _selectedFavoriteTimelineItem = favorite;
+                }
+            };
             rowHost.ContextMenuStrip = _favoriteTimelineContextMenu;
 
             var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
@@ -1066,6 +1083,13 @@ public sealed class MainForm : Form
                 {
                     _selectedFavoriteTimelineItem = favorite;
                     await PlaySelectedAsync();
+                };
+                channelLabelNoEpg.MouseDown += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+                    {
+                        _selectedFavoriteTimelineItem = favorite;
+                    }
                 };
                 rowHost.Controls.Add(channelLabelNoEpg);
                 rowHost.Controls.Add(new Label { Text = $"{favorite.Name} · Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
@@ -1086,6 +1110,13 @@ public sealed class MainForm : Form
             {
                 _selectedFavoriteTimelineItem = favorite;
                 await PlaySelectedAsync();
+            };
+            channelLabel.MouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+                {
+                    _selectedFavoriteTimelineItem = favorite;
+                }
             };
             rowHost.Controls.Add(channelLabel);
 
