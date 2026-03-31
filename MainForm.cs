@@ -51,7 +51,6 @@ public sealed class MainForm : Form
     private readonly Panel _epgChannelsPanel = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
     private readonly FlowLayoutPanel _epgChannelRows = new();
-    private readonly FlowLayoutPanel _epgTimeAxis = new();
     private readonly FlowLayoutPanel _epgProgramRows = new();
     private readonly HScrollBar _epgHorizontalScroll = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
@@ -465,6 +464,7 @@ public sealed class MainForm : Form
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.MiddleRight;
+        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
 
         header.Controls.Add(_epgWindowLabel, 0, 0);
         header.Controls.Add(_clockLabel, 1, 0);
@@ -508,15 +508,8 @@ public sealed class MainForm : Form
         _epgTimelineContent.Dock = DockStyle.None;
         _epgTimelineContent.AutoSize = true;
         _epgTimelineContent.ColumnCount = 1;
-        _epgTimelineContent.RowCount = 2;
-        _epgTimelineContent.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        _epgTimelineContent.RowCount = 1;
         _epgTimelineContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-        _epgTimeAxis.FlowDirection = FlowDirection.LeftToRight;
-        _epgTimeAxis.WrapContents = false;
-        _epgTimeAxis.AutoSize = true;
-        _epgTimeAxis.Margin = new Padding(0);
-        _epgTimeAxis.Padding = new Padding(0);
 
         _epgProgramRows.FlowDirection = FlowDirection.TopDown;
         _epgProgramRows.WrapContents = false;
@@ -524,8 +517,7 @@ public sealed class MainForm : Form
         _epgProgramRows.Margin = new Padding(0);
         _epgProgramRows.Padding = new Padding(0);
 
-        _epgTimelineContent.Controls.Add(_epgTimeAxis, 0, 0);
-        _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 1);
+        _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 0);
         _epgTimelineScroll.Controls.Add(_epgTimelineContent);
         _epgHorizontalScroll.Dock = DockStyle.Fill;
         _epgHorizontalScroll.Minimum = 0;
@@ -632,7 +624,7 @@ public sealed class MainForm : Form
 
     private void UpdateEpgHeader()
     {
-        _epgWindowLabel.Text = "EPG vindue: -2 timer / +8 timer";
+        _epgWindowLabel.Text = string.Empty;
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
     }
 
@@ -1022,12 +1014,10 @@ public sealed class MainForm : Form
     private void BuildEpgTimeline()
     {
         _epgChannelRows.Controls.Clear();
-        _epgTimeAxis.Controls.Clear();
         _epgProgramRows.Controls.Clear();
 
         const int channelLabelWidth = 280;
         const int windowMinutes = 600;
-        const int axisStepMinutes = 30;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
@@ -1046,20 +1036,6 @@ public sealed class MainForm : Form
         _epgNowLineX = 0;
 
         _selectedFavoriteTimelineItem = null;
-
-        for (var minute = 0; minute <= windowMinutes; minute += axisStepMinutes)
-        {
-            var marker = windowStartUtc.AddMinutes(minute).ToLocalTime().ToString("HH.mm");
-            var label = new Label
-            {
-                Text = marker,
-                Width = axisStepMinutes * _epgPixelsPerMinute,
-                Height = 24,
-                TextAlign = ContentAlignment.MiddleCenter,
-                Margin = new Padding(0)
-            };
-            _epgTimeAxis.Controls.Add(label);
-        }
 
         var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
         foreach (var favorite in liveFavorites)
