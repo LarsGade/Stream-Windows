@@ -25,7 +25,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - På Favoritter vises én samlet EPG-liste i fuld bredde (ikke opdelt), med programbokse på tidslinjen
 - Kanalnavnet vises altid i venstre side, hvor man også kan højreklikke (Omdøb, Flyt op/ned, Fjern fra favoritter)
 - For hver kanal kan man se programmet nu med tidspunkt + titel
-- En rød lodret streg i EPG viser tidspunktet lige nu
+- Den udsendelse der er i gang markeres med mørkerød baggrund i EPG
 - Favoritter-EPG viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)
 - Vandret scrolling sker via scrollbaren i bunden af EPG-området og påvirker ikke kanalisten til venstre
 - Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL

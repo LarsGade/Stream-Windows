@@ -154,6 +154,12 @@ public sealed class MainForm : Form
         _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
         _frontSearchBox.TextChanged += (_, _) => ApplySearchFilter();
         panel.Controls.Add(_frontSearchBox, 1, 0);
+
+        _clockLabel.Dock = DockStyle.Fill;
+        _clockLabel.TextAlign = ContentAlignment.MiddleRight;
+        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
+        _clockLabel.Text = DateTime.Now.ToString("HH:mm");
+        panel.Controls.Add(_clockLabel, 2, 0);
         return panel;
     }
 
@@ -455,19 +461,13 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(4, 2, 4, 2) };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(4, 2, 4, 2) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-        _clockLabel.Dock = DockStyle.Fill;
-        _clockLabel.TextAlign = ContentAlignment.MiddleRight;
-        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
-
         header.Controls.Add(_epgWindowLabel, 0, 0);
-        header.Controls.Add(_clockLabel, 1, 0);
 
         var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 2 };
         epgBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -494,16 +494,7 @@ public sealed class MainForm : Form
         };
         _epgTimelineScroll.Paint += (_, e) =>
         {
-            if (_epgNowLineX < 0)
-            {
-                return;
-            }
-
-            var nowOffsetMinutes = (DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes;
-            var nowX = _epgNowLineX + (int)Math.Round(nowOffsetMinutes * _epgPixelsPerMinute);
-            var x = nowX - _epgHorizontalScroll.Value;
-            using var pen = new Pen(Color.Red, 2);
-            e.Graphics.DrawLine(pen, x, 0, x, _epgTimelineScroll.Height);
+            // No vertical now-line; current program is highlighted in row boxes.
         };
         _epgTimelineContent.Dock = DockStyle.None;
         _epgTimelineContent.AutoSize = true;
@@ -1149,17 +1140,19 @@ public sealed class MainForm : Form
 
                 var minutes = Math.Max(1, (int)Math.Round((clippedEnd - clippedStart).TotalMinutes));
                 var width = Math.Max(18, minutes * _epgPixelsPerMinute);
+                var isCurrentProgram = adjustedStart <= DateTime.UtcNow && adjustedEnd > DateTime.UtcNow;
                 var box = new Panel
                 {
                     Width = width,
                     Height = 44,
                     BorderStyle = BorderStyle.FixedSingle,
-                    Margin = new Padding(1)
+                    Margin = new Padding(1),
+                    BackColor = isCurrentProgram ? Color.FromArgb(92, 18, 18) : Color.Transparent
                 };
                 var text = new Label
                 {
                     Dock = DockStyle.Fill,
-                    Text = $"{adjustedStart.ToLocalTime():HH:mm}-{adjustedEnd.ToLocalTime():HH:mm} {entry.Title}",
+                    Text = $"{adjustedStart.ToLocalTime():HH:mm}-{adjustedEnd.ToLocalTime():HH:mm}\n{entry.Title}",
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
