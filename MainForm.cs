@@ -54,6 +54,7 @@ public sealed class MainForm : Form
     private readonly FlowLayoutPanel _epgChannelRows = new();
     private readonly FlowLayoutPanel _epgProgramRows = new();
     private readonly HScrollBar _epgHorizontalScroll = new();
+    private readonly VScrollBar _epgVerticalScroll = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
@@ -540,6 +541,7 @@ public sealed class MainForm : Form
 
         _epgChannelsPanel.Dock = DockStyle.Fill;
         _epgChannelsPanel.AutoScroll = false;
+        _epgChannelsPanel.Resize += (_, _) => ConfigureVerticalScroll();
         _epgChannelRows.FlowDirection = FlowDirection.TopDown;
         _epgChannelRows.WrapContents = false;
         _epgChannelRows.AutoSize = true;
@@ -548,6 +550,7 @@ public sealed class MainForm : Form
 
         _epgTimelineScroll.Dock = DockStyle.Fill;
         _epgTimelineScroll.AutoScroll = false;
+        _epgTimelineScroll.Resize += (_, _) => ConfigureVerticalScroll();
         _epgTimelineScroll.Resize += (_, _) =>
         {
             if (_epgTimelineContent.Width > 0)
@@ -576,9 +579,21 @@ public sealed class MainForm : Form
         _epgHorizontalScroll.Dock = DockStyle.Fill;
         _epgHorizontalScroll.Minimum = 0;
         _epgHorizontalScroll.Scroll += (_, _) => ApplyTimelineScroll();
+        _epgVerticalScroll.Dock = DockStyle.Fill;
+        _epgVerticalScroll.Minimum = 0;
+        _epgVerticalScroll.Visible = false;
+        _epgVerticalScroll.Scroll += (_, _) => ApplyVerticalScroll();
 
+        _epgChannelsPanel.MouseWheel += HandleFavoritesMouseWheel;
+        _epgTimelineScroll.MouseWheel += HandleFavoritesMouseWheel;
+        _epgChannelRows.MouseWheel += HandleFavoritesMouseWheel;
+        _epgProgramRows.MouseWheel += HandleFavoritesMouseWheel;
+
+        epgBody.ColumnCount = 3;
+        epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 16));
         epgBody.Controls.Add(_epgChannelsPanel, 0, 0);
         epgBody.Controls.Add(_epgTimelineScroll, 1, 0);
+        epgBody.Controls.Add(_epgVerticalScroll, 2, 0);
         epgBody.Controls.Add(_epgHorizontalScroll, 1, 1);
 
         root.Controls.Add(header, 0, 0);
@@ -1134,58 +1149,14 @@ public sealed class MainForm : Form
             var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
             if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
             {
-                var channelLabelNoEpg = new Label
-                {
-                    Width = channelLabelWidth,
-                    Height = 60,
-                    Padding = new Padding(6, 4, 6, 4),
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Text = favorite.Name,
-                    ContextMenuStrip = _favoriteTimelineContextMenu,
-                    Margin = new Padding(0),
-                    Cursor = Cursors.Hand
-                };
-                channelLabelNoEpg.Click += async (_, _) =>
-                {
-                    _selectedFavoriteTimelineItem = favorite;
-                    await PlaySelectedAsync();
-                };
-                channelLabelNoEpg.MouseDown += (_, e) =>
-                {
-                    if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
-                {
-                    _selectedFavoriteTimelineItem = favorite;
-                }
-                };
+                var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
                 _epgChannelRows.Controls.Add(channelLabelNoEpg);
                 rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
 
-            var channelLabel = new Label
-            {
-                Width = channelLabelWidth,
-                Height = 60,
-                Padding = new Padding(6, 4, 6, 4),
-                TextAlign = ContentAlignment.MiddleLeft,
-                Text = favorite.Name,
-                ContextMenuStrip = _favoriteTimelineContextMenu,
-                Margin = new Padding(0),
-                Cursor = Cursors.Hand
-            };
-            channelLabel.Click += async (_, _) =>
-            {
-                _selectedFavoriteTimelineItem = favorite;
-                await PlaySelectedAsync();
-            };
-            channelLabel.MouseDown += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
-                {
-                    _selectedFavoriteTimelineItem = favorite;
-                }
-            };
+            var channelLabel = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
             _epgChannelRows.Controls.Add(channelLabel);
 
             var dayEntries = entries
@@ -1250,7 +1221,80 @@ public sealed class MainForm : Form
         _epgChannelsPanel.Width = channelLabelWidth;
         _epgTimelineContent.Width = axisWidth + 20;
         ConfigureTimelineScrollBar(axisWidth, true);
+        ConfigureVerticalScroll();
         _epgTimelineScroll.Invalidate();
+    }
+
+    private Control CreateFavoriteChannelLabel(PlaylistItem favorite, int width)
+    {
+        var labelHost = new TableLayoutPanel
+        {
+            Width = width,
+            Height = 60,
+            Margin = new Padding(0),
+            Padding = new Padding(6, 4, 6, 4),
+            ColumnCount = 2,
+            Cursor = Cursors.Hand,
+            ContextMenuStrip = _favoriteTimelineContextMenu
+        };
+        labelHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
+        labelHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        var iconBox = new PictureBox
+        {
+            Width = 28,
+            Height = 28,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Margin = new Padding(0, 12, 6, 0)
+        };
+        var nameLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = favorite.Name
+        };
+
+        labelHost.Controls.Add(iconBox, 0, 0);
+        labelHost.Controls.Add(nameLabel, 1, 0);
+
+        _ = LoadFavoriteLabelLogoAsync(favorite, iconBox);
+        BindFavoriteSelection(labelHost, favorite);
+        BindFavoriteSelection(nameLabel, favorite);
+        BindFavoriteSelection(iconBox, favorite);
+        return labelHost;
+    }
+
+    private async Task LoadFavoriteLabelLogoAsync(PlaylistItem favorite, PictureBox iconBox)
+    {
+        var logo = await GetLogoAsync(favorite.LogoUrl);
+        if (logo is null || iconBox.IsDisposed)
+        {
+            return;
+        }
+
+        if (iconBox.InvokeRequired)
+        {
+            iconBox.BeginInvoke(new Action(() => iconBox.Image = logo));
+            return;
+        }
+
+        iconBox.Image = logo;
+    }
+
+    private void BindFavoriteSelection(Control control, PlaylistItem favorite)
+    {
+        control.Click += async (_, _) =>
+        {
+            _selectedFavoriteTimelineItem = favorite;
+            await PlaySelectedAsync();
+        };
+        control.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+            {
+                _selectedFavoriteTimelineItem = favorite;
+            }
+        };
     }
 
     private void ConfigureTimelineScrollBar(int contentWidth, bool centerOnNow)
@@ -1279,6 +1323,44 @@ public sealed class MainForm : Form
         var x = -_epgHorizontalScroll.Value;
         _epgTimelineContent.Left = x;
         _epgTimelineScroll.Invalidate();
+    }
+
+    private void ConfigureVerticalScroll()
+    {
+        var channelHeight = _epgChannelRows.Height;
+        var programsHeight = _epgProgramRows.Height;
+        var contentHeight = Math.Max(channelHeight, programsHeight);
+        var viewportHeight = Math.Max(1, _epgTimelineScroll.ClientSize.Height);
+        var maxOffset = Math.Max(0, contentHeight - viewportHeight);
+
+        _epgVerticalScroll.Visible = maxOffset > 0;
+        _epgVerticalScroll.LargeChange = viewportHeight;
+        _epgVerticalScroll.SmallChange = 24;
+        _epgVerticalScroll.Maximum = maxOffset + _epgVerticalScroll.LargeChange - 1;
+        var safeValue = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value));
+        _epgVerticalScroll.Value = safeValue;
+        ApplyVerticalScroll();
+    }
+
+    private void ApplyVerticalScroll()
+    {
+        var y = -_epgVerticalScroll.Value;
+        _epgChannelRows.Top = y;
+        _epgProgramRows.Top = y;
+    }
+
+    private void HandleFavoritesMouseWheel(object? sender, MouseEventArgs e)
+    {
+        if (!_epgVerticalScroll.Visible)
+        {
+            return;
+        }
+
+        var maxOffset = Math.Max(0, _epgVerticalScroll.Maximum - _epgVerticalScroll.LargeChange + 1);
+        var delta = e.Delta > 0 ? -_epgVerticalScroll.SmallChange : _epgVerticalScroll.SmallChange;
+        var next = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value + delta));
+        _epgVerticalScroll.Value = next;
+        ApplyVerticalScroll();
     }
 
     private async Task DownloadSelectedAsync()
