@@ -19,11 +19,12 @@ public sealed class MainForm : Form
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
-    private readonly ToolStripMenuItem _refreshPlaylistButton = new("Refresh playliste");
-    private readonly ToolStripMenuItem _refreshEpgButton = new("Refresh EPG");
-    private readonly ToolStripMenuItem _epgTimeMinusButton = new("EPG tid -1 time");
-    private readonly ToolStripMenuItem _epgTimePlusButton = new("EPG tid +1 time");
-    private readonly ToolStripMenuItem _epgTimeInfoButton = new("EPG forskydning: 0 t");
+    private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
+    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
+    private readonly ToolStripMenuItem _refreshPlaylistDailyButton = new("Refresh hver 24 timer");
+    private readonly ToolStripMenuItem _refreshEpgMenu = new("Refresh EPG");
+    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
+    private readonly ToolStripMenuItem _refreshEpgDailyButton = new("Refresh hver 24 timer");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -54,6 +55,8 @@ public sealed class MainForm : Form
     private readonly FlowLayoutPanel _epgProgramRows = new();
     private readonly HScrollBar _epgHorizontalScroll = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
+    private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
+    private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -94,6 +97,7 @@ public sealed class MainForm : Form
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 2;
     private PlaylistItem? _selectedFavoriteTimelineItem;
+    private readonly Label _developerLabel = new();
 
     public MainForm()
     {
@@ -130,15 +134,27 @@ public sealed class MainForm : Form
         _layout.Panel1.Controls.Add(_tabs);
         _layout.Panel2.Controls.Add(_videoHost);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         root.Controls.Add(_menu, 0, 0);
         root.Controls.Add(BuildSearchBar(), 0, 1);
         root.Controls.Add(_layout, 0, 2);
+        root.Controls.Add(BuildFooter(), 0, 3);
 
         Controls.Add(root);
+    }
+
+    private Control BuildFooter()
+    {
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 10, 2) };
+        _developerLabel.Dock = DockStyle.Fill;
+        _developerLabel.TextAlign = ContentAlignment.MiddleRight;
+        _developerLabel.Text = "Udviklet af Lars Gade";
+        panel.Controls.Add(_developerLabel);
+        return panel;
     }
 
     private Control BuildSearchBar()
@@ -227,11 +243,17 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.Fill;
 
         _credentialsButton.Click += async (_, _) => await EditCredentialsAsync();
-        _refreshPlaylistButton.Click += async (_, _) => await RefreshAsync();
-        _refreshEpgButton.Click += async (_, _) => await RefreshEpgAsync();
-        _epgTimeMinusButton.Click += async (_, _) => await AdjustEpgTimeAsync(-1);
-        _epgTimePlusButton.Click += async (_, _) => await AdjustEpgTimeAsync(1);
-        _epgTimeInfoButton.Enabled = false;
+        _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
+        _refreshPlaylistDailyButton.CheckOnClick = true;
+        _refreshPlaylistDailyButton.CheckedChanged += (_, _) => _playlistRefreshTimer.Enabled = _refreshPlaylistDailyButton.Checked;
+        _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistNowButton);
+        _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistDailyButton);
+
+        _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
+        _refreshEpgDailyButton.CheckOnClick = true;
+        _refreshEpgDailyButton.CheckedChanged += (_, _) => _epgRefreshTimer.Enabled = _refreshEpgDailyButton.Checked;
+        _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
+        _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _darkModeButton.CheckOnClick = true;
         _darkModeButton.CheckedChanged += (_, _) =>
@@ -254,11 +276,8 @@ public sealed class MainForm : Form
         _menu.Items.Add(_activeListLabel);
 
         _settingsMenu.DropDownItems.Add(_credentialsButton);
-        _settingsMenu.DropDownItems.Add(_refreshPlaylistButton);
-        _settingsMenu.DropDownItems.Add(_refreshEpgButton);
-        _settingsMenu.DropDownItems.Add(_epgTimeMinusButton);
-        _settingsMenu.DropDownItems.Add(_epgTimePlusButton);
-        _settingsMenu.DropDownItems.Add(_epgTimeInfoButton);
+        _settingsMenu.DropDownItems.Add(_refreshPlaylistMenu);
+        _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
@@ -267,12 +286,18 @@ public sealed class MainForm : Form
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
-        UpdateEpgTimeOffsetLabel();
+
+        _playlistRefreshTimer.Interval = 24 * 60 * 60 * 1000;
+        _playlistRefreshTimer.Tick += async (_, _) => await RefreshAsync();
+        _epgRefreshTimer.Interval = 24 * 60 * 60 * 1000;
+        _epgRefreshTimer.Tick += async (_, _) => await RefreshEpgAsync();
     }
 
     private void BuildTabs()
     {
         _tabs.Dock = DockStyle.Fill;
+        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        _tabs.DrawItem += DrawTabItem;
         _tabs.TabPages.Add(CreateListTab("Kanaler", _channelsList));
         _tabs.TabPages.Add(CreateListTab("Film", _moviesList));
         _tabs.TabPages.Add(CreateListTab("Serier", _seriesList));
@@ -316,6 +341,25 @@ public sealed class MainForm : Form
         _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoriteTimelineContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
+    }
+
+    private void DrawTabItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _tabs.TabPages.Count)
+        {
+            return;
+        }
+
+        var tabPage = _tabs.TabPages[e.Index];
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var back = _darkMode
+            ? (selected ? Color.FromArgb(61, 133, 224) : Color.FromArgb(33, 37, 43))
+            : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
+        var fore = _darkMode ? Color.White : SystemColors.ControlText;
+
+        using var bg = new SolidBrush(back);
+        e.Graphics.FillRectangle(bg, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, tabPage.Text, Font, e.Bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
     private void FavoritesGridMouseDown(object? sender, MouseEventArgs e)
@@ -596,21 +640,6 @@ public sealed class MainForm : Form
         await RefreshFavoritesGridAsync();
         UpdateEpgHeader();
         _statusLabel.Text = "EPG opdateret.";
-    }
-
-    private async Task AdjustEpgTimeAsync(int deltaHours)
-    {
-        _epgTimeOffsetHours += deltaHours;
-        UpdateEpgTimeOffsetLabel();
-        _epgCache.Clear();
-        await RefreshFavoritesGridAsync();
-        SaveState();
-    }
-
-    private void UpdateEpgTimeOffsetLabel()
-    {
-        var sign = _epgTimeOffsetHours >= 0 ? "+" : string.Empty;
-        _epgTimeInfoButton.Text = $"EPG forskydning: {sign}{_epgTimeOffsetHours} t";
     }
 
     private void UpdateEpgHeader()
@@ -1585,7 +1614,8 @@ public sealed class MainForm : Form
             _darkModeButton.Checked = _darkMode;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
             _epgTimeOffsetHours = state.EpgTimeOffsetHours;
-            UpdateEpgTimeOffsetLabel();
+            _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
+            _refreshEpgDailyButton.Checked = state.RefreshEpgEvery24Hours;
             UpdateStartupTabChecks();
 
             if (state.ActiveProfile is not null)
@@ -1626,6 +1656,8 @@ public sealed class MainForm : Form
                 DarkMode = _darkMode,
                 StartupTab = _startupTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
+                RefreshPlaylistEvery24Hours = _refreshPlaylistDailyButton.Checked,
+                RefreshEpgEvery24Hours = _refreshEpgDailyButton.Checked,
                 ActiveProfile = _activeProfile is null
                     ? null
                     : new SavedProfile
@@ -1725,6 +1757,8 @@ public sealed class MainForm : Form
         public bool DarkMode { get; set; }
         public string? StartupTab { get; set; }
         public int EpgTimeOffsetHours { get; set; }
+        public bool RefreshPlaylistEvery24Hours { get; set; }
+        public bool RefreshEpgEvery24Hours { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
     }
