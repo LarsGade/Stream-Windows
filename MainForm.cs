@@ -80,6 +80,8 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _favorites = [];
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
+    private readonly Dictionary<string, Image> _logoCache = [];
+    private readonly HttpClient _logoHttpClient = new();
     private bool _epgLoadedFromUrl;
 
     private Form? _fullscreenForm;
@@ -330,10 +332,20 @@ public sealed class MainForm : Form
         _favoritesGrid.RowHeadersVisible = false;
         _favoritesGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _favoritesGrid.MultiSelect = false;
+        var iconColumn = new DataGridViewImageColumn
+        {
+            Name = "icon",
+            HeaderText = "",
+            Width = 44,
+            ImageLayout = DataGridViewImageCellLayout.Zoom
+        };
+        _favoritesGrid.Columns.Add(iconColumn);
         _favoritesGrid.Columns.Add("name", "Kanal");
         _favoritesGrid.Columns.Add("epg", "EPG");
-        _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _favoritesGrid.Columns[2].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _favoritesGrid.RowTemplate.Height = 36;
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.CellClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
@@ -918,11 +930,39 @@ public sealed class MainForm : Form
                 epg = await GetEpgTextAsync(item.ItemId);
             }
 
-            var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
+            var logo = await GetLogoAsync(item.LogoUrl);
+            var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(logo, item.Name, epg)];
             row.Tag = item;
         }
 
         BuildEpgTimeline();
+    }
+
+    private async Task<Image?> GetLogoAsync(string? logoUrl)
+    {
+        if (string.IsNullOrWhiteSpace(logoUrl))
+        {
+            return null;
+        }
+
+        if (_logoCache.TryGetValue(logoUrl, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            var bytes = await _logoHttpClient.GetByteArrayAsync(logoUrl);
+            using var ms = new MemoryStream(bytes);
+            using var img = Image.FromStream(ms);
+            var sized = new Bitmap(img, new Size(28, 28));
+            _logoCache[logoUrl] = sized;
+            return sized;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task<string> GetEpgTextAsync(int streamId)
@@ -1756,6 +1796,11 @@ public sealed class MainForm : Form
         {
             _rendererDiscoverer?.Stop();
             _rendererDiscoverer?.Dispose();
+            _logoHttpClient.Dispose();
+            foreach (var image in _logoCache.Values)
+            {
+                image.Dispose();
+            }
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
