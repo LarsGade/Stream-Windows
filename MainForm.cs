@@ -43,6 +43,7 @@ public sealed class MainForm : Form
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
+    private readonly Button _stopCastButton = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -65,6 +66,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "IPTV Player";
+        AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1280;
         Height = 820;
         MinimumSize = new Size(1000, 680);
@@ -97,7 +99,7 @@ public sealed class MainForm : Form
         _layout.Panel2.Controls.Add(_videoHost);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.Controls.Add(_menu, 0, 0);
         root.Controls.Add(_layout, 0, 1);
@@ -233,13 +235,14 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 36;
+        _playerControls.Height = 44;
+        _playerControls.Padding = new Padding(4);
 
         var controlsLayout = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            WrapContents = true,
             AutoScroll = true
         };
 
@@ -261,7 +264,15 @@ public sealed class MainForm : Form
         _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
 
         _castButton.Text = "Cast";
+        _castButton.AutoSize = true;
         _castButton.Click += (_, _) => ApplySelectedRenderer();
+
+        _stopCastButton.Text = "Stop cast";
+        _stopCastButton.AutoSize = true;
+        _stopCastButton.Click += (_, _) => StopCasting();
+
+        _playPauseButton.AutoSize = true;
+        _fullscreenButton.AutoSize = true;
 
         controlsLayout.Controls.Add(new Label { Text = "Undertekster", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_subtitleCombo);
@@ -270,6 +281,7 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(new Label { Text = "Cast", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_castCombo);
         controlsLayout.Controls.Add(_castButton);
+        controlsLayout.Controls.Add(_stopCastButton);
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
 
@@ -752,16 +764,35 @@ public sealed class MainForm : Form
         }
     }
 
+    private void StopCasting()
+    {
+        _mediaPlayer.SetRenderer(null);
+        _statusLabel.Text = "Cast stoppet.";
+    }
+
     private void ApplyTheme()
     {
-        var back = _darkMode ? Color.FromArgb(34, 34, 34) : SystemColors.Control;
-        var fore = _darkMode ? Color.WhiteSmoke : SystemColors.ControlText;
+        var back = _darkMode ? Color.FromArgb(26, 28, 32) : SystemColors.Control;
+        var fore = _darkMode ? Color.FromArgb(232, 234, 237) : SystemColors.ControlText;
 
         BackColor = back;
         ForeColor = fore;
         ApplyThemeRecursive(this, back, fore);
-        _menu.BackColor = _darkMode ? Color.FromArgb(45, 45, 45) : SystemColors.Control;
+        _menu.BackColor = _darkMode ? Color.FromArgb(33, 37, 43) : SystemColors.Control;
         _menu.ForeColor = fore;
+        _menu.Renderer = _darkMode
+            ? new ToolStripProfessionalRenderer(new DarkColorTable())
+            : new ToolStripProfessionalRenderer();
+
+        _favoritesGrid.EnableHeadersVisualStyles = false;
+        _favoritesGrid.BackgroundColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
+        _favoritesGrid.GridColor = _darkMode ? Color.FromArgb(60, 63, 68) : Color.Gainsboro;
+        _favoritesGrid.ColumnHeadersDefaultCellStyle.BackColor = _darkMode ? Color.FromArgb(45, 49, 56) : SystemColors.Control;
+        _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
+        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
+        _favoritesGrid.DefaultCellStyle.ForeColor = fore;
+        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? Color.FromArgb(61, 133, 224) : SystemColors.Highlight;
+        _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
     }
 
     private void LoadState()
@@ -852,7 +883,9 @@ public sealed class MainForm : Form
             {
                 b.UseVisualStyleBackColor = false;
                 b.FlatStyle = FlatStyle.Flat;
-                b.BackColor = _darkMode ? Color.FromArgb(60, 60, 60) : SystemColors.ControlLight;
+                b.FlatAppearance.BorderSize = 1;
+                b.FlatAppearance.BorderColor = _darkMode ? Color.FromArgb(75, 79, 85) : Color.Silver;
+                b.BackColor = _darkMode ? Color.FromArgb(48, 52, 58) : SystemColors.ControlLight;
                 b.ForeColor = fore;
             }
             else if (c is TextBox or ListBox or ComboBox or TabPage or DataGridView)
@@ -876,6 +909,7 @@ public sealed class MainForm : Form
         _refreshButton.Enabled = !loading;
         _favoriteButton.Enabled = !loading;
         _downloadButton.Enabled = !loading;
+        _stopCastButton.Enabled = !loading;
         Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
@@ -926,6 +960,17 @@ public sealed class MainForm : Form
         public int Id { get; } = id;
         public string Name { get; } = string.IsNullOrWhiteSpace(name) ? $"Spor {id}" : name;
         public override string ToString() => Name;
+    }
+
+    private sealed class DarkColorTable : ProfessionalColorTable
+    {
+        public override Color MenuItemSelected => Color.FromArgb(61, 133, 224);
+        public override Color MenuItemBorder => Color.FromArgb(61, 133, 224);
+        public override Color MenuBorder => Color.FromArgb(60, 63, 68);
+        public override Color ToolStripDropDownBackground => Color.FromArgb(33, 37, 43);
+        public override Color ImageMarginGradientBegin => Color.FromArgb(33, 37, 43);
+        public override Color ImageMarginGradientMiddle => Color.FromArgb(33, 37, 43);
+        public override Color ImageMarginGradientEnd => Color.FromArgb(33, 37, 43);
     }
 
     private sealed class CredentialsDialog : Form

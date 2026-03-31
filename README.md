@@ -14,11 +14,13 @@ Windows IPTV app med Xtream credentials og LibVLC.
   - pause/play
   - fuld skærm
   - cast til Chromecast (når enhed findes)
+  - stop cast
 - Højreklik på en kanal for at tilføje til favoritter
 - Højreklik på film/serie for at downloade
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode og favoritter) ved lukning og gendannes ved næste start
+- Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
 
 ## Krav
 
