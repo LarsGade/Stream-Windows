@@ -493,7 +493,7 @@ public sealed class MainForm : Form
         _statusLabel.Text = "Indtast credentials i menuen for at starte.";
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-        _mediaPlayer.Playing += (_, _) => BeginInvoke(new Action(async () => await RefreshPlayerTracksAsync()));
+        _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () => await RefreshPlayerTracksAsync());
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
@@ -564,7 +564,7 @@ public sealed class MainForm : Form
             // No vertical now-line; current program is highlighted in row boxes.
         };
         _epgTimelineContent.Dock = DockStyle.None;
-        _epgTimelineContent.AutoSize = true;
+        _epgTimelineContent.AutoSize = false;
         _epgTimelineContent.ColumnCount = 1;
         _epgTimelineContent.RowCount = 1;
         _epgTimelineContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -787,6 +787,13 @@ public sealed class MainForm : Form
         try
         {
             using var media = new Media(_libVlc, new Uri(playable.Url));
+            if (_volumeSlider.Value <= 0)
+            {
+                _volumeSlider.Value = 80;
+            }
+            _mediaPlayer.Volume = _volumeSlider.Value;
+            _muteCheckBox.Checked = false;
+            _mediaPlayer.Mute = false;
             _mediaPlayer.Play(media);
             _statusLabel.Text = $"Afspiller: {playable.Name}";
         }
@@ -1212,6 +1219,7 @@ public sealed class MainForm : Form
         _epgProgramRows.Width = axisWidth;
         _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
         _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
+        _epgTimelineContent.Height = _epgVisibleRowCount * rowHeight;
         _epgTimelineContent.Width = axisWidth + 20;
         ConfigureTimelineScrollBar(axisWidth, true);
         ConfigureVerticalScroll();
@@ -1321,7 +1329,17 @@ public sealed class MainForm : Form
     {
         var y = -_epgVerticalScroll.Value;
         _epgChannelRows.Top = y;
-        _epgProgramRows.Top = y;
+        _epgTimelineContent.Top = y;
+    }
+
+    private void BeginInvokeIfReady(Action action)
+    {
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
+        BeginInvoke(action);
     }
 
     private void HandleFavoritesMouseWheel(object? sender, MouseEventArgs e)
@@ -1562,7 +1580,7 @@ public sealed class MainForm : Form
         try
         {
             _rendererDiscoverer = new RendererDiscoverer(_libVlc, "microdns_renderer");
-            _rendererDiscoverer.ItemAdded += (_, item) => BeginInvoke(new Action(() =>
+            _rendererDiscoverer.ItemAdded += (_, item) => BeginInvokeIfReady(() =>
             {
                 var renderer = item.RendererItem;
                 if (renderer is null)
@@ -1574,7 +1592,7 @@ public sealed class MainForm : Form
                 {
                     _renderers[renderer.Name] = renderer;
                 }
-            }));
+            });
             _rendererDiscoverer.Start();
         }
         catch
