@@ -55,6 +55,8 @@ public sealed class MainForm : Form
     private readonly FlowLayoutPanel _epgProgramRows = new();
     private readonly HScrollBar _epgHorizontalScroll = new();
     private readonly VScrollBar _epgVerticalScroll = new();
+    private readonly Button _epgBackButton = new();
+    private readonly Button _epgForwardButton = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
@@ -511,17 +513,26 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(4, 2, 4, 2) };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(4, 2, 4, 2) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _epgBackButton.Text = "◀";
+        _epgBackButton.Dock = DockStyle.Fill;
+        _epgBackButton.Click += (_, _) => ScrollTimelineByMinutes(-30);
+        _epgForwardButton.Text = "▶";
+        _epgForwardButton.Dock = DockStyle.Fill;
+        _epgForwardButton.Click += (_, _) => ScrollTimelineByMinutes(30);
 
         header.Controls.Add(_epgWindowLabel, 0, 0);
+        header.Controls.Add(_epgBackButton, 1, 0);
+        header.Controls.Add(_epgForwardButton, 2, 0);
 
-        var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 2 };
+        var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 2 };
         epgBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        epgBody.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
         epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
         epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
@@ -562,9 +573,6 @@ public sealed class MainForm : Form
 
         _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 0);
         _epgTimelineScroll.Controls.Add(_epgTimelineContent);
-        _epgHorizontalScroll.Dock = DockStyle.Fill;
-        _epgHorizontalScroll.Minimum = 0;
-        _epgHorizontalScroll.Scroll += (_, _) => ApplyTimelineScroll();
         _epgVerticalScroll.Dock = DockStyle.Fill;
         _epgVerticalScroll.Minimum = 0;
         _epgVerticalScroll.Visible = false;
@@ -580,7 +588,6 @@ public sealed class MainForm : Form
         epgBody.Controls.Add(_epgChannelsPanel, 0, 0);
         epgBody.Controls.Add(_epgTimelineScroll, 1, 0);
         epgBody.Controls.Add(_epgVerticalScroll, 2, 0);
-        epgBody.Controls.Add(_epgHorizontalScroll, 1, 1);
 
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(epgBody, 0, 1);
@@ -1255,6 +1262,8 @@ public sealed class MainForm : Form
 
         _epgHorizontalScroll.Value = previous;
         ApplyTimelineScroll();
+        _epgBackButton.Enabled = previous > 0;
+        _epgForwardButton.Enabled = previous < maxOffset;
     }
 
     private void ApplyTimelineScroll()
@@ -1262,6 +1271,24 @@ public sealed class MainForm : Form
         var x = -_epgHorizontalScroll.Value;
         _epgTimelineContent.Left = x;
         _epgTimelineScroll.Invalidate();
+    }
+
+    private void ScrollTimelineByMinutes(int minutes)
+    {
+        var viewport = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+        var maxOffset = Math.Max(0, _epgTimelineContent.Width - viewport);
+        var step = Math.Max(20, Math.Abs(minutes) * _epgPixelsPerMinute);
+        var delta = minutes < 0 ? -step : step;
+        var next = Math.Max(0, Math.Min(maxOffset, _epgHorizontalScroll.Value + delta));
+        if (next == _epgHorizontalScroll.Value)
+        {
+            return;
+        }
+
+        _epgHorizontalScroll.Value = next;
+        ApplyTimelineScroll();
+        _epgBackButton.Enabled = next > 0;
+        _epgForwardButton.Enabled = next < maxOffset;
     }
 
     private void ConfigureVerticalScroll()
