@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace IPTVPlayer;
+
+public sealed record XtreamCatalog(
+    IReadOnlyList<PlaylistItem> LiveChannels,
+    IReadOnlyList<PlaylistItem> Movies,
+    IReadOnlyList<PlaylistItem> Series);
+
+public static class XtreamClient
+{
+    public static async Task<XtreamCatalog> LoadCatalogAsync(
+        string serverUrl,
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = serverUrl.Trim().TrimEnd('/');
+
+        using var httpClient = new HttpClient();
+
+        var live = await LoadLiveAsync(httpClient, baseUrl, username, password, cancellationToken);
+        var movies = await LoadMoviesAsync(httpClient, baseUrl, username, password, cancellationToken);
+        var series = await LoadSeriesAsync(httpClient, baseUrl, username, password, cancellationToken);
+
+        return new XtreamCatalog(live, movies, series);
+    }
+
+    public static async Task<PlaylistItem?> ResolveFirstSeriesEpisodeAsync(
+        string serverUrl,
+        string username,
+        string password,
+        PlaylistItem seriesItem,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = serverUrl.Trim().TrimEnd('/');
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
+
+        using var httpClient = new HttpClient();
+        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var info = JsonSerializer.Deserialize<SeriesInfoResponse>(json, JsonOptions);
+        if (info?.Episodes is null || info.Episodes.Count == 0)
+        {
+            return null;
+        }
+
+        var firstEpisode = info.Episodes
+            .OrderBy(kvp => kvp.Key)
+            .SelectMany(kvp => kvp.Value)
+            .FirstOrDefault(e => e.Id > 0);
+
+        if (firstEpisode is null)
+        {
+            return null;
+        }
+
+        var extension = string.IsNullOrWhiteSpace(firstEpisode.ContainerExtension) ? "mp4" : firstEpisode.ContainerExtension!;
+        var episodeUrl = $"{baseUrl}/series/{username}/{password}/{firstEpisode.Id}.{extension}";
+
+        return new PlaylistItem(
+            $"{seriesItem.Name} - {firstEpisode.Title ?? "Episode"}",
+            episodeUrl,
+            PlaylistItemType.Series,
+            firstEpisode.Id,
+            extension);
+    }
+
+    private static async Task<IReadOnlyList<PlaylistItem>> LoadLiveAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
+    {
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_live_streams";
+        using var response = await client.GetAsync(apiUrl, ct);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(ct);
+        var streams = JsonSerializer.Deserialize<List<LiveDto>>(json, JsonOptions) ?? [];
+
+        return streams
+            .Where(s => s.StreamId > 0)
+            .Select(s => new PlaylistItem(
+                string.IsNullOrWhiteSpace(s.Name) ? $"Kanal {s.StreamId}" : s.Name!,
+                $"{baseUrl}/live/{username}/{password}/{s.StreamId}.ts",
+                PlaylistItemType.Live,
+                s.StreamId,
+                "ts"))
+            .OrderBy(s => s.Name)
+            .ToList();
+    }
+
+    private static async Task<IReadOnlyList<PlaylistItem>> LoadMoviesAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
+    {
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_vod_streams";
+        using var response = await client.GetAsync(apiUrl, ct);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(ct);
+        var streams = JsonSerializer.Deserialize<List<MovieDto>>(json, JsonOptions) ?? [];
+
+        return streams
+            .Where(s => s.StreamId > 0)
+            .Select(s =>
+            {
+                var ext = string.IsNullOrWhiteSpace(s.ContainerExtension) ? "mp4" : s.ContainerExtension!;
+                return new PlaylistItem(
+                    string.IsNullOrWhiteSpace(s.Name) ? $"Film {s.StreamId}" : s.Name!,
+                    $"{baseUrl}/movie/{username}/{password}/{s.StreamId}.{ext}",
+                    PlaylistItemType.Movie,
+                    s.StreamId,
+                    ext);
+            })
+            .OrderBy(s => s.Name)
+            .ToList();
+    }
+
+    private static async Task<IReadOnlyList<PlaylistItem>> LoadSeriesAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
+    {
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series";
+        using var response = await client.GetAsync(apiUrl, ct);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(ct);
+        var streams = JsonSerializer.Deserialize<List<SeriesDto>>(json, JsonOptions) ?? [];
+
+        return streams
+            .Where(s => s.SeriesId > 0)
+            .Select(s => new PlaylistItem(
+                string.IsNullOrWhiteSpace(s.Name) ? $"Serie {s.SeriesId}" : s.Name!,
+                string.Empty,
+                PlaylistItemType.Series,
+                s.SeriesId))
+            .OrderBy(s => s.Name)
+            .ToList();
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed class LiveDto
+    {
+        [JsonPropertyName("name")] public string? Name { get; set; }
+        [JsonPropertyName("stream_id")] public int StreamId { get; set; }
+    }
+
+    private sealed class MovieDto
+    {
+        [JsonPropertyName("name")] public string? Name { get; set; }
+        [JsonPropertyName("stream_id")] public int StreamId { get; set; }
+        [JsonPropertyName("container_extension")] public string? ContainerExtension { get; set; }
+    }
+
+    private sealed class SeriesDto
+    {
+        [JsonPropertyName("name")] public string? Name { get; set; }
+        [JsonPropertyName("series_id")] public int SeriesId { get; set; }
+    }
+
+    private sealed class SeriesInfoResponse
+    {
+        [JsonPropertyName("episodes")]
+        public Dictionary<string, List<SeriesEpisode>>? Episodes { get; set; }
+    }
+
+    private sealed class SeriesEpisode
+    {
+        [JsonPropertyName("id")] public int Id { get; set; }
+        [JsonPropertyName("title")] public string? Title { get; set; }
+        [JsonPropertyName("container_extension")] public string? ContainerExtension { get; set; }
+    }
+}
