@@ -21,6 +21,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
     private readonly ToolStripMenuItem _refreshPlaylistButton = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshEpgButton = new("Refresh EPG");
+    private readonly ToolStripMenuItem _epgTimeMinusButton = new("EPG tid -1 time");
+    private readonly ToolStripMenuItem _epgTimePlusButton = new("EPG tid +1 time");
+    private readonly ToolStripMenuItem _epgTimeInfoButton = new("EPG forskydning: 0 t");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -83,6 +86,7 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private RendererDiscoverer? _rendererDiscoverer;
     private int _epgOffsetDays;
+    private int _epgTimeOffsetHours;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
@@ -218,6 +222,9 @@ public sealed class MainForm : Form
         _credentialsButton.Click += async (_, _) => await EditCredentialsAsync();
         _refreshPlaylistButton.Click += async (_, _) => await RefreshAsync();
         _refreshEpgButton.Click += async (_, _) => await RefreshEpgAsync();
+        _epgTimeMinusButton.Click += async (_, _) => await AdjustEpgTimeAsync(-1);
+        _epgTimePlusButton.Click += async (_, _) => await AdjustEpgTimeAsync(1);
+        _epgTimeInfoButton.Enabled = false;
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _darkModeButton.CheckOnClick = true;
         _darkModeButton.CheckedChanged += (_, _) =>
@@ -242,6 +249,9 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshPlaylistButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgButton);
+        _settingsMenu.DropDownItems.Add(_epgTimeMinusButton);
+        _settingsMenu.DropDownItems.Add(_epgTimePlusButton);
+        _settingsMenu.DropDownItems.Add(_epgTimeInfoButton);
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
@@ -250,6 +260,7 @@ public sealed class MainForm : Form
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
+        UpdateEpgTimeOffsetLabel();
     }
 
     private void BuildTabs()
@@ -469,7 +480,7 @@ public sealed class MainForm : Form
             var nowX = _epgNowLineX + (int)Math.Round(nowOffsetMinutes * _epgPixelsPerMinute);
             var x = nowX + _epgTimelineScroll.AutoScrollPosition.X;
             using var pen = new Pen(Color.Red, 2);
-            e.Graphics.DrawLine(pen, x, 30, x, _epgTimelineScroll.Height);
+            e.Graphics.DrawLine(pen, x, 0, x, _epgTimelineScroll.Height);
         };
         _epgTimelineContent.Dock = DockStyle.Top;
         _epgTimelineContent.AutoSize = true;
@@ -572,6 +583,21 @@ public sealed class MainForm : Form
         await RefreshFavoritesGridAsync();
         UpdateEpgHeader();
         _statusLabel.Text = "EPG opdateret.";
+    }
+
+    private async Task AdjustEpgTimeAsync(int deltaHours)
+    {
+        _epgTimeOffsetHours += deltaHours;
+        UpdateEpgTimeOffsetLabel();
+        _epgCache.Clear();
+        await RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private void UpdateEpgTimeOffsetLabel()
+    {
+        var sign = _epgTimeOffsetHours >= 0 ? "+" : string.Empty;
+        _epgTimeInfoButton.Text = $"EPG forskydning: {sign}{_epgTimeOffsetHours} t";
     }
 
     private void UpdateEpgHeader()
@@ -882,15 +908,17 @@ public sealed class MainForm : Form
 
         var targetDate = DateTime.UtcNow.Date.AddDays(_epgOffsetDays);
         var entry = entries
-            .FirstOrDefault(x => x.StartUtc.Date == targetDate)
-            ?? entries.FirstOrDefault(x => x.StartUtc.Date >= targetDate);
+            .FirstOrDefault(x => x.StartUtc.AddHours(_epgTimeOffsetHours).Date == targetDate)
+            ?? entries.FirstOrDefault(x => x.StartUtc.AddHours(_epgTimeOffsetHours).Date >= targetDate);
 
         if (entry is null)
         {
             return "Ingen EPG";
         }
 
-        var epg = $"{entry.StartUtc.ToLocalTime():HH:mm}-{entry.EndUtc.ToLocalTime():HH:mm} {entry.Title}";
+        var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
+        var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
+        var epg = $"{adjustedStart.ToLocalTime():HH:mm}-{adjustedEnd.ToLocalTime():HH:mm} {entry.Title}";
         _epgCache[cacheKey] = epg;
         return epg;
     }
@@ -1062,7 +1090,7 @@ public sealed class MainForm : Form
             rowHost.Controls.Add(channelLabel);
 
             var dayEntries = entries
-                .Where(x => x.EndUtc > windowStartUtc && x.StartUtc < windowEndUtc)
+                .Where(x => x.EndUtc.AddHours(_epgTimeOffsetHours) > windowStartUtc && x.StartUtc.AddHours(_epgTimeOffsetHours) < windowEndUtc)
                 .OrderBy(x => x.StartUtc)
                 .ToList();
 
@@ -1076,8 +1104,10 @@ public sealed class MainForm : Form
             var currentX = 0;
             foreach (var entry in dayEntries)
             {
-                var clippedStart = entry.StartUtc < windowStartUtc ? windowStartUtc : entry.StartUtc;
-                var clippedEnd = entry.EndUtc > windowEndUtc ? windowEndUtc : entry.EndUtc;
+                var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
+                var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
+                var clippedStart = adjustedStart < windowStartUtc ? windowStartUtc : adjustedStart;
+                var clippedEnd = adjustedEnd > windowEndUtc ? windowEndUtc : adjustedEnd;
                 var startMinutes = Math.Max(0, (int)Math.Round((clippedStart - windowStartUtc).TotalMinutes));
                 var endMinutes = Math.Min(windowMinutes, (int)Math.Round((clippedEnd - windowStartUtc).TotalMinutes));
                 var gap = Math.Max(0, (startMinutes * _epgPixelsPerMinute) - currentX);
@@ -1099,7 +1129,7 @@ public sealed class MainForm : Form
                 var text = new Label
                 {
                     Dock = DockStyle.Fill,
-                    Text = $"{entry.StartUtc.ToLocalTime():HH:mm}-{entry.EndUtc.ToLocalTime():HH:mm} {entry.Title}",
+                    Text = $"{adjustedStart.ToLocalTime():HH:mm}-{adjustedEnd.ToLocalTime():HH:mm} {entry.Title}",
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
@@ -1298,8 +1328,27 @@ public sealed class MainForm : Form
             return false;
         }
 
+        var timestamp = input[..14];
+        string? zone = null;
+        if (input.Length >= 19 && (input[15] == '+' || input[15] == '-'))
+        {
+            var rawZone = input.Substring(15, 5);
+            zone = $"{rawZone[..3]}:{rawZone[3..]}";
+        }
+
+        if (zone is not null && DateTimeOffset.TryParseExact(
+                $"{timestamp} {zone}",
+                "yyyyMMddHHmmss zzz",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var dto))
+        {
+            utc = dto.UtcDateTime;
+            return true;
+        }
+
         if (!DateTime.TryParseExact(
-                input[..14],
+                timestamp,
                 "yyyyMMddHHmmss",
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
@@ -1483,6 +1532,8 @@ public sealed class MainForm : Form
             _darkMode = state.DarkMode;
             _darkModeButton.Checked = _darkMode;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
+            _epgTimeOffsetHours = state.EpgTimeOffsetHours;
+            UpdateEpgTimeOffsetLabel();
             UpdateStartupTabChecks();
 
             if (state.ActiveProfile is not null)
@@ -1522,6 +1573,7 @@ public sealed class MainForm : Form
             {
                 DarkMode = _darkMode,
                 StartupTab = _startupTab,
+                EpgTimeOffsetHours = _epgTimeOffsetHours,
                 ActiveProfile = _activeProfile is null
                     ? null
                     : new SavedProfile
@@ -1620,6 +1672,7 @@ public sealed class MainForm : Form
     {
         public bool DarkMode { get; set; }
         public string? StartupTab { get; set; }
+        public int EpgTimeOffsetHours { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
     }

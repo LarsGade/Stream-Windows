@@ -6,6 +6,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 
 - Menulinjen i toppen har én samlet fane: **Indstillinger**
 - Under **Indstillinger** findes: Credentials, **Refresh playliste**, **Refresh EPG**, valg af startfane, Dark mode og Skjul/vis sidebjælke
+- Under **Indstillinger** kan EPG-tiden også justeres med `EPG tid -1 time` / `EPG tid +1 time`
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
 - Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
