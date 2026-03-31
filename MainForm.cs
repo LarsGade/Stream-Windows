@@ -88,7 +88,6 @@ public sealed class MainForm : Form
     private string _startupTab = "Kanaler";
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private RendererDiscoverer? _rendererDiscoverer;
-    private int _epgOffsetDays;
     private int _epgTimeOffsetHours;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
@@ -838,7 +837,6 @@ public sealed class MainForm : Form
 
         _favorites.RemoveAt(index);
         _selectedFavoriteTimelineItem = null;
-        _epgChannelRows.Controls.Add(new Panel { Width = channelLabelWidth, Height = 34, Margin = new Padding(0) });
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -915,7 +913,7 @@ public sealed class MainForm : Form
             return string.Empty;
         }
 
-        var cacheKey = $"{streamId}:{_epgOffsetDays}";
+        var cacheKey = $"{streamId}";
         if (_epgCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -938,7 +936,7 @@ public sealed class MainForm : Form
             return "Ingen EPG";
         }
 
-        var targetDate = DateTime.UtcNow.Date.AddDays(_epgOffsetDays);
+        var targetDate = DateTime.UtcNow.Date;
         var entry = entries
             .FirstOrDefault(x => x.StartUtc.AddHours(_epgTimeOffsetHours).Date == targetDate)
             ?? entries.FirstOrDefault(x => x.StartUtc.AddHours(_epgTimeOffsetHours).Date >= targetDate);
