@@ -28,6 +28,8 @@ public sealed class MainForm : Form
     private readonly ListBox _moviesList = new();
     private readonly ListBox _seriesList = new();
     private readonly DataGridView _favoritesGrid = new();
+    private readonly ContextMenuStrip _channelContextMenu = new();
+    private readonly ContextMenuStrip _downloadContextMenu = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -159,6 +161,13 @@ public sealed class MainForm : Form
             list.DoubleClick += async (_, _) => await PlaySelectedAsync();
         }
 
+        _channelContextMenu.Items.Add("Tilføj til favoritter", null, (_, _) => AddSelectedToFavorites());
+        _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
+
+        AttachRightClickMenu(_channelsList, _channelContextMenu);
+        AttachRightClickMenu(_moviesList, _downloadContextMenu);
+        AttachRightClickMenu(_seriesList, _downloadContextMenu);
+
         _favoritesGrid.Dock = DockStyle.Fill;
         _favoritesGrid.AllowUserToAddRows = false;
         _favoritesGrid.RowHeadersVisible = false;
@@ -169,6 +178,24 @@ public sealed class MainForm : Form
         _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
+    }
+
+    private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
+    {
+        list.ContextMenuStrip = menu;
+        list.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right)
+            {
+                return;
+            }
+
+            var index = list.IndexFromPoint(e.Location);
+            if (index >= 0)
+            {
+                list.SelectedIndex = index;
+            }
+        };
     }
 
     private void BuildVideoPanel()
