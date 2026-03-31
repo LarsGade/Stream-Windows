@@ -44,7 +44,7 @@ public sealed class MainForm : Form
     private readonly Label _clockLabel = new();
     private readonly Button _epgPrevButton = new();
     private readonly Button _epgNextButton = new();
-    private readonly Timer _clockTimer = new();
+    private readonly System.Windows.Forms.Timer _clockTimer = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
