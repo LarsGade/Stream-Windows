@@ -14,14 +14,15 @@ Windows IPTV app med Xtream credentials og LibVLC.
   - fuld skærm
   - cast (vælg casting-enhed ved klik på Cast-knappen)
   - lydstyrke-skyder + mute
-  - valg af undertekster (film/serier)
-  - valg af lydspor (standard lydspor vælges automatisk)
+  - knap til undertekster (viser muligheder ved klik)
+  - knap til lydspor (viser muligheder ved klik)
 - Højreklik på en kanal for at tilføje til favoritter
 - Højreklik på film/serie for at downloade
 - På Favoritter kan man højreklikke og: Omdøb, Flyt op, Flyt ned
 - På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
 - På Favoritter kan man bladre EPG frem/tilbage og se klokkeslæt i toppen
+- Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser

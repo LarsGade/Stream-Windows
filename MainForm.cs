@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Xml.Linq;
 
 namespace IPTVPlayer;
 
@@ -50,8 +51,8 @@ public sealed class MainForm : Form
     private readonly VideoView _videoView = new();
     private readonly Label _statusLabel = new();
     private readonly Panel _playerControls = new();
-    private readonly ComboBox _subtitleCombo = new();
-    private readonly ComboBox _audioCombo = new();
+    private readonly Button _subtitleButton = new();
+    private readonly Button _audioButton = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
@@ -67,6 +68,8 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _allSeries = [];
     private readonly List<PlaylistItem> _favorites = [];
     private readonly Dictionary<string, string> _epgCache = [];
+    private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
+    private bool _epgLoadedFromUrl;
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
@@ -77,6 +80,8 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private RendererDiscoverer? _rendererDiscoverer;
     private int _epgOffsetDays;
+    private List<TrackOption> _subtitleTracks = [];
+    private List<TrackOption> _audioTracks = [];
 
     public MainForm()
     {
@@ -333,13 +338,13 @@ public sealed class MainForm : Form
             AutoScroll = false
         };
 
-        _subtitleCombo.Width = 170;
-        _subtitleCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-        _subtitleCombo.SelectedIndexChanged += (_, _) => ApplySelectedSubtitleTrack();
+        _subtitleButton.Text = "Undertekster";
+        _subtitleButton.AutoSize = true;
+        _subtitleButton.Click += (_, _) => ShowSubtitleMenu();
 
-        _audioCombo.Width = 170;
-        _audioCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-        _audioCombo.SelectedIndexChanged += (_, _) => ApplySelectedAudioTrack();
+        _audioButton.Text = "Lydspor";
+        _audioButton.AutoSize = true;
+        _audioButton.Click += (_, _) => ShowAudioMenu();
 
         _playPauseButton.Text = "Pause/Play";
         _playPauseButton.Click += (_, _) => TogglePlayPause();
@@ -377,10 +382,8 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_volumeSlider);
         controlsLayout.Controls.Add(_muteCheckBox);
-        controlsLayout.Controls.Add(new Label { Text = "Undertekster", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        controlsLayout.Controls.Add(_subtitleCombo);
-        controlsLayout.Controls.Add(new Label { Text = "Lydspor", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        controlsLayout.Controls.Add(_audioCombo);
+        controlsLayout.Controls.Add(_subtitleButton);
+        controlsLayout.Controls.Add(_audioButton);
 
         _playerControls.Controls.Add(controlsLayout);
 
@@ -483,8 +486,11 @@ public sealed class MainForm : Form
             return;
         }
 
-        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password);
+        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password, dialog.EpgUrl);
         _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
+        _epgLoadedFromUrl = false;
+        _epgEntriesByChannel.Clear();
+        _epgCache.Clear();
         await RefreshAsync();
         SaveState();
     }
@@ -529,6 +535,9 @@ public sealed class MainForm : Form
     private async Task RefreshEpgAsync()
     {
         _epgCache.Clear();
+        _epgEntriesByChannel.Clear();
+        _epgLoadedFromUrl = false;
+        await EnsureEpgLoadedAsync();
         await RefreshFavoritesGridAsync();
         UpdateEpgHeader();
         _statusLabel.Text = "EPG opdateret.";
@@ -800,28 +809,94 @@ public sealed class MainForm : Form
             return cached;
         }
 
+        await EnsureEpgLoadedAsync();
+        if (!_epgLoadedFromUrl)
+        {
+            return "Ingen EPG";
+        }
+
+        var channelId = _allChannels.FirstOrDefault(x => x.ItemId == streamId)?.EpgChannelId;
+        if (string.IsNullOrWhiteSpace(channelId))
+        {
+            return "Ingen EPG";
+        }
+
+        if (!_epgEntriesByChannel.TryGetValue(channelId, out var entries) || entries.Count == 0)
+        {
+            return "Ingen EPG";
+        }
+
+        var targetDate = DateTime.UtcNow.Date.AddDays(_epgOffsetDays);
+        var entry = entries
+            .FirstOrDefault(x => x.StartUtc.Date == targetDate)
+            ?? entries.FirstOrDefault(x => x.StartUtc.Date >= targetDate);
+
+        if (entry is null)
+        {
+            return "Ingen EPG";
+        }
+
+        var epg = entry.Title;
+        _epgCache[cacheKey] = epg;
+        return epg;
+    }
+
+    private async Task EnsureEpgLoadedAsync()
+    {
+        if (_activeProfile is null || _epgLoadedFromUrl)
+        {
+            return;
+        }
+
+        var epgUrl = _activeProfile.EpgUrl?.Trim();
+        if (string.IsNullOrWhiteSpace(epgUrl))
+        {
+            return;
+        }
+
         try
         {
-            var baseUrl = _activeProfile.ServerUrl.Trim().TrimEnd('/');
-            var url = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(_activeProfile.Username)}&password={Uri.EscapeDataString(_activeProfile.Password)}&action=get_short_epg&stream_id={streamId}&limit=20";
-
             using var client = new HttpClient();
-            var json = await client.GetStringAsync(url);
+            var xml = await client.GetStringAsync(epgUrl);
+            var doc = XDocument.Parse(xml);
 
-            var matches = System.Text.RegularExpressions.Regex.Matches(json, "\\\"title\\\"\\s*:\\s*\\\"(?<t>[^\\\"]*)\\\"");
-            if (matches.Count == 0)
+            _epgEntriesByChannel.Clear();
+            foreach (var programme in doc.Descendants("programme"))
             {
-                return "Ingen EPG";
+                var channel = programme.Attribute("channel")?.Value?.Trim();
+                var startRaw = programme.Attribute("start")?.Value;
+                var title = programme.Element("title")?.Value?.Trim();
+                if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(startRaw) || string.IsNullOrWhiteSpace(title))
+                {
+                    continue;
+                }
+
+                if (!TryParseXmltvTime(startRaw, out var startUtc))
+                {
+                    continue;
+                }
+
+                if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
+                {
+                    list = [];
+                    _epgEntriesByChannel[channel] = list;
+                }
+                list.Add(new EpgEntry(startUtc, title));
             }
 
-            var index = Math.Max(0, Math.Min(matches.Count - 1, Math.Abs(_epgOffsetDays)));
-            var epg = System.Net.WebUtility.HtmlDecode(matches[index].Groups["t"].Value);
-            _epgCache[cacheKey] = epg;
-            return epg;
+            foreach (var key in _epgEntriesByChannel.Keys.ToList())
+            {
+                _epgEntriesByChannel[key] = _epgEntriesByChannel[key]
+                    .OrderBy(x => x.StartUtc)
+                    .ToList();
+            }
+
+            _epgLoadedFromUrl = true;
         }
         catch
         {
-            return "Ingen EPG";
+            _epgLoadedFromUrl = false;
+            _epgEntriesByChannel.Clear();
         }
     }
 
@@ -937,51 +1012,77 @@ public sealed class MainForm : Form
         var subtitleTracks = _mediaPlayer.SpuDescription?.ToArray() ?? [];
         var audioTracks = _mediaPlayer.AudioTrackDescription?.ToArray() ?? [];
 
-        _subtitleCombo.Items.Clear();
-        _subtitleCombo.Items.Add(new TrackOption(-1, "Ingen"));
-        foreach (var track in subtitleTracks)
-        {
-            _subtitleCombo.Items.Add(new TrackOption(track.Id, track.Name));
-        }
-        _subtitleCombo.SelectedIndex = 0;
+        _subtitleTracks = [new TrackOption(-1, "Ingen"), .. subtitleTracks.Select(track => new TrackOption(track.Id, track.Name))];
+        _audioTracks = [.. audioTracks.Select(track => new TrackOption(track.Id, track.Name))];
+    }
 
-        _audioCombo.Items.Clear();
-        var currentAudioTrack = _mediaPlayer.AudioTrack;
-        foreach (var track in audioTracks)
+    private void ShowSubtitleMenu()
+    {
+        var menu = new ContextMenuStrip();
+        if (_subtitleTracks.Count == 0)
         {
-            _audioCombo.Items.Add(new TrackOption(track.Id, track.Name));
+            menu.Items.Add("Ingen undertekster fundet").Enabled = false;
         }
-
-        if (_audioCombo.Items.Count > 0)
+        else
         {
-            var index = 0;
-            for (var i = 0; i < _audioCombo.Items.Count; i++)
+            var currentSpu = _mediaPlayer.Spu;
+            foreach (var track in _subtitleTracks)
             {
-                if (_audioCombo.Items[i] is TrackOption option && option.Id == currentAudioTrack)
+                var item = menu.Items.Add(track.Name, null, (_, _) => _mediaPlayer.SetSpu(track.Id));
+                if (track.Id == currentSpu)
                 {
-                    index = i;
-                    break;
+                    item.Checked = true;
                 }
             }
-
-            _audioCombo.SelectedIndex = index;
         }
+
+        menu.Show(_subtitleButton, new Point(0, _subtitleButton.Height));
     }
 
-    private void ApplySelectedSubtitleTrack()
+    private void ShowAudioMenu()
     {
-        if (_subtitleCombo.SelectedItem is TrackOption selected)
+        var menu = new ContextMenuStrip();
+        if (_audioTracks.Count == 0)
         {
-            _mediaPlayer.SetSpu(selected.Id);
+            menu.Items.Add("Ingen lydspor fundet").Enabled = false;
         }
+        else
+        {
+            var currentAudioTrack = _mediaPlayer.AudioTrack;
+            foreach (var track in _audioTracks)
+            {
+                var item = menu.Items.Add(track.Name, null, (_, _) => _mediaPlayer.SetAudioTrack(track.Id));
+                if (track.Id == currentAudioTrack)
+                {
+                    item.Checked = true;
+                }
+            }
+        }
+
+        menu.Show(_audioButton, new Point(0, _audioButton.Height));
     }
 
-    private void ApplySelectedAudioTrack()
+    private static bool TryParseXmltvTime(string value, out DateTime utc)
     {
-        if (_audioCombo.SelectedItem is TrackOption selected)
+        utc = default;
+        var input = value.Trim();
+        if (input.Length < 14)
         {
-            _mediaPlayer.SetAudioTrack(selected.Id);
+            return false;
         }
+
+        if (!DateTime.TryParseExact(
+                input[..14],
+                "yyyyMMddHHmmss",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                out var parsed))
+        {
+            return false;
+        }
+
+        utc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+        return true;
     }
 
     private void TogglePlayPause()
@@ -1163,7 +1264,8 @@ public sealed class MainForm : Form
                     state.ActiveProfile.Name ?? "Liste",
                     state.ActiveProfile.ServerUrl ?? string.Empty,
                     state.ActiveProfile.Username ?? string.Empty,
-                    state.ActiveProfile.Password ?? string.Empty);
+                    state.ActiveProfile.Password ?? string.Empty,
+                    state.ActiveProfile.EpgUrl ?? string.Empty);
                 _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             }
 
@@ -1200,7 +1302,8 @@ public sealed class MainForm : Form
                         Name = _activeProfile.Name,
                         ServerUrl = _activeProfile.ServerUrl,
                         Username = _activeProfile.Username,
-                        Password = _activeProfile.Password
+                        Password = _activeProfile.Password,
+                        EpgUrl = _activeProfile.EpgUrl
                     },
                 Favorites = _favorites
             };
@@ -1277,12 +1380,13 @@ public sealed class MainForm : Form
         base.Dispose(disposing);
     }
 
-    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password)
+    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password, string epgUrl)
     {
         public string Name { get; } = name;
         public string ServerUrl { get; } = serverUrl;
         public string Username { get; } = username;
         public string Password { get; } = password;
+        public string EpgUrl { get; } = epgUrl;
     }
 
     private sealed class AppState
@@ -1299,6 +1403,13 @@ public sealed class MainForm : Form
         public string? ServerUrl { get; set; }
         public string? Username { get; set; }
         public string? Password { get; set; }
+        public string? EpgUrl { get; set; }
+    }
+
+    private sealed class EpgEntry(DateTime startUtc, string title)
+    {
+        public DateTime StartUtc { get; } = startUtc;
+        public string Title { get; } = title;
     }
 
     private sealed class TrackOption(int id, string? name)
@@ -1325,23 +1436,25 @@ public sealed class MainForm : Form
         private readonly TextBox _server = new();
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
+        private readonly TextBox _epg = new();
 
         public string ListName => _name.Text.Trim();
         public string ServerUrl => _server.Text.Trim();
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
+        public string EpgUrl => _epg.Text.Trim();
 
         public CredentialsDialog(PlaylistProfile? existing)
         {
             Text = "Xtream credentials";
             Width = 560;
-            Height = 250;
+            Height = 290;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Padding = new Padding(10) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
@@ -1354,13 +1467,15 @@ public sealed class MainForm : Form
             grid.Controls.Add(new Label { Text = "Password", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 3);
             _pass.UseSystemPasswordChar = true;
             grid.Controls.Add(_pass, 1, 3);
+            grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
+            grid.Controls.Add(_epg, 1, 4);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
-            grid.Controls.Add(buttons, 1, 4);
+            grid.Controls.Add(buttons, 1, 5);
 
             Controls.Add(grid);
             AcceptButton = ok;
@@ -1372,6 +1487,7 @@ public sealed class MainForm : Form
                 _server.Text = existing.ServerUrl;
                 _user.Text = existing.Username;
                 _pass.Text = existing.Password;
+                _epg.Text = existing.EpgUrl;
             }
         }
     }

@@ -91,7 +91,8 @@ public static class XtreamClient
                 $"{baseUrl}/live/{username}/{password}/{s.StreamId}.ts",
                 PlaylistItemType.Live,
                 s.StreamId,
-                "ts"))
+                "ts",
+                s.EpgChannelId))
             .OrderBy(s => s.Name)
             .ToList();
     }
@@ -147,6 +148,7 @@ public static class XtreamClient
     {
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("stream_id")] public int StreamId { get; set; }
+        [JsonPropertyName("epg_channel_id")] public string? EpgChannelId { get; set; }
     }
 
     private sealed class MovieDto
