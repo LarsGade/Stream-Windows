@@ -1716,8 +1716,8 @@ public sealed class MainForm : Form
     private void ToggleLoading(bool loading)
     {
         _credentialsButton.Enabled = !loading;
-        _refreshPlaylistButton.Enabled = !loading;
-        _refreshEpgButton.Enabled = !loading;
+        _refreshPlaylistMenu.Enabled = !loading;
+        _refreshEpgMenu.Enabled = !loading;
         _favoriteButton.Enabled = !loading;
         _downloadButton.Enabled = !loading;
         _castButton.Enabled = !loading;
