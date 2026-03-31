@@ -409,8 +409,8 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 100;
-        _playerControls.Padding = new Padding(4);
+        _playerControls.Height = 64;
+        _playerControls.Padding = new Padding(0, 2, 0, 2);
 
         var controlsLayout = new FlowLayoutPanel
         {
@@ -534,11 +534,21 @@ public sealed class MainForm : Form
         _epgBackButton.Text = "◀";
         _epgBackButton.Dock = DockStyle.Fill;
         _epgBackButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
-        _epgBackButton.Click += (_, _) => ScrollTimelineByMinutes(-30);
+        _epgBackButton.TabStop = false;
+        _epgBackButton.Click += (_, _) =>
+        {
+            ScrollTimelineByMinutes(-30);
+            _tabs.Focus();
+        };
         _epgForwardButton.Text = "▶";
         _epgForwardButton.Dock = DockStyle.Fill;
         _epgForwardButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
-        _epgForwardButton.Click += (_, _) => ScrollTimelineByMinutes(30);
+        _epgForwardButton.TabStop = false;
+        _epgForwardButton.Click += (_, _) =>
+        {
+            ScrollTimelineByMinutes(30);
+            _tabs.Focus();
+        };
 
         header.Controls.Add(_epgWindowLabel, 0, 0);
         header.Controls.Add(_epgBackButton, 1, 0);
@@ -1908,7 +1918,7 @@ public sealed class MainForm : Form
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
-                panel.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                panel.BackColor = Color.Black;
                 panel.ForeColor = fore;
             }
             else
