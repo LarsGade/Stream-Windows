@@ -86,6 +86,9 @@ public sealed class MainForm : Form
     private int _epgOffsetDays;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
+    private int _epgNowLineX = -1;
+    private DateTime _epgTimelineStartUtc;
+    private int _epgPixelsPerMinute = 2;
 
     public MainForm()
     {
@@ -472,6 +475,19 @@ public sealed class MainForm : Form
 
         _epgTimelineScroll.Dock = DockStyle.Fill;
         _epgTimelineScroll.AutoScroll = true;
+        _epgTimelineScroll.Paint += (_, e) =>
+        {
+            if (_epgNowLineX < 0 || _epgOffsetDays != 0)
+            {
+                return;
+            }
+
+            var nowOffsetMinutes = (DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes;
+            var nowX = _epgNowLineX + (int)Math.Round(nowOffsetMinutes * _epgPixelsPerMinute);
+            var x = nowX + _epgTimelineScroll.AutoScrollPosition.X;
+            using var pen = new Pen(Color.Red, 2);
+            e.Graphics.DrawLine(pen, x, 30, x, _epgTimelineScroll.Height);
+        };
         _epgTimelineContent.Dock = DockStyle.Top;
         _epgTimelineContent.AutoSize = true;
         _epgTimelineContent.ColumnCount = 1;
@@ -501,7 +517,11 @@ public sealed class MainForm : Form
         page.Controls.Add(root);
 
         _clockTimer.Interval = 1000;
-        _clockTimer.Tick += (_, _) => _clockLabel.Text = DateTime.Now.ToString("HH:mm");
+        _clockTimer.Tick += (_, _) =>
+        {
+            _clockLabel.Text = DateTime.Now.ToString("HH:mm");
+            _epgTimelineScroll.Invalidate();
+        };
         _clockTimer.Start();
         UpdateEpgHeader();
         return page;
@@ -943,15 +963,32 @@ public sealed class MainForm : Form
         _epgTimeAxis.Controls.Clear();
         _epgProgramRows.Controls.Clear();
 
-        const int hourWidth = 120;
-        var dayStart = DateTime.UtcNow.Date.AddDays(_epgOffsetDays);
-        for (var hour = 0; hour < 24; hour++)
+        const int channelLabelWidth = 180;
+        const int windowMinutes = 240;
+        const int axisStepMinutes = 30;
+        _epgPixelsPerMinute = 2;
+        var axisWidth = windowMinutes * _epgPixelsPerMinute;
+
+        var windowStartUtc = DateTime.UtcNow.AddDays(_epgOffsetDays);
+        var windowEndUtc = windowStartUtc.AddHours(4);
+        _epgTimelineStartUtc = windowStartUtc;
+        _epgNowLineX = channelLabelWidth;
+
+        _epgTimeAxis.Controls.Add(new Label
         {
-            var marker = dayStart.AddHours(hour).ToLocalTime().ToString("HH:mm");
+            Width = channelLabelWidth,
+            Height = 24,
+            Text = string.Empty,
+            Margin = new Padding(0)
+        });
+
+        for (var minute = 0; minute <= windowMinutes; minute += axisStepMinutes)
+        {
+            var marker = windowStartUtc.AddMinutes(minute).ToLocalTime().ToString("HH:mm");
             var label = new Label
             {
                 Text = marker,
-                Width = hourWidth,
+                Width = axisStepMinutes * _epgPixelsPerMinute,
                 Height = 24,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Margin = new Padding(0)
@@ -974,7 +1011,7 @@ public sealed class MainForm : Form
             var channelLabel = new Label
             {
                 Text = favorite.Name,
-                Width = 180,
+                Width = channelLabelWidth,
                 Height = 44,
                 Padding = new Padding(4),
                 TextAlign = ContentAlignment.MiddleLeft
@@ -990,21 +1027,33 @@ public sealed class MainForm : Form
             }
 
             var dayEntries = entries
-                .Where(x => x.StartUtc.Date == dayStart.Date)
+                .Where(x => x.EndUtc > windowStartUtc && x.StartUtc < windowEndUtc)
                 .OrderBy(x => x.StartUtc)
                 .ToList();
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = 220, Height = 44, TextAlign = ContentAlignment.MiddleCenter });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleCenter });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
 
+            var currentX = 0;
             foreach (var entry in dayEntries)
             {
-                var minutes = Math.Max(15, (int)Math.Round((entry.EndUtc - entry.StartUtc).TotalMinutes));
-                var width = Math.Max(90, (minutes * hourWidth) / 60);
+                var clippedStart = entry.StartUtc < windowStartUtc ? windowStartUtc : entry.StartUtc;
+                var clippedEnd = entry.EndUtc > windowEndUtc ? windowEndUtc : entry.EndUtc;
+                var startMinutes = Math.Max(0, (int)Math.Round((clippedStart - windowStartUtc).TotalMinutes));
+                var endMinutes = Math.Min(windowMinutes, (int)Math.Round((clippedEnd - windowStartUtc).TotalMinutes));
+                var gap = Math.Max(0, (startMinutes * _epgPixelsPerMinute) - currentX);
+                if (gap > 0)
+                {
+                    rowHost.Controls.Add(new Panel { Width = gap, Height = 44, Margin = new Padding(0) });
+                    currentX += gap;
+                }
+
+                var minutes = Math.Max(1, (int)Math.Round((clippedEnd - clippedStart).TotalMinutes));
+                var width = Math.Max(18, minutes * _epgPixelsPerMinute);
                 var box = new Panel
                 {
                     Width = width,
@@ -1021,10 +1070,19 @@ public sealed class MainForm : Form
                 };
                 box.Controls.Add(text);
                 rowHost.Controls.Add(box);
+                currentX += width + 2;
+            }
+
+            if (currentX < axisWidth)
+            {
+                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = 44, Margin = new Padding(0) });
             }
 
             _epgProgramRows.Controls.Add(rowHost);
         }
+
+        _epgTimelineContent.Width = channelLabelWidth + axisWidth + 20;
+        _epgTimelineScroll.Invalidate();
     }
 
     private async Task DownloadSelectedAsync()
