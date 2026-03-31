@@ -193,13 +193,11 @@ public sealed class MainForm : Form
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
 
+        _ = RefreshFavoritesGridAsync();
         if (_activeProfile is not null)
         {
-            _ = RefreshAsync();
-        }
-        else
-        {
-            _ = RefreshFavoritesGridAsync();
+            _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
+            _statusLabel.Text = "Klar. Brug Refresh nu for at hente ny playliste.";
         }
     }
 
