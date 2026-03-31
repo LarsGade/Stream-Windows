@@ -5,7 +5,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 ## Funktioner
 
 - Menulinjen i toppen har én samlet fane: **Indstillinger**
-- Under **Indstillinger** findes: Credentials, Refresh, valg af startfane, Dark mode og Skjul/vis sidebjælke
+- Under **Indstillinger** findes: Credentials, **Refresh playliste**, **Refresh EPG**, valg af startfane, Dark mode og Skjul/vis sidebjælke
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
 - Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
@@ -21,6 +21,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - På Favoritter kan man højreklikke og: Omdøb, Flyt op, Flyt ned
 - På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
+- På Favoritter kan man bladre EPG frem/tilbage og se klokkeslæt i toppen
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser

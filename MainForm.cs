@@ -18,7 +18,8 @@ public sealed class MainForm : Form
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
-    private readonly ToolStripMenuItem _refreshButton = new("Refresh");
+    private readonly ToolStripMenuItem _refreshPlaylistButton = new("Refresh playliste");
+    private readonly ToolStripMenuItem _refreshEpgButton = new("Refresh EPG");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -39,6 +40,11 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
     private readonly ContextMenuStrip _favoritesContextMenu = new();
+    private readonly Label _epgWindowLabel = new();
+    private readonly Label _clockLabel = new();
+    private readonly Button _epgPrevButton = new();
+    private readonly Button _epgNextButton = new();
+    private readonly Timer _clockTimer = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -60,7 +66,7 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _allMovies = [];
     private readonly List<PlaylistItem> _allSeries = [];
     private readonly List<PlaylistItem> _favorites = [];
-    private readonly Dictionary<int, string> _epgCache = [];
+    private readonly Dictionary<string, string> _epgCache = [];
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
@@ -70,6 +76,7 @@ public sealed class MainForm : Form
     private string _startupTab = "Kanaler";
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private RendererDiscoverer? _rendererDiscoverer;
+    private int _epgOffsetDays;
 
     public MainForm()
     {
@@ -197,7 +204,8 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.Fill;
 
         _credentialsButton.Click += async (_, _) => await EditCredentialsAsync();
-        _refreshButton.Click += async (_, _) => await RefreshAsync();
+        _refreshPlaylistButton.Click += async (_, _) => await RefreshAsync();
+        _refreshEpgButton.Click += async (_, _) => await RefreshEpgAsync();
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _darkModeButton.CheckOnClick = true;
         _darkModeButton.CheckedChanged += (_, _) =>
@@ -220,7 +228,8 @@ public sealed class MainForm : Form
         _menu.Items.Add(_activeListLabel);
 
         _settingsMenu.DropDownItems.Add(_credentialsButton);
-        _settingsMenu.DropDownItems.Add(_refreshButton);
+        _settingsMenu.DropDownItems.Add(_refreshPlaylistButton);
+        _settingsMenu.DropDownItems.Add(_refreshEpgButton);
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
@@ -414,7 +423,55 @@ public sealed class MainForm : Form
     private TabPage CreateFavoritesTab()
     {
         var page = new TabPage("Favoritter");
-        page.Controls.Add(_favoritesGrid);
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(4, 2, 4, 2) };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
+
+        _epgPrevButton.Text = "< EPG";
+        _epgPrevButton.Dock = DockStyle.Fill;
+        _epgPrevButton.Click += async (_, _) =>
+        {
+            _epgOffsetDays--;
+            await RefreshFavoritesGridAsync();
+            UpdateEpgHeader();
+        };
+
+        _epgNextButton.Text = "EPG >";
+        _epgNextButton.Dock = DockStyle.Fill;
+        _epgNextButton.Click += async (_, _) =>
+        {
+            _epgOffsetDays++;
+            await RefreshFavoritesGridAsync();
+            UpdateEpgHeader();
+        };
+
+        _epgWindowLabel.Dock = DockStyle.Fill;
+        _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
+
+        _clockLabel.Dock = DockStyle.Fill;
+        _clockLabel.TextAlign = ContentAlignment.MiddleRight;
+
+        header.Controls.Add(_epgPrevButton, 0, 0);
+        header.Controls.Add(_epgNextButton, 1, 0);
+        header.Controls.Add(_epgWindowLabel, 2, 0);
+        header.Controls.Add(new Label { Text = "Klokkeslæt:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight }, 3, 0);
+        header.Controls.Add(_clockLabel, 4, 0);
+
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(_favoritesGrid, 0, 1);
+        page.Controls.Add(root);
+
+        _clockTimer.Interval = 1000;
+        _clockTimer.Tick += (_, _) => _clockLabel.Text = DateTime.Now.ToString("HH:mm:ss");
+        _clockTimer.Start();
+        UpdateEpgHeader();
         return page;
     }
 
@@ -467,6 +524,31 @@ public sealed class MainForm : Form
         {
             ToggleLoading(false);
         }
+    }
+
+    private async Task RefreshEpgAsync()
+    {
+        _epgCache.Clear();
+        await RefreshFavoritesGridAsync();
+        UpdateEpgHeader();
+        _statusLabel.Text = "EPG opdateret.";
+    }
+
+    private void UpdateEpgHeader()
+    {
+        if (_epgOffsetDays == 0)
+        {
+            _epgWindowLabel.Text = "EPG vindue: Nu";
+        }
+        else if (_epgOffsetDays > 0)
+        {
+            _epgWindowLabel.Text = $"EPG vindue: +{_epgOffsetDays}";
+        }
+        else
+        {
+            _epgWindowLabel.Text = $"EPG vindue: {_epgOffsetDays}";
+        }
+        _clockLabel.Text = DateTime.Now.ToString("HH:mm:ss");
     }
 
     private async Task HandleTabChangedAsync()
@@ -712,7 +794,8 @@ public sealed class MainForm : Form
             return string.Empty;
         }
 
-        if (_epgCache.TryGetValue(streamId, out var cached))
+        var cacheKey = $"{streamId}:{_epgOffsetDays}";
+        if (_epgCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
         }
@@ -720,14 +803,20 @@ public sealed class MainForm : Form
         try
         {
             var baseUrl = _activeProfile.ServerUrl.Trim().TrimEnd('/');
-            var url = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(_activeProfile.Username)}&password={Uri.EscapeDataString(_activeProfile.Password)}&action=get_short_epg&stream_id={streamId}&limit=1";
+            var url = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(_activeProfile.Username)}&password={Uri.EscapeDataString(_activeProfile.Password)}&action=get_short_epg&stream_id={streamId}&limit=20";
 
             using var client = new HttpClient();
             var json = await client.GetStringAsync(url);
 
-            var match = System.Text.RegularExpressions.Regex.Match(json, "\\\"title\\\"\\s*:\\s*\\\"(?<t>[^\\\"]*)\\\"");
-            var epg = match.Success ? System.Net.WebUtility.HtmlDecode(match.Groups["t"].Value) : "Ingen EPG";
-            _epgCache[streamId] = epg;
+            var matches = System.Text.RegularExpressions.Regex.Matches(json, "\\\"title\\\"\\s*:\\s*\\\"(?<t>[^\\\"]*)\\\"");
+            if (matches.Count == 0)
+            {
+                return "Ingen EPG";
+            }
+
+            var index = Math.Max(0, Math.Min(matches.Count - 1, Math.Abs(_epgOffsetDays)));
+            var epg = System.Net.WebUtility.HtmlDecode(matches[index].Groups["t"].Value);
+            _epgCache[cacheKey] = epg;
             return epg;
         }
         catch
@@ -1161,7 +1250,8 @@ public sealed class MainForm : Form
     private void ToggleLoading(bool loading)
     {
         _credentialsButton.Enabled = !loading;
-        _refreshButton.Enabled = !loading;
+        _refreshPlaylistButton.Enabled = !loading;
+        _refreshEpgButton.Enabled = !loading;
         _favoriteButton.Enabled = !loading;
         _downloadButton.Enabled = !loading;
         _castButton.Enabled = !loading;
