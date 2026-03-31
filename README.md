@@ -38,8 +38,9 @@ Scriptet gør nu følgende:
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
 4. Verificerer at `dist/win-x64/IPTVPlayer.exe` findes
+5. Gemmer build-output i `build.log`
 
-Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen.
+Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
 
 Output:
 

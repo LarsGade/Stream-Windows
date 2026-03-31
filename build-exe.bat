@@ -6,6 +6,7 @@ set "SCRIPT_DIR=%~dp0"
 set "PROJECT_PATH=%SCRIPT_DIR%%PROJECT%"
 set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
 set "EXE_PATH=%OUT_DIR%\IPTVPlayer.exe"
+set "LOG_PATH=%SCRIPT_DIR%build.log"
 
 pushd "%SCRIPT_DIR%"
 if errorlevel 1 (
@@ -29,14 +30,16 @@ if not exist "%PROJECT_PATH%" (
   exit /b 1
 )
 
+if exist "%LOG_PATH%" del /f /q "%LOG_PATH%"
+
 echo [2/4] Restoring NuGet packages...
-dotnet restore "%PROJECT_PATH%"
+dotnet restore "%PROJECT_PATH%" > "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
 echo [3/4] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 
-dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%"
+dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%" >> "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
 echo [4/4] Verifying output...
@@ -52,11 +55,16 @@ echo.
 echo OK: EXE er dannet.
 echo Kør denne fil:
 echo %EXE_PATH%
+echo Build log:
+echo %LOG_PATH%
 popd
 exit /b 0
 
 :error
 echo Build failed.
+echo Se build log:
+echo %LOG_PATH%
+if exist "%LOG_PATH%" type "%LOG_PATH%"
 echo.
 echo Hvis du dobbeltklikker scriptet, så kan fejlteksten forsvinde med det samme.
 echo Kør i stedet scriptet fra CMD/PowerShell for at se hele fejl-output.
