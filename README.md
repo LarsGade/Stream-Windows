@@ -33,7 +33,13 @@ Kør denne fil (ikke `build.exe`):
 build-exe.bat
 ```
 
-`build-exe.bat` skifter selv til projektmappen før build, så den virker selv hvis du starter den fra en anden mappe.
+Scriptet gør nu følgende:
+1. Finder projektmappen automatisk
+2. Kører `dotnet restore`
+3. Kører `dotnet publish`
+4. Verificerer at `dist/win-x64/IPTVPlayer.exe` findes
+
+Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen.
 
 Output:
 

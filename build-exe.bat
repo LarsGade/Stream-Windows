@@ -3,6 +3,7 @@ setlocal EnableExtensions
 
 set "PROJECT=IPTVPlayer.csproj"
 set "SCRIPT_DIR=%~dp0"
+set "PROJECT_PATH=%SCRIPT_DIR%%PROJECT%"
 set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
 set "EXE_PATH=%OUT_DIR%\IPTVPlayer.exe"
 
@@ -21,13 +22,24 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [2/3] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
-if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
+if not exist "%PROJECT_PATH%" (
+  echo ERROR: Projektfil blev ikke fundet: %PROJECT_PATH%
+  popd
+  pause
+  exit /b 1
+)
 
-dotnet publish "%PROJECT%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%"
+echo [2/4] Restoring NuGet packages...
+dotnet restore "%PROJECT_PATH%"
 if errorlevel 1 goto :error
 
-echo [3/3] Verifying output...
+echo [3/4] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
+if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
+
+dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%"
+if errorlevel 1 goto :error
+
+echo [4/4] Verifying output...
 if not exist "%EXE_PATH%" (
   echo ERROR: EXE blev ikke fundet i output-mappen.
   echo Forventet fil: %EXE_PATH%
@@ -45,5 +57,9 @@ exit /b 0
 
 :error
 echo Build failed.
+echo.
+echo Hvis du dobbeltklikker scriptet, så kan fejlteksten forsvinde med det samme.
+echo Kør i stedet scriptet fra CMD/PowerShell for at se hele fejl-output.
 popd
+pause
 exit /b 1
