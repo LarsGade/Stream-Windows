@@ -115,9 +115,9 @@ public sealed class MainForm : Form
     {
         Text = "IPTV Player";
         AutoScaleMode = AutoScaleMode.Dpi;
-        Width = 1280;
-        Height = 820;
-        MinimumSize = new Size(1000, 680);
+        Width = 1440;
+        Height = 900;
+        MinimumSize = new Size(1220, 760);
 
         Core.Initialize();
         _libVlc = new LibVLC();
@@ -413,7 +413,7 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 44;
+        _playerControls.Height = 64;
         _playerControls.Padding = new Padding(4);
 
         var controlsLayout = new FlowLayoutPanel
@@ -1872,6 +1872,11 @@ public sealed class MainForm : Form
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = true;
+                if (ReferenceEquals(b, _epgBackButton) || ReferenceEquals(b, _epgForwardButton))
+                {
+                    b.MinimumSize = new Size(32, 24);
+                    b.Padding = new Padding(0);
+                }
             }
             else if (c is TextBox textBox)
             {
@@ -1987,9 +1992,17 @@ public sealed class MainForm : Form
     private sealed class DarkColorTable : ProfessionalColorTable
     {
         public override Color MenuItemSelected => DarkAccent;
+        public override Color MenuItemSelectedGradientBegin => DarkAccent;
+        public override Color MenuItemSelectedGradientEnd => DarkAccent;
+        public override Color MenuItemPressedGradientBegin => DarkAccent;
+        public override Color MenuItemPressedGradientMiddle => DarkAccent;
+        public override Color MenuItemPressedGradientEnd => DarkAccent;
         public override Color MenuItemBorder => DarkAccent;
         public override Color MenuBorder => DarkBorder;
         public override Color ToolStripDropDownBackground => DarkPanel;
+        public override Color ToolStripGradientBegin => DarkPanel;
+        public override Color ToolStripGradientMiddle => DarkPanel;
+        public override Color ToolStripGradientEnd => DarkPanel;
         public override Color ImageMarginGradientBegin => DarkPanel;
         public override Color ImageMarginGradientMiddle => DarkPanel;
         public override Color ImageMarginGradientEnd => DarkPanel;
