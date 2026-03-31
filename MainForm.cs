@@ -207,6 +207,9 @@ public sealed class MainForm : Form
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
         _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
+        _videoView.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
+        _videoHost.DoubleClick += (_, _) => ToggleVideoFullscreen();
+        _videoHost.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
 
         _statusLabel.Dock = DockStyle.Bottom;
         _statusLabel.Height = 24;
