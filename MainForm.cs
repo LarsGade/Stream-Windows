@@ -27,7 +27,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
-    private readonly ToolStripTextBox _searchBox = new();
+    private readonly TextBox _frontSearchBox = new();
 
     private readonly SplitContainer _layout = new();
     private readonly TabControl _tabs = new();
@@ -44,11 +44,9 @@ public sealed class MainForm : Form
     private readonly Panel _playerControls = new();
     private readonly ComboBox _subtitleCombo = new();
     private readonly ComboBox _audioCombo = new();
-    private readonly ComboBox _castCombo = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
-    private readonly Button _stopCastButton = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -104,13 +102,28 @@ public sealed class MainForm : Form
         _layout.Panel1.Controls.Add(_tabs);
         _layout.Panel2.Controls.Add(_videoHost);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.Controls.Add(_menu, 0, 0);
-        root.Controls.Add(_layout, 0, 1);
+        root.Controls.Add(BuildSearchBar(), 0, 1);
+        root.Controls.Add(_layout, 0, 2);
 
         Controls.Add(root);
+    }
+
+    private Control BuildSearchBar()
+    {
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(6, 4, 6, 2) };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        _frontSearchBox.Dock = DockStyle.Fill;
+        _frontSearchBox.TextChanged += (_, _) => ApplySearchFilter();
+        panel.Controls.Add(_frontSearchBox, 1, 0);
+        return panel;
     }
 
     protected override void OnShown(EventArgs e)
@@ -188,11 +201,6 @@ public sealed class MainForm : Form
             SaveState();
         };
 
-        _searchBox.ToolTipText = "Søg i valgt fane";
-        _searchBox.AutoSize = false;
-        _searchBox.Width = 180;
-        _searchBox.TextChanged += (_, _) => ApplySearchFilter();
-
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -204,9 +212,6 @@ public sealed class MainForm : Form
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
 
         _menu.Items.Add(_activeListLabel);
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(new ToolStripLabel("Søg:"));
-        _menu.Items.Add(_searchBox);
 
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshButton);
@@ -297,9 +302,6 @@ public sealed class MainForm : Form
         _audioCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _audioCombo.SelectedIndexChanged += (_, _) => ApplySelectedAudioTrack();
 
-        _castCombo.Width = 180;
-        _castCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-
         _playPauseButton.Text = "Pause/Play";
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
@@ -308,25 +310,18 @@ public sealed class MainForm : Form
 
         _castButton.Text = "Cast";
         _castButton.AutoSize = true;
-        _castButton.Click += (_, _) => ApplySelectedRenderer();
-
-        _stopCastButton.Text = "Stop cast";
-        _stopCastButton.AutoSize = true;
-        _stopCastButton.Click += (_, _) => StopCasting();
+        _castButton.Click += (_, _) => ShowCastMenu();
 
         _playPauseButton.AutoSize = true;
         _fullscreenButton.AutoSize = true;
 
+        controlsLayout.Controls.Add(_playPauseButton);
+        controlsLayout.Controls.Add(_fullscreenButton);
+        controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Undertekster", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_subtitleCombo);
         controlsLayout.Controls.Add(new Label { Text = "Lydspor", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_audioCombo);
-        controlsLayout.Controls.Add(new Label { Text = "Cast", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        controlsLayout.Controls.Add(_castCombo);
-        controlsLayout.Controls.Add(_castButton);
-        controlsLayout.Controls.Add(_stopCastButton);
-        controlsLayout.Controls.Add(_playPauseButton);
-        controlsLayout.Controls.Add(_fullscreenButton);
 
         _playerControls.Controls.Add(controlsLayout);
 
@@ -465,7 +460,7 @@ public sealed class MainForm : Form
 
     private void ApplySearchFilter()
     {
-        var term = (_searchBox.Text ?? string.Empty).Trim();
+        var term = (_frontSearchBox.Text ?? string.Empty).Trim();
 
         BindList(_channelsList, Filter(_allChannels, term));
         BindList(_moviesList, Filter(_allMovies, term));
@@ -782,7 +777,6 @@ public sealed class MainForm : Form
                 if (!_renderers.ContainsKey(renderer.Name))
                 {
                     _renderers[renderer.Name] = renderer;
-                    _castCombo.Items.Add(renderer.Name);
                 }
             }));
             _rendererDiscoverer.Start();
@@ -793,18 +787,29 @@ public sealed class MainForm : Form
         }
     }
 
-    private void ApplySelectedRenderer()
+    private void ShowCastMenu()
     {
-        if (_castCombo.SelectedItem is not string key)
+        var menu = new ContextMenuStrip();
+
+        if (_renderers.Count == 0)
         {
-            return;
+            menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
+        }
+        else
+        {
+            foreach (var pair in _renderers.OrderBy(x => x.Key))
+            {
+                menu.Items.Add(pair.Key, null, (_, _) =>
+                {
+                    _mediaPlayer.SetRenderer(pair.Value);
+                    _statusLabel.Text = $"Caster til: {pair.Key}";
+                });
+            }
         }
 
-        if (_renderers.TryGetValue(key, out var renderer))
-        {
-            _mediaPlayer.SetRenderer(renderer);
-            _statusLabel.Text = $"Caster til: {key}";
-        }
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Stop cast", null, (_, _) => StopCasting());
+        menu.Show(_castButton, new Point(0, _castButton.Height));
     }
 
     private void StopCasting()
@@ -826,6 +831,7 @@ public sealed class MainForm : Form
         _menu.Renderer = _darkMode
             ? new ToolStripProfessionalRenderer(new DarkColorTable())
             : new ToolStripProfessionalRenderer();
+        StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
@@ -836,6 +842,18 @@ public sealed class MainForm : Form
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
         _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? Color.FromArgb(61, 133, 224) : SystemColors.Highlight;
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
+    }
+
+    private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            item.ForeColor = dark ? Color.White : fore;
+            if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
+            {
+                StyleMenuItems(menuItem.DropDownItems, fore, dark);
+            }
+        }
     }
 
     private void LoadState()
@@ -955,7 +973,7 @@ public sealed class MainForm : Form
         _refreshButton.Enabled = !loading;
         _favoriteButton.Enabled = !loading;
         _downloadButton.Enabled = !loading;
-        _stopCastButton.Enabled = !loading;
+        _castButton.Enabled = !loading;
         Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
