@@ -132,7 +132,7 @@ public sealed class MainForm : Form
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.Controls.Add(_menu, 0, 0);
         root.Controls.Add(BuildSearchBar(), 0, 1);
@@ -157,7 +157,7 @@ public sealed class MainForm : Form
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.MiddleRight;
-        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
+        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
         panel.Controls.Add(_clockLabel, 2, 0);
         return panel;
@@ -1036,7 +1036,7 @@ public sealed class MainForm : Form
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 AutoSize = true,
-                Height = 48,
+                Height = 64,
                 Margin = new Padding(0),
                 Tag = favorite,
                 Cursor = Cursors.Hand
@@ -1061,12 +1061,13 @@ public sealed class MainForm : Form
                 var channelLabelNoEpg = new Label
                 {
                     Width = channelLabelWidth,
-                    Height = 44,
+                    Height = 60,
                     Padding = new Padding(6, 4, 6, 4),
                     TextAlign = ContentAlignment.MiddleLeft,
                     Text = favorite.Name,
                     ContextMenuStrip = _favoriteTimelineContextMenu,
-                    Margin = new Padding(0)
+                    Margin = new Padding(0),
+                    Cursor = Cursors.Hand
                 };
                 channelLabelNoEpg.Click += async (_, _) =>
                 {
@@ -1081,7 +1082,7 @@ public sealed class MainForm : Form
                 }
                 };
                 _epgChannelRows.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1089,12 +1090,13 @@ public sealed class MainForm : Form
             var channelLabel = new Label
             {
                 Width = channelLabelWidth,
-                Height = 44,
+                Height = 60,
                 Padding = new Padding(6, 4, 6, 4),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Text = favorite.Name,
                 ContextMenuStrip = _favoriteTimelineContextMenu,
-                Margin = new Padding(0)
+                Margin = new Padding(0),
+                Cursor = Cursors.Hand
             };
             channelLabel.Click += async (_, _) =>
             {
@@ -1117,7 +1119,7 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1134,7 +1136,7 @@ public sealed class MainForm : Form
                 var gap = Math.Max(0, (startMinutes * _epgPixelsPerMinute) - currentX);
                 if (gap > 0)
                 {
-                    rowHost.Controls.Add(new Panel { Width = gap, Height = 44, Margin = new Padding(0) });
+                    rowHost.Controls.Add(new Panel { Width = gap, Height = 60, Margin = new Padding(0) });
                     currentX += gap;
                 }
 
@@ -1144,10 +1146,10 @@ public sealed class MainForm : Form
                 var box = new Panel
                 {
                     Width = width,
-                    Height = 44,
+                    Height = 60,
                     BorderStyle = BorderStyle.FixedSingle,
                     Margin = new Padding(1),
-                    BackColor = isCurrentProgram ? Color.FromArgb(92, 18, 18) : Color.Transparent
+                    BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : Color.Transparent
                 };
                 var text = new Label
                 {
@@ -1163,7 +1165,7 @@ public sealed class MainForm : Form
 
             if (currentX < axisWidth)
             {
-                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = 44, Margin = new Padding(0) });
+                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = 60, Margin = new Padding(0) });
             }
 
             _epgProgramRows.Controls.Add(rowHost);
