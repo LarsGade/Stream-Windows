@@ -27,9 +27,13 @@ Windows IPTV app med Xtream credentials og LibVLC.
 
 ## Byg og kør
 
+Kør denne fil (ikke `build.exe`):
+
 ```bat
 build-exe.bat
 ```
+
+`build-exe.bat` skifter selv til projektmappen før build, så den virker selv hvis du starter den fra en anden mappe.
 
 Output:
 
