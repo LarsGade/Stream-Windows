@@ -89,6 +89,7 @@ public sealed class MainForm : Form
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 2;
+    private PlaylistItem? _selectedFavoriteTimelineItem;
 
     public MainForm()
     {
@@ -433,9 +434,8 @@ public sealed class MainForm : Form
     private TabPage CreateFavoritesTab()
     {
         var page = new TabPage("Favoritter");
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(4, 2, 4, 2) };
@@ -513,7 +513,6 @@ public sealed class MainForm : Form
 
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(_epgTimelineScroll, 0, 1);
-        root.Controls.Add(_favoritesGrid, 0, 2);
         page.Controls.Add(root);
 
         _clockTimer.Interval = 1000;
@@ -685,7 +684,7 @@ public sealed class MainForm : Form
             "Kanaler" => _channelsList.SelectedItem as PlaylistItem,
             "Film" => _moviesList.SelectedItem as PlaylistItem,
             "Serier" => _seriesList.SelectedItem as PlaylistItem,
-            "Favoritter" => _favoritesGrid.CurrentRow?.Tag as PlaylistItem,
+            "Favoritter" => _selectedFavoriteTimelineItem ?? _favoritesGrid.CurrentRow?.Tag as PlaylistItem,
             _ => null
         };
     }
@@ -963,7 +962,7 @@ public sealed class MainForm : Form
         _epgTimeAxis.Controls.Clear();
         _epgProgramRows.Controls.Clear();
 
-        const int channelLabelWidth = 180;
+        const int channelLabelWidth = 0;
         const int windowMinutes = 240;
         const int axisStepMinutes = 30;
         _epgPixelsPerMinute = 2;
@@ -974,13 +973,7 @@ public sealed class MainForm : Form
         _epgTimelineStartUtc = windowStartUtc;
         _epgNowLineX = channelLabelWidth;
 
-        _epgTimeAxis.Controls.Add(new Label
-        {
-            Width = channelLabelWidth,
-            Height = 24,
-            Text = string.Empty,
-            Margin = new Padding(0)
-        });
+        _selectedFavoriteTimelineItem = null;
 
         for (var minute = 0; minute <= windowMinutes; minute += axisStepMinutes)
         {
@@ -1005,23 +998,20 @@ public sealed class MainForm : Form
                 WrapContents = false,
                 AutoSize = true,
                 Height = 48,
-                Margin = new Padding(0, 2, 0, 2)
+                Margin = new Padding(0, 2, 0, 2),
+                Tag = favorite,
+                Cursor = Cursors.Hand
             };
-
-            var channelLabel = new Label
+            rowHost.Click += async (_, _) =>
             {
-                Text = favorite.Name,
-                Width = channelLabelWidth,
-                Height = 44,
-                Padding = new Padding(4),
-                TextAlign = ContentAlignment.MiddleLeft
+                _selectedFavoriteTimelineItem = favorite;
+                await PlaySelectedAsync();
             };
-            rowHost.Controls.Add(channelLabel);
 
             var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
             if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = 220, Height = 44, TextAlign = ContentAlignment.MiddleCenter });
+                rowHost.Controls.Add(new Label { Text = $"{favorite.Name} · Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1033,12 +1023,13 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleCenter });
+                rowHost.Controls.Add(new Label { Text = $"{favorite.Name} · Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
 
             var currentX = 0;
+            var nowProgram = dayEntries.FirstOrDefault(x => x.StartUtc <= DateTime.UtcNow && x.EndUtc > DateTime.UtcNow);
             foreach (var entry in dayEntries)
             {
                 var clippedStart = entry.StartUtc < windowStartUtc ? windowStartUtc : entry.StartUtc;
@@ -1064,7 +1055,7 @@ public sealed class MainForm : Form
                 var text = new Label
                 {
                     Dock = DockStyle.Fill,
-                    Text = $"{entry.StartUtc.ToLocalTime():HH:mm}-{entry.EndUtc.ToLocalTime():HH:mm} ({minutes} min)\n{entry.Title}",
+                    Text = $"{entry.StartUtc.ToLocalTime():HH:mm}-{entry.EndUtc.ToLocalTime():HH:mm} {entry.Title}",
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
@@ -1079,6 +1070,16 @@ public sealed class MainForm : Form
             }
 
             _epgProgramRows.Controls.Add(rowHost);
+
+            var nowLabel = new Label
+            {
+                AutoSize = true,
+                Margin = new Padding(4, 0, 0, 6),
+                Text = nowProgram is null
+                    ? $"{favorite.Name} · Nu: Ingen EPG"
+                    : $"{favorite.Name} · Nu: {nowProgram.StartUtc.ToLocalTime():HH:mm}-{nowProgram.EndUtc.ToLocalTime():HH:mm} {nowProgram.Title}"
+            };
+            _epgProgramRows.Controls.Add(nowLabel);
         }
 
         _epgTimelineContent.Width = channelLabelWidth + axisWidth + 20;
