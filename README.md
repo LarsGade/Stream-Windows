@@ -13,6 +13,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - Højreklik på film/serie for at downloade
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
 - Download af film og serier (serie = første episode)
+- Indstillinger gemmes automatisk (credentials, dark mode og favoritter) ved lukning og gendannes ved næste start
 
 ## Krav
 

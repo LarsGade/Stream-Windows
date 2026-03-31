@@ -6,6 +6,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -49,6 +50,7 @@ public sealed class MainForm : Form
     private Control? _videoOriginalParent;
     private bool _darkMode;
     private bool _splitConfigured;
+    private readonly string _stateFilePath;
 
     public MainForm()
     {
@@ -60,8 +62,13 @@ public sealed class MainForm : Form
         Core.Initialize();
         _libVlc = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVlc);
+        _stateFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "IPTVPlayer",
+            "appstate.json");
 
         BuildLayout();
+        LoadState();
         ApplyTheme();
     }
 
@@ -92,6 +99,15 @@ public sealed class MainForm : Form
     {
         base.OnShown(e);
         ConfigureSplitterSafe();
+
+        if (_activeProfile is not null)
+        {
+            _ = RefreshAsync();
+        }
+        else
+        {
+            _ = RefreshFavoritesGridAsync();
+        }
     }
 
     private void ConfigureSplitterSafe()
@@ -126,6 +142,7 @@ public sealed class MainForm : Form
         {
             _darkMode = _darkModeButton.Checked;
             ApplyTheme();
+            SaveState();
         };
 
         _searchBox.ToolTipText = "Søg i valgt fane";
@@ -245,6 +262,7 @@ public sealed class MainForm : Form
         _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password);
         _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
         await RefreshAsync();
+        SaveState();
     }
 
     private async Task RefreshAsync()
@@ -416,6 +434,7 @@ public sealed class MainForm : Form
 
         _favorites.Add(selected);
         _ = RefreshFavoritesGridAsync();
+        SaveState();
     }
 
     private async Task RefreshFavoritesGridAsync()
@@ -583,6 +602,81 @@ public sealed class MainForm : Form
         _menu.ForeColor = fore;
     }
 
+    private void LoadState()
+    {
+        try
+        {
+            if (!File.Exists(_stateFilePath))
+            {
+                return;
+            }
+
+            var json = File.ReadAllText(_stateFilePath);
+            var state = JsonSerializer.Deserialize<AppState>(json);
+            if (state is null)
+            {
+                return;
+            }
+
+            _darkMode = state.DarkMode;
+            _darkModeButton.Checked = _darkMode;
+
+            if (state.ActiveProfile is not null)
+            {
+                _activeProfile = new PlaylistProfile(
+                    state.ActiveProfile.Name ?? "Liste",
+                    state.ActiveProfile.ServerUrl ?? string.Empty,
+                    state.ActiveProfile.Username ?? string.Empty,
+                    state.ActiveProfile.Password ?? string.Empty);
+                _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
+            }
+
+            _favorites.Clear();
+            if (state.Favorites is not null)
+            {
+                _favorites.AddRange(state.Favorites);
+            }
+        }
+        catch
+        {
+            // Ignore invalid state file and continue with defaults.
+        }
+    }
+
+    private void SaveState()
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(_stateFilePath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var state = new AppState
+            {
+                DarkMode = _darkMode,
+                ActiveProfile = _activeProfile is null
+                    ? null
+                    : new SavedProfile
+                    {
+                        Name = _activeProfile.Name,
+                        ServerUrl = _activeProfile.ServerUrl,
+                        Username = _activeProfile.Username,
+                        Password = _activeProfile.Password
+                    },
+                Favorites = _favorites
+            };
+
+            var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(_stateFilePath, json);
+        }
+        catch
+        {
+            // Ignore save failures to avoid blocking app usage.
+        }
+    }
+
     private void ApplyThemeRecursive(Control parent, Color back, Color fore)
     {
         foreach (Control c in parent.Controls)
@@ -623,6 +717,12 @@ public sealed class MainForm : Form
         Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        SaveState();
+        base.OnFormClosing(e);
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -640,6 +740,21 @@ public sealed class MainForm : Form
         public string ServerUrl { get; } = serverUrl;
         public string Username { get; } = username;
         public string Password { get; } = password;
+    }
+
+    private sealed class AppState
+    {
+        public bool DarkMode { get; set; }
+        public SavedProfile? ActiveProfile { get; set; }
+        public List<PlaylistItem>? Favorites { get; set; }
+    }
+
+    private sealed class SavedProfile
+    {
+        public string? Name { get; set; }
+        public string? ServerUrl { get; set; }
+        public string? Username { get; set; }
+        public string? Password { get; set; }
     }
 
     private sealed class CredentialsDialog : Form
