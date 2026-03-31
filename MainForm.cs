@@ -98,6 +98,13 @@ public sealed class MainForm : Form
     private int _epgPixelsPerMinute = 2;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
+    private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
+    private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
+    private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
+    private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
+    private static readonly Color DarkAccent = Color.FromArgb(88, 166, 255);
+    private static readonly Color DarkAccentHover = Color.FromArgb(117, 182, 255);
+    private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
 
     public MainForm()
     {
@@ -353,9 +360,9 @@ public sealed class MainForm : Form
         var tabPage = _tabs.TabPages[e.Index];
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var back = _darkMode
-            ? (selected ? Color.FromArgb(61, 133, 224) : Color.FromArgb(33, 37, 43))
+            ? (selected ? DarkAccent : DarkPanel)
             : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
-        var fore = _darkMode ? Color.White : SystemColors.ControlText;
+        var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
         using var bg = new SolidBrush(back);
         e.Graphics.FillRectangle(bg, e.Bounds);
@@ -1523,13 +1530,13 @@ public sealed class MainForm : Form
 
     private void ApplyTheme()
     {
-        var back = _darkMode ? Color.FromArgb(26, 28, 32) : SystemColors.Control;
-        var fore = _darkMode ? Color.White : SystemColors.ControlText;
+        var back = _darkMode ? DarkSurface : SystemColors.Control;
+        var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
         BackColor = back;
         ForeColor = fore;
         ApplyThemeRecursive(this, back, fore);
-        _menu.BackColor = _darkMode ? Color.FromArgb(33, 37, 43) : SystemColors.Control;
+        _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
             ? new ToolStripProfessionalRenderer(new DarkColorTable())
@@ -1538,13 +1545,13 @@ public sealed class MainForm : Form
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
-        _favoritesGrid.BackgroundColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
-        _favoritesGrid.GridColor = _darkMode ? Color.FromArgb(60, 63, 68) : Color.Gainsboro;
-        _favoritesGrid.ColumnHeadersDefaultCellStyle.BackColor = _darkMode ? Color.FromArgb(45, 49, 56) : SystemColors.Control;
+        _favoritesGrid.BackgroundColor = _darkMode ? DarkPanel : Color.White;
+        _favoritesGrid.GridColor = _darkMode ? DarkBorder : Color.Gainsboro;
+        _favoritesGrid.ColumnHeadersDefaultCellStyle.BackColor = _darkMode ? DarkInput : SystemColors.Control;
         _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
+        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkPanel : Color.White;
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? Color.FromArgb(61, 133, 224) : SystemColors.Highlight;
+        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkAccent : SystemColors.Highlight;
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
     }
 
@@ -1552,7 +1559,7 @@ public sealed class MainForm : Form
     {
         foreach (ToolStripItem item in items)
         {
-            item.ForeColor = dark ? Color.White : fore;
+            item.ForeColor = dark ? DarkText : fore;
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
             {
                 StyleMenuItems(menuItem.DropDownItems, fore, dark);
@@ -1577,7 +1584,7 @@ public sealed class MainForm : Form
                 {
                     if (_darkMode)
                     {
-                        item.ForeColor = Color.White;
+                        item.ForeColor = DarkText;
                     }
                     else
                     {
@@ -1694,14 +1701,27 @@ public sealed class MainForm : Form
                 b.UseVisualStyleBackColor = false;
                 b.FlatStyle = FlatStyle.Flat;
                 b.FlatAppearance.BorderSize = 1;
-                b.FlatAppearance.BorderColor = _darkMode ? Color.FromArgb(75, 79, 85) : Color.Silver;
-                b.BackColor = _darkMode ? Color.FromArgb(48, 52, 58) : SystemColors.ControlLight;
+                b.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+                b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+                b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+                b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
             }
-            else if (c is TextBox or ListBox or ComboBox or TabPage or DataGridView)
+            else if (c is TextBox textBox)
             {
-                c.BackColor = _darkMode ? Color.FromArgb(45, 45, 45) : Color.White;
+                textBox.BorderStyle = _darkMode ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
+                textBox.BackColor = _darkMode ? DarkInput : Color.White;
+                textBox.ForeColor = fore;
+            }
+            else if (c is ListBox or ComboBox or TabPage or DataGridView)
+            {
+                c.BackColor = _darkMode ? DarkInput : Color.White;
                 c.ForeColor = fore;
+            }
+            else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
+            {
+                panel.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                panel.ForeColor = fore;
             }
             else
             {
@@ -1788,13 +1808,13 @@ public sealed class MainForm : Form
 
     private sealed class DarkColorTable : ProfessionalColorTable
     {
-        public override Color MenuItemSelected => Color.FromArgb(61, 133, 224);
-        public override Color MenuItemBorder => Color.FromArgb(61, 133, 224);
-        public override Color MenuBorder => Color.FromArgb(60, 63, 68);
-        public override Color ToolStripDropDownBackground => Color.FromArgb(33, 37, 43);
-        public override Color ImageMarginGradientBegin => Color.FromArgb(33, 37, 43);
-        public override Color ImageMarginGradientMiddle => Color.FromArgb(33, 37, 43);
-        public override Color ImageMarginGradientEnd => Color.FromArgb(33, 37, 43);
+        public override Color MenuItemSelected => DarkAccent;
+        public override Color MenuItemBorder => DarkAccent;
+        public override Color MenuBorder => DarkBorder;
+        public override Color ToolStripDropDownBackground => DarkPanel;
+        public override Color ImageMarginGradientBegin => DarkPanel;
+        public override Color ImageMarginGradientMiddle => DarkPanel;
+        public override Color ImageMarginGradientEnd => DarkPanel;
     }
 
     private sealed class CredentialsDialog : Form
