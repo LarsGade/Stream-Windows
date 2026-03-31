@@ -490,7 +490,7 @@ public sealed class MainForm : Form
         {
             if (_epgTimelineContent.Width > 0)
             {
-                ConfigureTimelineScrollBar(_epgTimelineContent.Width);
+                ConfigureTimelineScrollBar(_epgTimelineContent.Width, false);
             }
         };
         _epgTimelineScroll.Paint += (_, e) =>
@@ -506,7 +506,7 @@ public sealed class MainForm : Form
             using var pen = new Pen(Color.Red, 2);
             e.Graphics.DrawLine(pen, x, 0, x, _epgTimelineScroll.Height);
         };
-        _epgTimelineContent.Dock = DockStyle.Top;
+        _epgTimelineContent.Dock = DockStyle.None;
         _epgTimelineContent.AutoSize = true;
         _epgTimelineContent.ColumnCount = 1;
         _epgTimelineContent.RowCount = 2;
@@ -517,13 +517,13 @@ public sealed class MainForm : Form
         _epgTimeAxis.WrapContents = false;
         _epgTimeAxis.AutoSize = true;
         _epgTimeAxis.Margin = new Padding(0);
-        _epgTimeAxis.Padding = new Padding(4, 4, 4, 2);
+        _epgTimeAxis.Padding = new Padding(0);
 
         _epgProgramRows.FlowDirection = FlowDirection.TopDown;
         _epgProgramRows.WrapContents = false;
         _epgProgramRows.AutoSize = true;
         _epgProgramRows.Margin = new Padding(0);
-        _epgProgramRows.Padding = new Padding(4, 0, 4, 4);
+        _epgProgramRows.Padding = new Padding(0);
 
         _epgTimelineContent.Controls.Add(_epgTimeAxis, 0, 0);
         _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 1);
@@ -838,6 +838,7 @@ public sealed class MainForm : Form
 
         _favorites.RemoveAt(index);
         _selectedFavoriteTimelineItem = null;
+        _epgChannelRows.Controls.Add(new Panel { Width = channelLabelWidth, Height = 34, Margin = new Padding(0) });
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -1071,7 +1072,7 @@ public sealed class MainForm : Form
                 WrapContents = false,
                 AutoSize = true,
                 Height = 48,
-                Margin = new Padding(0, 2, 0, 2),
+                Margin = new Padding(0),
                 Tag = favorite,
                 Cursor = Cursors.Hand
             };
@@ -1099,7 +1100,8 @@ public sealed class MainForm : Form
                     Padding = new Padding(6, 4, 6, 4),
                     TextAlign = ContentAlignment.MiddleLeft,
                     Text = favorite.Name,
-                    ContextMenuStrip = _favoriteTimelineContextMenu
+                    ContextMenuStrip = _favoriteTimelineContextMenu,
+                    Margin = new Padding(0)
                 };
                 channelLabelNoEpg.Click += async (_, _) =>
                 {
@@ -1126,7 +1128,8 @@ public sealed class MainForm : Form
                 Padding = new Padding(6, 4, 6, 4),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Text = favorite.Name,
-                ContextMenuStrip = _favoriteTimelineContextMenu
+                ContextMenuStrip = _favoriteTimelineContextMenu,
+                Margin = new Padding(0)
             };
             channelLabel.Click += async (_, _) =>
             {
@@ -1201,23 +1204,28 @@ public sealed class MainForm : Form
 
         _epgChannelsPanel.Width = channelLabelWidth;
         _epgTimelineContent.Width = axisWidth + 20;
-        ConfigureTimelineScrollBar(axisWidth);
+        ConfigureTimelineScrollBar(axisWidth, true);
         _epgTimelineScroll.Invalidate();
     }
 
-    private void ConfigureTimelineScrollBar(int contentWidth)
+    private void ConfigureTimelineScrollBar(int contentWidth, bool centerOnNow)
     {
         var viewport = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
         var maxOffset = Math.Max(0, contentWidth - viewport);
 
+        var previous = Math.Max(0, Math.Min(maxOffset, _epgHorizontalScroll.Value));
         _epgHorizontalScroll.Minimum = 0;
         _epgHorizontalScroll.LargeChange = viewport;
         _epgHorizontalScroll.SmallChange = 40;
         _epgHorizontalScroll.Maximum = maxOffset + _epgHorizontalScroll.LargeChange - 1;
 
-        var nowX = _epgNowLineX + (int)Math.Round((DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes * _epgPixelsPerMinute);
-        var target = Math.Max(0, Math.Min(maxOffset, nowX - (viewport / 2)));
-        _epgHorizontalScroll.Value = target;
+        if (centerOnNow)
+        {
+            var nowX = _epgNowLineX + (int)Math.Round((DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes * _epgPixelsPerMinute);
+            previous = Math.Max(0, Math.Min(maxOffset, nowX - (viewport / 2)));
+        }
+
+        _epgHorizontalScroll.Value = previous;
         ApplyTimelineScroll();
     }
 
