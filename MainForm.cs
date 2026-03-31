@@ -718,10 +718,16 @@ public sealed class MainForm : Form
             _rendererDiscoverer = new RendererDiscoverer(_libVlc, "microdns_renderer");
             _rendererDiscoverer.ItemAdded += (_, item) => BeginInvoke(new Action(() =>
             {
-                if (!_renderers.ContainsKey(item.Name))
+                var renderer = item.RendererItem;
+                if (renderer is null)
                 {
-                    _renderers[item.Name] = item;
-                    _castCombo.Items.Add(item.Name);
+                    return;
+                }
+
+                if (!_renderers.ContainsKey(renderer.Name))
+                {
+                    _renderers[renderer.Name] = renderer;
+                    _castCombo.Items.Add(renderer.Name);
                 }
             }));
             _rendererDiscoverer.Start();
