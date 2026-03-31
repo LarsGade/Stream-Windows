@@ -44,8 +44,6 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _favoriteTimelineContextMenu = new();
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
-    private readonly Button _epgPrevButton = new();
-    private readonly Button _epgNextButton = new();
     private readonly Panel _epgTimelineScroll = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
     private readonly FlowLayoutPanel _epgTimeAxis = new();
@@ -445,29 +443,9 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(4, 2, 4, 2) };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(4, 2, 4, 2) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
-
-        _epgPrevButton.Text = "< EPG";
-        _epgPrevButton.Dock = DockStyle.Fill;
-        _epgPrevButton.Click += async (_, _) =>
-        {
-            _epgOffsetDays--;
-            await RefreshFavoritesGridAsync();
-            UpdateEpgHeader();
-        };
-
-        _epgNextButton.Text = "EPG >";
-        _epgNextButton.Dock = DockStyle.Fill;
-        _epgNextButton.Click += async (_, _) =>
-        {
-            _epgOffsetDays++;
-            await RefreshFavoritesGridAsync();
-            UpdateEpgHeader();
-        };
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -475,16 +453,14 @@ public sealed class MainForm : Form
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.MiddleRight;
 
-        header.Controls.Add(_epgPrevButton, 0, 0);
-        header.Controls.Add(_epgNextButton, 1, 0);
-        header.Controls.Add(_epgWindowLabel, 2, 0);
-        header.Controls.Add(_clockLabel, 3, 0);
+        header.Controls.Add(_epgWindowLabel, 0, 0);
+        header.Controls.Add(_clockLabel, 1, 0);
 
         _epgTimelineScroll.Dock = DockStyle.Fill;
         _epgTimelineScroll.AutoScroll = true;
         _epgTimelineScroll.Paint += (_, e) =>
         {
-            if (_epgNowLineX < 0 || _epgOffsetDays != 0)
+            if (_epgNowLineX < 0)
             {
                 return;
             }
@@ -600,18 +576,7 @@ public sealed class MainForm : Form
 
     private void UpdateEpgHeader()
     {
-        if (_epgOffsetDays == 0)
-        {
-            _epgWindowLabel.Text = "EPG vindue: Nu";
-        }
-        else if (_epgOffsetDays > 0)
-        {
-            _epgWindowLabel.Text = $"EPG vindue: +{_epgOffsetDays}";
-        }
-        else
-        {
-            _epgWindowLabel.Text = $"EPG vindue: {_epgOffsetDays}";
-        }
+        _epgWindowLabel.Text = "EPG vindue: -2 timer / +8 timer";
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
     }
 
@@ -1002,13 +967,14 @@ public sealed class MainForm : Form
         _epgProgramRows.Controls.Clear();
 
         const int channelLabelWidth = 280;
-        const int windowMinutes = 240;
+        const int windowMinutes = 600;
         const int axisStepMinutes = 30;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
-        var windowStartUtc = DateTime.UtcNow.AddDays(_epgOffsetDays);
-        var windowEndUtc = windowStartUtc.AddHours(4);
+        var nowUtc = DateTime.UtcNow;
+        var windowStartUtc = nowUtc.AddHours(-2);
+        var windowEndUtc = nowUtc.AddHours(8);
         _epgTimelineStartUtc = windowStartUtc;
         _epgNowLineX = channelLabelWidth;
 
@@ -1024,7 +990,7 @@ public sealed class MainForm : Form
 
         for (var minute = 0; minute <= windowMinutes; minute += axisStepMinutes)
         {
-            var marker = windowStartUtc.AddMinutes(minute).ToLocalTime().ToString("HH:mm");
+            var marker = windowStartUtc.AddMinutes(minute).ToLocalTime().ToString("HH.mm");
             var label = new Label
             {
                 Text = marker,
@@ -1065,7 +1031,7 @@ public sealed class MainForm : Form
                     Height = 44,
                     Padding = new Padding(6, 4, 6, 4),
                     TextAlign = ContentAlignment.MiddleLeft,
-                    Text = $"{favorite.Name}\nNu: Ingen EPG",
+                    Text = favorite.Name,
                     ContextMenuStrip = _favoriteTimelineContextMenu
                 };
                 channelLabelNoEpg.Click += async (_, _) =>
@@ -1079,20 +1045,13 @@ public sealed class MainForm : Form
                 continue;
             }
 
-            var nowProgram = entries
-                .Where(x => x.StartUtc <= DateTime.UtcNow && x.EndUtc > DateTime.UtcNow)
-                .OrderBy(x => x.StartUtc)
-                .FirstOrDefault();
-
             var channelLabel = new Label
             {
                 Width = channelLabelWidth,
                 Height = 44,
                 Padding = new Padding(6, 4, 6, 4),
                 TextAlign = ContentAlignment.MiddleLeft,
-                Text = nowProgram is null
-                    ? $"{favorite.Name}\nNu: Ingen EPG"
-                    : $"{favorite.Name}\nNu: {nowProgram.StartUtc.ToLocalTime():HH:mm}-{nowProgram.EndUtc.ToLocalTime():HH:mm} {nowProgram.Title}",
+                Text = favorite.Name,
                 ContextMenuStrip = _favoriteTimelineContextMenu
             };
             channelLabel.Click += async (_, _) =>
@@ -1158,6 +1117,9 @@ public sealed class MainForm : Form
         }
 
         _epgTimelineContent.Width = channelLabelWidth + axisWidth + 20;
+        var nowX = _epgNowLineX + (int)Math.Round((DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes * _epgPixelsPerMinute);
+        var target = Math.Max(0, nowX - (_epgTimelineScroll.ClientSize.Width / 2));
+        _epgTimelineScroll.AutoScrollPosition = new Point(target, 0);
         _epgTimelineScroll.Invalidate();
     }
 
