@@ -204,18 +204,16 @@ public sealed class MainForm : Form
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
 
         _menu.Items.Add(_activeListLabel);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(new ToolStripLabel("Søg:"));
+        _menu.Items.Add(_searchBox);
 
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshButton);
-        _settingsMenu.DropDownItems.Add(_favoriteButton);
-        _settingsMenu.DropDownItems.Add(_downloadButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_darkModeButton);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
-        _settingsMenu.DropDownItems.Add(new ToolStripLabel("Søg:"));
-        _settingsMenu.DropDownItems.Add(_searchBox);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -818,7 +816,7 @@ public sealed class MainForm : Form
     private void ApplyTheme()
     {
         var back = _darkMode ? Color.FromArgb(26, 28, 32) : SystemColors.Control;
-        var fore = _darkMode ? Color.FromArgb(232, 234, 237) : SystemColors.ControlText;
+        var fore = _darkMode ? Color.White : SystemColors.ControlText;
 
         BackColor = back;
         ForeColor = fore;
