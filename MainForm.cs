@@ -409,8 +409,8 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 64;
-        _playerControls.Padding = new Padding(0, 2, 0, 2);
+        _playerControls.Height = 56;
+        _playerControls.Padding = new Padding(0);
 
         var controlsLayout = new FlowLayoutPanel
         {
@@ -418,14 +418,15 @@ public sealed class MainForm : Form
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             AutoScroll = false,
-            AutoSize = true
+            AutoSize = true,
+            Margin = new Padding(0)
         };
         void CenterPlayerControls()
         {
             controlsLayout.MaximumSize = new Size(Math.Max(200, _playerControls.ClientSize.Width - 8), 0);
             controlsLayout.PerformLayout();
             var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
-            var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
+            var y = 0;
             controlsLayout.Location = new Point(x, y);
         }
         controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
@@ -1900,6 +1901,7 @@ public sealed class MainForm : Form
                 {
                     b.MinimumSize = new Size(32, 24);
                     b.Padding = new Padding(0);
+                    b.AutoEllipsis = false;
                     b.FlatAppearance.BorderSize = 0;
                     b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkPanel : SystemColors.Control;
                     b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkPanel : SystemColors.Control;
