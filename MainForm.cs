@@ -36,6 +36,13 @@ public sealed class MainForm : Form
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
     private readonly Label _statusLabel = new();
+    private readonly Panel _playerControls = new();
+    private readonly ComboBox _subtitleCombo = new();
+    private readonly ComboBox _audioCombo = new();
+    private readonly ComboBox _castCombo = new();
+    private readonly Button _playPauseButton = new();
+    private readonly Button _fullscreenButton = new();
+    private readonly Button _castButton = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -52,6 +59,8 @@ public sealed class MainForm : Form
     private bool _darkMode;
     private bool _splitConfigured;
     private readonly string _stateFilePath;
+    private readonly Dictionary<string, RendererItem> _renderers = [];
+    private RendererDiscoverer? _rendererDiscoverer;
 
     public MainForm()
     {
@@ -223,11 +232,61 @@ public sealed class MainForm : Form
         _videoHost.Dock = DockStyle.Fill;
         _videoHost.BackColor = Color.Black;
 
+        _playerControls.Dock = DockStyle.Bottom;
+        _playerControls.Height = 36;
+
+        var controlsLayout = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoScroll = true
+        };
+
+        _subtitleCombo.Width = 170;
+        _subtitleCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _subtitleCombo.SelectedIndexChanged += (_, _) => ApplySelectedSubtitleTrack();
+
+        _audioCombo.Width = 170;
+        _audioCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _audioCombo.SelectedIndexChanged += (_, _) => ApplySelectedAudioTrack();
+
+        _castCombo.Width = 180;
+        _castCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+
+        _playPauseButton.Text = "Pause/Play";
+        _playPauseButton.Click += (_, _) => TogglePlayPause();
+
+        _fullscreenButton.Text = "Fuld skærm";
+        _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
+
+        _castButton.Text = "Cast";
+        _castButton.Click += (_, _) => ApplySelectedRenderer();
+
+        controlsLayout.Controls.Add(new Label { Text = "Undertekster", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
+        controlsLayout.Controls.Add(_subtitleCombo);
+        controlsLayout.Controls.Add(new Label { Text = "Lydspor", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
+        controlsLayout.Controls.Add(_audioCombo);
+        controlsLayout.Controls.Add(new Label { Text = "Cast", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
+        controlsLayout.Controls.Add(_castCombo);
+        controlsLayout.Controls.Add(_castButton);
+        controlsLayout.Controls.Add(_playPauseButton);
+        controlsLayout.Controls.Add(_fullscreenButton);
+
+        _playerControls.Controls.Add(controlsLayout);
+
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
         _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
         _videoView.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
+        _videoView.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
+            {
+                ToggleVideoFullscreen();
+            }
+        };
         _videoHost.DoubleClick += (_, _) => ToggleVideoFullscreen();
         _videoHost.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
 
@@ -236,8 +295,13 @@ public sealed class MainForm : Form
         _statusLabel.Text = "Indtast credentials i menuen for at starte.";
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
 
+        _mediaPlayer.Playing += (_, _) => BeginInvoke(new Action(async () => await RefreshPlayerTracksAsync()));
+
         _videoHost.Controls.Add(_videoView);
+        _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_statusLabel);
+
+        SetupRendererDiscovery();
     }
 
     private static TabPage CreateListTab(string title, ListBox list)
@@ -593,6 +657,95 @@ public sealed class MainForm : Form
         }
     }
 
+    private async Task RefreshPlayerTracksAsync()
+    {
+        await Task.Delay(350);
+
+        var subtitleTracks = _mediaPlayer.SpuDescription?.ToArray() ?? [];
+        var audioTracks = _mediaPlayer.AudioTrackDescription?.ToArray() ?? [];
+
+        _subtitleCombo.Items.Clear();
+        _subtitleCombo.Items.Add(new TrackOption(-1, "Ingen"));
+        foreach (var track in subtitleTracks)
+        {
+            _subtitleCombo.Items.Add(new TrackOption(track.Id, track.Name));
+        }
+        _subtitleCombo.SelectedIndex = 0;
+
+        _audioCombo.Items.Clear();
+        foreach (var track in audioTracks)
+        {
+            _audioCombo.Items.Add(new TrackOption(track.Id, track.Name));
+        }
+
+        if (_audioCombo.Items.Count > 0)
+        {
+            _audioCombo.SelectedIndex = 0;
+        }
+    }
+
+    private void ApplySelectedSubtitleTrack()
+    {
+        if (_subtitleCombo.SelectedItem is TrackOption selected)
+        {
+            _mediaPlayer.SetSpu(selected.Id);
+        }
+    }
+
+    private void ApplySelectedAudioTrack()
+    {
+        if (_audioCombo.SelectedItem is TrackOption selected)
+        {
+            _mediaPlayer.SetAudioTrack(selected.Id);
+        }
+    }
+
+    private void TogglePlayPause()
+    {
+        if (_mediaPlayer.IsPlaying)
+        {
+            _mediaPlayer.Pause();
+            return;
+        }
+
+        _mediaPlayer.SetPause(false);
+    }
+
+    private void SetupRendererDiscovery()
+    {
+        try
+        {
+            _rendererDiscoverer = new RendererDiscoverer(_libVlc, "microdns_renderer");
+            _rendererDiscoverer.ItemAdded += (_, item) => BeginInvoke(new Action(() =>
+            {
+                if (!_renderers.ContainsKey(item.Name))
+                {
+                    _renderers[item.Name] = item;
+                    _castCombo.Items.Add(item.Name);
+                }
+            }));
+            _rendererDiscoverer.Start();
+        }
+        catch
+        {
+            // Chromecast discovery not available on all environments.
+        }
+    }
+
+    private void ApplySelectedRenderer()
+    {
+        if (_castCombo.SelectedItem is not string key)
+        {
+            return;
+        }
+
+        if (_renderers.TryGetValue(key, out var renderer))
+        {
+            _mediaPlayer.SetRenderer(renderer);
+            _statusLabel.Text = $"Caster til: {key}";
+        }
+    }
+
     private void ApplyTheme()
     {
         var back = _darkMode ? Color.FromArgb(34, 34, 34) : SystemColors.Control;
@@ -730,6 +883,8 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            _rendererDiscoverer?.Stop();
+            _rendererDiscoverer?.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -758,6 +913,13 @@ public sealed class MainForm : Form
         public string? ServerUrl { get; set; }
         public string? Username { get; set; }
         public string? Password { get; set; }
+    }
+
+    private sealed class TrackOption(int id, string? name)
+    {
+        public int Id { get; } = id;
+        public string Name { get; } = string.IsNullOrWhiteSpace(name) ? $"Spor {id}" : name;
+        public override string ToString() => Name;
     }
 
     private sealed class CredentialsDialog : Form

@@ -8,6 +8,12 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - Under **Indstillinger** findes: Credentials, Refresh, Tilføj favorit, Download, Dark mode og søgning
 - Søgning i **Kanaler**, **Film** og **Serier** via søgefelt i menuen
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
+- Funktionslinje under afspilleren med:
+  - valg af undertekster (film/serier)
+  - valg af lydspor
+  - pause/play
+  - fuld skærm
+  - cast til Chromecast (når enhed findes)
 - Højreklik på en kanal for at tilføje til favoritter
 - Højreklik på film/serie for at downloade
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
