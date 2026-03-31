@@ -72,6 +72,9 @@ public sealed class MainForm : Form
     private readonly Button _castButton = new();
     private readonly TrackBar _volumeSlider = new();
     private readonly CheckBox _muteCheckBox = new();
+    private readonly TrackBar _progressSlider = new();
+    private readonly Label _progressLabel = new();
+    private readonly System.Windows.Forms.Timer _playbackTimer = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -102,6 +105,8 @@ public sealed class MainForm : Form
     private int _epgRowHeight = 64;
     private int _epgVisibleRowCount;
     private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
+    private bool _isScrubbing;
+    private bool _isSeekableContent;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
@@ -471,8 +476,42 @@ public sealed class MainForm : Form
         _muteCheckBox.AutoSize = true;
         _muteCheckBox.CheckedChanged += (_, _) => _mediaPlayer.Mute = _muteCheckBox.Checked;
 
+        _progressSlider.Width = 260;
+        _progressSlider.Minimum = 0;
+        _progressSlider.Maximum = 1000;
+        _progressSlider.TickStyle = TickStyle.None;
+        _progressSlider.Visible = false;
+        _progressSlider.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _isScrubbing = true;
+            }
+        };
+        _progressSlider.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            _isScrubbing = false;
+            if (_mediaPlayer.Length > 0)
+            {
+                var target = (long)(_progressSlider.Value / 1000.0 * _mediaPlayer.Length);
+                _mediaPlayer.Time = target;
+            }
+        };
+
+        _progressLabel.AutoSize = true;
+        _progressLabel.Padding = new Padding(0, 8, 0, 0);
+        _progressLabel.Text = "00:00 / 00:00";
+        _progressLabel.Visible = false;
+
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
+        controlsLayout.Controls.Add(_progressSlider);
+        controlsLayout.Controls.Add(_progressLabel);
         controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_volumeSlider);
@@ -492,9 +531,23 @@ public sealed class MainForm : Form
                 ToggleVideoFullscreenSafe();
             }
         };
+        _videoView.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
+            {
+                ToggleVideoFullscreenSafe();
+            }
+        };
         _videoHost.MouseDoubleClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
+            {
+                ToggleVideoFullscreenSafe();
+            }
+        };
+        _videoHost.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
             {
                 ToggleVideoFullscreenSafe();
             }
@@ -505,7 +558,15 @@ public sealed class MainForm : Form
         _statusLabel.Text = "Indtast credentials i menuen for at starte.";
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-        _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () => await RefreshPlayerTracksAsync());
+        _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
+        {
+            _playbackTimer.Start();
+            await RefreshPlayerTracksAsync();
+        });
+        _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() => _playbackTimer.Stop());
+        _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() => _playbackTimer.Stop());
+        _playbackTimer.Interval = 500;
+        _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
@@ -817,6 +878,11 @@ public sealed class MainForm : Form
         try
         {
             using var media = new Media(_libVlc, new Uri(playable.Url));
+            _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
+            _progressSlider.Visible = _isSeekableContent;
+            _progressLabel.Visible = _isSeekableContent;
+            _progressSlider.Value = 0;
+            _progressLabel.Text = "00:00 / 00:00";
             if (_volumeSlider.Value <= 0)
             {
                 _volumeSlider.Value = 80;
@@ -1456,6 +1522,38 @@ public sealed class MainForm : Form
         return string.IsNullOrWhiteSpace(name) ? "video" : name;
     }
 
+    private void UpdatePlaybackProgress()
+    {
+        if (!_isSeekableContent)
+        {
+            return;
+        }
+
+        var length = _mediaPlayer.Length;
+        var time = _mediaPlayer.Time;
+        if (length <= 0)
+        {
+            return;
+        }
+
+        if (!_isScrubbing)
+        {
+            var progress = (int)Math.Max(0, Math.Min(1000, Math.Round((double)time / length * 1000)));
+            _progressSlider.Value = progress;
+        }
+
+        _progressLabel.Text = $"{FormatTime(time)} / {FormatTime(length)}";
+    }
+
+    private static string FormatTime(long milliseconds)
+    {
+        var totalSeconds = Math.Max(0, milliseconds / 1000);
+        var ts = TimeSpan.FromSeconds(totalSeconds);
+        return ts.TotalHours >= 1
+            ? $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}"
+            : $"{ts.Minutes:00}:{ts.Seconds:00}";
+    }
+
     private void ToggleVideoFullscreen()
     {
         if (_fullscreenForm is null)
@@ -1477,6 +1575,13 @@ public sealed class MainForm : Form
             _fullscreenForm.MouseDoubleClick += (_, e) =>
             {
                 if (e.Button == MouseButtons.Left)
+                {
+                    ToggleVideoFullscreenSafe();
+                }
+            };
+            _fullscreenForm.MouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.Clicks >= 2)
                 {
                     ToggleVideoFullscreenSafe();
                 }
@@ -1978,6 +2083,8 @@ public sealed class MainForm : Form
         {
             _rendererDiscoverer?.Stop();
             _rendererDiscoverer?.Dispose();
+            _playbackTimer.Stop();
+            _playbackTimer.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
