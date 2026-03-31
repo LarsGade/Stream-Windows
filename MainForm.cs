@@ -74,6 +74,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _muteCheckBox = new();
     private readonly TrackBar _progressSlider = new();
     private readonly Label _progressLabel = new();
+    private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
 
     private readonly LibVLC _libVlc;
@@ -105,6 +106,7 @@ public sealed class MainForm : Form
     private int _epgRowHeight = 64;
     private int _epgVisibleRowCount;
     private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
+    private DateTime _lastVideoClickUtc = DateTime.MinValue;
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private PlaylistItem? _selectedFavoriteTimelineItem;
@@ -504,14 +506,28 @@ public sealed class MainForm : Form
         };
 
         _progressLabel.AutoSize = true;
-        _progressLabel.Padding = new Padding(0, 8, 0, 0);
+        _progressLabel.Padding = new Padding(0, 2, 0, 0);
         _progressLabel.Text = "00:00 / 00:00";
         _progressLabel.Visible = false;
 
+        _progressRow.Dock = DockStyle.Top;
+        _progressRow.Height = 28;
+        _progressRow.ColumnCount = 2;
+        _progressRow.Visible = false;
+        _progressRow.Margin = new Padding(0);
+        _progressRow.Padding = new Padding(8, 0, 8, 0);
+        _progressRow.ColumnStyles.Clear();
+        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _progressSlider.Dock = DockStyle.Fill;
+        _progressLabel.Dock = DockStyle.Fill;
+        _progressLabel.TextAlign = ContentAlignment.MiddleRight;
+        _progressRow.Controls.Clear();
+        _progressRow.Controls.Add(_progressSlider, 0, 0);
+        _progressRow.Controls.Add(_progressLabel, 1, 0);
+
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
-        controlsLayout.Controls.Add(_progressSlider);
-        controlsLayout.Controls.Add(_progressLabel);
         controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_volumeSlider);
@@ -519,39 +535,18 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_subtitleButton);
         controlsLayout.Controls.Add(_audioButton);
 
-        _playerControls.Controls.Add(controlsLayout);
+        var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
+        playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        playerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        playerLayout.Controls.Add(_progressRow, 0, 0);
+        playerLayout.Controls.Add(controlsLayout, 0, 1);
+        _playerControls.Controls.Add(playerLayout);
 
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
-        _videoView.MouseDoubleClick += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left)
-            {
-                ToggleVideoFullscreenSafe();
-            }
-        };
-        _videoView.MouseDown += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
-            {
-                ToggleVideoFullscreenSafe();
-            }
-        };
-        _videoHost.MouseDoubleClick += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left)
-            {
-                ToggleVideoFullscreenSafe();
-            }
-        };
-        _videoHost.MouseDown += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
-            {
-                ToggleVideoFullscreenSafe();
-            }
-        };
+        _videoView.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
+        _videoHost.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
 
         _statusLabel.Dock = DockStyle.Bottom;
         _statusLabel.Height = 24;
@@ -881,6 +876,7 @@ public sealed class MainForm : Form
             _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
             _progressSlider.Visible = _isSeekableContent;
             _progressLabel.Visible = _isSeekableContent;
+            _progressRow.Visible = _isSeekableContent;
             _progressSlider.Value = 0;
             _progressLabel.Text = "00:00 / 00:00";
             if (_volumeSlider.Value <= 0)
@@ -1579,13 +1575,7 @@ public sealed class MainForm : Form
                     ToggleVideoFullscreenSafe();
                 }
             };
-            _fullscreenForm.MouseDown += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Left && e.Clicks >= 2)
-                {
-                    ToggleVideoFullscreenSafe();
-                }
-            };
+            _fullscreenForm.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
             _fullscreenForm.Show();
         }
         else
@@ -1612,6 +1602,24 @@ public sealed class MainForm : Form
 
         _lastFullscreenToggleUtc = now;
         ToggleVideoFullscreen();
+    }
+
+    private void HandleVideoClickForFullscreen(MouseButtons button)
+    {
+        if (button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if ((now - _lastVideoClickUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime)
+        {
+            ToggleVideoFullscreenSafe();
+            _lastVideoClickUtc = DateTime.MinValue;
+            return;
+        }
+
+        _lastVideoClickUtc = now;
     }
 
     private async Task RefreshPlayerTracksAsync()
