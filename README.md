@@ -28,7 +28,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - En rød lodret streg i EPG viser tidspunktet lige nu
 - Tidslinjen viser altid hele/halve timer (fx 15.00, 15.30, 16.00)
 - Favoritter-EPG viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)
-- Vandret scrolling sker via scrollbaren i bunden af EPG-området
+- Vandret scrolling sker via scrollbaren i bunden af EPG-området og påvirker ikke kanalisten til venstre
 - Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start

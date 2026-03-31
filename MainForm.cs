@@ -48,9 +48,12 @@ public sealed class MainForm : Form
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
     private readonly Panel _epgTimelineScroll = new();
+    private readonly Panel _epgChannelsPanel = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
+    private readonly FlowLayoutPanel _epgChannelRows = new();
     private readonly FlowLayoutPanel _epgTimeAxis = new();
     private readonly FlowLayoutPanel _epgProgramRows = new();
+    private readonly HScrollBar _epgHorizontalScroll = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
 
     private readonly Panel _videoHost = new();
@@ -467,8 +470,29 @@ public sealed class MainForm : Form
         header.Controls.Add(_epgWindowLabel, 0, 0);
         header.Controls.Add(_clockLabel, 1, 0);
 
+        var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 2 };
+        epgBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        epgBody.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
+        epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
+        epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        _epgChannelsPanel.Dock = DockStyle.Fill;
+        _epgChannelsPanel.AutoScroll = false;
+        _epgChannelRows.FlowDirection = FlowDirection.TopDown;
+        _epgChannelRows.WrapContents = false;
+        _epgChannelRows.AutoSize = true;
+        _epgChannelRows.Margin = new Padding(0);
+        _epgChannelsPanel.Controls.Add(_epgChannelRows);
+
         _epgTimelineScroll.Dock = DockStyle.Fill;
-        _epgTimelineScroll.AutoScroll = true;
+        _epgTimelineScroll.AutoScroll = false;
+        _epgTimelineScroll.Resize += (_, _) =>
+        {
+            if (_epgTimelineContent.Width > 0)
+            {
+                ConfigureTimelineScrollBar(_epgTimelineContent.Width);
+            }
+        };
         _epgTimelineScroll.Paint += (_, e) =>
         {
             if (_epgNowLineX < 0)
@@ -478,11 +502,9 @@ public sealed class MainForm : Form
 
             var nowOffsetMinutes = (DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes;
             var nowX = _epgNowLineX + (int)Math.Round(nowOffsetMinutes * _epgPixelsPerMinute);
-            var x = nowX + _epgTimelineScroll.AutoScrollPosition.X;
+            var x = nowX - _epgHorizontalScroll.Value;
             using var pen = new Pen(Color.Red, 2);
-            var startY = _epgTimelineScroll.AutoScrollPosition.Y;
-            var endY = startY + _epgTimelineContent.Height;
-            e.Graphics.DrawLine(pen, x, startY, x, endY);
+            e.Graphics.DrawLine(pen, x, 0, x, _epgTimelineScroll.Height);
         };
         _epgTimelineContent.Dock = DockStyle.Top;
         _epgTimelineContent.AutoSize = true;
@@ -506,9 +528,16 @@ public sealed class MainForm : Form
         _epgTimelineContent.Controls.Add(_epgTimeAxis, 0, 0);
         _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 1);
         _epgTimelineScroll.Controls.Add(_epgTimelineContent);
+        _epgHorizontalScroll.Dock = DockStyle.Fill;
+        _epgHorizontalScroll.Minimum = 0;
+        _epgHorizontalScroll.Scroll += (_, _) => ApplyTimelineScroll();
+
+        epgBody.Controls.Add(_epgChannelsPanel, 0, 0);
+        epgBody.Controls.Add(_epgTimelineScroll, 1, 0);
+        epgBody.Controls.Add(_epgHorizontalScroll, 1, 1);
 
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_epgTimelineScroll, 0, 1);
+        root.Controls.Add(epgBody, 0, 1);
         page.Controls.Add(root);
 
         _clockTimer.Interval = 1000;
@@ -993,6 +1022,7 @@ public sealed class MainForm : Form
 
     private void BuildEpgTimeline()
     {
+        _epgChannelRows.Controls.Clear();
         _epgTimeAxis.Controls.Clear();
         _epgProgramRows.Controls.Clear();
 
@@ -1014,17 +1044,9 @@ public sealed class MainForm : Form
         var windowStartUtc = alignedNowUtc.AddHours(-2);
         var windowEndUtc = windowStartUtc.AddMinutes(windowMinutes);
         _epgTimelineStartUtc = windowStartUtc;
-        _epgNowLineX = channelLabelWidth;
+        _epgNowLineX = 0;
 
         _selectedFavoriteTimelineItem = null;
-
-        _epgTimeAxis.Controls.Add(new Label
-        {
-            Width = channelLabelWidth,
-            Height = 24,
-            Margin = new Padding(0),
-            Text = string.Empty
-        });
 
         for (var minute = 0; minute <= windowMinutes; minute += axisStepMinutes)
         {
@@ -1087,12 +1109,12 @@ public sealed class MainForm : Form
                 channelLabelNoEpg.MouseDown += (_, e) =>
                 {
                     if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
-                    {
-                        _selectedFavoriteTimelineItem = favorite;
-                    }
+                {
+                    _selectedFavoriteTimelineItem = favorite;
+                }
                 };
-                rowHost.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = $"{favorite.Name} · Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
+                _epgChannelRows.Controls.Add(channelLabelNoEpg);
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1118,7 +1140,7 @@ public sealed class MainForm : Form
                     _selectedFavoriteTimelineItem = favorite;
                 }
             };
-            rowHost.Controls.Add(channelLabel);
+            _epgChannelRows.Controls.Add(channelLabel);
 
             var dayEntries = entries
                 .Where(x => x.EndUtc.AddHours(_epgTimeOffsetHours) > windowStartUtc && x.StartUtc.AddHours(_epgTimeOffsetHours) < windowEndUtc)
@@ -1127,7 +1149,7 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = $"{favorite.Name} · Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1177,10 +1199,32 @@ public sealed class MainForm : Form
             _epgProgramRows.Controls.Add(rowHost);
         }
 
-        _epgTimelineContent.Width = channelLabelWidth + axisWidth + 20;
+        _epgChannelsPanel.Width = channelLabelWidth;
+        _epgTimelineContent.Width = axisWidth + 20;
+        ConfigureTimelineScrollBar(axisWidth);
+        _epgTimelineScroll.Invalidate();
+    }
+
+    private void ConfigureTimelineScrollBar(int contentWidth)
+    {
+        var viewport = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+        var maxOffset = Math.Max(0, contentWidth - viewport);
+
+        _epgHorizontalScroll.Minimum = 0;
+        _epgHorizontalScroll.LargeChange = viewport;
+        _epgHorizontalScroll.SmallChange = 40;
+        _epgHorizontalScroll.Maximum = maxOffset + _epgHorizontalScroll.LargeChange - 1;
+
         var nowX = _epgNowLineX + (int)Math.Round((DateTime.UtcNow - _epgTimelineStartUtc).TotalMinutes * _epgPixelsPerMinute);
-        var target = Math.Max(0, nowX - (_epgTimelineScroll.ClientSize.Width / 2));
-        _epgTimelineScroll.AutoScrollPosition = new Point(target, 0);
+        var target = Math.Max(0, Math.Min(maxOffset, nowX - (viewport / 2)));
+        _epgHorizontalScroll.Value = target;
+        ApplyTimelineScroll();
+    }
+
+    private void ApplyTimelineScroll()
+    {
+        var x = -_epgHorizontalScroll.Value;
+        _epgTimelineContent.Left = x;
         _epgTimelineScroll.Invalidate();
     }
 
