@@ -844,7 +844,22 @@ public sealed class MainForm : Form
             return;
         }
 
+        var isEpgFavorite = selected.ItemType == PlaylistItemType.Live || selected.ItemType == PlaylistItemType.Favorite;
         var newIndex = index + delta;
+        if (isEpgFavorite)
+        {
+            while (newIndex >= 0 && newIndex < _favorites.Count)
+            {
+                var candidate = _favorites[newIndex];
+                if (candidate.ItemType == PlaylistItemType.Live || candidate.ItemType == PlaylistItemType.Favorite)
+                {
+                    break;
+                }
+
+                newIndex += delta;
+            }
+        }
+
         if (newIndex < 0 || newIndex >= _favorites.Count)
         {
             return;
@@ -1059,6 +1074,7 @@ public sealed class MainForm : Form
         _epgProgramRows.Controls.Clear();
 
         const int channelLabelWidth = 280;
+        const int rowHeight = 64;
         const int windowMinutes = 600;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
@@ -1086,8 +1102,9 @@ public sealed class MainForm : Form
             {
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
-                AutoSize = true,
-                Height = 64,
+                AutoSize = false,
+                Width = axisWidth,
+                Height = rowHeight,
                 Margin = new Padding(0),
                 Tag = favorite,
                 Cursor = Cursors.Hand
@@ -1111,7 +1128,7 @@ public sealed class MainForm : Form
             {
                 var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
                 _epgChannelRows.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1126,7 +1143,7 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1143,7 +1160,7 @@ public sealed class MainForm : Form
                 var gap = Math.Max(0, (startMinutes * _epgPixelsPerMinute) - currentX);
                 if (gap > 0)
                 {
-                    rowHost.Controls.Add(new Panel { Width = gap, Height = 60, Margin = new Padding(0) });
+                    rowHost.Controls.Add(new Panel { Width = gap, Height = rowHeight, Margin = new Padding(0) });
                     currentX += gap;
                 }
 
@@ -1153,7 +1170,7 @@ public sealed class MainForm : Form
                 var box = new Panel
                 {
                     Width = width,
-                    Height = 60,
+                    Height = rowHeight,
                     BorderStyle = BorderStyle.FixedSingle,
                     Margin = new Padding(1),
                     BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : Color.Transparent
@@ -1172,7 +1189,7 @@ public sealed class MainForm : Form
 
             if (currentX < axisWidth)
             {
-                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = 60, Margin = new Padding(0) });
+                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = rowHeight, Margin = new Padding(0) });
             }
 
             _epgProgramRows.Controls.Add(rowHost);
@@ -1187,10 +1204,11 @@ public sealed class MainForm : Form
 
     private Control CreateFavoriteChannelLabel(PlaylistItem favorite, int width)
     {
+        const int rowHeight = 64;
         var labelHost = new Label
         {
             Width = width,
-            Height = 60,
+            Height = rowHeight,
             Margin = new Padding(0),
             Padding = new Padding(6, 4, 6, 4),
             Cursor = Cursors.Hand,
