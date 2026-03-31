@@ -101,6 +101,7 @@ public sealed class MainForm : Form
     private int _epgPixelsPerMinute = 2;
     private int _epgRowHeight = 64;
     private int _epgVisibleRowCount;
+    private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
@@ -484,17 +485,20 @@ public sealed class MainForm : Form
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
-        _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
-        _videoView.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
-        _videoView.MouseDown += (_, e) =>
+        _videoView.MouseDoubleClick += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
+            if (e.Button == MouseButtons.Left)
             {
-                ToggleVideoFullscreen();
+                ToggleVideoFullscreenSafe();
             }
         };
-        _videoHost.DoubleClick += (_, _) => ToggleVideoFullscreen();
-        _videoHost.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
+        _videoHost.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                ToggleVideoFullscreenSafe();
+            }
+        };
 
         _statusLabel.Dock = DockStyle.Bottom;
         _statusLabel.Height = 24;
@@ -1470,7 +1474,13 @@ public sealed class MainForm : Form
             _fullscreenForm.Controls.Add(_videoView);
             _videoView.Dock = DockStyle.Fill;
             _fullscreenForm.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) ToggleVideoFullscreen(); };
-            _fullscreenForm.DoubleClick += (_, _) => ToggleVideoFullscreen();
+            _fullscreenForm.MouseDoubleClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    ToggleVideoFullscreenSafe();
+                }
+            };
             _fullscreenForm.Show();
         }
         else
@@ -1485,6 +1495,18 @@ public sealed class MainForm : Form
             _fullscreenForm.Dispose();
             _fullscreenForm = null;
         }
+    }
+
+    private void ToggleVideoFullscreenSafe()
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastFullscreenToggleUtc).TotalMilliseconds < 250)
+        {
+            return;
+        }
+
+        _lastFullscreenToggleUtc = now;
+        ToggleVideoFullscreen();
     }
 
     private async Task RefreshPlayerTracksAsync()
