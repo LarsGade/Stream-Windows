@@ -410,8 +410,7 @@ public sealed class MainForm : Form
 
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Height = 100;
-        _playerControls.Padding = new Padding(0);
-        _playerControls.BackColor = Color.Black;
+        _playerControls.Padding = new Padding(4);
 
         var controlsLayout = new FlowLayoutPanel
         {
@@ -536,15 +535,13 @@ public sealed class MainForm : Form
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _epgBackButton.Text = "←";
+        _epgBackButton.Text = "◀";
         _epgBackButton.Dock = DockStyle.Fill;
         _epgBackButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
-        _epgBackButton.TabStop = false;
         _epgBackButton.Click += (_, _) => ScrollTimelineByMinutes(-30);
-        _epgForwardButton.Text = "→";
+        _epgForwardButton.Text = "▶";
         _epgForwardButton.Dock = DockStyle.Fill;
         _epgForwardButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
-        _epgForwardButton.TabStop = false;
         _epgForwardButton.Click += (_, _) => ScrollTimelineByMinutes(30);
 
         header.Controls.Add(_epgWindowLabel, 0, 0);
@@ -1900,7 +1897,6 @@ public sealed class MainForm : Form
                 {
                     b.MinimumSize = new Size(32, 24);
                     b.Padding = new Padding(0);
-                    b.FlatAppearance.BorderSize = 0;
                 }
             }
             else if (c is TextBox textBox)
@@ -1916,7 +1912,7 @@ public sealed class MainForm : Form
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
-                panel.BackColor = Color.Black;
+                panel.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
                 panel.ForeColor = fore;
             }
             else
