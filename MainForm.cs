@@ -41,6 +41,7 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
     private readonly ContextMenuStrip _favoritesContextMenu = new();
+    private readonly ContextMenuStrip _favoriteTimelineContextMenu = new();
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
     private readonly Button _epgPrevButton = new();
@@ -292,7 +293,13 @@ public sealed class MainForm : Form
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
         _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoritesContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
+
+        _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
+        _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoriteTimelineContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
     }
 
     private void FavoritesGridMouseDown(object? sender, MouseEventArgs e)
@@ -745,7 +752,8 @@ public sealed class MainForm : Form
 
     private void RenameSelectedFavorite()
     {
-        if (_favoritesGrid.CurrentRow?.Tag is not PlaylistItem selected)
+        var selected = GetSelectedFavoriteForEditing();
+        if (selected is null)
         {
             return;
         }
@@ -769,7 +777,8 @@ public sealed class MainForm : Form
 
     private void MoveSelectedFavorite(int delta)
     {
-        if (_favoritesGrid.CurrentRow?.Tag is not PlaylistItem selected)
+        var selected = GetSelectedFavoriteForEditing();
+        if (selected is null)
         {
             return;
         }
@@ -789,6 +798,36 @@ public sealed class MainForm : Form
         (_favorites[index], _favorites[newIndex]) = (_favorites[newIndex], _favorites[index]);
         _ = RefreshFavoritesGridAsync();
         SaveState();
+    }
+
+    private void RemoveSelectedFavorite()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        if (selected is null)
+        {
+            return;
+        }
+
+        var index = _favorites.FindIndex(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId && x.Name == selected.Name);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _favorites.RemoveAt(index);
+        _selectedFavoriteTimelineItem = null;
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private PlaylistItem? GetSelectedFavoriteForEditing()
+    {
+        if (_selectedFavoriteTimelineItem is not null)
+        {
+            return _selectedFavoriteTimelineItem;
+        }
+
+        return _favoritesGrid.CurrentRow?.Tag as PlaylistItem;
     }
 
     private static string? PromptForText(string title, string label, string initial)
@@ -962,10 +1001,10 @@ public sealed class MainForm : Form
         _epgTimeAxis.Controls.Clear();
         _epgProgramRows.Controls.Clear();
 
-        const int channelLabelWidth = 0;
+        const int channelLabelWidth = 280;
         const int windowMinutes = 240;
         const int axisStepMinutes = 30;
-        _epgPixelsPerMinute = 2;
+        _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
         var windowStartUtc = DateTime.UtcNow.AddDays(_epgOffsetDays);
@@ -974,6 +1013,14 @@ public sealed class MainForm : Form
         _epgNowLineX = channelLabelWidth;
 
         _selectedFavoriteTimelineItem = null;
+
+        _epgTimeAxis.Controls.Add(new Label
+        {
+            Width = channelLabelWidth,
+            Height = 24,
+            Margin = new Padding(0),
+            Text = string.Empty
+        });
 
         for (var minute = 0; minute <= windowMinutes; minute += axisStepMinutes)
         {
@@ -1007,14 +1054,53 @@ public sealed class MainForm : Form
                 _selectedFavoriteTimelineItem = favorite;
                 await PlaySelectedAsync();
             };
+            rowHost.ContextMenuStrip = _favoriteTimelineContextMenu;
 
             var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
             if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
             {
+                var channelLabelNoEpg = new Label
+                {
+                    Width = channelLabelWidth,
+                    Height = 44,
+                    Padding = new Padding(6, 4, 6, 4),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Text = $"{favorite.Name}\nNu: Ingen EPG",
+                    ContextMenuStrip = _favoriteTimelineContextMenu
+                };
+                channelLabelNoEpg.Click += async (_, _) =>
+                {
+                    _selectedFavoriteTimelineItem = favorite;
+                    await PlaySelectedAsync();
+                };
+                rowHost.Controls.Add(channelLabelNoEpg);
                 rowHost.Controls.Add(new Label { Text = $"{favorite.Name} · Ingen EPG", Width = axisWidth, Height = 44, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
+
+            var nowProgram = entries
+                .Where(x => x.StartUtc <= DateTime.UtcNow && x.EndUtc > DateTime.UtcNow)
+                .OrderBy(x => x.StartUtc)
+                .FirstOrDefault();
+
+            var channelLabel = new Label
+            {
+                Width = channelLabelWidth,
+                Height = 44,
+                Padding = new Padding(6, 4, 6, 4),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Text = nowProgram is null
+                    ? $"{favorite.Name}\nNu: Ingen EPG"
+                    : $"{favorite.Name}\nNu: {nowProgram.StartUtc.ToLocalTime():HH:mm}-{nowProgram.EndUtc.ToLocalTime():HH:mm} {nowProgram.Title}",
+                ContextMenuStrip = _favoriteTimelineContextMenu
+            };
+            channelLabel.Click += async (_, _) =>
+            {
+                _selectedFavoriteTimelineItem = favorite;
+                await PlaySelectedAsync();
+            };
+            rowHost.Controls.Add(channelLabel);
 
             var dayEntries = entries
                 .Where(x => x.EndUtc > windowStartUtc && x.StartUtc < windowEndUtc)
@@ -1029,7 +1115,6 @@ public sealed class MainForm : Form
             }
 
             var currentX = 0;
-            var nowProgram = dayEntries.FirstOrDefault(x => x.StartUtc <= DateTime.UtcNow && x.EndUtc > DateTime.UtcNow);
             foreach (var entry in dayEntries)
             {
                 var clippedStart = entry.StartUtc < windowStartUtc ? windowStartUtc : entry.StartUtc;
@@ -1070,16 +1155,6 @@ public sealed class MainForm : Form
             }
 
             _epgProgramRows.Controls.Add(rowHost);
-
-            var nowLabel = new Label
-            {
-                AutoSize = true,
-                Margin = new Padding(4, 0, 0, 6),
-                Text = nowProgram is null
-                    ? $"{favorite.Name} · Nu: Ingen EPG"
-                    : $"{favorite.Name} · Nu: {nowProgram.StartUtc.ToLocalTime():HH:mm}-{nowProgram.EndUtc.ToLocalTime():HH:mm} {nowProgram.Title}"
-            };
-            _epgProgramRows.Controls.Add(nowLabel);
         }
 
         _epgTimelineContent.Width = channelLabelWidth + axisWidth + 20;
