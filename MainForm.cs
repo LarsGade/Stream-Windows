@@ -107,8 +107,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
     private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
-    private static readonly Color DarkAccent = Color.FromArgb(88, 166, 255);
-    private static readonly Color DarkAccentHover = Color.FromArgb(117, 182, 255);
+    private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
+    private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
 
     public MainForm()
@@ -420,8 +420,8 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            AutoScroll = false
+            WrapContents = false,
+            AutoScroll = true
         };
 
         _subtitleButton.Text = "Undertekster";
@@ -1692,7 +1692,7 @@ public sealed class MainForm : Form
                 {
                     if (_darkMode)
                     {
-                        item.ForeColor = Color.Black;
+                        item.ForeColor = DarkText;
                     }
                 };
                 item.MouseLeave += (_, _) =>
@@ -1868,6 +1868,10 @@ public sealed class MainForm : Form
                 b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
                 b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
+                b.TextAlign = ContentAlignment.MiddleCenter;
+                b.Padding = new Padding(8, 4, 8, 4);
+                b.MinimumSize = new Size(72, 32);
+                b.AutoEllipsis = true;
             }
             else if (c is TextBox textBox)
             {
