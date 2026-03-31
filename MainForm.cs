@@ -99,6 +99,8 @@ public sealed class MainForm : Form
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 2;
+    private int _epgRowHeight = 64;
+    private int _epgVisibleRowCount;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
@@ -542,8 +544,9 @@ public sealed class MainForm : Form
         _epgChannelsPanel.Resize += (_, _) => ConfigureVerticalScroll();
         _epgChannelRows.FlowDirection = FlowDirection.TopDown;
         _epgChannelRows.WrapContents = false;
-        _epgChannelRows.AutoSize = true;
+        _epgChannelRows.AutoSize = false;
         _epgChannelRows.Margin = new Padding(0);
+        _epgChannelRows.Padding = new Padding(0);
         _epgChannelsPanel.Controls.Add(_epgChannelRows);
 
         _epgTimelineScroll.Dock = DockStyle.Fill;
@@ -568,7 +571,7 @@ public sealed class MainForm : Form
 
         _epgProgramRows.FlowDirection = FlowDirection.TopDown;
         _epgProgramRows.WrapContents = false;
-        _epgProgramRows.AutoSize = true;
+        _epgProgramRows.AutoSize = false;
         _epgProgramRows.Margin = new Padding(0);
         _epgProgramRows.Padding = new Padding(0);
 
@@ -1082,6 +1085,7 @@ public sealed class MainForm : Form
         const int channelLabelWidth = 280;
         const int rowHeight = 64;
         const int windowMinutes = 600;
+        _epgRowHeight = rowHeight;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
@@ -1102,6 +1106,7 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
 
         var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
+        _epgVisibleRowCount = liveFavorites.Count;
         foreach (var favorite in liveFavorites)
         {
             var rowHost = new FlowLayoutPanel
@@ -1112,6 +1117,7 @@ public sealed class MainForm : Form
                 Width = axisWidth,
                 Height = rowHeight,
                 Margin = new Padding(0),
+                Padding = new Padding(0),
                 Tag = favorite,
                 Cursor = Cursors.Hand
             };
@@ -1202,6 +1208,10 @@ public sealed class MainForm : Form
         }
 
         _epgChannelsPanel.Width = channelLabelWidth;
+        _epgChannelRows.Width = channelLabelWidth;
+        _epgProgramRows.Width = axisWidth;
+        _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
+        _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
         _epgTimelineContent.Width = axisWidth + 20;
         ConfigureTimelineScrollBar(axisWidth, true);
         ConfigureVerticalScroll();
@@ -1294,9 +1304,7 @@ public sealed class MainForm : Form
 
     private void ConfigureVerticalScroll()
     {
-        var channelHeight = _epgChannelRows.Height;
-        var programsHeight = _epgProgramRows.Height;
-        var contentHeight = Math.Max(channelHeight, programsHeight);
+        var contentHeight = Math.Max(_epgRowHeight, _epgVisibleRowCount * _epgRowHeight);
         var viewportHeight = Math.Max(1, _epgTimelineScroll.ClientSize.Height);
         var maxOffset = Math.Max(0, contentHeight - viewportHeight);
 
