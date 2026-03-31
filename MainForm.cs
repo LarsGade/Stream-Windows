@@ -108,7 +108,7 @@ public sealed class MainForm : Form
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.Controls.Add(_menu, 0, 0);
         root.Controls.Add(BuildSearchBar(), 0, 1);
@@ -119,13 +119,15 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 4, 6, 2) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         _frontSearchBox.Dock = DockStyle.Fill;
+        _frontSearchBox.MinimumSize = new Size(0, 28);
+        _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
         _frontSearchBox.TextChanged += (_, _) => ApplySearchFilter();
         panel.Controls.Add(_frontSearchBox, 1, 0);
         return panel;
@@ -262,6 +264,7 @@ public sealed class MainForm : Form
         _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        _favoritesGrid.CellClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
 
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
@@ -985,6 +988,7 @@ public sealed class MainForm : Form
             ? new ToolStripProfessionalRenderer(new DarkColorTable())
             : new ToolStripProfessionalRenderer();
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
+        ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
@@ -1005,6 +1009,40 @@ public sealed class MainForm : Form
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
             {
                 StyleMenuItems(menuItem.DropDownItems, fore, dark);
+            }
+        }
+    }
+
+    private void ConfigureMenuHoverColors(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (item.Tag as string != "hover-bound")
+            {
+                item.MouseEnter += (_, _) =>
+                {
+                    if (_darkMode)
+                    {
+                        item.ForeColor = Color.Black;
+                    }
+                };
+                item.MouseLeave += (_, _) =>
+                {
+                    if (_darkMode)
+                    {
+                        item.ForeColor = Color.White;
+                    }
+                    else
+                    {
+                        item.ForeColor = SystemColors.ControlText;
+                    }
+                };
+                item.Tag = "hover-bound";
+            }
+
+            if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
+            {
+                ConfigureMenuHoverColors(menuItem.DropDownItems);
             }
         }
     }

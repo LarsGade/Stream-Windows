@@ -19,6 +19,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - Højreklik på en kanal for at tilføje til favoritter
 - Højreklik på film/serie for at downloade
 - På Favoritter kan man højreklikke og: Omdøb, Flyt op, Flyt ned
+- På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
