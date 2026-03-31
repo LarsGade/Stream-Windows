@@ -22,6 +22,11 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _darkModeButton = new("Dark mode");
+    private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
+    private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
+    private readonly ToolStripMenuItem _startupMovies = new("Film");
+    private readonly ToolStripMenuItem _startupSeries = new("Serier");
+    private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly ToolStripTextBox _searchBox = new();
 
     private readonly SplitContainer _layout = new();
@@ -60,6 +65,7 @@ public sealed class MainForm : Form
     private bool _darkMode;
     private bool _splitConfigured;
     private readonly string _stateFilePath;
+    private string _startupTab = "Kanaler";
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private RendererDiscoverer? _rendererDiscoverer;
 
@@ -111,6 +117,7 @@ public sealed class MainForm : Form
     {
         base.OnShown(e);
         ConfigureSplitterSafe();
+        ApplyStartupTabSelection();
 
         if (_activeProfile is not null)
         {
@@ -119,6 +126,30 @@ public sealed class MainForm : Form
         else
         {
             _ = RefreshFavoritesGridAsync();
+        }
+    }
+
+    private void SetStartupTab(string tabName)
+    {
+        _startupTab = tabName;
+        UpdateStartupTabChecks();
+        SaveState();
+    }
+
+    private void UpdateStartupTabChecks()
+    {
+        _startupChannels.Checked = _startupTab == "Kanaler";
+        _startupMovies.Checked = _startupTab == "Film";
+        _startupSeries.Checked = _startupTab == "Serier";
+        _startupFavorites.Checked = _startupTab == "Favoritter";
+    }
+
+    private void ApplyStartupTabSelection()
+    {
+        var page = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == _startupTab);
+        if (page is not null)
+        {
+            _tabs.SelectedTab = page;
         }
     }
 
@@ -162,6 +193,16 @@ public sealed class MainForm : Form
         _searchBox.Width = 180;
         _searchBox.TextChanged += (_, _) => ApplySearchFilter();
 
+        _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
+        _startupMovies.Click += (_, _) => SetStartupTab("Film");
+        _startupSeries.Click += (_, _) => SetStartupTab("Serier");
+        _startupFavorites.Click += (_, _) => SetStartupTab("Favoritter");
+
+        _startupTabMenu.DropDownItems.Add(_startupChannels);
+        _startupTabMenu.DropDownItems.Add(_startupMovies);
+        _startupTabMenu.DropDownItems.Add(_startupSeries);
+        _startupTabMenu.DropDownItems.Add(_startupFavorites);
+
         _menu.Items.Add(_activeListLabel);
 
         _settingsMenu.DropDownItems.Add(_credentialsButton);
@@ -169,11 +210,15 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_favoriteButton);
         _settingsMenu.DropDownItems.Add(_downloadButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        _settingsMenu.DropDownItems.Add(_startupTabMenu);
+        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_darkModeButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(new ToolStripLabel("Søg:"));
         _settingsMenu.DropDownItems.Add(_searchBox);
         _menu.Items.Add(_settingsMenu);
+
+        UpdateStartupTabChecks();
     }
 
     private void BuildTabs()
@@ -813,6 +858,8 @@ public sealed class MainForm : Form
 
             _darkMode = state.DarkMode;
             _darkModeButton.Checked = _darkMode;
+            _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
+            UpdateStartupTabChecks();
 
             if (state.ActiveProfile is not null)
             {
@@ -849,6 +896,7 @@ public sealed class MainForm : Form
             var state = new AppState
             {
                 DarkMode = _darkMode,
+                StartupTab = _startupTab,
                 ActiveProfile = _activeProfile is null
                     ? null
                     : new SavedProfile
@@ -943,6 +991,7 @@ public sealed class MainForm : Form
     private sealed class AppState
     {
         public bool DarkMode { get; set; }
+        public string? StartupTab { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
     }
