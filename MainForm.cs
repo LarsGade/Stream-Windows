@@ -1028,11 +1028,13 @@ public sealed class MainForm : Form
             var currentSpu = _mediaPlayer.Spu;
             foreach (var track in _subtitleTracks)
             {
-                var item = menu.Items.Add(track.Name, null, (_, _) => _mediaPlayer.SetSpu(track.Id));
+                var item = new ToolStripMenuItem(track.Name);
+                item.Click += (_, _) => _mediaPlayer.SetSpu(track.Id);
                 if (track.Id == currentSpu)
                 {
                     item.Checked = true;
                 }
+                menu.Items.Add(item);
             }
         }
 
@@ -1051,11 +1053,13 @@ public sealed class MainForm : Form
             var currentAudioTrack = _mediaPlayer.AudioTrack;
             foreach (var track in _audioTracks)
             {
-                var item = menu.Items.Add(track.Name, null, (_, _) => _mediaPlayer.SetAudioTrack(track.Id));
+                var item = new ToolStripMenuItem(track.Name);
+                item.Click += (_, _) => _mediaPlayer.SetAudioTrack(track.Id);
                 if (track.Id == currentAudioTrack)
                 {
                     item.Checked = true;
                 }
+                menu.Items.Add(item);
             }
         }
 
