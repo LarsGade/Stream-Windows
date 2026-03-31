@@ -81,8 +81,6 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _favorites = [];
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
-    private readonly Dictionary<string, Image> _logoCache = [];
-    private readonly HttpClient _logoHttpClient = new();
     private bool _epgLoadedFromUrl;
 
     private Form? _fullscreenForm;
@@ -333,20 +331,10 @@ public sealed class MainForm : Form
         _favoritesGrid.RowHeadersVisible = false;
         _favoritesGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _favoritesGrid.MultiSelect = false;
-        var iconColumn = new DataGridViewImageColumn
-        {
-            Name = "icon",
-            HeaderText = "",
-            Width = 44,
-            ImageLayout = DataGridViewImageCellLayout.Zoom
-        };
-        _favoritesGrid.Columns.Add(iconColumn);
         _favoritesGrid.Columns.Add("name", "Kanal");
         _favoritesGrid.Columns.Add("epg", "EPG");
-        _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-        _favoritesGrid.Columns[2].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-        _favoritesGrid.RowTemplate.Height = 36;
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.CellClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
@@ -945,39 +933,11 @@ public sealed class MainForm : Form
                 epg = await GetEpgTextAsync(item.ItemId);
             }
 
-            var logo = await GetLogoAsync(item.LogoUrl);
-            var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(logo, item.Name, epg)];
+            var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
             row.Tag = item;
         }
 
         BuildEpgTimeline();
-    }
-
-    private async Task<Image?> GetLogoAsync(string? logoUrl)
-    {
-        if (string.IsNullOrWhiteSpace(logoUrl))
-        {
-            return null;
-        }
-
-        if (_logoCache.TryGetValue(logoUrl, out var cached))
-        {
-            return cached;
-        }
-
-        try
-        {
-            var bytes = await _logoHttpClient.GetByteArrayAsync(logoUrl);
-            using var ms = new MemoryStream(bytes);
-            using var img = Image.FromStream(ms);
-            var sized = new Bitmap(img, new Size(28, 28));
-            _logoCache[logoUrl] = sized;
-            return sized;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private async Task<string> GetEpgTextAsync(int streamId)
@@ -1227,58 +1187,21 @@ public sealed class MainForm : Form
 
     private Control CreateFavoriteChannelLabel(PlaylistItem favorite, int width)
     {
-        var labelHost = new TableLayoutPanel
+        var labelHost = new Label
         {
             Width = width,
             Height = 60,
             Margin = new Padding(0),
             Padding = new Padding(6, 4, 6, 4),
-            ColumnCount = 2,
             Cursor = Cursors.Hand,
-            ContextMenuStrip = _favoriteTimelineContextMenu
-        };
-        labelHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
-        labelHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-        var iconBox = new PictureBox
-        {
-            Width = 28,
-            Height = 28,
-            SizeMode = PictureBoxSizeMode.Zoom,
-            Margin = new Padding(0, 12, 6, 0)
-        };
-        var nameLabel = new Label
-        {
-            Dock = DockStyle.Fill,
+            ContextMenuStrip = _favoriteTimelineContextMenu,
             TextAlign = ContentAlignment.MiddleLeft,
-            Text = favorite.Name
+            Text = favorite.Name,
+            Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold)
         };
 
-        labelHost.Controls.Add(iconBox, 0, 0);
-        labelHost.Controls.Add(nameLabel, 1, 0);
-
-        _ = LoadFavoriteLabelLogoAsync(favorite, iconBox);
         BindFavoriteSelection(labelHost, favorite);
-        BindFavoriteSelection(nameLabel, favorite);
-        BindFavoriteSelection(iconBox, favorite);
         return labelHost;
-    }
-
-    private async Task LoadFavoriteLabelLogoAsync(PlaylistItem favorite, PictureBox iconBox)
-    {
-        var logo = await GetLogoAsync(favorite.LogoUrl);
-        if (logo is null || iconBox.IsDisposed)
-        {
-            return;
-        }
-
-        if (iconBox.InvokeRequired)
-        {
-            iconBox.BeginInvoke(new Action(() => iconBox.Image = logo));
-            return;
-        }
-
-        iconBox.Image = logo;
     }
 
     private void BindFavoriteSelection(Control control, PlaylistItem favorite)
@@ -1878,11 +1801,6 @@ public sealed class MainForm : Form
         {
             _rendererDiscoverer?.Stop();
             _rendererDiscoverer?.Dispose();
-            _logoHttpClient.Dispose();
-            foreach (var image in _logoCache.Values)
-            {
-                image.Dispose();
-            }
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }

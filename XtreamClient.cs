@@ -92,8 +92,7 @@ public static class XtreamClient
                 PlaylistItemType.Live,
                 s.StreamId,
                 "ts",
-                s.EpgChannelId,
-                s.StreamIcon))
+                s.EpgChannelId))
             .OrderBy(s => s.Name)
             .ToList();
     }
@@ -117,9 +116,7 @@ public static class XtreamClient
                     $"{baseUrl}/movie/{username}/{password}/{s.StreamId}.{ext}",
                     PlaylistItemType.Movie,
                     s.StreamId,
-                    ext,
-                    null,
-                    s.StreamIcon);
+                    ext);
             })
             .OrderBy(s => s.Name)
             .ToList();
@@ -140,10 +137,7 @@ public static class XtreamClient
                 string.IsNullOrWhiteSpace(s.Name) ? $"Serie {s.SeriesId}" : s.Name!,
                 string.Empty,
                 PlaylistItemType.Series,
-                s.SeriesId,
-                null,
-                null,
-                s.Cover))
+                s.SeriesId))
             .OrderBy(s => s.Name)
             .ToList();
     }
@@ -155,7 +149,6 @@ public static class XtreamClient
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("stream_id")] public int StreamId { get; set; }
         [JsonPropertyName("epg_channel_id")] public string? EpgChannelId { get; set; }
-        [JsonPropertyName("stream_icon")] public string? StreamIcon { get; set; }
     }
 
     private sealed class MovieDto
@@ -163,14 +156,12 @@ public static class XtreamClient
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("stream_id")] public int StreamId { get; set; }
         [JsonPropertyName("container_extension")] public string? ContainerExtension { get; set; }
-        [JsonPropertyName("stream_icon")] public string? StreamIcon { get; set; }
     }
 
     private sealed class SeriesDto
     {
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("series_id")] public int SeriesId { get; set; }
-        [JsonPropertyName("cover")] public string? Cover { get; set; }
     }
 
     private sealed class SeriesInfoResponse
