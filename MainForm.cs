@@ -45,6 +45,10 @@ public sealed class MainForm : Form
     private readonly Label _clockLabel = new();
     private readonly Button _epgPrevButton = new();
     private readonly Button _epgNextButton = new();
+    private readonly Panel _epgTimelineScroll = new();
+    private readonly TableLayoutPanel _epgTimelineContent = new();
+    private readonly FlowLayoutPanel _epgTimeAxis = new();
+    private readonly FlowLayoutPanel _epgProgramRows = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
 
     private readonly Panel _videoHost = new();
@@ -426,15 +430,15 @@ public sealed class MainForm : Form
     private TabPage CreateFavoritesTab()
     {
         var page = new TabPage("Favoritter");
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(4, 2, 4, 2) };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(4, 2, 4, 2) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
 
         _epgPrevButton.Text = "< EPG";
@@ -464,15 +468,40 @@ public sealed class MainForm : Form
         header.Controls.Add(_epgPrevButton, 0, 0);
         header.Controls.Add(_epgNextButton, 1, 0);
         header.Controls.Add(_epgWindowLabel, 2, 0);
-        header.Controls.Add(new Label { Text = "Klokkeslæt:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight }, 3, 0);
-        header.Controls.Add(_clockLabel, 4, 0);
+        header.Controls.Add(_clockLabel, 3, 0);
+
+        _epgTimelineScroll.Dock = DockStyle.Fill;
+        _epgTimelineScroll.AutoScroll = true;
+        _epgTimelineContent.Dock = DockStyle.Top;
+        _epgTimelineContent.AutoSize = true;
+        _epgTimelineContent.ColumnCount = 1;
+        _epgTimelineContent.RowCount = 2;
+        _epgTimelineContent.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        _epgTimelineContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        _epgTimeAxis.FlowDirection = FlowDirection.LeftToRight;
+        _epgTimeAxis.WrapContents = false;
+        _epgTimeAxis.AutoSize = true;
+        _epgTimeAxis.Margin = new Padding(0);
+        _epgTimeAxis.Padding = new Padding(4, 4, 4, 2);
+
+        _epgProgramRows.FlowDirection = FlowDirection.TopDown;
+        _epgProgramRows.WrapContents = false;
+        _epgProgramRows.AutoSize = true;
+        _epgProgramRows.Margin = new Padding(0);
+        _epgProgramRows.Padding = new Padding(4, 0, 4, 4);
+
+        _epgTimelineContent.Controls.Add(_epgTimeAxis, 0, 0);
+        _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 1);
+        _epgTimelineScroll.Controls.Add(_epgTimelineContent);
 
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_favoritesGrid, 0, 1);
+        root.Controls.Add(_epgTimelineScroll, 0, 1);
+        root.Controls.Add(_favoritesGrid, 0, 2);
         page.Controls.Add(root);
 
         _clockTimer.Interval = 1000;
-        _clockTimer.Tick += (_, _) => _clockLabel.Text = DateTime.Now.ToString("HH:mm:ss");
+        _clockTimer.Tick += (_, _) => _clockLabel.Text = DateTime.Now.ToString("HH:mm");
         _clockTimer.Start();
         UpdateEpgHeader();
         return page;
@@ -557,7 +586,7 @@ public sealed class MainForm : Form
         {
             _epgWindowLabel.Text = $"EPG vindue: {_epgOffsetDays}";
         }
-        _clockLabel.Text = DateTime.Now.ToString("HH:mm:ss");
+        _clockLabel.Text = DateTime.Now.ToString("HH:mm");
     }
 
     private async Task HandleTabChangedAsync()
@@ -794,6 +823,8 @@ public sealed class MainForm : Form
             var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
             row.Tag = item;
         }
+
+        BuildEpgTimeline();
     }
 
     private async Task<string> GetEpgTextAsync(int streamId)
@@ -836,7 +867,7 @@ public sealed class MainForm : Form
             return "Ingen EPG";
         }
 
-        var epg = entry.Title;
+        var epg = $"{entry.StartUtc.ToLocalTime():HH:mm}-{entry.EndUtc.ToLocalTime():HH:mm} {entry.Title}";
         _epgCache[cacheKey] = epg;
         return epg;
     }
@@ -865,6 +896,7 @@ public sealed class MainForm : Form
             {
                 var channel = programme.Attribute("channel")?.Value?.Trim();
                 var startRaw = programme.Attribute("start")?.Value;
+                var stopRaw = programme.Attribute("stop")?.Value;
                 var title = programme.Element("title")?.Value?.Trim();
                 if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(startRaw) || string.IsNullOrWhiteSpace(title))
                 {
@@ -876,12 +908,18 @@ public sealed class MainForm : Form
                     continue;
                 }
 
+                var endUtc = startUtc.AddMinutes(30);
+                if (!string.IsNullOrWhiteSpace(stopRaw) && TryParseXmltvTime(stopRaw, out var parsedStop) && parsedStop > startUtc)
+                {
+                    endUtc = parsedStop;
+                }
+
                 if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
                 {
                     list = [];
                     _epgEntriesByChannel[channel] = list;
                 }
-                list.Add(new EpgEntry(startUtc, title));
+                list.Add(new EpgEntry(startUtc, endUtc, title));
             }
 
             foreach (var key in _epgEntriesByChannel.Keys.ToList())
@@ -897,6 +935,95 @@ public sealed class MainForm : Form
         {
             _epgLoadedFromUrl = false;
             _epgEntriesByChannel.Clear();
+        }
+    }
+
+    private void BuildEpgTimeline()
+    {
+        _epgTimeAxis.Controls.Clear();
+        _epgProgramRows.Controls.Clear();
+
+        const int hourWidth = 120;
+        var dayStart = DateTime.UtcNow.Date.AddDays(_epgOffsetDays);
+        for (var hour = 0; hour < 24; hour++)
+        {
+            var marker = dayStart.AddHours(hour).ToLocalTime().ToString("HH:mm");
+            var label = new Label
+            {
+                Text = marker,
+                Width = hourWidth,
+                Height = 24,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Margin = new Padding(0)
+            };
+            _epgTimeAxis.Controls.Add(label);
+        }
+
+        var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
+        foreach (var favorite in liveFavorites)
+        {
+            var rowHost = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoSize = true,
+                Height = 48,
+                Margin = new Padding(0, 2, 0, 2)
+            };
+
+            var channelLabel = new Label
+            {
+                Text = favorite.Name,
+                Width = 180,
+                Height = 44,
+                Padding = new Padding(4),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            rowHost.Controls.Add(channelLabel);
+
+            var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
+            if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
+            {
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = 220, Height = 44, TextAlign = ContentAlignment.MiddleCenter });
+                _epgProgramRows.Controls.Add(rowHost);
+                continue;
+            }
+
+            var dayEntries = entries
+                .Where(x => x.StartUtc.Date == dayStart.Date)
+                .OrderBy(x => x.StartUtc)
+                .ToList();
+
+            if (dayEntries.Count == 0)
+            {
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = 220, Height = 44, TextAlign = ContentAlignment.MiddleCenter });
+                _epgProgramRows.Controls.Add(rowHost);
+                continue;
+            }
+
+            foreach (var entry in dayEntries)
+            {
+                var minutes = Math.Max(15, (int)Math.Round((entry.EndUtc - entry.StartUtc).TotalMinutes));
+                var width = Math.Max(90, (minutes * hourWidth) / 60);
+                var box = new Panel
+                {
+                    Width = width,
+                    Height = 44,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Margin = new Padding(1)
+                };
+                var text = new Label
+                {
+                    Dock = DockStyle.Fill,
+                    Text = $"{entry.StartUtc.ToLocalTime():HH:mm}-{entry.EndUtc.ToLocalTime():HH:mm} ({minutes} min)\n{entry.Title}",
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Padding = new Padding(4)
+                };
+                box.Controls.Add(text);
+                rowHost.Controls.Add(box);
+            }
+
+            _epgProgramRows.Controls.Add(rowHost);
         }
     }
 
@@ -1410,9 +1537,10 @@ public sealed class MainForm : Form
         public string? EpgUrl { get; set; }
     }
 
-    private sealed class EpgEntry(DateTime startUtc, string title)
+    private sealed class EpgEntry(DateTime startUtc, DateTime endUtc, string title)
     {
         public DateTime StartUtc { get; } = startUtc;
+        public DateTime EndUtc { get; } = endUtc;
         public string Title { get; } = title;
     }
 

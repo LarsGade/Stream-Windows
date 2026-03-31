@@ -21,7 +21,8 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - På Favoritter kan man højreklikke og: Omdøb, Flyt op, Flyt ned
 - På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
-- På Favoritter kan man bladre EPG frem/tilbage og se klokkeslæt i toppen
+- På Favoritter kan man bladre EPG frem/tilbage, se ur i toppen (HH:mm) og en detaljeret EPG-tidslinje i kasser med start/slut + varighed
+- EPG-tidslinjen på Favoritter kan scrolles vandret
 - Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
