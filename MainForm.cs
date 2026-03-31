@@ -19,6 +19,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
     private readonly ToolStripMenuItem _refreshButton = new("Refresh");
+    private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _darkModeButton = new("Dark mode");
@@ -37,6 +38,7 @@ public sealed class MainForm : Form
     private readonly DataGridView _favoritesGrid = new();
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
+    private readonly ContextMenuStrip _favoritesContextMenu = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -47,6 +49,8 @@ public sealed class MainForm : Form
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
+    private readonly TrackBar _volumeSlider = new();
+    private readonly CheckBox _muteCheckBox = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -115,8 +119,9 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(6, 4, 6, 2) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 4, 6, 2) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
@@ -191,8 +196,7 @@ public sealed class MainForm : Form
 
         _credentialsButton.Click += async (_, _) => await EditCredentialsAsync();
         _refreshButton.Click += async (_, _) => await RefreshAsync();
-        _favoriteButton.Click += (_, _) => AddSelectedToFavorites();
-        _downloadButton.Click += async (_, _) => await DownloadSelectedAsync();
+        _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _darkModeButton.CheckOnClick = true;
         _darkModeButton.CheckedChanged += (_, _) =>
         {
@@ -215,6 +219,7 @@ public sealed class MainForm : Form
 
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshButton);
+        _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -257,6 +262,28 @@ public sealed class MainForm : Form
         _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        _favoritesGrid.MouseDown += FavoritesGridMouseDown;
+
+        _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
+        _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
+    }
+
+    private void FavoritesGridMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Right)
+        {
+            return;
+        }
+
+        var hit = _favoritesGrid.HitTest(e.X, e.Y);
+        if (hit.RowIndex >= 0)
+        {
+            _favoritesGrid.ClearSelection();
+            _favoritesGrid.Rows[hit.RowIndex].Selected = true;
+            _favoritesGrid.CurrentCell = _favoritesGrid.Rows[hit.RowIndex].Cells[0];
+        }
     }
 
     private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
@@ -291,7 +318,7 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
-            AutoScroll = true
+            AutoScroll = false
         };
 
         _subtitleCombo.Width = 170;
@@ -314,10 +341,30 @@ public sealed class MainForm : Form
 
         _playPauseButton.AutoSize = true;
         _fullscreenButton.AutoSize = true;
+        _volumeSlider.Width = 140;
+        _volumeSlider.Minimum = 0;
+        _volumeSlider.Maximum = 100;
+        _volumeSlider.TickStyle = TickStyle.None;
+        _volumeSlider.Value = Math.Max(0, Math.Min(100, _mediaPlayer.Volume));
+        _volumeSlider.Scroll += (_, _) =>
+        {
+            _mediaPlayer.Volume = _volumeSlider.Value;
+            if (_volumeSlider.Value > 0)
+            {
+                _muteCheckBox.Checked = false;
+            }
+        };
+
+        _muteCheckBox.Text = "Mute";
+        _muteCheckBox.AutoSize = true;
+        _muteCheckBox.CheckedChanged += (_, _) => _mediaPlayer.Mute = _muteCheckBox.Checked;
 
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
+        controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
+        controlsLayout.Controls.Add(_volumeSlider);
+        controlsLayout.Controls.Add(_muteCheckBox);
         controlsLayout.Controls.Add(new Label { Text = "Undertekster", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         controlsLayout.Controls.Add(_subtitleCombo);
         controlsLayout.Controls.Add(new Label { Text = "Lydspor", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
@@ -554,6 +601,90 @@ public sealed class MainForm : Form
         SaveState();
     }
 
+    private void RenameSelectedFavorite()
+    {
+        if (_favoritesGrid.CurrentRow?.Tag is not PlaylistItem selected)
+        {
+            return;
+        }
+
+        var input = PromptForText("Omdøb favorit", "Nyt navn:", selected.Name);
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return;
+        }
+
+        var index = _favorites.FindIndex(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId && x.Name == selected.Name);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _favorites[index] = selected with { Name = input.Trim() };
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private void MoveSelectedFavorite(int delta)
+    {
+        if (_favoritesGrid.CurrentRow?.Tag is not PlaylistItem selected)
+        {
+            return;
+        }
+
+        var index = _favorites.FindIndex(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId && x.Name == selected.Name);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var newIndex = index + delta;
+        if (newIndex < 0 || newIndex >= _favorites.Count)
+        {
+            return;
+        }
+
+        (_favorites[index], _favorites[newIndex]) = (_favorites[newIndex], _favorites[index]);
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private static string? PromptForText(string title, string label, string initial)
+    {
+        using var form = new Form
+        {
+            Text = title,
+            Width = 420,
+            Height = 150,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Padding = new Padding(10) };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var lbl = new Label { Text = label, Dock = DockStyle.Fill, AutoSize = true };
+        var txt = new TextBox { Text = initial, Dock = DockStyle.Fill };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 90 };
+        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(cancel);
+
+        layout.Controls.Add(lbl, 0, 0);
+        layout.Controls.Add(txt, 0, 1);
+        layout.Controls.Add(buttons, 0, 2);
+        form.Controls.Add(layout);
+        form.AcceptButton = ok;
+        form.CancelButton = cancel;
+
+        return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
+    }
+
     private async Task RefreshFavoritesGridAsync()
     {
         _favoritesGrid.Rows.Clear();
@@ -723,6 +854,7 @@ public sealed class MainForm : Form
         _subtitleCombo.SelectedIndex = 0;
 
         _audioCombo.Items.Clear();
+        var currentAudioTrack = _mediaPlayer.AudioTrack;
         foreach (var track in audioTracks)
         {
             _audioCombo.Items.Add(new TrackOption(track.Id, track.Name));
@@ -730,7 +862,17 @@ public sealed class MainForm : Form
 
         if (_audioCombo.Items.Count > 0)
         {
-            _audioCombo.SelectedIndex = 0;
+            var index = 0;
+            for (var i = 0; i < _audioCombo.Items.Count; i++)
+            {
+                if (_audioCombo.Items[i] is TrackOption option && option.Id == currentAudioTrack)
+                {
+                    index = i;
+                    break;
+                }
+            }
+
+            _audioCombo.SelectedIndex = index;
         }
     }
 
@@ -816,6 +958,17 @@ public sealed class MainForm : Form
     {
         _mediaPlayer.SetRenderer(null);
         _statusLabel.Text = "Cast stoppet.";
+    }
+
+    private void ToggleSidebar()
+    {
+        if (_layout.Orientation == Orientation.Vertical)
+        {
+            _layout.Panel1Collapsed = !_layout.Panel1Collapsed;
+            return;
+        }
+
+        _layout.Panel2Collapsed = !_layout.Panel2Collapsed;
     }
 
     private void ApplyTheme()
