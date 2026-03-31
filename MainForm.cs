@@ -28,7 +28,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
-    private readonly ToolStripMenuItem _darkModeButton = new("Dark mode");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
@@ -87,7 +86,7 @@ public sealed class MainForm : Form
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
-    private bool _darkMode;
+    private bool _darkMode = true;
     private bool _splitConfigured;
     private readonly string _stateFilePath;
     private string _startupTab = "Kanaler";
@@ -266,14 +265,6 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
-        _darkModeButton.CheckOnClick = true;
-        _darkModeButton.CheckedChanged += (_, _) =>
-        {
-            _darkMode = _darkModeButton.Checked;
-            ApplyTheme();
-            SaveState();
-        };
-
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -293,7 +284,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
-        _settingsMenu.DropDownItems.Add(_darkModeButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -1732,8 +1722,7 @@ public sealed class MainForm : Form
                 return;
             }
 
-            _darkMode = state.DarkMode;
-            _darkModeButton.Checked = _darkMode;
+            _darkMode = true;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
             _epgTimeOffsetHours = state.EpgTimeOffsetHours;
             _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
