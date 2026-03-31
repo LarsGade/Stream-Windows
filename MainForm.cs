@@ -420,21 +420,16 @@ public sealed class MainForm : Form
             AutoScroll = false,
             AutoSize = true
         };
-        controlsLayout.SizeChanged += (_, _) =>
-        {
-            controlsLayout.MaximumSize = new Size(Math.Max(200, _playerControls.ClientSize.Width - 8), 0);
-            var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
-            var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
-            controlsLayout.Location = new Point(x, y);
-        };
-        _playerControls.Resize += (_, _) =>
+        void CenterPlayerControls()
         {
             controlsLayout.MaximumSize = new Size(Math.Max(200, _playerControls.ClientSize.Width - 8), 0);
             controlsLayout.PerformLayout();
             var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
             var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
-        };
+        }
+        controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
+        _playerControls.Resize += (_, _) => CenterPlayerControls();
 
         _subtitleButton.Text = "Undertekster";
         _subtitleButton.AutoSize = true;
@@ -510,6 +505,7 @@ public sealed class MainForm : Form
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_statusLabel);
+        CenterPlayerControls();
 
         SetupRendererDiscovery();
     }
@@ -601,11 +597,8 @@ public sealed class MainForm : Form
         _epgChannelRows.MouseWheel += HandleFavoritesMouseWheel;
         _epgProgramRows.MouseWheel += HandleFavoritesMouseWheel;
 
-        epgBody.ColumnCount = 3;
-        epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 16));
         epgBody.Controls.Add(_epgChannelsPanel, 0, 0);
         epgBody.Controls.Add(_epgTimelineScroll, 1, 0);
-        epgBody.Controls.Add(_epgVerticalScroll, 2, 0);
 
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(epgBody, 0, 1);
@@ -1338,7 +1331,7 @@ public sealed class MainForm : Form
         var viewportHeight = Math.Max(1, _epgTimelineScroll.ClientSize.Height);
         var maxOffset = Math.Max(0, contentHeight - viewportHeight);
 
-        _epgVerticalScroll.Visible = maxOffset > 0;
+        _epgVerticalScroll.Visible = false;
         _epgVerticalScroll.LargeChange = viewportHeight;
         _epgVerticalScroll.SmallChange = 24;
         _epgVerticalScroll.Maximum = maxOffset + _epgVerticalScroll.LargeChange - 1;
@@ -1366,12 +1359,12 @@ public sealed class MainForm : Form
 
     private void HandleFavoritesMouseWheel(object? sender, MouseEventArgs e)
     {
-        if (!_epgVerticalScroll.Visible)
+        var maxOffset = Math.Max(0, _epgVerticalScroll.Maximum - _epgVerticalScroll.LargeChange + 1);
+        if (maxOffset <= 0)
         {
             return;
         }
 
-        var maxOffset = Math.Max(0, _epgVerticalScroll.Maximum - _epgVerticalScroll.LargeChange + 1);
         var delta = e.Delta > 0 ? -_epgVerticalScroll.SmallChange : _epgVerticalScroll.SmallChange;
         var next = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value + delta));
         _epgVerticalScroll.Value = next;
@@ -1897,6 +1890,9 @@ public sealed class MainForm : Form
                 {
                     b.MinimumSize = new Size(32, 24);
                     b.Padding = new Padding(0);
+                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                    b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkPanel : SystemColors.Control;
                 }
             }
             else if (c is TextBox textBox)
