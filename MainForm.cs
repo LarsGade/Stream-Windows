@@ -195,6 +195,7 @@ public sealed class MainForm : Form
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
 
+        ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
         if (_activeProfile is not null)
         {
@@ -1729,6 +1730,39 @@ public sealed class MainForm : Form
             {
                 _favorites.AddRange(state.Favorites);
             }
+
+            _allChannels.Clear();
+            if (state.CachedChannels is not null)
+            {
+                _allChannels.AddRange(state.CachedChannels);
+            }
+
+            _allMovies.Clear();
+            if (state.CachedMovies is not null)
+            {
+                _allMovies.AddRange(state.CachedMovies);
+            }
+
+            _allSeries.Clear();
+            if (state.CachedSeries is not null)
+            {
+                _allSeries.AddRange(state.CachedSeries);
+            }
+
+            _epgEntriesByChannel.Clear();
+            if (state.CachedEpgEntriesByChannel is not null)
+            {
+                foreach (var pair in state.CachedEpgEntriesByChannel)
+                {
+                    _epgEntriesByChannel[pair.Key] = pair.Value
+                        .Where(x => !string.IsNullOrWhiteSpace(x.Title))
+                        .Select(x => new EpgEntry(x.StartUtc, x.EndUtc, x.Title!))
+                        .OrderBy(x => x.StartUtc)
+                        .ToList();
+                }
+            }
+
+            _epgLoadedFromUrl = state.CachedEpgLoadedFromUrl;
         }
         catch
         {
@@ -1763,7 +1797,21 @@ public sealed class MainForm : Form
                         Password = _activeProfile.Password,
                         EpgUrl = _activeProfile.EpgUrl
                     },
-                Favorites = _favorites
+                Favorites = _favorites,
+                CachedChannels = _allChannels.ToList(),
+                CachedMovies = _allMovies.ToList(),
+                CachedSeries = _allSeries.ToList(),
+                CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
+                CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value
+                        .Select(entry => new SavedEpgEntry
+                        {
+                            StartUtc = entry.StartUtc,
+                            EndUtc = entry.EndUtc,
+                            Title = entry.Title
+                        })
+                        .ToList())
             };
 
             var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
@@ -1869,6 +1917,11 @@ public sealed class MainForm : Form
         public bool RefreshEpgEvery24Hours { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
+        public List<PlaylistItem>? CachedChannels { get; set; }
+        public List<PlaylistItem>? CachedMovies { get; set; }
+        public List<PlaylistItem>? CachedSeries { get; set; }
+        public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
+        public bool CachedEpgLoadedFromUrl { get; set; }
     }
 
     private sealed class SavedProfile
@@ -1885,6 +1938,13 @@ public sealed class MainForm : Form
         public DateTime StartUtc { get; } = startUtc;
         public DateTime EndUtc { get; } = endUtc;
         public string Title { get; } = title;
+    }
+
+    private sealed class SavedEpgEntry
+    {
+        public DateTime StartUtc { get; set; }
+        public DateTime EndUtc { get; set; }
+        public string? Title { get; set; }
     }
 
     private sealed class TrackOption(int id, string? name)
