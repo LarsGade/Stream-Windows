@@ -4,9 +4,8 @@ Windows IPTV app med Xtream credentials og LibVLC.
 
 ## Funktioner
 
-- Alle handlinger ligger i en menulinje i toppen (VLC-stil)
-- Xtream credentials redigeres via **Credentials**
-- **Refresh**, **Tilføj favorit**, **Download**, **Dark mode** i topmenu
+- Menulinjen i toppen har én samlet fane: **Indstillinger**
+- Under **Indstillinger** findes: Credentials, Refresh, Tilføj favorit, Download, Dark mode og søgning
 - Søgning i **Kanaler**, **Film** og **Serier** via søgefelt i menuen
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
 - Højreklik på en kanal for at tilføje til favoritter

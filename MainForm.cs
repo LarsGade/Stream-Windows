@@ -16,11 +16,12 @@ public sealed class MainForm : Form
 {
     private readonly MenuStrip _menu = new();
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
-    private readonly ToolStripButton _credentialsButton = new("Credentials");
-    private readonly ToolStripButton _refreshButton = new("Refresh");
-    private readonly ToolStripButton _favoriteButton = new("Tilføj favorit");
-    private readonly ToolStripButton _downloadButton = new("Download");
-    private readonly ToolStripButton _darkModeButton = new("Dark mode");
+    private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
+    private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
+    private readonly ToolStripMenuItem _refreshButton = new("Refresh");
+    private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
+    private readonly ToolStripMenuItem _downloadButton = new("Download");
+    private readonly ToolStripMenuItem _darkModeButton = new("Dark mode");
     private readonly ToolStripTextBox _searchBox = new();
 
     private readonly SplitContainer _layout = new();
@@ -151,15 +152,17 @@ public sealed class MainForm : Form
         _searchBox.TextChanged += (_, _) => ApplySearchFilter();
 
         _menu.Items.Add(_activeListLabel);
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(_credentialsButton);
-        _menu.Items.Add(_refreshButton);
-        _menu.Items.Add(_favoriteButton);
-        _menu.Items.Add(_downloadButton);
-        _menu.Items.Add(_darkModeButton);
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(new ToolStripLabel("Søg:"));
-        _menu.Items.Add(_searchBox);
+
+        _settingsMenu.DropDownItems.Add(_credentialsButton);
+        _settingsMenu.DropDownItems.Add(_refreshButton);
+        _settingsMenu.DropDownItems.Add(_favoriteButton);
+        _settingsMenu.DropDownItems.Add(_downloadButton);
+        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        _settingsMenu.DropDownItems.Add(_darkModeButton);
+        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        _settingsMenu.DropDownItems.Add(new ToolStripLabel("Søg:"));
+        _settingsMenu.DropDownItems.Add(_searchBox);
+        _menu.Items.Add(_settingsMenu);
     }
 
     private void BuildTabs()
