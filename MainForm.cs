@@ -409,25 +409,28 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 64;
+        _playerControls.Height = 100;
         _playerControls.Padding = new Padding(4);
 
         var controlsLayout = new FlowLayoutPanel
         {
             Dock = DockStyle.None,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            WrapContents = true,
             AutoScroll = false,
             AutoSize = true
         };
         controlsLayout.SizeChanged += (_, _) =>
         {
+            controlsLayout.MaximumSize = new Size(Math.Max(200, _playerControls.ClientSize.Width - 8), 0);
             var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
             var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
         };
         _playerControls.Resize += (_, _) =>
         {
+            controlsLayout.MaximumSize = new Size(Math.Max(200, _playerControls.ClientSize.Width - 8), 0);
+            controlsLayout.PerformLayout();
             var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
             var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
@@ -522,21 +525,23 @@ public sealed class MainForm : Form
     {
         var page = new TabPage("Favoritter");
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(4, 2, 4, 2) };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 4, 6, 4) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
         _epgBackButton.Text = "◀";
         _epgBackButton.Dock = DockStyle.Fill;
+        _epgBackButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
         _epgBackButton.Click += (_, _) => ScrollTimelineByMinutes(-30);
         _epgForwardButton.Text = "▶";
         _epgForwardButton.Dock = DockStyle.Fill;
+        _epgForwardButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
         _epgForwardButton.Click += (_, _) => ScrollTimelineByMinutes(30);
 
         header.Controls.Add(_epgWindowLabel, 0, 0);
@@ -2042,7 +2047,7 @@ public sealed class MainForm : Form
         {
             Text = "Playliste";
             Width = 560;
-            Height = 340;
+            Height = 380;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -2056,7 +2061,7 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
 
             grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_name, 1, 0);
