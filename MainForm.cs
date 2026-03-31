@@ -18,7 +18,7 @@ public sealed class MainForm : Form
     private readonly MenuStrip _menu = new();
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
-    private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
+    private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshPlaylistDailyButton = new("Refresh hver 24 timer");
@@ -34,6 +34,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly TextBox _frontSearchBox = new();
+    private Control? _searchBar;
 
     private readonly SplitContainer _layout = new();
     private readonly TabControl _tabs = new();
@@ -151,7 +152,8 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         root.Controls.Add(_menu, 0, 0);
-        root.Controls.Add(BuildSearchBar(), 0, 1);
+        _searchBar = BuildSearchBar();
+        root.Controls.Add(_searchBar, 0, 1);
         root.Controls.Add(_layout, 0, 2);
         root.Controls.Add(BuildFooter(), 0, 3);
 
@@ -195,6 +197,10 @@ public sealed class MainForm : Form
         base.OnShown(e);
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
+        if (_searchBar is not null)
+        {
+            _searchBar.Visible = _tabs.SelectedTab?.Text != "Favoritter";
+        }
 
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
@@ -408,10 +414,23 @@ public sealed class MainForm : Form
 
         var controlsLayout = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.None,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            AutoScroll = true
+            AutoScroll = false,
+            AutoSize = true
+        };
+        controlsLayout.SizeChanged += (_, _) =>
+        {
+            var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
+            var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
+            controlsLayout.Location = new Point(x, y);
+        };
+        _playerControls.Resize += (_, _) =>
+        {
+            var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
+            var y = Math.Max(0, (_playerControls.ClientSize.Height - controlsLayout.Height) / 2);
+            controlsLayout.Location = new Point(x, y);
         };
 
         _subtitleButton.Text = "Undertekster";
@@ -508,8 +527,8 @@ public sealed class MainForm : Form
 
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(4, 2, 4, 2) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -673,6 +692,10 @@ public sealed class MainForm : Form
     {
         if (_tabs.SelectedTab?.Text == "Favoritter")
         {
+            if (_searchBar is not null)
+            {
+                _searchBar.Visible = false;
+            }
             _layout.Orientation = Orientation.Horizontal;
             _layout.Panel1MinSize = 220;
             _layout.Panel2MinSize = 260;
@@ -690,6 +713,10 @@ public sealed class MainForm : Form
         }
         else
         {
+            if (_searchBar is not null)
+            {
+                _searchBar.Visible = true;
+            }
             _layout.Orientation = Orientation.Vertical;
             _layout.Panel1MinSize = 340;
             _layout.Panel2MinSize = 420;
@@ -2013,9 +2040,9 @@ public sealed class MainForm : Form
 
         public CredentialsDialog(PlaylistProfile? existing)
         {
-            Text = "Xtream credentials";
+            Text = "Playliste";
             Width = 560;
-            Height = 290;
+            Height = 340;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -2024,6 +2051,12 @@ public sealed class MainForm : Form
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
 
             grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_name, 1, 0);
@@ -2037,7 +2070,7 @@ public sealed class MainForm : Form
             grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
             grid.Controls.Add(_epg, 1, 4);
 
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
