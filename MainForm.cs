@@ -173,6 +173,7 @@ public sealed class MainForm : Form
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 10, 2) };
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleRight;
+        _developerLabel.Font = new Font(_developerLabel.Font.FontFamily, _developerLabel.Font.Size * 0.9f, _developerLabel.Font.Style);
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
         return panel;
