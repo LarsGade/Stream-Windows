@@ -117,6 +117,7 @@ public sealed class MainForm : Form
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
+    private readonly System.Windows.Forms.Timer _statusResetTimer = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -176,6 +177,8 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
+    private int _statusMessageToken;
+    private int _statusResetToken;
     private string _recordingsFolderPath;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
@@ -808,6 +811,7 @@ public sealed class MainForm : Form
             await RefreshPlayerTracksAsync();
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
+            RestorePlaybackStatus();
         });
         _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() =>
         {
@@ -1829,7 +1833,7 @@ public sealed class MainForm : Form
             _currentPlayingItem = playable;
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
-            _statusLabel.Text = $"Afspiller: {playable.Name}";
+            RestorePlaybackStatus();
         }
         catch (Exception ex)
         {
@@ -3298,7 +3302,7 @@ public sealed class MainForm : Form
             recording.Cancellation.Dispose();
         }
 
-        _statusLabel.Text = statusMessage ?? $"Optagelse gemt: {recording.OutputPath}";
+        ShowTemporaryStatus(statusMessage ?? $"Optagelse gemt: {recording.OutputPath}", 5000);
         UpdateRecordingUi();
     }
 
@@ -3322,6 +3326,38 @@ public sealed class MainForm : Form
             && _mediaPlayer.IsPlaying;
 
         _audioButton.Visible = showAudioTrackButton;
+    }
+
+    private void ShowTemporaryStatus(string message, int milliseconds)
+    {
+        _statusMessageToken++;
+        var token = _statusMessageToken;
+        _statusLabel.Text = message;
+        _statusResetTimer.Stop();
+        _statusResetTimer.Interval = Math.Max(250, milliseconds);
+        _statusResetTimer.Tick -= HandleStatusResetTimerTick;
+        _statusResetTimer.Tick += HandleStatusResetTimerTick;
+        _statusResetToken = token;
+        _statusResetTimer.Start();
+    }
+
+    private void HandleStatusResetTimerTick(object? sender, EventArgs e)
+    {
+        _statusResetTimer.Stop();
+        if (_statusResetToken != _statusMessageToken)
+        {
+            return;
+        }
+
+        RestorePlaybackStatus();
+    }
+
+    private void RestorePlaybackStatus()
+    {
+        if (_mediaPlayer.IsPlaying && _currentPlayingItem is not null)
+        {
+            _statusLabel.Text = $"Afspiller: {_currentPlayingItem.Name}";
+        }
     }
 
     private void ApplyTheme()
@@ -3659,6 +3695,8 @@ public sealed class MainForm : Form
             _activeLiveRecording = null;
             _playbackTimer.Stop();
             _playbackTimer.Dispose();
+            _statusResetTimer.Stop();
+            _statusResetTimer.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
