@@ -1239,11 +1239,16 @@ public sealed class MainForm : Form
     {
         SplitContainer? split = null;
         var min = 130;
-        var max = 520;
+        var max = 620;
+        ListBox? pairedRightList = null;
+        var rightMin = 180;
+        var rightPadding = 48;
 
         if (ReferenceEquals(list, _channelCategoriesList))
         {
             split = _channelsTabSplit;
+            pairedRightList = _channelsList;
+            rightMin = 220;
         }
         else if (ReferenceEquals(list, _seriesList))
         {
@@ -1253,7 +1258,9 @@ public sealed class MainForm : Form
         {
             split = _seriesTabSplit3;
             min = 100;
-            max = 380;
+            max = 520;
+            pairedRightList = _seriesEpisodesList;
+            rightMin = 180;
         }
 
         if (split is null || list.Items.Count == 0)
@@ -1264,14 +1271,14 @@ public sealed class MainForm : Form
         var longest = MeasureListTextWidth(list);
         var target = Math.Max(min, Math.Min(max, longest + 40));
 
-        if (ReferenceEquals(list, _seriesSeasonsList))
+        if (pairedRightList is not null)
         {
-            var episodeWidth = Math.Max(180, Math.Min(620, MeasureListTextWidth(_seriesEpisodesList) + 48));
+            var rightDesired = Math.Max(rightMin, MeasureListTextWidth(pairedRightList) + rightPadding);
             var totalWidth = Math.Max(0, split.ClientSize.Width);
             if (totalWidth > 0)
             {
-                var maxSeasonByEpisode = Math.Max(min, totalWidth - episodeWidth);
-                target = Math.Min(target, maxSeasonByEpisode);
+                var maxLeftByRight = Math.Max(min, totalWidth - rightDesired);
+                target = Math.Min(target, maxLeftByRight);
                 target = Math.Max(min, target);
             }
         }
