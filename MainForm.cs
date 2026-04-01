@@ -234,7 +234,7 @@ public sealed class MainForm : Form
         ApplyStartupTabSelection();
         if (_searchBar is not null)
         {
-            _searchBar.Visible = _tabs.SelectedTab?.Text != "Favoritter";
+            _searchBar.Visible = true;
         }
 
         ApplySearchFilter();
@@ -950,7 +950,7 @@ public sealed class MainForm : Form
         {
             if (_searchBar is not null)
             {
-                _searchBar.Visible = false;
+                _searchBar.Visible = true;
             }
             if (_epgEnabled)
             {
@@ -1011,7 +1011,7 @@ public sealed class MainForm : Form
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
 
         RefreshCategoriesAndItems(_allChannels, _channelCategoriesList, _channelsList, term, searchAcrossAllItems: _tabs.SelectedTab?.Text == "Kanaler");
-        RefreshCategoriesAndItems(_allMovies, _movieCategoriesList, _moviesList, term);
+        RefreshCategoriesAndItems(_allMovies, _movieCategoriesList, _moviesList, term, searchAcrossAllItems: _tabs.SelectedTab?.Text == "Film");
         RefreshCategoriesAndItems(_allSeries, _seriesCategoriesList, _seriesList, term);
     }
 
