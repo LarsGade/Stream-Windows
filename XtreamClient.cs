@@ -26,9 +26,13 @@ public static class XtreamClient
 
         using var httpClient = new HttpClient();
 
-        var live = await LoadLiveAsync(httpClient, baseUrl, username, password, cancellationToken);
-        var movies = await LoadMoviesAsync(httpClient, baseUrl, username, password, cancellationToken);
-        var series = await LoadSeriesAsync(httpClient, baseUrl, username, password, cancellationToken);
+        var liveCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
+        var movieCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
+        var seriesCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+
+        var live = await LoadLiveAsync(httpClient, baseUrl, username, password, liveCategories, cancellationToken);
+        var movies = await LoadMoviesAsync(httpClient, baseUrl, username, password, movieCategories, cancellationToken);
+        var series = await LoadSeriesAsync(httpClient, baseUrl, username, password, seriesCategories, cancellationToken);
 
         return new XtreamCatalog(live, movies, series);
     }
@@ -120,7 +124,51 @@ public static class XtreamClient
             .ToList();
     }
 
-    private static async Task<IReadOnlyList<PlaylistItem>> LoadLiveAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
+    private static async Task<IReadOnlyDictionary<string, string>> LoadCategoryMapAsync(
+        HttpClient client,
+        string baseUrl,
+        string username,
+        string password,
+        string action,
+        string idProperty,
+        string nameProperty,
+        CancellationToken ct)
+    {
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action={action}";
+        using var response = await client.GetAsync(apiUrl, ct);
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadAsStringAsync(ct);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            if (!item.TryGetProperty(idProperty, out var idEl))
+            {
+                continue;
+            }
+
+            var id = idEl.GetString();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            var name = item.TryGetProperty(nameProperty, out var nameEl)
+                ? nameEl.GetString()
+                : null;
+            result[id] = string.IsNullOrWhiteSpace(name) ? "Ukendt" : name!;
+        }
+
+        return result;
+    }
+
+    private static async Task<IReadOnlyList<PlaylistItem>> LoadLiveAsync(HttpClient client, string baseUrl, string username, string password, IReadOnlyDictionary<string, string> categories, CancellationToken ct)
     {
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_live_streams";
         using var response = await client.GetAsync(apiUrl, ct);
@@ -137,12 +185,14 @@ public static class XtreamClient
                 PlaylistItemType.Live,
                 s.StreamId,
                 "ts",
-                s.EpgChannelId))
+                s.EpgChannelId,
+                s.CategoryId,
+                ResolveCategoryName(categories, s.CategoryId)))
             .OrderBy(s => s.Name)
             .ToList();
     }
 
-    private static async Task<IReadOnlyList<PlaylistItem>> LoadMoviesAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
+    private static async Task<IReadOnlyList<PlaylistItem>> LoadMoviesAsync(HttpClient client, string baseUrl, string username, string password, IReadOnlyDictionary<string, string> categories, CancellationToken ct)
     {
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_vod_streams";
         using var response = await client.GetAsync(apiUrl, ct);
@@ -161,13 +211,16 @@ public static class XtreamClient
                     $"{baseUrl}/movie/{username}/{password}/{s.StreamId}.{ext}",
                     PlaylistItemType.Movie,
                     s.StreamId,
-                    ext);
+                    ext,
+                    null,
+                    s.CategoryId,
+                    ResolveCategoryName(categories, s.CategoryId));
             })
             .OrderBy(s => s.Name)
             .ToList();
     }
 
-    private static async Task<IReadOnlyList<PlaylistItem>> LoadSeriesAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
+    private static async Task<IReadOnlyList<PlaylistItem>> LoadSeriesAsync(HttpClient client, string baseUrl, string username, string password, IReadOnlyDictionary<string, string> categories, CancellationToken ct)
     {
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series";
         using var response = await client.GetAsync(apiUrl, ct);
@@ -182,9 +235,23 @@ public static class XtreamClient
                 string.IsNullOrWhiteSpace(s.Name) ? $"Serie {s.SeriesId}" : s.Name!,
                 string.Empty,
                 PlaylistItemType.Series,
-                s.SeriesId))
+                s.SeriesId,
+                null,
+                null,
+                s.CategoryId,
+                ResolveCategoryName(categories, s.CategoryId)))
             .OrderBy(s => s.Name)
             .ToList();
+    }
+
+    private static string ResolveCategoryName(IReadOnlyDictionary<string, string> categories, string? categoryId)
+    {
+        if (!string.IsNullOrWhiteSpace(categoryId) && categories.TryGetValue(categoryId, out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        return "Ukendt";
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -198,6 +265,7 @@ public static class XtreamClient
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("stream_id")] public int StreamId { get; set; }
         [JsonPropertyName("epg_channel_id")] public string? EpgChannelId { get; set; }
+        [JsonPropertyName("category_id")] public string? CategoryId { get; set; }
     }
 
     private sealed class MovieDto
@@ -205,12 +273,14 @@ public static class XtreamClient
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("stream_id")] public int StreamId { get; set; }
         [JsonPropertyName("container_extension")] public string? ContainerExtension { get; set; }
+        [JsonPropertyName("category_id")] public string? CategoryId { get; set; }
     }
 
     private sealed class SeriesDto
     {
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("series_id")] public int SeriesId { get; set; }
+        [JsonPropertyName("category_id")] public string? CategoryId { get; set; }
     }
 
     private sealed class SeriesInfoResponse
