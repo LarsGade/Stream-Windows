@@ -124,6 +124,53 @@ public static class XtreamClient
             .ToList();
     }
 
+    public static async Task<IReadOnlyDictionary<string, IReadOnlyList<PlaylistItem>>> ResolveSeriesSeasonsAsync(
+        string serverUrl,
+        string username,
+        string password,
+        PlaylistItem seriesItem,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = serverUrl.Trim().TrimEnd('/');
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
+
+        using var httpClient = new HttpClient();
+        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var info = JsonSerializer.Deserialize<SeriesInfoResponse>(json, JsonOptions);
+        if (info?.Episodes is null || info.Episodes.Count == 0)
+        {
+            return new Dictionary<string, IReadOnlyList<PlaylistItem>>();
+        }
+
+        var result = new Dictionary<string, IReadOnlyList<PlaylistItem>>();
+        foreach (var pair in info.Episodes.OrderBy(x =>
+                 int.TryParse(x.Key, out var seasonNumber) ? seasonNumber : int.MaxValue))
+        {
+            var seasonKey = int.TryParse(pair.Key, out var numericSeason) ? $"S{numericSeason:00}" : $"S{pair.Key}";
+            var episodes = pair.Value
+                .Where(x => x.Id > 0)
+                .Select((episode, index) =>
+                {
+                    var extension = string.IsNullOrWhiteSpace(episode.ContainerExtension) ? "mp4" : episode.ContainerExtension!;
+                    var code = $"{seasonKey}E{index + 1:00}";
+                    var title = string.IsNullOrWhiteSpace(episode.Title) ? code : $"{code} - {episode.Title}";
+                    return new PlaylistItem(
+                        $"{seriesItem.Name} - {title}",
+                        $"{baseUrl}/series/{username}/{password}/{episode.Id}.{extension}",
+                        PlaylistItemType.Series,
+                        episode.Id,
+                        extension);
+                })
+                .ToList();
+            result[seasonKey] = episodes;
+        }
+
+        return result;
+    }
+
     private static async Task<IReadOnlyDictionary<string, string>> LoadCategoryMapAsync(
         HttpClient client,
         string baseUrl,

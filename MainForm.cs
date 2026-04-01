@@ -1065,17 +1065,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, series);
-        foreach (var episode in episodes)
+        var seasons = await XtreamClient.ResolveSeriesSeasonsAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, series);
+        foreach (var pair in seasons.OrderBy(x => x.Key))
         {
-            var seasonId = ExtractSeasonKey(episode.Name);
-            if (!_seriesEpisodesBySeason.TryGetValue(seasonId, out var list))
-            {
-                list = [];
-                _seriesEpisodesBySeason[seasonId] = list;
-            }
-
-            list.Add(episode);
+            _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
         }
 
         foreach (var season in _seriesEpisodesBySeason.Keys.OrderBy(x => x))
@@ -1098,21 +1091,6 @@ public sealed class MainForm : Form
         }
 
         BindList(_seriesEpisodesList, episodes.OrderBy(x => x.Name).ToList());
-    }
-
-    private static string ExtractSeasonKey(string name)
-    {
-        var marker = name.IndexOf(" - S", StringComparison.OrdinalIgnoreCase);
-        if (marker >= 0 && marker + 4 <= name.Length)
-        {
-            var key = name.Substring(marker + 3, Math.Min(3, name.Length - (marker + 3)));
-            if (key.Length >= 2)
-            {
-                return key[..2];
-            }
-        }
-
-        return "S?";
     }
 
     private static IReadOnlyList<PlaylistItem> Filter(IReadOnlyList<PlaylistItem> source, string term)
