@@ -313,7 +313,7 @@ public sealed class MainForm : Form
         if (_activeProfile is not null)
         {
             _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
-            _statusLabel.Text = "Klar. Brug Refresh nu for at hente ny playliste.";
+            _statusLabel.Text = "Klar.";
         }
     }
 
@@ -770,7 +770,7 @@ public sealed class MainForm : Form
     {
         var page = new TabPage("Kanaler");
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _channelsBackButton.Text = "◀ Tilbage";
         _channelsBackButton.AutoSize = true;
@@ -791,7 +791,7 @@ public sealed class MainForm : Form
     {
         var page = new TabPage("Film");
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = BuildPagedHeader(_moviesPrevPageButton, _moviesNextPageButton, _moviesPageLabel);
         _moviesPrevPageButton.Click += (_, _) => ChangePage("Film", -1);
@@ -859,7 +859,7 @@ public sealed class MainForm : Form
     {
         var page = new TabPage("Serier");
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _seriesBackButton.Text = "◀ Tilbage";
         _seriesBackButton.AutoSize = true;
@@ -881,19 +881,22 @@ public sealed class MainForm : Form
         var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
         var pagerPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Right,
+            Dock = DockStyle.Left,
             AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false
+            WrapContents = false,
+            Margin = new Padding(4, 0, 0, 0)
         };
 
         prevButton.Text = "◀";
         prevButton.AutoSize = true;
+        prevButton.MinimumSize = new Size(34, 28);
         nextButton.Text = "▶";
         nextButton.AutoSize = true;
+        nextButton.MinimumSize = new Size(34, 28);
         pageLabel.AutoSize = true;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
-        pageLabel.Padding = new Padding(6, 7, 6, 0);
+        pageLabel.Padding = new Padding(6, 6, 6, 0);
         pageLabel.Text = "Side 1/1";
 
         pagerPanel.Controls.Add(prevButton);
