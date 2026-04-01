@@ -106,6 +106,8 @@ public sealed class MainForm : Form
     private readonly Panel _playerControls = new();
     private readonly Button _subtitleButton = new();
     private readonly Button _audioButton = new();
+    private readonly Button _recordButton = new();
+    private readonly Label _recordButtonIndicatorLabel = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
@@ -115,6 +117,7 @@ public sealed class MainForm : Form
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
+    private readonly System.Windows.Forms.Timer _statusResetTimer = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -172,6 +175,11 @@ public sealed class MainForm : Form
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
+    private LiveRecordingSession? _activeLiveRecording;
+    private PlaylistItem? _currentPlayingItem;
+    private DateTime _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.MinValue;
+    private int _statusMessageToken;
+    private int _statusResetToken;
     private string _recordingsFolderPath;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
@@ -646,9 +654,20 @@ public sealed class MainForm : Form
 
         _audioButton.Text = "Lydspor";
         _audioButton.AutoSize = true;
+        _audioButton.Visible = false;
         _audioButton.Click += (_, _) => ShowAudioMenu();
 
-        _playPauseButton.Text = "Pause/Play";
+        _recordButton.Text = "Optag";
+        _recordButton.AutoSize = true;
+        _recordButton.Enabled = false;
+        _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
+        _recordButtonIndicatorLabel.AutoSize = true;
+        _recordButtonIndicatorLabel.Text = "●";
+        _recordButtonIndicatorLabel.ForeColor = Color.Red;
+        _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
+        _recordButtonIndicatorLabel.Visible = false;
+
+        _playPauseButton.Text = "Play";
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
@@ -737,6 +756,8 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_muteCheckBox);
         controlsLayout.Controls.Add(_subtitleButton);
         controlsLayout.Controls.Add(_audioButton);
+        controlsLayout.Controls.Add(_recordButton);
+        controlsLayout.Controls.Add(_recordButtonIndicatorLabel);
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -789,9 +810,31 @@ public sealed class MainForm : Form
         {
             _playbackTimer.Start();
             await RefreshPlayerTracksAsync();
+            UpdateRecordingUi();
+            UpdatePlaybackControlVisibility();
+            RestorePlaybackStatus();
+            UpdatePlayPauseButtonText();
         });
-        _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() => _playbackTimer.Stop());
-        _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() => _playbackTimer.Stop());
+        _mediaPlayer.Paused += (_, _) => BeginInvokeIfReady(() =>
+        {
+            UpdatePlayPauseButtonText();
+        });
+        _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() =>
+        {
+            _playbackTimer.Stop();
+            UpdateRecordingUi();
+            UpdatePlaybackControlVisibility();
+            UpdatePlayPauseButtonText();
+            EnsurePlaybackAfterRecordingStopIfNeeded();
+        });
+        _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() =>
+        {
+            _playbackTimer.Stop();
+            UpdateRecordingUi();
+            UpdatePlaybackControlVisibility();
+            UpdatePlayPauseButtonText();
+            EnsurePlaybackAfterRecordingStopIfNeeded();
+        });
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
 
@@ -1777,6 +1820,11 @@ public sealed class MainForm : Form
 
         try
         {
+            if (_activeLiveRecording is not null && !string.Equals(_activeLiveRecording.SourceUrl, playable.Url, StringComparison.OrdinalIgnoreCase))
+            {
+                await StopLiveRecordingAsync("Optagelse stoppet, fordi kanalen blev skiftet.", ensurePlayback: false);
+            }
+
             using var media = new Media(_libVlc, new Uri(playable.Url));
             _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
             _progressSlider.Visible = _isSeekableContent;
@@ -1792,7 +1840,10 @@ public sealed class MainForm : Form
             _muteCheckBox.Checked = false;
             _mediaPlayer.Mute = false;
             _mediaPlayer.Play(media);
-            _statusLabel.Text = $"Afspiller: {playable.Name}";
+            _currentPlayingItem = playable;
+            UpdateRecordingUi();
+            UpdatePlaybackControlVisibility();
+            RestorePlaybackStatus();
         }
         catch (Exception ex)
         {
@@ -2855,10 +2906,17 @@ public sealed class MainForm : Form
         if (_mediaPlayer.IsPlaying)
         {
             _mediaPlayer.Pause();
+            UpdatePlayPauseButtonText();
             return;
         }
 
         _mediaPlayer.SetPause(false);
+        UpdatePlayPauseButtonText();
+    }
+
+    private void UpdatePlayPauseButtonText()
+    {
+        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Play";
     }
 
     private void SetupRendererDiscovery()
@@ -3159,6 +3217,202 @@ public sealed class MainForm : Form
 
         recording.Cancellation.Cancel();
         _statusLabel.Text = $"Annullerer optagelse: {title}";
+    }
+
+    private async Task ToggleLiveRecordingAsync()
+    {
+        if (_activeLiveRecording is not null)
+        {
+            await StopLiveRecordingAsync();
+            return;
+        }
+
+        await StartLiveRecordingAsync();
+    }
+
+    private async Task StartLiveRecordingAsync()
+    {
+        if (_currentPlayingItem is null || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        {
+            MessageBox.Show("Start en kanal før du optager.");
+            return;
+        }
+
+        if (_currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        {
+            MessageBox.Show("Optagelse virker kun for live-kanaler.");
+            return;
+        }
+
+        if (!_mediaPlayer.IsPlaying)
+        {
+            MessageBox.Show("Kanalen skal afspille før optagelse kan starte.");
+            return;
+        }
+
+        Directory.CreateDirectory(_recordingsFolderPath);
+        var ext = string.IsNullOrWhiteSpace(_currentPlayingItem.ContainerExtension) ? "ts" : _currentPlayingItem.ContainerExtension!;
+        var fileName = $"{SanitizeFileName(_currentPlayingItem.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}";
+        var outputPath = Path.Combine(_recordingsFolderPath, fileName);
+        var cancellation = new CancellationTokenSource();
+        var sourceUrl = _currentPlayingItem.Url;
+
+        var recordingTask = Task.Run(async () =>
+        {
+            try
+            {
+                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+                using var response = await client.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
+                response.EnsureSuccessStatusCode();
+                await using var input = await response.Content.ReadAsStreamAsync(cancellation.Token);
+                await using var output = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+                var buffer = new byte[81920];
+                while (!cancellation.IsCancellationRequested)
+                {
+                    var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellation.Token);
+                    if (bytesRead <= 0)
+                    {
+                        break;
+                    }
+
+                    await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellation.Token);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Brugerstoppet optagelse.
+            }
+            catch (Exception ex)
+            {
+                BeginInvokeIfReady(() =>
+                {
+                    _statusLabel.Text = $"Optagelse fejlede: {ex.Message}";
+                });
+            }
+        });
+
+        _activeLiveRecording = new LiveRecordingSession(cancellation, recordingTask, outputPath, sourceUrl);
+        _statusLabel.Text = $"Optager: {_currentPlayingItem.Name}";
+        UpdateRecordingUi();
+    }
+
+    private async Task StopLiveRecordingAsync(string? statusMessage = null, bool ensurePlayback = true)
+    {
+        var recording = _activeLiveRecording;
+        if (recording is null)
+        {
+            return;
+        }
+
+        _activeLiveRecording = null;
+        if (ensurePlayback)
+        {
+            _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.UtcNow.AddSeconds(15);
+        }
+
+        recording.Cancellation.Cancel();
+        try
+        {
+            await recording.RecordingTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // Forventet ved stop.
+        }
+        finally
+        {
+            recording.Cancellation.Dispose();
+        }
+
+        ShowTemporaryStatus(statusMessage ?? $"Optagelse gemt: {recording.OutputPath}", 5000);
+        UpdateRecordingUi();
+    }
+
+    private void UpdateRecordingUi()
+    {
+        var isRecording = _activeLiveRecording is not null;
+        var canStartRecording = _currentPlayingItem is not null
+            && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url)
+            && _currentPlayingItem.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite
+            && _mediaPlayer.IsPlaying;
+
+        _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
+        _recordButton.Enabled = isRecording || canStartRecording;
+        _recordButtonIndicatorLabel.Visible = isRecording;
+    }
+
+    private void UpdatePlaybackControlVisibility()
+    {
+        var showAudioTrackButton = _currentPlayingItem is not null
+            && _currentPlayingItem.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series
+            && _mediaPlayer.IsPlaying;
+
+        _audioButton.Visible = showAudioTrackButton;
+    }
+
+    private void ShowTemporaryStatus(string message, int milliseconds)
+    {
+        _statusMessageToken++;
+        var token = _statusMessageToken;
+        _statusLabel.Text = message;
+        _statusResetTimer.Stop();
+        _statusResetTimer.Interval = Math.Max(250, milliseconds);
+        _statusResetTimer.Tick -= HandleStatusResetTimerTick;
+        _statusResetTimer.Tick += HandleStatusResetTimerTick;
+        _statusResetToken = token;
+        _statusResetTimer.Start();
+    }
+
+    private void HandleStatusResetTimerTick(object? sender, EventArgs e)
+    {
+        _statusResetTimer.Stop();
+        if (_statusResetToken != _statusMessageToken)
+        {
+            return;
+        }
+
+        RestorePlaybackStatus();
+    }
+
+    private void RestorePlaybackStatus()
+    {
+        if (_mediaPlayer.IsPlaying && _currentPlayingItem is not null)
+        {
+            _statusLabel.Text = $"Afspiller: {_currentPlayingItem.Name}";
+        }
+    }
+
+    private void EnsurePlaybackAfterRecordingStopIfNeeded()
+    {
+        if (DateTime.UtcNow > _ensurePlaybackAfterRecordingStopUntilUtc)
+        {
+            return;
+        }
+
+        if (_currentPlayingItem is null || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        {
+            return;
+        }
+
+        if (_currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        {
+            return;
+        }
+
+        try
+        {
+            using var media = new Media(_libVlc, new Uri(_currentPlayingItem.Url));
+            _mediaPlayer.Play(media);
+            RestorePlaybackStatus();
+        }
+        catch
+        {
+            // Ignorer fejl; afspilning håndteres normalt af brugeren.
+        }
+        finally
+        {
+            _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.MinValue;
+        }
     }
 
     private void ApplyTheme()
@@ -3491,8 +3745,13 @@ public sealed class MainForm : Form
                 recording.Cancellation.Dispose();
             }
             _scheduledRecordings.Clear();
+            _activeLiveRecording?.Cancellation.Cancel();
+            _activeLiveRecording?.Cancellation.Dispose();
+            _activeLiveRecording = null;
             _playbackTimer.Stop();
             _playbackTimer.Dispose();
+            _statusResetTimer.Stop();
+            _statusResetTimer.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -3559,6 +3818,14 @@ public sealed class MainForm : Form
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public string OutputPath { get; } = outputPath;
         public string Title { get; } = title;
+    }
+
+    private sealed class LiveRecordingSession(CancellationTokenSource cancellation, Task recordingTask, string outputPath, string sourceUrl)
+    {
+        public CancellationTokenSource Cancellation { get; } = cancellation;
+        public Task RecordingTask { get; } = recordingTask;
+        public string OutputPath { get; } = outputPath;
+        public string SourceUrl { get; } = sourceUrl;
     }
 
     private sealed class CategoryListItem(string id, string name, int count)
