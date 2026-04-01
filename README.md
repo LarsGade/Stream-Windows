@@ -1,0 +1,62 @@
+# IPTV Player (Windows)
+
+Windows IPTV app med Xtream credentials og LibVLC.
+
+## Funktioner
+
+- Menulinjen i toppen har én samlet fane: **Indstillinger**
+- Under **Indstillinger** findes: Credentials, **Refresh playliste** (Refresh nu / Refresh hver 24 timer), **Refresh EPG** (Refresh nu / Refresh hver 24 timer), valg af startfane, Dark mode og Skjul/vis sidebjælke
+- Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
+- Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
+- Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
+- Funktionslinje under afspilleren med:
+  - pause/play
+  - fuld skærm
+  - cast (vælg casting-enhed ved klik på Cast-knappen)
+  - lydstyrke-skyder + mute
+  - knap til undertekster (viser muligheder ved klik)
+  - knap til lydspor (viser muligheder ved klik)
+- Højreklik på en kanal for at tilføje til favoritter
+- Højreklik på film/serie for at downloade
+- På Favoritter kan man højreklikke og: Omdøb, Flyt op, Flyt ned
+- På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
+- Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
+- På Favoritter vises én samlet EPG-liste i fuld bredde (ikke opdelt), med programbokse på tidslinjen
+- Kanalnavnet vises altid i venstre side, hvor man også kan højreklikke (Omdøb, Flyt op/ned, Fjern fra favoritter)
+- For hver kanal kan man se programmet nu med tidspunkt + titel
+- Den udsendelse der er i gang markeres med mørkegrøn baggrund i EPG
+- Favoritter-EPG viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)
+- Vandret scrolling sker via scrollbaren i bunden af EPG-området og påvirker ikke kanalisten til venstre
+- Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL
+- Nederst til højre vises teksten: **Udviklet af Lars Gade**
+- Download af film og serier (serie = første episode)
+- Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
+- Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
+
+## Krav
+
+- Windows 10/11
+- .NET 8 SDK (kun nødvendigt hvis du selv vil bygge)
+
+## Byg og kør
+
+Kør denne fil (ikke `build.exe`):
+
+```bat
+build-exe.bat
+```
+
+Scriptet gør nu følgende:
+1. Finder projektmappen automatisk
+2. Kører `dotnet restore`
+3. Kører `dotnet publish`
+4. Verificerer at `dist/win-x64/IPTVPlayer.exe` findes
+5. Gemmer build-output i `build.log`
+
+Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
+
+Output:
+
+`dist/win-x64/IPTVPlayer.exe`
+
+> Kør `IPTVPlayer.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.

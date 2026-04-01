@@ -1,0 +1,22 @@
+namespace IPTVPlayer;
+
+public enum PlaylistItemType
+{
+    Live,
+    Movie,
+    Series,
+    Favorite
+}
+
+public sealed record PlaylistItem(
+    string Name,
+    string Url,
+    PlaylistItemType ItemType,
+    int ItemId = 0,
+    string? ContainerExtension = null,
+    string? EpgChannelId = null,
+    string? CategoryId = null,
+    string? CategoryName = null)
+{
+    public override string ToString() => Name;
+}
