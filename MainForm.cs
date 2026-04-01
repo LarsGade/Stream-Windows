@@ -21,6 +21,8 @@ public sealed class MainForm : Form
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
+    private readonly ToolStripMenuItem _editPlaylistButton = new("Rediger playliste");
+    private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshPlaylistDailyButton = new("Refresh hver 24 timer");
@@ -188,6 +190,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "IPTV Player";
+        ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
         Height = 900;
@@ -366,7 +369,10 @@ public sealed class MainForm : Form
     {
         _menu.Dock = DockStyle.Fill;
 
-        _credentialsButton.Click += async (_, _) => await EditCredentialsAsync();
+        _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
+        _deletePlaylistButton.Click += (_, _) => DeletePlaylist();
+        _credentialsButton.DropDownItems.Add(_editPlaylistButton);
+        _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
         _refreshPlaylistDailyButton.CheckOnClick = true;
         _refreshPlaylistDailyButton.CheckedChanged += (_, _) => _playlistRefreshTimer.Enabled = _refreshPlaylistDailyButton.Checked;
@@ -1077,6 +1083,49 @@ public sealed class MainForm : Form
         _epgEntriesByChannel.Clear();
         _epgCache.Clear();
         await RefreshAsync();
+        SaveState();
+    }
+
+    private void DeletePlaylist()
+    {
+        if (_activeProfile is null)
+        {
+            MessageBox.Show("Der er ingen playliste at slette endnu.");
+            return;
+        }
+
+        var result = MessageBox.Show(
+            $"Vil du slette playlisten '{_activeProfile.Name}'?\n\nDette fjerner også cachede kanaler, film, serier og EPG-data.",
+            "Slet playliste",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (result != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _activeProfile = null;
+        _activeListLabel.Text = "Liste: (ingen)";
+        _allChannels.Clear();
+        _allMovies.Clear();
+        _allSeries.Clear();
+        _favorites.Clear();
+        _epgEntriesByChannel.Clear();
+        _epgCache.Clear();
+        _epgLoadedFromUrl = false;
+        _activeSeriesItem = null;
+        _activeSeriesSeason = null;
+        _activeChannelCategoryId = null;
+        _seriesSeasonsCache.Clear();
+        _seriesEpisodesBySeason.Clear();
+        _channelsPageIndex = 0;
+        _moviesPageIndex = 0;
+        _seriesPageIndex = 0;
+        ApplySearchFilter();
+        _ = RefreshFavoritesGridAsync();
+        BuildEpgTimeline();
+        _statusLabel.Text = "Playliste slettet.";
         SaveState();
     }
 
@@ -3000,7 +3049,7 @@ public sealed class MainForm : Form
         _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
-            ? new ToolStripProfessionalRenderer(new DarkColorTable())
+            ? new DarkMenuRenderer()
             : new ToolStripProfessionalRenderer();
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
@@ -3415,6 +3464,19 @@ public sealed class MainForm : Form
         public override Color ImageMarginGradientBegin => DarkPanel;
         public override Color ImageMarginGradientMiddle => DarkPanel;
         public override Color ImageMarginGradientEnd => DarkPanel;
+    }
+
+    private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public DarkMenuRenderer() : base(new DarkColorTable())
+        {
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = DarkText;
+            base.OnRenderArrow(e);
+        }
     }
 
     private sealed class CredentialsDialog : Form
