@@ -43,6 +43,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly TextBox _frontSearchBox = new();
+    private readonly Button _clearSearchButton = new();
     private Control? _searchBar;
 
     private readonly SplitContainer _layout = new();
@@ -73,9 +74,21 @@ public sealed class MainForm : Form
     private readonly VScrollBar _epgVerticalScroll = new();
     private readonly Button _epgBackButton = new();
     private readonly Button _epgForwardButton = new();
+    private readonly Button _channelsBackButton = new();
+    private readonly Button _seriesBackButton = new();
+    private readonly Button _channelsPrevPageButton = new();
+    private readonly Button _channelsNextPageButton = new();
+    private readonly Label _channelsPageLabel = new();
+    private readonly Button _moviesPrevPageButton = new();
+    private readonly Button _moviesNextPageButton = new();
+    private readonly Label _moviesPageLabel = new();
+    private readonly Button _seriesPrevPageButton = new();
+    private readonly Button _seriesNextPageButton = new();
+    private readonly Label _seriesPageLabel = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
+    private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -120,6 +133,16 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
     private readonly HashSet<string> _hiddenCategoryIds = [];
     private readonly Dictionary<string, List<PlaylistItem>> _seriesEpisodesBySeason = [];
+    private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _seriesSeasonsCache = [];
+    private string? _activeChannelCategoryId;
+    private PlaylistItem? _activeSeriesItem;
+    private string? _activeSeriesSeason;
+    private BrowserMode _channelBrowserMode = BrowserMode.Root;
+    private BrowserMode _seriesBrowserMode = BrowserMode.Root;
+    private int _channelsPageIndex;
+    private int _moviesPageIndex;
+    private int _seriesPageIndex;
+    private const int PageSize = 50;
     private bool _epgEnabled = true;
     private readonly Panel _favoritesSimpleHost = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
@@ -146,6 +169,7 @@ public sealed class MainForm : Form
     private string _recordingsFolderPath;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
+    private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
     private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
@@ -153,6 +177,12 @@ public sealed class MainForm : Form
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
+
+    private enum BrowserMode
+    {
+        Root,
+        Child
+    }
 
     public MainForm()
     {
@@ -219,24 +249,52 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 6, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         _frontSearchBox.Dock = DockStyle.Fill;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
-        _frontSearchBox.TextChanged += (_, _) => ApplySearchFilter();
+        _searchDebounceTimer.Interval = 180;
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            ApplySearchFilter();
+        };
+        _frontSearchBox.TextChanged += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+        };
         panel.Controls.Add(_frontSearchBox, 1, 0);
+
+        _clearSearchButton.Text = "Ryd";
+        _clearSearchButton.Dock = DockStyle.Fill;
+        _clearSearchButton.Margin = new Padding(8, 2, 0, 2);
+        _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
+        panel.Controls.Add(_clearSearchButton, 2, 0);
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.MiddleRight;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
-        panel.Controls.Add(_clockLabel, 2, 0);
+        panel.Controls.Add(_clockLabel, 3, 0);
         return panel;
+    }
+
+    private void ClearSearchAndApplyFilter()
+    {
+        _searchDebounceTimer.Stop();
+        if (!string.IsNullOrEmpty(_frontSearchBox.Text))
+        {
+            _frontSearchBox.Text = string.Empty;
+        }
+
+        ApplySearchFilter();
     }
 
     protected override void OnShown(EventArgs e)
@@ -398,8 +456,8 @@ public sealed class MainForm : Form
         _tabs.Dock = DockStyle.Fill;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem += DrawTabItem;
-        _channelsTabPage = CreateCategorizedTab("Kanaler", _channelCategoriesList, _channelsList, _channelsTabSplit);
-        _moviesTabPage = CreateSimpleTab("Film", _moviesList);
+        _channelsTabPage = CreateChannelsTab();
+        _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
         _favoritesTabPage = CreateFavoritesTab();
         ApplyTabVisibility();
@@ -414,21 +472,19 @@ public sealed class MainForm : Form
             list.Dock = DockStyle.Fill;
             list.Font = new Font(Font.FontFamily, 10);
         }
-        foreach (var list in new[] { _channelsList, _moviesList, _seriesEpisodesList })
+        foreach (var list in new[] { _moviesList })
         {
             list.DoubleClick += async (_, _) => await PlaySelectedAsync();
         }
-
-        _channelCategoriesList.SelectedIndexChanged += (_, _) => RefreshCategoryItems(_allChannels, _channelCategoriesList, _channelsList, (_frontSearchBox.Text ?? string.Empty).Trim());
-        _seriesList.SelectedIndexChanged += async (_, _) => await LoadSelectedSeriesSeasonsAsync();
-        _seriesSeasonsList.SelectedIndexChanged += (_, _) => RefreshSeriesEpisodes();
+        _channelsList.DoubleClick += async (_, _) => await HandleChannelsListActionAsync();
+        _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
 
         _channelContextMenu.Items.Add("Tilføj til favoritter", null, (_, _) => AddSelectedToFavorites());
         _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
 
         AttachRightClickMenu(_channelsList, _channelContextMenu);
         AttachRightClickMenu(_moviesList, _downloadContextMenu);
-        AttachRightClickMenu(_seriesEpisodesList, _downloadContextMenu);
+        AttachRightClickMenu(_seriesList, _downloadContextMenu);
 
         _favoritesGrid.Dock = DockStyle.Fill;
         _favoritesGrid.AllowUserToAddRows = false;
@@ -709,24 +765,39 @@ public sealed class MainForm : Form
         SetupRendererDiscovery();
     }
 
-    private static TabPage CreateCategorizedTab(string title, ListBox categories, ListBox items, SplitContainer split)
+    private TabPage CreateChannelsTab()
     {
-        var page = new TabPage(title);
-        split.Dock = DockStyle.Fill;
-        split.Orientation = Orientation.Vertical;
-        split.FixedPanel = FixedPanel.Panel1;
-        split.SplitterDistance = 210;
-
-        split.Panel1.Controls.Add(categories);
-        split.Panel2.Controls.Add(items);
-        page.Controls.Add(split);
+        var page = new TabPage("Kanaler");
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _channelsBackButton.Text = "◀ Tilbage";
+        _channelsBackButton.AutoSize = true;
+        _channelsBackButton.Dock = DockStyle.Left;
+        _channelsBackButton.Visible = false;
+        _channelsBackButton.Click += (_, _) => NavigateChannelsBack();
+        var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsPageLabel);
+        _channelsPrevPageButton.Click += (_, _) => ChangePage("Kanaler", -1);
+        _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
+        header.Controls.Add(_channelsBackButton);
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(_channelsList, 0, 1);
+        page.Controls.Add(root);
         return page;
     }
 
-    private static TabPage CreateSimpleTab(string title, ListBox items)
+    private TabPage CreateMoviesTab()
     {
-        var page = new TabPage(title);
-        page.Controls.Add(items);
+        var page = new TabPage("Film");
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var header = BuildPagedHeader(_moviesPrevPageButton, _moviesNextPageButton, _moviesPageLabel);
+        _moviesPrevPageButton.Click += (_, _) => ChangePage("Film", -1);
+        _moviesNextPageButton.Click += (_, _) => ChangePage("Film", 1);
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(_moviesList, 0, 1);
+        page.Controls.Add(root);
         return page;
     }
 
@@ -786,47 +857,49 @@ public sealed class MainForm : Form
     private TabPage CreateSeriesTab()
     {
         var page = new TabPage("Serier");
-        _seriesTabSplit2.Dock = DockStyle.Fill;
-        _seriesTabSplit2.Orientation = Orientation.Vertical;
-        _seriesTabSplit2.FixedPanel = FixedPanel.Panel1;
-        _seriesTabSplit2.Panel1MinSize = 180;
-        _seriesTabSplit2.Panel2MinSize = 260;
-        _seriesTabSplit3.Dock = DockStyle.Fill;
-        _seriesTabSplit3.Orientation = Orientation.Vertical;
-        _seriesTabSplit3.FixedPanel = FixedPanel.Panel1;
-        _seriesTabSplit3.Panel1MinSize = 100;
-        _seriesTabSplit3.Panel2MinSize = 180;
-
-        _seriesTabSplit2.Panel1.Controls.Add(_seriesList);
-        _seriesTabSplit2.Panel2.Controls.Add(_seriesTabSplit3);
-        _seriesTabSplit3.Panel1.Controls.Add(_seriesSeasonsList);
-        _seriesTabSplit3.Panel2.Controls.Add(_seriesEpisodesList);
-        page.Controls.Add(_seriesTabSplit2);
-        page.Layout += (_, _) => ConfigureSeriesSplittersSafe();
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _seriesBackButton.Text = "◀ Tilbage";
+        _seriesBackButton.AutoSize = true;
+        _seriesBackButton.Dock = DockStyle.Left;
+        _seriesBackButton.Visible = false;
+        _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
+        var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
+        _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
+        _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
+        header.Controls.Add(_seriesBackButton);
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(_seriesList, 0, 1);
+        page.Controls.Add(root);
         return page;
     }
 
-    private void ConfigureSeriesSplittersSafe()
+    private static Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
-        SetSplitterDistanceSafe(_seriesTabSplit2, 240);
-        SetSplitterDistanceSafe(_seriesTabSplit3, 170);
-    }
-
-    private static void SetSplitterDistanceSafe(SplitContainer split, int preferred)
-    {
-        if (split.Width <= 0)
+        var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
+        var pagerPanel = new FlowLayoutPanel
         {
-            return;
-        }
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false
+        };
 
-        var maxLeft = split.Width - split.Panel2MinSize - split.SplitterWidth;
-        if (maxLeft < split.Panel1MinSize)
-        {
-            return;
-        }
+        prevButton.Text = "◀";
+        prevButton.AutoSize = true;
+        nextButton.Text = "▶";
+        nextButton.AutoSize = true;
+        pageLabel.AutoSize = true;
+        pageLabel.TextAlign = ContentAlignment.MiddleCenter;
+        pageLabel.Padding = new Padding(6, 7, 6, 0);
+        pageLabel.Text = "Side 1/1";
 
-        var safe = Math.Max(split.Panel1MinSize, Math.Min(preferred, maxLeft));
-        split.SplitterDistance = safe;
+        pagerPanel.Controls.Add(prevButton);
+        pagerPanel.Controls.Add(pageLabel);
+        pagerPanel.Controls.Add(nextButton);
+        header.Controls.Add(pagerPanel);
+        return header;
     }
 
     private TabPage CreateFavoritesTab()
@@ -1004,6 +1077,7 @@ public sealed class MainForm : Form
             _allMovies.AddRange(catalog.Movies);
             _allSeries.Clear();
             _allSeries.AddRange(catalog.Series);
+            _seriesSeasonsCache.Clear();
 
             ApplySearchFilter();
             await RefreshFavoritesGridAsync();
@@ -1119,127 +1193,222 @@ public sealed class MainForm : Form
     private void ApplySearchFilter()
     {
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
+        var selectedTab = _tabs.SelectedTab?.Text;
 
-        RefreshCategoriesAndItems(_allChannels, _channelCategoriesList, _channelsList, term, searchAcrossAllItems: _tabs.SelectedTab?.Text == "Kanaler");
-        BindList(_moviesList, Filter(_allMovies, term));
-        BindList(_seriesList, Filter(_allSeries, term));
+        if (selectedTab == "Kanaler")
+        {
+            RefreshChannelsBrowser(term);
+            return;
+        }
+
+        if (selectedTab == "Film")
+        {
+            RefreshMoviesBrowser(term);
+            return;
+        }
+
+        if (selectedTab == "Serier")
+        {
+            RefreshSeriesBrowser(term);
+        }
     }
 
-    private void RefreshCategoriesAndItems(IReadOnlyList<PlaylistItem> source, ListBox categoriesList, ListBox itemsList, string term, bool searchAcrossAllItems = false)
+    private void RefreshChannelsBrowser(string term)
     {
-        var previousCategoryId = (categoriesList.SelectedItem as CategoryListItem)?.Id;
-        var available = source
+        var available = _allChannels
             .Where(x => string.IsNullOrWhiteSpace(x.CategoryId) || !_hiddenCategoryIds.Contains(x.CategoryId))
             .ToList();
-        var filtered = string.IsNullOrWhiteSpace(term)
-            ? available
-            : available.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        if (searchAcrossAllItems && !string.IsNullOrWhiteSpace(term))
+        if (_channelBrowserMode == BrowserMode.Root)
         {
-            BindList(itemsList, filtered);
-            UpdateListSplitWidth(categoriesList);
+            var filtered = string.IsNullOrWhiteSpace(term)
+                ? available
+                : available.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+            var groups = filtered
+                .GroupBy(x => new { Id = x.CategoryId ?? string.Empty, Name = string.IsNullOrWhiteSpace(x.CategoryName) ? "Ukendt" : x.CategoryName! })
+                .OrderBy(g => g.Key.Name)
+                .Select(g => new CategoryListItem(g.Key.Id, g.Key.Name, g.Count()))
+                .ToList();
+            BindObjectPage(_channelsList, groups.Cast<object>().ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+            _channelsBackButton.Visible = false;
             return;
         }
 
-        var groups = filtered
-            .GroupBy(x => new { Id = x.CategoryId ?? string.Empty, Name = string.IsNullOrWhiteSpace(x.CategoryName) ? "Ukendt" : x.CategoryName! })
-            .OrderBy(g => g.Key.Name)
-            .Select(g => new CategoryListItem(g.Key.Id, g.Key.Name, g.Count()))
-            .ToList();
-
-        categoriesList.BeginUpdate();
-        categoriesList.Items.Clear();
-        foreach (var category in groups)
+        var items = available.Where(x => (x.CategoryId ?? string.Empty) == (_activeChannelCategoryId ?? string.Empty));
+        if (!string.IsNullOrWhiteSpace(term))
         {
-            categoriesList.Items.Add(category);
+            items = items.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
-        categoriesList.EndUpdate();
-        UpdateListHorizontalExtent(categoriesList);
-
-        if (categoriesList.Items.Count == 0)
-        {
-            itemsList.Items.Clear();
-            return;
-        }
-
-        var preferredIndex = groups.FindIndex(x => x.Id == previousCategoryId);
-        categoriesList.SelectedIndex = preferredIndex >= 0 ? preferredIndex : 0;
-        RefreshCategoryItems(source, categoriesList, itemsList, term);
-        UpdateListSplitWidth(categoriesList);
+        BindPage(_channelsList, items.OrderBy(x => x.Name).ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+        _channelsBackButton.Visible = true;
     }
 
-    private void RefreshCategoryItems(IReadOnlyList<PlaylistItem> source, ListBox categoriesList, ListBox itemsList, string term)
+    private void RefreshMoviesBrowser(string term)
     {
-        if (categoriesList.SelectedItem is not CategoryListItem selectedCategory)
-        {
-            itemsList.Items.Clear();
-            return;
-        }
-
-        var items = source
-            .Where(x => (x.CategoryId ?? string.Empty) == selectedCategory.Id)
-            .Where(x => string.IsNullOrWhiteSpace(x.CategoryId) || !_hiddenCategoryIds.Contains(x.CategoryId))
-            .ToList();
-        var filtered = string.IsNullOrWhiteSpace(term)
-            ? items
-            : items.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
-        BindList(itemsList, filtered);
+        BindPage(_moviesList, Filter(_allMovies, term), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
     }
 
     private async Task LoadSelectedSeriesSeasonsAsync()
     {
         _seriesEpisodesBySeason.Clear();
-        _seriesSeasonsList.Items.Clear();
-        _seriesEpisodesList.Items.Clear();
+        _activeSeriesSeason = null;
 
-        if (_seriesList.SelectedItem is not PlaylistItem series || _activeProfile is null)
+        if (_activeSeriesItem is null || _activeProfile is null)
         {
             return;
         }
 
-        var seasons = await XtreamClient.ResolveSeriesSeasonsAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, series);
+        var cacheKey = GetSeriesCacheKey(_activeSeriesItem);
+        if (_seriesSeasonsCache.TryGetValue(cacheKey, out var cachedSeasons))
+        {
+            foreach (var pair in cachedSeasons.OrderBy(x => x.Key))
+            {
+                _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+            }
+
+            RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            return;
+        }
+
+        var seasons = await XtreamClient.ResolveSeriesSeasonsAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, _activeSeriesItem);
+        var seasonsCopy = new Dictionary<string, List<PlaylistItem>>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in seasons.OrderBy(x => x.Key))
         {
             _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+            seasonsCopy[pair.Key] = pair.Value.ToList();
         }
+        _seriesSeasonsCache[cacheKey] = seasonsCopy;
+        RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
 
-        foreach (var season in _seriesEpisodesBySeason.Keys.OrderBy(x => x))
-        {
-            _seriesSeasonsList.Items.Add(season);
-        }
-        UpdateListHorizontalExtent(_seriesSeasonsList);
-
-        if (_seriesSeasonsList.Items.Count > 0)
-        {
-            _seriesSeasonsList.SelectedIndex = 0;
-        }
-
-        UpdateListSplitWidth(_seriesList);
-        UpdateListSplitWidth(_seriesSeasonsList);
+    private static string GetSeriesCacheKey(PlaylistItem series)
+    {
+        return string.IsNullOrWhiteSpace(series.ItemId)
+            ? (series.Name ?? string.Empty)
+            : series.ItemId;
     }
 
     private void RefreshSeriesEpisodes()
     {
-        _seriesEpisodesList.Items.Clear();
-        if (_seriesSeasonsList.SelectedItem is not string season || !_seriesEpisodesBySeason.TryGetValue(season, out var episodes))
+        if (string.IsNullOrWhiteSpace(_activeSeriesSeason) || !_seriesEpisodesBySeason.TryGetValue(_activeSeriesSeason, out var episodes))
         {
             return;
         }
 
-        BindList(_seriesEpisodesList, episodes.OrderBy(x => x.Name).ToList());
-        UpdateListSplitWidth(_seriesSeasonsList);
+        var term = (_frontSearchBox.Text ?? string.Empty).Trim();
+        var filtered = string.IsNullOrWhiteSpace(term)
+            ? episodes
+            : episodes.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+        BindPage(_seriesList, filtered.OrderBy(x => x.Name).ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        _seriesBackButton.Visible = true;
+    }
+
+    private void RefreshSeriesBrowser(string term)
+    {
+        if (_seriesBrowserMode == BrowserMode.Root)
+        {
+            BindPage(_seriesList, Filter(_allSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            _seriesBackButton.Visible = false;
+            return;
+        }
+
+        if (_activeSeriesItem is not null && string.IsNullOrWhiteSpace(_activeSeriesSeason))
+        {
+            var seasons = _seriesEpisodesBySeason.Keys.OrderBy(x => x).ToList();
+            if (!string.IsNullOrWhiteSpace(term))
+            {
+                seasons = seasons.Where(x => x.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            BindObjectPage(_seriesList, seasons.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            _seriesBackButton.Visible = true;
+            return;
+        }
+
+        RefreshSeriesEpisodes();
+    }
+
+    private async Task HandleChannelsListActionAsync()
+    {
+        if (_channelBrowserMode == BrowserMode.Root && _channelsList.SelectedItem is CategoryListItem category)
+        {
+            _activeChannelCategoryId = category.Id;
+            _channelBrowserMode = BrowserMode.Child;
+            _channelsPageIndex = 0;
+            RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            return;
+        }
+
+        if (_channelsList.SelectedItem is PlaylistItem)
+        {
+            await PlaySelectedAsync();
+        }
+    }
+
+    private async Task HandleSeriesListActionAsync()
+    {
+        if (_seriesBrowserMode == BrowserMode.Root && _seriesList.SelectedItem is PlaylistItem series)
+        {
+            _activeSeriesItem = series;
+            _activeSeriesSeason = null;
+            _seriesBrowserMode = BrowserMode.Child;
+            _seriesPageIndex = 0;
+            ClearSearchAndApplyFilter();
+            await LoadSelectedSeriesSeasonsAsync();
+            return;
+        }
+
+        if (_seriesBrowserMode == BrowserMode.Child && _activeSeriesItem is not null && string.IsNullOrWhiteSpace(_activeSeriesSeason) && _seriesList.SelectedItem is string season)
+        {
+            _activeSeriesSeason = season;
+            _seriesPageIndex = 0;
+            RefreshSeriesEpisodes();
+            return;
+        }
+
+        if (_seriesList.SelectedItem is PlaylistItem)
+        {
+            await PlaySelectedAsync();
+        }
+    }
+
+    private void NavigateChannelsBack()
+    {
+        _channelBrowserMode = BrowserMode.Root;
+        _activeChannelCategoryId = null;
+        _channelsPageIndex = 0;
+        RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
+    private void NavigateSeriesBack()
+    {
+        if (!string.IsNullOrWhiteSpace(_activeSeriesSeason))
+        {
+            _activeSeriesSeason = null;
+            _seriesPageIndex = 0;
+            RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            return;
+        }
+
+        _seriesBrowserMode = BrowserMode.Root;
+        _activeSeriesItem = null;
+        _seriesEpisodesBySeason.Clear();
+        _seriesPageIndex = 0;
+        RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
     private void UpdateListSplitWidth(ListBox list)
     {
         SplitContainer? split = null;
         var min = 130;
-        var max = 520;
+        var max = 620;
+        ListBox? pairedRightList = null;
+        var rightMin = 180;
+        var rightPadding = 48;
 
         if (ReferenceEquals(list, _channelCategoriesList))
         {
             split = _channelsTabSplit;
+            pairedRightList = _channelsList;
+            rightMin = 220;
         }
         else if (ReferenceEquals(list, _seriesList))
         {
@@ -1249,7 +1418,9 @@ public sealed class MainForm : Form
         {
             split = _seriesTabSplit3;
             min = 100;
-            max = 380;
+            max = 520;
+            pairedRightList = _seriesEpisodesList;
+            rightMin = 180;
         }
 
         if (split is null || list.Items.Count == 0)
@@ -1260,14 +1431,14 @@ public sealed class MainForm : Form
         var longest = MeasureListTextWidth(list);
         var target = Math.Max(min, Math.Min(max, longest + 40));
 
-        if (ReferenceEquals(list, _seriesSeasonsList))
+        if (pairedRightList is not null)
         {
-            var episodeWidth = Math.Max(180, Math.Min(620, MeasureListTextWidth(_seriesEpisodesList) + 48));
+            var rightDesired = Math.Max(rightMin, MeasureListTextWidth(pairedRightList) + rightPadding);
             var totalWidth = Math.Max(0, split.ClientSize.Width);
             if (totalWidth > 0)
             {
-                var maxSeasonByEpisode = Math.Max(min, totalWidth - episodeWidth);
-                target = Math.Min(target, maxSeasonByEpisode);
+                var maxLeftByRight = Math.Max(min, totalWidth - rightDesired);
+                target = Math.Min(target, maxLeftByRight);
                 target = Math.Max(min, target);
             }
         }
@@ -1293,7 +1464,51 @@ public sealed class MainForm : Form
         return source.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private static void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
+    private void ChangePage(string tab, int delta)
+    {
+        switch (tab)
+        {
+            case "Kanaler":
+                _channelsPageIndex = Math.Max(0, _channelsPageIndex + delta);
+                break;
+            case "Film":
+                _moviesPageIndex = Math.Max(0, _moviesPageIndex + delta);
+                break;
+            case "Serier":
+                _seriesPageIndex = Math.Max(0, _seriesPageIndex + delta);
+                break;
+        }
+
+        ApplySearchFilter();
+    }
+
+    private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
+    {
+        var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
+        pageLabel.Text = $"Side {pageIndex + 1}/{totalPages}";
+        prevButton.Enabled = pageIndex > 0;
+        nextButton.Enabled = pageIndex + 1 < totalPages;
+        BindList(list, pagedItems);
+    }
+
+    private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
+    {
+        var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
+        pageLabel.Text = $"Side {pageIndex + 1}/{totalPages}";
+        prevButton.Enabled = pageIndex > 0;
+        nextButton.Enabled = pageIndex + 1 < totalPages;
+        BindObjectList(list, pagedItems);
+    }
+
+    private static IReadOnlyList<T> GetPage<T>(IReadOnlyList<T> source, ref int pageIndex, out int totalPages)
+    {
+        totalPages = Math.Max(1, (int)Math.Ceiling(source.Count / (double)PageSize));
+        pageIndex = Math.Max(0, Math.Min(pageIndex, totalPages - 1));
+        var skip = pageIndex * PageSize;
+        return source.Skip(skip).Take(PageSize).ToList();
+    }
+
+    private void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
     {
         list.BeginUpdate();
         list.Items.Clear();
@@ -1302,27 +1517,51 @@ public sealed class MainForm : Form
             list.Items.Add(item);
         }
         list.EndUpdate();
+        InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
     }
 
-    private static void UpdateListHorizontalExtent(ListBox list)
+    private void BindObjectList(ListBox list, IReadOnlyList<object> items)
+    {
+        list.BeginUpdate();
+        list.Items.Clear();
+        foreach (var item in items)
+        {
+            list.Items.Add(item);
+        }
+        list.EndUpdate();
+        InvalidateListWidthCache(list);
+        UpdateListHorizontalExtent(list);
+    }
+
+    private void UpdateListHorizontalExtent(ListBox list)
     {
         list.HorizontalScrollbar = true;
         var longest = MeasureListTextWidth(list);
         list.HorizontalExtent = Math.Max(0, longest + 24);
     }
 
-    private static int MeasureListTextWidth(ListBox list)
+    private int MeasureListTextWidth(ListBox list)
     {
+        if (_listWidthCache.TryGetValue(list, out var cached) && cached.Count == list.Items.Count)
+        {
+            return cached.Width;
+        }
+
         var longest = 0;
-        using var g = list.CreateGraphics();
         foreach (var item in list.Items)
         {
-            var width = (int)Math.Ceiling(g.MeasureString(item?.ToString() ?? string.Empty, list.Font).Width);
+            var width = TextRenderer.MeasureText(item?.ToString() ?? string.Empty, list.Font).Width;
             longest = Math.Max(longest, width);
         }
 
+        _listWidthCache[list] = (list.Items.Count, longest);
         return longest;
+    }
+
+    private void InvalidateListWidthCache(ListBox list)
+    {
+        _listWidthCache.Remove(list);
     }
 
     private PlaylistItem? GetSelectedItem()
@@ -1331,7 +1570,7 @@ public sealed class MainForm : Form
         {
             "Kanaler" => _channelsList.SelectedItem as PlaylistItem,
             "Film" => _moviesList.SelectedItem as PlaylistItem,
-            "Serier" => _seriesEpisodesList.SelectedItem as PlaylistItem ?? _seriesList.SelectedItem as PlaylistItem,
+            "Serier" => _seriesList.SelectedItem as PlaylistItem,
             "Favoritter" => _epgEnabled
                 ? _selectedFavoriteTimelineItem ?? _favoritesGrid.CurrentRow?.Tag as PlaylistItem
                 : _favoritesSimpleList.SelectedItem as PlaylistItem,
