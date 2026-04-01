@@ -43,6 +43,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly TextBox _frontSearchBox = new();
+    private readonly Button _clearSearchButton = new();
     private Control? _searchBar;
 
     private readonly SplitContainer _layout = new();
@@ -234,9 +235,10 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 6, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
@@ -256,12 +258,29 @@ public sealed class MainForm : Form
         };
         panel.Controls.Add(_frontSearchBox, 1, 0);
 
+        _clearSearchButton.Text = "Ryd";
+        _clearSearchButton.Dock = DockStyle.Fill;
+        _clearSearchButton.Margin = new Padding(8, 2, 0, 2);
+        _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
+        panel.Controls.Add(_clearSearchButton, 2, 0);
+
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.MiddleRight;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
-        panel.Controls.Add(_clockLabel, 2, 0);
+        panel.Controls.Add(_clockLabel, 3, 0);
         return panel;
+    }
+
+    private void ClearSearchAndApplyFilter()
+    {
+        _searchDebounceTimer.Stop();
+        if (!string.IsNullOrEmpty(_frontSearchBox.Text))
+        {
+            _frontSearchBox.Text = string.Empty;
+        }
+
+        ApplySearchFilter();
     }
 
     protected override void OnShown(EventArgs e)
@@ -1249,6 +1268,7 @@ public sealed class MainForm : Form
             _activeSeriesItem = series;
             _activeSeriesSeason = null;
             _seriesBrowserMode = BrowserMode.Child;
+            ClearSearchAndApplyFilter();
             await LoadSelectedSeriesSeasonsAsync();
             return;
         }
