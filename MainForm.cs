@@ -790,9 +790,10 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _channelsBackButton.Text = "◀ Tilbage";
         _channelsBackButton.AutoSize = false;
-        _channelsBackButton.Size = new Size(120, 30);
+        _channelsBackButton.Size = new Size(132, 36);
         _channelsBackButton.Location = new Point(8, 8);
         _channelsBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _channelsBackButton.Visible = false;
         _channelsBackButton.Click += (_, _) => NavigateChannelsBack();
         var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsPageLabel);
@@ -881,9 +882,10 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _seriesBackButton.Text = "◀ Tilbage";
         _seriesBackButton.AutoSize = false;
-        _seriesBackButton.Size = new Size(120, 30);
+        _seriesBackButton.Size = new Size(132, 36);
         _seriesBackButton.Location = new Point(8, 8);
         _seriesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _seriesBackButton.Visible = false;
         _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
         var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
@@ -933,7 +935,21 @@ public sealed class MainForm : Form
 
     private int GetFixedListPanelWidth()
     {
-        return _tabs.ItemSize.Width * 4;
+        if (_tabs.IsHandleCreated && _tabs.TabCount > 0)
+        {
+            var totalTabWidth = 0;
+            for (var i = 0; i < _tabs.TabCount; i++)
+            {
+                totalTabWidth += _tabs.GetTabRect(i).Width;
+            }
+
+            if (totalTabWidth > 0)
+            {
+                return totalTabWidth + 4;
+            }
+        }
+
+        return _tabs.ItemSize.Width * Math.Max(4, _tabs.TabCount);
     }
 
     private void OnTabsMouseDown(object? sender, MouseEventArgs e)
@@ -3343,6 +3359,12 @@ public sealed class MainForm : Form
                     b.FlatAppearance.BorderSize = 0;
                     b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkPanel : SystemColors.Control;
                     b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                }
+                else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
+                {
+                    b.MinimumSize = new Size(132, 36);
+                    b.Padding = new Padding(8, 2, 8, 2);
+                    b.AutoEllipsis = false;
                 }
             }
             else if (c is TextBox textBox)
