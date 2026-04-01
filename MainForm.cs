@@ -1282,9 +1282,9 @@ public sealed class MainForm : Form
 
     private static string GetSeriesCacheKey(PlaylistItem series)
     {
-        return string.IsNullOrWhiteSpace(series.ItemId)
-            ? (series.Name ?? string.Empty)
-            : series.ItemId;
+        return series.ItemId > 0
+            ? series.ItemId.ToString(CultureInfo.InvariantCulture)
+            : (series.Name ?? string.Empty);
     }
 
     private void RefreshSeriesEpisodes()
