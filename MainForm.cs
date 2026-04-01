@@ -64,6 +64,9 @@ public sealed class MainForm : Form
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
     private readonly Label _statusLabel = new();
+    private readonly ProgressBar _downloadProgressBar = new();
+    private readonly Label _downloadProgressLabel = new();
+    private readonly TableLayoutPanel _downloadProgressRow = new();
     private readonly Panel _playerControls = new();
     private readonly Button _subtitleButton = new();
     private readonly Button _audioButton = new();
@@ -563,6 +566,28 @@ public sealed class MainForm : Form
         _statusLabel.Text = "Indtast credentials i menuen for at starte.";
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
 
+        _downloadProgressBar.Dock = DockStyle.Fill;
+        _downloadProgressBar.Style = ProgressBarStyle.Continuous;
+        _downloadProgressBar.Minimum = 0;
+        _downloadProgressBar.Maximum = 100;
+        _downloadProgressBar.Value = 0;
+
+        _downloadProgressLabel.Dock = DockStyle.Fill;
+        _downloadProgressLabel.TextAlign = ContentAlignment.MiddleRight;
+        _downloadProgressLabel.Text = "0%";
+        _downloadProgressLabel.MinimumSize = new Size(64, 0);
+
+        _downloadProgressRow.Dock = DockStyle.Bottom;
+        _downloadProgressRow.Height = 24;
+        _downloadProgressRow.ColumnCount = 2;
+        _downloadProgressRow.Padding = new Padding(8, 0, 8, 0);
+        _downloadProgressRow.ColumnStyles.Clear();
+        _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+        _downloadProgressRow.Visible = false;
+        _downloadProgressRow.Controls.Add(_downloadProgressBar, 0, 0);
+        _downloadProgressRow.Controls.Add(_downloadProgressLabel, 1, 0);
+
         _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
         {
             _playbackTimer.Start();
@@ -575,6 +600,7 @@ public sealed class MainForm : Form
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
+        _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
         CenterPlayerControls();
 
@@ -1481,10 +1507,16 @@ public sealed class MainForm : Form
 
         if (selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            target = await XtreamClient.ResolveFirstSeriesEpisodeAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
-            if (target is null)
+            var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
+            if (episodes.Count == 0)
             {
                 MessageBox.Show("Kunne ikke finde episode til serien.");
+                return;
+            }
+
+            target = SelectSeriesEpisode(episodes);
+            if (target is null)
+            {
                 return;
             }
         }
@@ -1503,10 +1535,34 @@ public sealed class MainForm : Form
         try
         {
             ToggleLoading(true);
+            ShowDownloadProgress(0, "0%");
             using var client = new HttpClient();
-            await using var input = await client.GetStreamAsync(target.Url);
+            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            var totalBytes = response.Content.Headers.ContentLength;
+            await using var input = await response.Content.ReadAsStreamAsync();
             await using var output = File.Create(dialog.FileName);
-            await input.CopyToAsync(output);
+            var buffer = new byte[64 * 1024];
+            long writtenBytes = 0;
+            var bytesRead = await input.ReadAsync(buffer);
+            while (bytesRead > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, bytesRead));
+                writtenBytes += bytesRead;
+                if (totalBytes.HasValue && totalBytes.Value > 0)
+                {
+                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
+                    ShowDownloadProgress(percent, $"{percent}%");
+                }
+                else
+                {
+                    ShowDownloadProgress(0, $"{writtenBytes / (1024d * 1024d):0.0} MB");
+                }
+
+                bytesRead = await input.ReadAsync(buffer);
+            }
+
+            ShowDownloadProgress(100, "100%");
             _statusLabel.Text = "Download færdig.";
         }
         catch (Exception ex)
@@ -1515,8 +1571,64 @@ public sealed class MainForm : Form
         }
         finally
         {
+            HideDownloadProgress();
             ToggleLoading(false);
         }
+    }
+
+    private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes)
+    {
+        using var picker = new Form
+        {
+            Text = "Vælg episode",
+            Width = 560,
+            Height = 480,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.SizableToolWindow,
+            MinimizeBox = false,
+            MaximizeBox = false
+        };
+
+        var list = new ListBox { Dock = DockStyle.Fill };
+        list.Items.AddRange(episodes.Cast<object>().ToArray());
+        if (list.Items.Count > 0)
+        {
+            list.SelectedIndex = 0;
+        }
+
+        var buttonPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 40,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8)
+        };
+
+        var okButton = new Button { Text = "Download", AutoSize = true, DialogResult = DialogResult.OK };
+        var cancelButton = new Button { Text = "Annuller", AutoSize = true, DialogResult = DialogResult.Cancel };
+        buttonPanel.Controls.Add(okButton);
+        buttonPanel.Controls.Add(cancelButton);
+        picker.AcceptButton = okButton;
+        picker.CancelButton = cancelButton;
+
+        picker.Controls.Add(list);
+        picker.Controls.Add(buttonPanel);
+
+        return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
+    }
+
+    private void ShowDownloadProgress(int percent, string text)
+    {
+        _downloadProgressBar.Value = Math.Max(0, Math.Min(100, percent));
+        _downloadProgressLabel.Text = text;
+        _downloadProgressRow.Visible = true;
+    }
+
+    private void HideDownloadProgress()
+    {
+        _downloadProgressRow.Visible = false;
+        _downloadProgressBar.Value = 0;
+        _downloadProgressLabel.Text = "0%";
     }
 
     private static string SanitizeFileName(string name)

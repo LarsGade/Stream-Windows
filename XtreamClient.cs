@@ -75,6 +75,50 @@ public static class XtreamClient
             extension);
     }
 
+    public static async Task<IReadOnlyList<PlaylistItem>> ResolveSeriesEpisodesAsync(
+        string serverUrl,
+        string username,
+        string password,
+        PlaylistItem seriesItem,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = serverUrl.Trim().TrimEnd('/');
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
+
+        using var httpClient = new HttpClient();
+        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var info = JsonSerializer.Deserialize<SeriesInfoResponse>(json, JsonOptions);
+        if (info?.Episodes is null || info.Episodes.Count == 0)
+        {
+            return [];
+        }
+
+        return info.Episodes
+            .OrderBy(kvp =>
+            {
+                return int.TryParse(kvp.Key, out var season) ? season : int.MaxValue;
+            })
+            .SelectMany(kvp => kvp.Value.Select((episode, index) => new { Season = kvp.Key, Episode = episode, Index = index }))
+            .Where(x => x.Episode.Id > 0)
+            .Select(x =>
+            {
+                var extension = string.IsNullOrWhiteSpace(x.Episode.ContainerExtension) ? "mp4" : x.Episode.ContainerExtension!;
+                var title = string.IsNullOrWhiteSpace(x.Episode.Title)
+                    ? $"S{x.Season}E{x.Index + 1:00}"
+                    : x.Episode.Title!;
+                return new PlaylistItem(
+                    $"{seriesItem.Name} - {title}",
+                    $"{baseUrl}/series/{username}/{password}/{x.Episode.Id}.{extension}",
+                    PlaylistItemType.Series,
+                    x.Episode.Id,
+                    extension);
+            })
+            .ToList();
+    }
+
     private static async Task<IReadOnlyList<PlaylistItem>> LoadLiveAsync(HttpClient client, string baseUrl, string username, string password, CancellationToken ct)
     {
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_live_streams";
