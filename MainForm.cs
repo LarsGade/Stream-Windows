@@ -64,8 +64,11 @@ public sealed class MainForm : Form
     private readonly DataGridView _favoritesGrid = new();
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
+    private readonly ContextMenuStrip _seriesContextMenu = new();
     private readonly ContextMenuStrip _favoritesContextMenu = new();
     private readonly ContextMenuStrip _favoriteTimelineContextMenu = new();
+    private readonly ToolStripMenuItem _toggleFavoriteMenuItem = new("Tilføj til favoritter");
+    private readonly ToolStripMenuItem _seriesDownloadMenuItem = new("Download");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
     private readonly Panel _epgTimelineScroll = new();
@@ -495,12 +498,31 @@ public sealed class MainForm : Form
         _channelsList.DoubleClick += async (_, _) => await HandleChannelsListActionAsync();
         _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
 
-        _channelContextMenu.Items.Add("Tilføj til favoritter", null, (_, _) => AddSelectedToFavorites());
+        _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _channelContextMenu.Items.Add(_toggleFavoriteMenuItem);
+        _channelContextMenu.Opening += (_, e) =>
+        {
+            if (_channelsList.SelectedItem is not PlaylistItem selected)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _toggleFavoriteMenuItem.Text = IsFavorite(selected)
+                ? "Fjern fra favoritter"
+                : "Tilføj til favoritter";
+        };
         _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
+        _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
+        _seriesContextMenu.Items.Add(_seriesDownloadMenuItem);
+        _seriesContextMenu.Opening += (_, e) =>
+        {
+            e.Cancel = !CanDownloadSelectedSeriesItem();
+        };
 
         AttachRightClickMenu(_channelsList, _channelContextMenu);
         AttachRightClickMenu(_moviesList, _downloadContextMenu);
-        AttachRightClickMenu(_seriesList, _downloadContextMenu);
+        AttachRightClickMenu(_seriesList, _seriesContextMenu);
 
         _favoritesGrid.Dock = DockStyle.Fill;
         _favoritesGrid.AllowUserToAddRows = false;
@@ -1784,6 +1806,39 @@ public sealed class MainForm : Form
         _favorites.Add(selected);
         _ = RefreshFavoritesGridAsync();
         SaveState();
+    }
+
+    private void ToggleSelectedFavorite()
+    {
+        var selected = GetSelectedItem();
+        if (selected is null)
+        {
+            return;
+        }
+
+        if (IsFavorite(selected))
+        {
+            _favorites.RemoveAll(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId);
+        }
+        else
+        {
+            _favorites.Add(selected);
+        }
+
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private bool IsFavorite(PlaylistItem item)
+    {
+        return _favorites.Any(x => x.ItemType == item.ItemType && x.ItemId == item.ItemId);
+    }
+
+    private bool CanDownloadSelectedSeriesItem()
+    {
+        return _seriesList.SelectedItem is PlaylistItem selected
+            && selected.ItemType == PlaylistItemType.Series
+            && !string.IsNullOrWhiteSpace(selected.Url);
     }
 
     private void RenameSelectedFavorite()
