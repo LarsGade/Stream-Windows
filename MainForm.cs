@@ -177,7 +177,6 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
-    private DateTime _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.MinValue;
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
@@ -825,7 +824,6 @@ public sealed class MainForm : Form
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
             UpdatePlayPauseButtonText();
-            EnsurePlaybackAfterRecordingStopIfNeeded();
         });
         _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() =>
         {
@@ -833,7 +831,6 @@ public sealed class MainForm : Form
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
             UpdatePlayPauseButtonText();
-            EnsurePlaybackAfterRecordingStopIfNeeded();
         });
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
@@ -3305,11 +3302,6 @@ public sealed class MainForm : Form
         }
 
         _activeLiveRecording = null;
-        if (ensurePlayback)
-        {
-            _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.UtcNow.AddSeconds(15);
-        }
-
         recording.Cancellation.Cancel();
         try
         {
@@ -3326,6 +3318,10 @@ public sealed class MainForm : Form
 
         ShowTemporaryStatus(statusMessage ?? $"Optagelse gemt: {recording.OutputPath}", 5000);
         UpdateRecordingUi();
+        if (ensurePlayback)
+        {
+            RestartCurrentLivePlayback();
+        }
     }
 
     private void UpdateRecordingUi()
@@ -3382,13 +3378,8 @@ public sealed class MainForm : Form
         }
     }
 
-    private void EnsurePlaybackAfterRecordingStopIfNeeded()
+    private void RestartCurrentLivePlayback()
     {
-        if (DateTime.UtcNow > _ensurePlaybackAfterRecordingStopUntilUtc)
-        {
-            return;
-        }
-
         if (_currentPlayingItem is null || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
             return;
@@ -3408,10 +3399,6 @@ public sealed class MainForm : Form
         catch
         {
             // Ignorer fejl; afspilning håndteres normalt af brugeren.
-        }
-        finally
-        {
-            _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.MinValue;
         }
     }
 
