@@ -18,7 +18,7 @@ public sealed class MainForm : Form
     private readonly MenuStrip _menu = new();
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
-    private readonly ToolStripMenuItem _credentialsButton = new("Credentials");
+    private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshPlaylistDailyButton = new("Refresh hver 24 timer");
@@ -28,13 +28,13 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
-    private readonly ToolStripMenuItem _darkModeButton = new("Dark mode");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly TextBox _frontSearchBox = new();
+    private Control? _searchBar;
 
     private readonly SplitContainer _layout = new();
     private readonly TabControl _tabs = new();
@@ -54,6 +54,9 @@ public sealed class MainForm : Form
     private readonly FlowLayoutPanel _epgChannelRows = new();
     private readonly FlowLayoutPanel _epgProgramRows = new();
     private readonly HScrollBar _epgHorizontalScroll = new();
+    private readonly VScrollBar _epgVerticalScroll = new();
+    private readonly Button _epgBackButton = new();
+    private readonly Button _epgForwardButton = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
@@ -69,6 +72,10 @@ public sealed class MainForm : Form
     private readonly Button _castButton = new();
     private readonly TrackBar _volumeSlider = new();
     private readonly CheckBox _muteCheckBox = new();
+    private readonly TrackBar _progressSlider = new();
+    private readonly Label _progressLabel = new();
+    private readonly TableLayoutPanel _progressRow = new();
+    private readonly System.Windows.Forms.Timer _playbackTimer = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -84,7 +91,7 @@ public sealed class MainForm : Form
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
-    private bool _darkMode;
+    private bool _darkMode = true;
     private bool _splitConfigured;
     private readonly string _stateFilePath;
     private string _startupTab = "Kanaler";
@@ -96,16 +103,29 @@ public sealed class MainForm : Form
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 2;
+    private int _epgRowHeight = 64;
+    private int _epgVisibleRowCount;
+    private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
+    private DateTime _lastVideoClickUtc = DateTime.MinValue;
+    private bool _isScrubbing;
+    private bool _isSeekableContent;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
+    private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
+    private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
+    private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
+    private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
+    private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
+    private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
+    private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
 
     public MainForm()
     {
         Text = "IPTV Player";
         AutoScaleMode = AutoScaleMode.Dpi;
-        Width = 1280;
-        Height = 820;
-        MinimumSize = new Size(1000, 680);
+        Width = 1440;
+        Height = 900;
+        MinimumSize = new Size(1220, 760);
 
         Core.Initialize();
         _libVlc = new LibVLC();
@@ -140,7 +160,8 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         root.Controls.Add(_menu, 0, 0);
-        root.Controls.Add(BuildSearchBar(), 0, 1);
+        _searchBar = BuildSearchBar();
+        root.Controls.Add(_searchBar, 0, 1);
         root.Controls.Add(_layout, 0, 2);
         root.Controls.Add(BuildFooter(), 0, 3);
 
@@ -184,14 +205,17 @@ public sealed class MainForm : Form
         base.OnShown(e);
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
+        if (_searchBar is not null)
+        {
+            _searchBar.Visible = _tabs.SelectedTab?.Text != "Favoritter";
+        }
 
+        ApplySearchFilter();
+        _ = RefreshFavoritesGridAsync();
         if (_activeProfile is not null)
         {
-            _ = RefreshAsync();
-        }
-        else
-        {
-            _ = RefreshFavoritesGridAsync();
+            _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
+            _statusLabel.Text = "Klar. Brug Refresh nu for at hente ny playliste.";
         }
     }
 
@@ -255,14 +279,6 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
-        _darkModeButton.CheckOnClick = true;
-        _darkModeButton.CheckedChanged += (_, _) =>
-        {
-            _darkMode = _darkModeButton.Checked;
-            ApplyTheme();
-            SaveState();
-        };
-
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -282,7 +298,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
-        _settingsMenu.DropDownItems.Add(_darkModeButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -353,9 +368,9 @@ public sealed class MainForm : Form
         var tabPage = _tabs.TabPages[e.Index];
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var back = _darkMode
-            ? (selected ? Color.FromArgb(61, 133, 224) : Color.FromArgb(33, 37, 43))
+            ? (selected ? DarkAccent : DarkPanel)
             : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
-        var fore = _darkMode ? Color.White : SystemColors.ControlText;
+        var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
         using var bg = new SolidBrush(back);
         e.Graphics.FillRectangle(bg, e.Bounds);
@@ -402,16 +417,36 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 44;
-        _playerControls.Padding = new Padding(4);
+        _playerControls.Height = 96;
+        _playerControls.Padding = new Padding(0);
 
         var controlsLayout = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.None,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
-            AutoScroll = false
+            AutoScroll = false,
+            AutoSize = true,
+            Margin = new Padding(0)
         };
+        var controlsContainer = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        controlsContainer.Controls.Add(controlsLayout);
+
+        void CenterPlayerControls()
+        {
+            controlsLayout.MaximumSize = new Size(Math.Max(200, controlsContainer.ClientSize.Width - 8), 0);
+            controlsLayout.PerformLayout();
+            var x = Math.Max(0, (controlsContainer.ClientSize.Width - controlsLayout.Width) / 2);
+            var y = Math.Max(0, (controlsContainer.ClientSize.Height - controlsLayout.Height) / 2);
+            controlsLayout.Location = new Point(x, y);
+        }
+        controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
+        controlsContainer.Resize += (_, _) => CenterPlayerControls();
 
         _subtitleButton.Text = "Undertekster";
         _subtitleButton.AutoSize = true;
@@ -451,6 +486,56 @@ public sealed class MainForm : Form
         _muteCheckBox.AutoSize = true;
         _muteCheckBox.CheckedChanged += (_, _) => _mediaPlayer.Mute = _muteCheckBox.Checked;
 
+        _progressSlider.Width = 260;
+        _progressSlider.Minimum = 0;
+        _progressSlider.Maximum = 1000;
+        _progressSlider.TickStyle = TickStyle.None;
+        _progressSlider.Visible = false;
+        _progressSlider.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _isScrubbing = true;
+            }
+        };
+        _progressSlider.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            _isScrubbing = false;
+            if (_mediaPlayer.Length > 0)
+            {
+                var target = (long)(_progressSlider.Value / 1000.0 * _mediaPlayer.Length);
+                _mediaPlayer.Time = target;
+            }
+        };
+
+        _progressLabel.AutoSize = true;
+        _progressLabel.Padding = new Padding(0, 2, 0, 0);
+        _progressLabel.Text = "00:00 / 00:00";
+        _progressLabel.Visible = false;
+
+        _progressRow.Dock = DockStyle.Top;
+        _progressRow.Height = 28;
+        _progressRow.ColumnCount = 2;
+        _progressRow.Visible = false;
+        _progressRow.Margin = new Padding(0);
+        _progressRow.Padding = new Padding(8, 0, 8, 0);
+        _progressRow.ColumnStyles.Clear();
+        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        _progressSlider.Dock = DockStyle.Fill;
+        _progressSlider.Margin = new Padding(0, 0, 8, 0);
+        _progressLabel.Dock = DockStyle.Fill;
+        _progressLabel.MinimumSize = new Size(120, 0);
+        _progressLabel.TextAlign = ContentAlignment.MiddleRight;
+        _progressRow.Controls.Clear();
+        _progressRow.Controls.Add(_progressSlider, 0, 0);
+        _progressRow.Controls.Add(_progressLabel, 1, 0);
+
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
@@ -460,33 +545,38 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_subtitleButton);
         controlsLayout.Controls.Add(_audioButton);
 
-        _playerControls.Controls.Add(controlsLayout);
+        var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
+        playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        playerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        playerLayout.Controls.Add(_progressRow, 0, 0);
+        playerLayout.Controls.Add(controlsContainer, 0, 1);
+        _playerControls.Controls.Add(playerLayout);
 
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
-        _videoView.DoubleClick += (_, _) => ToggleVideoFullscreen();
-        _videoView.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
-        _videoView.MouseDown += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left && e.Clicks >= 2)
-            {
-                ToggleVideoFullscreen();
-            }
-        };
-        _videoHost.DoubleClick += (_, _) => ToggleVideoFullscreen();
-        _videoHost.MouseDoubleClick += (_, _) => ToggleVideoFullscreen();
+        _videoView.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
+        _videoHost.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
 
         _statusLabel.Dock = DockStyle.Bottom;
         _statusLabel.Height = 24;
         _statusLabel.Text = "Indtast credentials i menuen for at starte.";
         _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-        _mediaPlayer.Playing += (_, _) => BeginInvoke(new Action(async () => await RefreshPlayerTracksAsync()));
+        _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
+        {
+            _playbackTimer.Start();
+            await RefreshPlayerTracksAsync();
+        });
+        _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() => _playbackTimer.Stop());
+        _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() => _playbackTimer.Stop());
+        _playbackTimer.Interval = 500;
+        _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_statusLabel);
+        CenterPlayerControls();
 
         SetupRendererDiscovery();
     }
@@ -502,33 +592,57 @@ public sealed class MainForm : Form
     {
         var page = new TabPage("Favoritter");
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(4, 2, 4, 2) };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 4, 6, 4) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
 
         _epgWindowLabel.Dock = DockStyle.Fill;
         _epgWindowLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _epgBackButton.Text = "◀";
+        _epgBackButton.Dock = DockStyle.Fill;
+        _epgBackButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
+        _epgBackButton.TabStop = false;
+        _epgBackButton.Click += (_, _) =>
+        {
+            ScrollTimelineByMinutes(-30);
+            _tabs.Focus();
+        };
+        _epgForwardButton.Text = "▶";
+        _epgForwardButton.Dock = DockStyle.Fill;
+        _epgForwardButton.Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Bold);
+        _epgForwardButton.TabStop = false;
+        _epgForwardButton.Click += (_, _) =>
+        {
+            ScrollTimelineByMinutes(30);
+            _tabs.Focus();
+        };
 
         header.Controls.Add(_epgWindowLabel, 0, 0);
+        header.Controls.Add(_epgBackButton, 1, 0);
+        header.Controls.Add(_epgForwardButton, 2, 0);
 
-        var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 2 };
+        var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 2 };
         epgBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        epgBody.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
         epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
         epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _epgChannelsPanel.Dock = DockStyle.Fill;
         _epgChannelsPanel.AutoScroll = false;
+        _epgChannelsPanel.Resize += (_, _) => ConfigureVerticalScroll();
         _epgChannelRows.FlowDirection = FlowDirection.TopDown;
         _epgChannelRows.WrapContents = false;
-        _epgChannelRows.AutoSize = true;
+        _epgChannelRows.AutoSize = false;
         _epgChannelRows.Margin = new Padding(0);
+        _epgChannelRows.Padding = new Padding(0);
         _epgChannelsPanel.Controls.Add(_epgChannelRows);
 
         _epgTimelineScroll.Dock = DockStyle.Fill;
         _epgTimelineScroll.AutoScroll = false;
+        _epgTimelineScroll.Resize += (_, _) => ConfigureVerticalScroll();
         _epgTimelineScroll.Resize += (_, _) =>
         {
             if (_epgTimelineContent.Width > 0)
@@ -541,26 +655,31 @@ public sealed class MainForm : Form
             // No vertical now-line; current program is highlighted in row boxes.
         };
         _epgTimelineContent.Dock = DockStyle.None;
-        _epgTimelineContent.AutoSize = true;
+        _epgTimelineContent.AutoSize = false;
         _epgTimelineContent.ColumnCount = 1;
         _epgTimelineContent.RowCount = 1;
         _epgTimelineContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         _epgProgramRows.FlowDirection = FlowDirection.TopDown;
         _epgProgramRows.WrapContents = false;
-        _epgProgramRows.AutoSize = true;
+        _epgProgramRows.AutoSize = false;
         _epgProgramRows.Margin = new Padding(0);
         _epgProgramRows.Padding = new Padding(0);
 
         _epgTimelineContent.Controls.Add(_epgProgramRows, 0, 0);
         _epgTimelineScroll.Controls.Add(_epgTimelineContent);
-        _epgHorizontalScroll.Dock = DockStyle.Fill;
-        _epgHorizontalScroll.Minimum = 0;
-        _epgHorizontalScroll.Scroll += (_, _) => ApplyTimelineScroll();
+        _epgVerticalScroll.Dock = DockStyle.Fill;
+        _epgVerticalScroll.Minimum = 0;
+        _epgVerticalScroll.Visible = false;
+        _epgVerticalScroll.Scroll += (_, _) => ApplyVerticalScroll();
+
+        _epgChannelsPanel.MouseWheel += HandleFavoritesMouseWheel;
+        _epgTimelineScroll.MouseWheel += HandleFavoritesMouseWheel;
+        _epgChannelRows.MouseWheel += HandleFavoritesMouseWheel;
+        _epgProgramRows.MouseWheel += HandleFavoritesMouseWheel;
 
         epgBody.Controls.Add(_epgChannelsPanel, 0, 0);
         epgBody.Controls.Add(_epgTimelineScroll, 1, 0);
-        epgBody.Controls.Add(_epgHorizontalScroll, 1, 1);
 
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(epgBody, 0, 1);
@@ -652,6 +771,10 @@ public sealed class MainForm : Form
     {
         if (_tabs.SelectedTab?.Text == "Favoritter")
         {
+            if (_searchBar is not null)
+            {
+                _searchBar.Visible = false;
+            }
             _layout.Orientation = Orientation.Horizontal;
             _layout.Panel1MinSize = 220;
             _layout.Panel2MinSize = 260;
@@ -669,6 +792,10 @@ public sealed class MainForm : Form
         }
         else
         {
+            if (_searchBar is not null)
+            {
+                _searchBar.Visible = true;
+            }
             _layout.Orientation = Orientation.Vertical;
             _layout.Panel1MinSize = 340;
             _layout.Panel2MinSize = 420;
@@ -756,6 +883,19 @@ public sealed class MainForm : Form
         try
         {
             using var media = new Media(_libVlc, new Uri(playable.Url));
+            _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
+            _progressSlider.Visible = _isSeekableContent;
+            _progressLabel.Visible = _isSeekableContent;
+            _progressRow.Visible = _isSeekableContent;
+            _progressSlider.Value = 0;
+            _progressLabel.Text = "00:00 / 00:00";
+            if (_volumeSlider.Value <= 0)
+            {
+                _volumeSlider.Value = 80;
+            }
+            _mediaPlayer.Volume = _volumeSlider.Value;
+            _muteCheckBox.Checked = false;
+            _mediaPlayer.Mute = false;
             _mediaPlayer.Play(media);
             _statusLabel.Text = $"Afspiller: {playable.Name}";
         }
@@ -822,7 +962,22 @@ public sealed class MainForm : Form
             return;
         }
 
+        var isEpgFavorite = selected.ItemType == PlaylistItemType.Live || selected.ItemType == PlaylistItemType.Favorite;
         var newIndex = index + delta;
+        if (isEpgFavorite)
+        {
+            while (newIndex >= 0 && newIndex < _favorites.Count)
+            {
+                var candidate = _favorites[newIndex];
+                if (candidate.ItemType == PlaylistItemType.Live || candidate.ItemType == PlaylistItemType.Favorite)
+                {
+                    break;
+                }
+
+                newIndex += delta;
+            }
+        }
+
         if (newIndex < 0 || newIndex >= _favorites.Count)
         {
             return;
@@ -1037,7 +1192,9 @@ public sealed class MainForm : Form
         _epgProgramRows.Controls.Clear();
 
         const int channelLabelWidth = 280;
+        const int rowHeight = 64;
         const int windowMinutes = 600;
+        _epgRowHeight = rowHeight;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
@@ -1058,15 +1215,18 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
 
         var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
+        _epgVisibleRowCount = liveFavorites.Count;
         foreach (var favorite in liveFavorites)
         {
             var rowHost = new FlowLayoutPanel
             {
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
-                AutoSize = true,
-                Height = 64,
+                AutoSize = false,
+                Width = axisWidth,
+                Height = rowHeight,
                 Margin = new Padding(0),
+                Padding = new Padding(0),
                 Tag = favorite,
                 Cursor = Cursors.Hand
             };
@@ -1087,58 +1247,14 @@ public sealed class MainForm : Form
             var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
             if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
             {
-                var channelLabelNoEpg = new Label
-                {
-                    Width = channelLabelWidth,
-                    Height = 60,
-                    Padding = new Padding(6, 4, 6, 4),
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Text = favorite.Name,
-                    ContextMenuStrip = _favoriteTimelineContextMenu,
-                    Margin = new Padding(0),
-                    Cursor = Cursors.Hand
-                };
-                channelLabelNoEpg.Click += async (_, _) =>
-                {
-                    _selectedFavoriteTimelineItem = favorite;
-                    await PlaySelectedAsync();
-                };
-                channelLabelNoEpg.MouseDown += (_, e) =>
-                {
-                    if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
-                {
-                    _selectedFavoriteTimelineItem = favorite;
-                }
-                };
+                var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
                 _epgChannelRows.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
 
-            var channelLabel = new Label
-            {
-                Width = channelLabelWidth,
-                Height = 60,
-                Padding = new Padding(6, 4, 6, 4),
-                TextAlign = ContentAlignment.MiddleLeft,
-                Text = favorite.Name,
-                ContextMenuStrip = _favoriteTimelineContextMenu,
-                Margin = new Padding(0),
-                Cursor = Cursors.Hand
-            };
-            channelLabel.Click += async (_, _) =>
-            {
-                _selectedFavoriteTimelineItem = favorite;
-                await PlaySelectedAsync();
-            };
-            channelLabel.MouseDown += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
-                {
-                    _selectedFavoriteTimelineItem = favorite;
-                }
-            };
+            var channelLabel = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
             _epgChannelRows.Controls.Add(channelLabel);
 
             var dayEntries = entries
@@ -1148,7 +1264,7 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = 60, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -1165,7 +1281,7 @@ public sealed class MainForm : Form
                 var gap = Math.Max(0, (startMinutes * _epgPixelsPerMinute) - currentX);
                 if (gap > 0)
                 {
-                    rowHost.Controls.Add(new Panel { Width = gap, Height = 60, Margin = new Padding(0) });
+                    rowHost.Controls.Add(new Panel { Width = gap, Height = rowHeight, Margin = new Padding(0) });
                     currentX += gap;
                 }
 
@@ -1175,7 +1291,7 @@ public sealed class MainForm : Form
                 var box = new Panel
                 {
                     Width = width,
-                    Height = 60,
+                    Height = rowHeight,
                     BorderStyle = BorderStyle.FixedSingle,
                     Margin = new Padding(1),
                     BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : Color.Transparent
@@ -1194,16 +1310,58 @@ public sealed class MainForm : Form
 
             if (currentX < axisWidth)
             {
-                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = 60, Margin = new Padding(0) });
+                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = rowHeight, Margin = new Padding(0) });
             }
 
             _epgProgramRows.Controls.Add(rowHost);
         }
 
         _epgChannelsPanel.Width = channelLabelWidth;
+        _epgChannelRows.Width = channelLabelWidth;
+        _epgProgramRows.Width = axisWidth;
+        _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
+        _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
+        _epgTimelineContent.Height = _epgVisibleRowCount * rowHeight;
         _epgTimelineContent.Width = axisWidth + 20;
         ConfigureTimelineScrollBar(axisWidth, true);
+        ConfigureVerticalScroll();
         _epgTimelineScroll.Invalidate();
+    }
+
+    private Control CreateFavoriteChannelLabel(PlaylistItem favorite, int width)
+    {
+        const int rowHeight = 64;
+        var labelHost = new Label
+        {
+            Width = width,
+            Height = rowHeight,
+            Margin = new Padding(0),
+            Padding = new Padding(6, 4, 6, 4),
+            Cursor = Cursors.Hand,
+            ContextMenuStrip = _favoriteTimelineContextMenu,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = favorite.Name,
+            Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold)
+        };
+
+        BindFavoriteSelection(labelHost, favorite);
+        return labelHost;
+    }
+
+    private void BindFavoriteSelection(Control control, PlaylistItem favorite)
+    {
+        control.Click += async (_, _) =>
+        {
+            _selectedFavoriteTimelineItem = favorite;
+            await PlaySelectedAsync();
+        };
+        control.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+            {
+                _selectedFavoriteTimelineItem = favorite;
+            }
+        };
     }
 
     private void ConfigureTimelineScrollBar(int contentWidth, bool centerOnNow)
@@ -1225,6 +1383,8 @@ public sealed class MainForm : Form
 
         _epgHorizontalScroll.Value = previous;
         ApplyTimelineScroll();
+        _epgBackButton.Enabled = previous > 0;
+        _epgForwardButton.Enabled = previous < maxOffset;
     }
 
     private void ApplyTimelineScroll()
@@ -1232,6 +1392,70 @@ public sealed class MainForm : Form
         var x = -_epgHorizontalScroll.Value;
         _epgTimelineContent.Left = x;
         _epgTimelineScroll.Invalidate();
+    }
+
+    private void ScrollTimelineByMinutes(int minutes)
+    {
+        var viewport = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+        var maxOffset = Math.Max(0, _epgTimelineContent.Width - viewport);
+        var step = Math.Max(20, Math.Abs(minutes) * _epgPixelsPerMinute);
+        var delta = minutes < 0 ? -step : step;
+        var next = Math.Max(0, Math.Min(maxOffset, _epgHorizontalScroll.Value + delta));
+        if (next == _epgHorizontalScroll.Value)
+        {
+            return;
+        }
+
+        _epgHorizontalScroll.Value = next;
+        ApplyTimelineScroll();
+        _epgBackButton.Enabled = next > 0;
+        _epgForwardButton.Enabled = next < maxOffset;
+    }
+
+    private void ConfigureVerticalScroll()
+    {
+        var contentHeight = Math.Max(_epgRowHeight, _epgVisibleRowCount * _epgRowHeight);
+        var viewportHeight = Math.Max(1, _epgTimelineScroll.ClientSize.Height);
+        var maxOffset = Math.Max(0, contentHeight - viewportHeight);
+
+        _epgVerticalScroll.Visible = false;
+        _epgVerticalScroll.LargeChange = viewportHeight;
+        _epgVerticalScroll.SmallChange = 24;
+        _epgVerticalScroll.Maximum = maxOffset + _epgVerticalScroll.LargeChange - 1;
+        var safeValue = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value));
+        _epgVerticalScroll.Value = safeValue;
+        ApplyVerticalScroll();
+    }
+
+    private void ApplyVerticalScroll()
+    {
+        var y = -_epgVerticalScroll.Value;
+        _epgChannelRows.Top = y;
+        _epgTimelineContent.Top = y;
+    }
+
+    private void BeginInvokeIfReady(Action action)
+    {
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
+        BeginInvoke(action);
+    }
+
+    private void HandleFavoritesMouseWheel(object? sender, MouseEventArgs e)
+    {
+        var maxOffset = Math.Max(0, _epgVerticalScroll.Maximum - _epgVerticalScroll.LargeChange + 1);
+        if (maxOffset <= 0)
+        {
+            return;
+        }
+
+        var delta = e.Delta > 0 ? -_epgVerticalScroll.SmallChange : _epgVerticalScroll.SmallChange;
+        var next = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value + delta));
+        _epgVerticalScroll.Value = next;
+        ApplyVerticalScroll();
     }
 
     private async Task DownloadSelectedAsync()
@@ -1304,6 +1528,38 @@ public sealed class MainForm : Form
         return string.IsNullOrWhiteSpace(name) ? "video" : name;
     }
 
+    private void UpdatePlaybackProgress()
+    {
+        if (!_isSeekableContent)
+        {
+            return;
+        }
+
+        var length = _mediaPlayer.Length;
+        var time = _mediaPlayer.Time;
+        if (length <= 0)
+        {
+            return;
+        }
+
+        if (!_isScrubbing)
+        {
+            var progress = (int)Math.Max(0, Math.Min(1000, Math.Round((double)time / length * 1000)));
+            _progressSlider.Value = progress;
+        }
+
+        _progressLabel.Text = $"{FormatTime(time)} / {FormatTime(length)}";
+    }
+
+    private static string FormatTime(long milliseconds)
+    {
+        var totalSeconds = Math.Max(0, milliseconds / 1000);
+        var ts = TimeSpan.FromSeconds(totalSeconds);
+        return ts.TotalHours >= 1
+            ? $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}"
+            : $"{ts.Minutes:00}:{ts.Seconds:00}";
+    }
+
     private void ToggleVideoFullscreen()
     {
         if (_fullscreenForm is null)
@@ -1322,7 +1578,14 @@ public sealed class MainForm : Form
             _fullscreenForm.Controls.Add(_videoView);
             _videoView.Dock = DockStyle.Fill;
             _fullscreenForm.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) ToggleVideoFullscreen(); };
-            _fullscreenForm.DoubleClick += (_, _) => ToggleVideoFullscreen();
+            _fullscreenForm.MouseDoubleClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    ToggleVideoFullscreenSafe();
+                }
+            };
+            _fullscreenForm.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
             _fullscreenForm.Show();
         }
         else
@@ -1337,6 +1600,36 @@ public sealed class MainForm : Form
             _fullscreenForm.Dispose();
             _fullscreenForm = null;
         }
+    }
+
+    private void ToggleVideoFullscreenSafe()
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastFullscreenToggleUtc).TotalMilliseconds < 250)
+        {
+            return;
+        }
+
+        _lastFullscreenToggleUtc = now;
+        ToggleVideoFullscreen();
+    }
+
+    private void HandleVideoClickForFullscreen(MouseButtons button)
+    {
+        if (button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if ((now - _lastVideoClickUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime)
+        {
+            ToggleVideoFullscreenSafe();
+            _lastVideoClickUtc = DateTime.MinValue;
+            return;
+        }
+
+        _lastVideoClickUtc = now;
     }
 
     private async Task RefreshPlayerTracksAsync()
@@ -1458,7 +1751,7 @@ public sealed class MainForm : Form
         try
         {
             _rendererDiscoverer = new RendererDiscoverer(_libVlc, "microdns_renderer");
-            _rendererDiscoverer.ItemAdded += (_, item) => BeginInvoke(new Action(() =>
+            _rendererDiscoverer.ItemAdded += (_, item) => BeginInvokeIfReady(() =>
             {
                 var renderer = item.RendererItem;
                 if (renderer is null)
@@ -1470,7 +1763,7 @@ public sealed class MainForm : Form
                 {
                     _renderers[renderer.Name] = renderer;
                 }
-            }));
+            });
             _rendererDiscoverer.Start();
         }
         catch
@@ -1523,13 +1816,13 @@ public sealed class MainForm : Form
 
     private void ApplyTheme()
     {
-        var back = _darkMode ? Color.FromArgb(26, 28, 32) : SystemColors.Control;
-        var fore = _darkMode ? Color.White : SystemColors.ControlText;
+        var back = _darkMode ? DarkSurface : SystemColors.Control;
+        var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
         BackColor = back;
         ForeColor = fore;
         ApplyThemeRecursive(this, back, fore);
-        _menu.BackColor = _darkMode ? Color.FromArgb(33, 37, 43) : SystemColors.Control;
+        _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
             ? new ToolStripProfessionalRenderer(new DarkColorTable())
@@ -1538,13 +1831,13 @@ public sealed class MainForm : Form
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
-        _favoritesGrid.BackgroundColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
-        _favoritesGrid.GridColor = _darkMode ? Color.FromArgb(60, 63, 68) : Color.Gainsboro;
-        _favoritesGrid.ColumnHeadersDefaultCellStyle.BackColor = _darkMode ? Color.FromArgb(45, 49, 56) : SystemColors.Control;
+        _favoritesGrid.BackgroundColor = _darkMode ? DarkPanel : Color.White;
+        _favoritesGrid.GridColor = _darkMode ? DarkBorder : Color.Gainsboro;
+        _favoritesGrid.ColumnHeadersDefaultCellStyle.BackColor = _darkMode ? DarkInput : SystemColors.Control;
         _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? Color.FromArgb(31, 34, 39) : Color.White;
+        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkPanel : Color.White;
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? Color.FromArgb(61, 133, 224) : SystemColors.Highlight;
+        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkAccent : SystemColors.Highlight;
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
     }
 
@@ -1552,7 +1845,7 @@ public sealed class MainForm : Form
     {
         foreach (ToolStripItem item in items)
         {
-            item.ForeColor = dark ? Color.White : fore;
+            item.ForeColor = dark ? DarkText : fore;
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
             {
                 StyleMenuItems(menuItem.DropDownItems, fore, dark);
@@ -1570,14 +1863,14 @@ public sealed class MainForm : Form
                 {
                     if (_darkMode)
                     {
-                        item.ForeColor = Color.Black;
+                        item.ForeColor = DarkText;
                     }
                 };
                 item.MouseLeave += (_, _) =>
                 {
                     if (_darkMode)
                     {
-                        item.ForeColor = Color.White;
+                        item.ForeColor = DarkText;
                     }
                     else
                     {
@@ -1610,8 +1903,7 @@ public sealed class MainForm : Form
                 return;
             }
 
-            _darkMode = state.DarkMode;
-            _darkModeButton.Checked = _darkMode;
+            _darkMode = true;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
             _epgTimeOffsetHours = state.EpgTimeOffsetHours;
             _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
@@ -1634,6 +1926,39 @@ public sealed class MainForm : Form
             {
                 _favorites.AddRange(state.Favorites);
             }
+
+            _allChannels.Clear();
+            if (state.CachedChannels is not null)
+            {
+                _allChannels.AddRange(state.CachedChannels);
+            }
+
+            _allMovies.Clear();
+            if (state.CachedMovies is not null)
+            {
+                _allMovies.AddRange(state.CachedMovies);
+            }
+
+            _allSeries.Clear();
+            if (state.CachedSeries is not null)
+            {
+                _allSeries.AddRange(state.CachedSeries);
+            }
+
+            _epgEntriesByChannel.Clear();
+            if (state.CachedEpgEntriesByChannel is not null)
+            {
+                foreach (var pair in state.CachedEpgEntriesByChannel)
+                {
+                    _epgEntriesByChannel[pair.Key] = pair.Value
+                        .Where(x => !string.IsNullOrWhiteSpace(x.Title))
+                        .Select(x => new EpgEntry(x.StartUtc, x.EndUtc, x.Title!))
+                        .OrderBy(x => x.StartUtc)
+                        .ToList();
+                }
+            }
+
+            _epgLoadedFromUrl = state.CachedEpgLoadedFromUrl;
         }
         catch
         {
@@ -1668,7 +1993,21 @@ public sealed class MainForm : Form
                         Password = _activeProfile.Password,
                         EpgUrl = _activeProfile.EpgUrl
                     },
-                Favorites = _favorites
+                Favorites = _favorites,
+                CachedChannels = _allChannels.ToList(),
+                CachedMovies = _allMovies.ToList(),
+                CachedSeries = _allSeries.ToList(),
+                CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
+                CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value
+                        .Select(entry => new SavedEpgEntry
+                        {
+                            StartUtc = entry.StartUtc,
+                            EndUtc = entry.EndUtc,
+                            Title = entry.Title
+                        })
+                        .ToList())
             };
 
             var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
@@ -1694,14 +2033,40 @@ public sealed class MainForm : Form
                 b.UseVisualStyleBackColor = false;
                 b.FlatStyle = FlatStyle.Flat;
                 b.FlatAppearance.BorderSize = 1;
-                b.FlatAppearance.BorderColor = _darkMode ? Color.FromArgb(75, 79, 85) : Color.Silver;
-                b.BackColor = _darkMode ? Color.FromArgb(48, 52, 58) : SystemColors.ControlLight;
+                b.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+                b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+                b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+                b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
+                b.TextAlign = ContentAlignment.MiddleCenter;
+                b.Padding = new Padding(8, 4, 8, 4);
+                b.MinimumSize = new Size(72, 32);
+                b.AutoEllipsis = true;
+                if (ReferenceEquals(b, _epgBackButton) || ReferenceEquals(b, _epgForwardButton))
+                {
+                    b.MinimumSize = new Size(32, 24);
+                    b.Padding = new Padding(0);
+                    b.AutoEllipsis = false;
+                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                    b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                }
             }
-            else if (c is TextBox or ListBox or ComboBox or TabPage or DataGridView)
+            else if (c is TextBox textBox)
             {
-                c.BackColor = _darkMode ? Color.FromArgb(45, 45, 45) : Color.White;
+                textBox.BorderStyle = _darkMode ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
+                textBox.BackColor = _darkMode ? DarkInput : Color.White;
+                textBox.ForeColor = fore;
+            }
+            else if (c is ListBox or ComboBox or TabPage or DataGridView)
+            {
+                c.BackColor = _darkMode ? DarkInput : Color.White;
                 c.ForeColor = fore;
+            }
+            else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
+            {
+                panel.BackColor = Color.Black;
+                panel.ForeColor = fore;
             }
             else
             {
@@ -1736,6 +2101,8 @@ public sealed class MainForm : Form
         {
             _rendererDiscoverer?.Stop();
             _rendererDiscoverer?.Dispose();
+            _playbackTimer.Stop();
+            _playbackTimer.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -1761,6 +2128,11 @@ public sealed class MainForm : Form
         public bool RefreshEpgEvery24Hours { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
+        public List<PlaylistItem>? CachedChannels { get; set; }
+        public List<PlaylistItem>? CachedMovies { get; set; }
+        public List<PlaylistItem>? CachedSeries { get; set; }
+        public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
+        public bool CachedEpgLoadedFromUrl { get; set; }
     }
 
     private sealed class SavedProfile
@@ -1779,6 +2151,13 @@ public sealed class MainForm : Form
         public string Title { get; } = title;
     }
 
+    private sealed class SavedEpgEntry
+    {
+        public DateTime StartUtc { get; set; }
+        public DateTime EndUtc { get; set; }
+        public string? Title { get; set; }
+    }
+
     private sealed class TrackOption(int id, string? name)
     {
         public int Id { get; } = id;
@@ -1788,13 +2167,21 @@ public sealed class MainForm : Form
 
     private sealed class DarkColorTable : ProfessionalColorTable
     {
-        public override Color MenuItemSelected => Color.FromArgb(61, 133, 224);
-        public override Color MenuItemBorder => Color.FromArgb(61, 133, 224);
-        public override Color MenuBorder => Color.FromArgb(60, 63, 68);
-        public override Color ToolStripDropDownBackground => Color.FromArgb(33, 37, 43);
-        public override Color ImageMarginGradientBegin => Color.FromArgb(33, 37, 43);
-        public override Color ImageMarginGradientMiddle => Color.FromArgb(33, 37, 43);
-        public override Color ImageMarginGradientEnd => Color.FromArgb(33, 37, 43);
+        public override Color MenuItemSelected => DarkAccent;
+        public override Color MenuItemSelectedGradientBegin => DarkAccent;
+        public override Color MenuItemSelectedGradientEnd => DarkAccent;
+        public override Color MenuItemPressedGradientBegin => DarkAccent;
+        public override Color MenuItemPressedGradientMiddle => DarkAccent;
+        public override Color MenuItemPressedGradientEnd => DarkAccent;
+        public override Color MenuItemBorder => DarkAccent;
+        public override Color MenuBorder => DarkBorder;
+        public override Color ToolStripDropDownBackground => DarkPanel;
+        public override Color ToolStripGradientBegin => DarkPanel;
+        public override Color ToolStripGradientMiddle => DarkPanel;
+        public override Color ToolStripGradientEnd => DarkPanel;
+        public override Color ImageMarginGradientBegin => DarkPanel;
+        public override Color ImageMarginGradientMiddle => DarkPanel;
+        public override Color ImageMarginGradientEnd => DarkPanel;
     }
 
     private sealed class CredentialsDialog : Form
@@ -1813,9 +2200,9 @@ public sealed class MainForm : Form
 
         public CredentialsDialog(PlaylistProfile? existing)
         {
-            Text = "Xtream credentials";
+            Text = "Playliste";
             Width = 560;
-            Height = 290;
+            Height = 380;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -1824,6 +2211,12 @@ public sealed class MainForm : Form
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
 
             grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_name, 1, 0);
@@ -1837,7 +2230,7 @@ public sealed class MainForm : Form
             grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
             grid.Controls.Add(_epg, 1, 4);
 
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
