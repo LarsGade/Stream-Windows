@@ -526,9 +526,11 @@ public sealed class MainForm : Form
         _progressRow.Padding = new Padding(8, 0, 8, 0);
         _progressRow.ColumnStyles.Clear();
         _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
         _progressSlider.Dock = DockStyle.Fill;
+        _progressSlider.Margin = new Padding(0, 0, 8, 0);
         _progressLabel.Dock = DockStyle.Fill;
+        _progressLabel.MinimumSize = new Size(120, 0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
         _progressRow.Controls.Clear();
         _progressRow.Controls.Add(_progressSlider, 0, 0);
