@@ -821,6 +821,26 @@ public sealed class MainForm : Form
 
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
+        _favoritesSimpleList.Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold);
+        _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
+        _favoritesSimpleList.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right && e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            var index = _favoritesSimpleList.IndexFromPoint(e.Location);
+            if (index >= 0)
+            {
+                _favoritesSimpleList.SelectedIndex = index;
+                _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
+            }
+        };
+        _favoritesSimpleList.SelectedIndexChanged += (_, _) =>
+        {
+            _selectedFavoriteTimelineItem = _favoritesSimpleList.SelectedItem as PlaylistItem;
+        };
         _favoritesSimpleList.DoubleClick += async (_, _) => await PlaySelectedAsync();
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
 
@@ -1291,6 +1311,11 @@ public sealed class MainForm : Form
         if (_selectedFavoriteTimelineItem is not null)
         {
             return _selectedFavoriteTimelineItem;
+        }
+
+        if (!_epgEnabled)
+        {
+            return _favoritesSimpleList.SelectedItem as PlaylistItem;
         }
 
         return _favoritesGrid.CurrentRow?.Tag as PlaylistItem;
