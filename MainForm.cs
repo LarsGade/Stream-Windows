@@ -417,7 +417,7 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
 
         _playerControls.Dock = DockStyle.Bottom;
-        _playerControls.Height = 56;
+        _playerControls.Height = 96;
         _playerControls.Padding = new Padding(0);
 
         var controlsLayout = new FlowLayoutPanel
@@ -429,16 +429,24 @@ public sealed class MainForm : Form
             AutoSize = true,
             Margin = new Padding(0)
         };
+        var controlsContainer = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        controlsContainer.Controls.Add(controlsLayout);
+
         void CenterPlayerControls()
         {
-            controlsLayout.MaximumSize = new Size(Math.Max(200, _playerControls.ClientSize.Width - 8), 0);
+            controlsLayout.MaximumSize = new Size(Math.Max(200, controlsContainer.ClientSize.Width - 8), 0);
             controlsLayout.PerformLayout();
-            var x = Math.Max(0, (_playerControls.ClientSize.Width - controlsLayout.Width) / 2);
-            var y = 0;
+            var x = Math.Max(0, (controlsContainer.ClientSize.Width - controlsLayout.Width) / 2);
+            var y = Math.Max(0, (controlsContainer.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
         }
         controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
-        _playerControls.Resize += (_, _) => CenterPlayerControls();
+        controlsContainer.Resize += (_, _) => CenterPlayerControls();
 
         _subtitleButton.Text = "Undertekster";
         _subtitleButton.AutoSize = true;
@@ -539,7 +547,7 @@ public sealed class MainForm : Form
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         playerLayout.Controls.Add(_progressRow, 0, 0);
-        playerLayout.Controls.Add(controlsLayout, 0, 1);
+        playerLayout.Controls.Add(controlsContainer, 0, 1);
         _playerControls.Controls.Add(playerLayout);
 
         _videoView.Dock = DockStyle.Fill;
