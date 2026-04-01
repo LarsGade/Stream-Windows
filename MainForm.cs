@@ -101,7 +101,7 @@ public sealed class MainForm : Form
     private readonly string _stateFilePath;
     private string _startupTab = "Kanaler";
     private readonly Dictionary<string, RendererItem> _renderers = [];
-    private RendererDiscoverer? _rendererDiscoverer;
+    private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
     private int _epgTimeOffsetHours;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
@@ -1531,7 +1531,7 @@ public sealed class MainForm : Form
                 return;
             }
 
-            target = SelectSeriesEpisode(episodes);
+            target = SelectSeriesEpisode(episodes, "Vælg episode", "Download", true);
             if (target is null)
             {
                 return;
@@ -1611,7 +1611,7 @@ public sealed class MainForm : Form
         return SelectSeriesEpisode(episodes, "Vælg episode", "Download");
     }
 
-    private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes, string title, string confirmButtonText)
+    private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes, string title, string confirmButtonText, bool enableRightClickDownload = false)
     {
         using var picker = new Form
         {
@@ -1629,6 +1629,35 @@ public sealed class MainForm : Form
         if (list.Items.Count > 0)
         {
             list.SelectedIndex = 0;
+        }
+        list.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right)
+            {
+                return;
+            }
+
+            var index = list.IndexFromPoint(e.Location);
+            if (index >= 0)
+            {
+                list.SelectedIndex = index;
+            }
+        };
+
+        if (enableRightClickDownload)
+        {
+            var episodeMenu = new ContextMenuStrip();
+            episodeMenu.Items.Add("Download", null, (_, _) =>
+            {
+                if (list.SelectedItem is null)
+                {
+                    return;
+                }
+
+                picker.DialogResult = DialogResult.OK;
+                picker.Close();
+            });
+            list.ContextMenuStrip = episodeMenu;
         }
 
         var buttonPanel = new FlowLayoutPanel
@@ -1897,27 +1926,38 @@ public sealed class MainForm : Form
 
     private void SetupRendererDiscovery()
     {
-        try
+        foreach (var discovererName in new[] { "microdns_renderer", "chromecast" })
         {
-            _rendererDiscoverer = new RendererDiscoverer(_libVlc, "microdns_renderer");
-            _rendererDiscoverer.ItemAdded += (_, item) => BeginInvokeIfReady(() =>
+            try
             {
-                var renderer = item.RendererItem;
-                if (renderer is null)
+                var discoverer = new RendererDiscoverer(_libVlc, discovererName);
+                discoverer.ItemAdded += (_, item) => BeginInvokeIfReady(() =>
                 {
-                    return;
-                }
+                    var renderer = item.RendererItem;
+                    if (renderer is null)
+                    {
+                        return;
+                    }
 
-                if (!_renderers.ContainsKey(renderer.Name))
-                {
                     _renderers[renderer.Name] = renderer;
-                }
-            });
-            _rendererDiscoverer.Start();
-        }
-        catch
-        {
-            // Chromecast discovery not available on all environments.
+                });
+                discoverer.ItemDeleted += (_, item) => BeginInvokeIfReady(() =>
+                {
+                    var renderer = item.RendererItem;
+                    if (renderer is null)
+                    {
+                        return;
+                    }
+
+                    _renderers.Remove(renderer.Name);
+                });
+                discoverer.Start();
+                _rendererDiscoverers.Add(discoverer);
+            }
+            catch
+            {
+                // Renderer discovery modules vary by environment.
+            }
         }
     }
 
@@ -2248,8 +2288,12 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
-            _rendererDiscoverer?.Stop();
-            _rendererDiscoverer?.Dispose();
+            foreach (var discoverer in _rendererDiscoverers)
+            {
+                discoverer.Stop();
+                discoverer.Dispose();
+            }
+            _rendererDiscoverers.Clear();
             _playbackTimer.Stop();
             _playbackTimer.Dispose();
             _mediaPlayer.Dispose();
