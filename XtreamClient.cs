@@ -142,7 +142,11 @@ public static class XtreamClient
             .ToList();
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString
+    };
 
     private sealed class LiveDto
     {
@@ -172,7 +176,9 @@ public static class XtreamClient
 
     private sealed class SeriesEpisode
     {
-        [JsonPropertyName("id")] public int Id { get; set; }
+        [JsonPropertyName("id")]
+        [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+        public int Id { get; set; }
         [JsonPropertyName("title")] public string? Title { get; set; }
         [JsonPropertyName("container_extension")] public string? ContainerExtension { get; set; }
     }
