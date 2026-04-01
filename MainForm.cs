@@ -916,7 +916,7 @@ public sealed class MainForm : Form
                 return;
             }
 
-            playable = SelectSeriesEpisode(episodes, "Vælg episode til afspilning", "Afspil episode");
+            playable = SelectSeriesEpisode(episodes, "Vælg episode til afspilning", "Afspil episode", false, DownloadItemAsync);
             if (playable is null)
             {
                 return;
@@ -1538,6 +1538,11 @@ public sealed class MainForm : Form
             }
         }
 
+        await DownloadItemAsync(target);
+    }
+
+    private async Task DownloadItemAsync(PlaylistItem target)
+    {
         using var dialog = new SaveFileDialog
         {
             FileName = SanitizeFileName(target.Name) + "." + (target.ContainerExtension ?? "mp4"),
@@ -1611,7 +1616,12 @@ public sealed class MainForm : Form
         return SelectSeriesEpisode(episodes, "Vælg episode", "Download");
     }
 
-    private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes, string title, string confirmButtonText, bool enableRightClickDownload = false)
+    private PlaylistItem? SelectSeriesEpisode(
+        IReadOnlyList<PlaylistItem> episodes,
+        string title,
+        string confirmButtonText,
+        bool enableRightClickDownload = false,
+        Func<PlaylistItem, Task>? downloadAction = null)
     {
         using var picker = new Form
         {
@@ -1670,7 +1680,22 @@ public sealed class MainForm : Form
 
         var okButton = new Button { Text = confirmButtonText, AutoSize = true, DialogResult = DialogResult.OK };
         var cancelButton = new Button { Text = "Annuller", AutoSize = true, DialogResult = DialogResult.Cancel };
+        var downloadButton = new Button { Text = "Download", AutoSize = true };
+        downloadButton.Click += async (_, _) =>
+        {
+            if (downloadAction is null || list.SelectedItem is not PlaylistItem selectedEpisode)
+            {
+                return;
+            }
+
+            picker.Close();
+            await downloadAction(selectedEpisode);
+        };
         buttonPanel.Controls.Add(okButton);
+        if (downloadAction is not null)
+        {
+            buttonPanel.Controls.Add(downloadButton);
+        }
         buttonPanel.Controls.Add(cancelButton);
         picker.AcceptButton = okButton;
         picker.CancelButton = cancelButton;
