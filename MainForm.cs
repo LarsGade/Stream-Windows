@@ -50,11 +50,7 @@ public sealed class MainForm : Form
     private readonly ListBox _seriesSeasonsList = new();
     private readonly ListBox _seriesEpisodesList = new();
     private readonly ListBox _channelCategoriesList = new();
-    private readonly ListBox _movieCategoriesList = new();
-    private readonly ListBox _seriesCategoriesList = new();
     private readonly SplitContainer _channelsTabSplit = new();
-    private readonly SplitContainer _moviesTabSplit = new();
-    private readonly SplitContainer _seriesTabSplit1 = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
     private readonly DataGridView _favoritesGrid = new();
@@ -362,12 +358,12 @@ public sealed class MainForm : Form
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem += DrawTabItem;
         _tabs.TabPages.Add(CreateCategorizedTab("Kanaler", _channelCategoriesList, _channelsList, _channelsTabSplit));
-        _tabs.TabPages.Add(CreateCategorizedTab("Film", _movieCategoriesList, _moviesList, _moviesTabSplit));
+        _tabs.TabPages.Add(CreateSimpleTab("Film", _moviesList));
         _tabs.TabPages.Add(CreateSeriesTab());
         _tabs.TabPages.Add(CreateFavoritesTab());
         _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedAsync();
 
-        foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList, _movieCategoriesList, _seriesCategoriesList })
+        foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
         {
             list.Dock = DockStyle.Fill;
             list.Font = new Font(Font.FontFamily, 10);
@@ -378,8 +374,6 @@ public sealed class MainForm : Form
         }
 
         _channelCategoriesList.SelectedIndexChanged += (_, _) => RefreshCategoryItems(_allChannels, _channelCategoriesList, _channelsList, (_frontSearchBox.Text ?? string.Empty).Trim());
-        _movieCategoriesList.SelectedIndexChanged += (_, _) => RefreshCategoryItems(_allMovies, _movieCategoriesList, _moviesList, (_frontSearchBox.Text ?? string.Empty).Trim());
-        _seriesCategoriesList.SelectedIndexChanged += (_, _) => RefreshCategoryItems(_allSeries, _seriesCategoriesList, _seriesList, (_frontSearchBox.Text ?? string.Empty).Trim());
         _seriesList.SelectedIndexChanged += async (_, _) => await LoadSelectedSeriesSeasonsAsync();
         _seriesSeasonsList.SelectedIndexChanged += (_, _) => RefreshSeriesEpisodes();
 
@@ -683,13 +677,16 @@ public sealed class MainForm : Form
         return page;
     }
 
+    private static TabPage CreateSimpleTab(string title, ListBox items)
+    {
+        var page = new TabPage(title);
+        page.Controls.Add(items);
+        return page;
+    }
+
     private TabPage CreateSeriesTab()
     {
         var page = new TabPage("Serier");
-        _seriesTabSplit1.Dock = DockStyle.Fill;
-        _seriesTabSplit1.Orientation = Orientation.Vertical;
-        _seriesTabSplit1.FixedPanel = FixedPanel.Panel1;
-        _seriesTabSplit1.SplitterDistance = 200;
         _seriesTabSplit2.Dock = DockStyle.Fill;
         _seriesTabSplit2.Orientation = Orientation.Vertical;
         _seriesTabSplit2.FixedPanel = FixedPanel.Panel1;
@@ -699,13 +696,11 @@ public sealed class MainForm : Form
         _seriesTabSplit3.FixedPanel = FixedPanel.Panel1;
         _seriesTabSplit3.SplitterDistance = 170;
 
-        _seriesTabSplit1.Panel1.Controls.Add(_seriesCategoriesList);
-        _seriesTabSplit1.Panel2.Controls.Add(_seriesTabSplit2);
         _seriesTabSplit2.Panel1.Controls.Add(_seriesList);
         _seriesTabSplit2.Panel2.Controls.Add(_seriesTabSplit3);
         _seriesTabSplit3.Panel1.Controls.Add(_seriesSeasonsList);
         _seriesTabSplit3.Panel2.Controls.Add(_seriesEpisodesList);
-        page.Controls.Add(_seriesTabSplit1);
+        page.Controls.Add(_seriesTabSplit2);
         return page;
     }
 
@@ -1010,8 +1005,8 @@ public sealed class MainForm : Form
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
 
         RefreshCategoriesAndItems(_allChannels, _channelCategoriesList, _channelsList, term, searchAcrossAllItems: _tabs.SelectedTab?.Text == "Kanaler");
-        RefreshCategoriesAndItems(_allMovies, _movieCategoriesList, _moviesList, term, searchAcrossAllItems: _tabs.SelectedTab?.Text == "Film");
-        RefreshCategoriesAndItems(_allSeries, _seriesCategoriesList, _seriesList, term);
+        BindList(_moviesList, Filter(_allMovies, term));
+        BindList(_seriesList, Filter(_allSeries, term));
     }
 
     private void RefreshCategoriesAndItems(IReadOnlyList<PlaylistItem> source, ListBox categoriesList, ListBox itemsList, string term, bool searchAcrossAllItems = false)
@@ -1127,14 +1122,6 @@ public sealed class MainForm : Form
         if (ReferenceEquals(list, _channelCategoriesList))
         {
             split = _channelsTabSplit;
-        }
-        else if (ReferenceEquals(list, _movieCategoriesList))
-        {
-            split = _moviesTabSplit;
-        }
-        else if (ReferenceEquals(list, _seriesCategoriesList))
-        {
-            split = _seriesTabSplit1;
         }
         else if (ReferenceEquals(list, _seriesList))
         {
@@ -2397,7 +2384,7 @@ public sealed class MainForm : Form
 
     private void EditHiddenCategories()
     {
-        var categories = _allChannels.Concat(_allMovies).Concat(_allSeries)
+        var categories = _allChannels
             .Where(x => !string.IsNullOrWhiteSpace(x.CategoryId))
             .GroupBy(x => x.CategoryId!)
             .Select(g => new { Id = g.Key, Name = g.Select(x => x.CategoryName).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? g.Key })
