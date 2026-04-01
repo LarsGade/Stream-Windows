@@ -348,10 +348,12 @@ public sealed class MainForm : Form
             return;
         }
 
-        _layout.Panel1MinSize = 340;
+        var fixedListWidth = GetFixedListPanelWidth();
+        _layout.Panel1MinSize = fixedListWidth;
         _layout.Panel2MinSize = 420;
+        _layout.IsSplitterFixed = true;
         var maxLeft = _layout.Width - _layout.Panel2MinSize;
-        var safe = Math.Max(_layout.Panel1MinSize, Math.Min(420, maxLeft));
+        var safe = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
 
         if (safe >= _layout.Panel1MinSize)
         {
@@ -888,7 +890,6 @@ public sealed class MainForm : Form
         var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
         var pagerPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Left,
             AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
@@ -910,7 +911,18 @@ public sealed class MainForm : Form
         pagerPanel.Controls.Add(pageLabel);
         pagerPanel.Controls.Add(nextButton);
         header.Controls.Add(pagerPanel);
+        header.Resize += (_, _) =>
+        {
+            pagerPanel.Location = new Point(
+                Math.Max(8, (header.ClientSize.Width - pagerPanel.Width) / 2),
+                Math.Max(4, (header.ClientSize.Height - pagerPanel.Height) / 2));
+        };
         return header;
+    }
+
+    private int GetFixedListPanelWidth()
+    {
+        return (_tabs.ItemSize.Width * 4) + 24;
     }
 
     private TabPage CreateFavoritesTab()
@@ -1143,6 +1155,7 @@ public sealed class MainForm : Form
             }
             if (_epgEnabled)
             {
+                _layout.IsSplitterFixed = false;
                 _layout.Orientation = Orientation.Horizontal;
                 _layout.Panel1MinSize = 220;
                 _layout.Panel2MinSize = 260;
@@ -1160,14 +1173,16 @@ public sealed class MainForm : Form
             else
             {
                 _layout.Orientation = Orientation.Vertical;
-                _layout.Panel1MinSize = 340;
+                var fixedListWidth = GetFixedListPanelWidth();
+                _layout.Panel1MinSize = fixedListWidth;
                 _layout.Panel2MinSize = 420;
+                _layout.IsSplitterFixed = true;
                 _layout.Panel1.Controls.Clear();
                 _layout.Panel2.Controls.Clear();
                 _layout.Panel1.Controls.Add(_tabs);
                 _layout.Panel2.Controls.Add(_videoHost);
                 var maxLeft = _layout.Width - _layout.Panel2MinSize;
-                var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(420, maxLeft));
+                var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
                 if (safeLeft >= _layout.Panel1MinSize)
                 {
                     _layout.SplitterDistance = safeLeft;
@@ -1184,14 +1199,16 @@ public sealed class MainForm : Form
                 _searchBar.Visible = true;
             }
             _layout.Orientation = Orientation.Vertical;
-            _layout.Panel1MinSize = 340;
+            var fixedListWidth = GetFixedListPanelWidth();
+            _layout.Panel1MinSize = fixedListWidth;
             _layout.Panel2MinSize = 420;
+            _layout.IsSplitterFixed = true;
             _layout.Panel1.Controls.Clear();
             _layout.Panel2.Controls.Clear();
             _layout.Panel1.Controls.Add(_tabs);
             _layout.Panel2.Controls.Add(_videoHost);
             var maxLeft = _layout.Width - _layout.Panel2MinSize;
-            var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(420, maxLeft));
+            var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
             if (safeLeft >= _layout.Panel1MinSize)
             {
                 _layout.SplitterDistance = safeLeft;
