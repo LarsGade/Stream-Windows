@@ -460,8 +460,8 @@ public sealed class MainForm : Form
         var tabWidth = _tabs.ItemSize.Width > 0 ? _tabs.ItemSize.Width : 120;
         var tabHeight = _tabs.ItemSize.Height > 0 ? _tabs.ItemSize.Height : 28;
         _tabs.ItemSize = new Size(
-            (int)Math.Ceiling(tabWidth * 1.44),
-            (int)Math.Ceiling(tabHeight * 1.44));
+            (int)Math.Ceiling(tabWidth * 1.08),
+            (int)Math.Ceiling(tabHeight * 1.08));
         _tabs.DrawItem += DrawTabItem;
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
@@ -534,7 +534,7 @@ public sealed class MainForm : Form
 
         using var bg = new SolidBrush(back);
         e.Graphics.FillRectangle(bg, e.Bounds);
-        using var tabFont = new Font(Font.FontFamily, Font.Size * 1.44f, Font.Style);
+        using var tabFont = new Font(Font.FontFamily, Font.Size * 1.08f, FontStyle.Bold);
         TextRenderer.DrawText(e.Graphics, tabPage.Text, tabFont, e.Bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
