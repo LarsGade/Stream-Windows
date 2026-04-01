@@ -789,13 +789,13 @@ public sealed class MainForm : Form
         _seriesTabSplit2.Dock = DockStyle.Fill;
         _seriesTabSplit2.Orientation = Orientation.Vertical;
         _seriesTabSplit2.FixedPanel = FixedPanel.Panel1;
-        _seriesTabSplit2.Panel1MinSize = 180;
-        _seriesTabSplit2.Panel2MinSize = 260;
+        _seriesTabSplit2.Panel1MinSize = 0;
+        _seriesTabSplit2.Panel2MinSize = 0;
         _seriesTabSplit3.Dock = DockStyle.Fill;
         _seriesTabSplit3.Orientation = Orientation.Vertical;
         _seriesTabSplit3.FixedPanel = FixedPanel.Panel1;
-        _seriesTabSplit3.Panel1MinSize = 100;
-        _seriesTabSplit3.Panel2MinSize = 180;
+        _seriesTabSplit3.Panel1MinSize = 0;
+        _seriesTabSplit3.Panel2MinSize = 0;
 
         _seriesTabSplit2.Panel1.Controls.Add(_seriesList);
         _seriesTabSplit2.Panel2.Controls.Add(_seriesTabSplit3);
@@ -808,25 +808,29 @@ public sealed class MainForm : Form
 
     private void ConfigureSeriesSplittersSafe()
     {
-        SetSplitterDistanceSafe(_seriesTabSplit2, 240);
-        SetSplitterDistanceSafe(_seriesTabSplit3, 170);
+        ConfigureSeriesSplitterSafe(_seriesTabSplit2, panel1MinSize: 180, panel2MinSize: 260, preferred: 240);
+        ConfigureSeriesSplitterSafe(_seriesTabSplit3, panel1MinSize: 100, panel2MinSize: 180, preferred: 170);
     }
 
-    private static void SetSplitterDistanceSafe(SplitContainer split, int preferred)
+    private static void ConfigureSeriesSplitterSafe(SplitContainer split, int panel1MinSize, int panel2MinSize, int preferred)
     {
         if (split.Width <= 0)
         {
             return;
         }
 
-        var maxLeft = split.Width - split.Panel2MinSize - split.SplitterWidth;
-        if (maxLeft < split.Panel1MinSize)
+        var maxLeft = split.Width - panel2MinSize - split.SplitterWidth;
+        if (maxLeft < panel1MinSize)
         {
             return;
         }
 
-        var safe = Math.Max(split.Panel1MinSize, Math.Min(preferred, maxLeft));
+        var safe = Math.Max(panel1MinSize, Math.Min(preferred, maxLeft));
+        split.Panel1MinSize = 0;
+        split.Panel2MinSize = 0;
         split.SplitterDistance = safe;
+        split.Panel1MinSize = panel1MinSize;
+        split.Panel2MinSize = panel2MinSize;
     }
 
     private TabPage CreateFavoritesTab()
