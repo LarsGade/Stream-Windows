@@ -456,6 +456,12 @@ public sealed class MainForm : Form
     {
         _tabs.Dock = DockStyle.Fill;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        _tabs.SizeMode = TabSizeMode.Fixed;
+        var tabWidth = _tabs.ItemSize.Width > 0 ? _tabs.ItemSize.Width : 120;
+        var tabHeight = _tabs.ItemSize.Height > 0 ? _tabs.ItemSize.Height : 28;
+        _tabs.ItemSize = new Size(
+            (int)Math.Ceiling(tabWidth * 1.2),
+            (int)Math.Ceiling(tabHeight * 1.2));
         _tabs.DrawItem += DrawTabItem;
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
