@@ -1926,12 +1926,28 @@ public sealed class MainForm : Form
 
     private void SetupRendererDiscovery()
     {
+        void SyncRendererCache(Action update)
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            if (IsHandleCreated)
+            {
+                BeginInvoke(update);
+                return;
+            }
+
+            update();
+        }
+
         foreach (var discovererName in new[] { "microdns_renderer", "chromecast" })
         {
             try
             {
                 var discoverer = new RendererDiscoverer(_libVlc, discovererName);
-                discoverer.ItemAdded += (_, item) => BeginInvokeIfReady(() =>
+                discoverer.ItemAdded += (_, item) => SyncRendererCache(() =>
                 {
                     var renderer = item.RendererItem;
                     if (renderer is null)
@@ -1941,7 +1957,7 @@ public sealed class MainForm : Form
 
                     _renderers[renderer.Name] = renderer;
                 });
-                discoverer.ItemDeleted += (_, item) => BeginInvokeIfReady(() =>
+                discoverer.ItemDeleted += (_, item) => SyncRendererCache(() =>
                 {
                     var renderer = item.RendererItem;
                     if (renderer is null)
