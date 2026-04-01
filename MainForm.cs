@@ -27,6 +27,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshEpgDailyButton = new("Refresh hver 24 timer");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
+    private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
+    private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -115,6 +117,7 @@ public sealed class MainForm : Form
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
+    private string _recordingsFolderPath;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
@@ -140,6 +143,9 @@ public sealed class MainForm : Form
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "IPTVPlayer",
             "appstate.json");
+        _recordingsFolderPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+            "IPTV Optagelser");
 
         BuildLayout();
         LoadState();
@@ -285,6 +291,7 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
+        _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -301,12 +308,15 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
+        _recordingMenu.DropDownItems.Add(_recordingFolderButton);
+        _settingsMenu.DropDownItems.Add(_recordingMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
+        UpdateRecordingFolderMenuText();
 
         _playlistRefreshTimer.Interval = 24 * 60 * 60 * 1000;
         _playlistRefreshTimer.Tick += async (_, _) => await RefreshAsync();
@@ -1346,6 +1356,26 @@ public sealed class MainForm : Form
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
+                box.MouseDown += (_, e) =>
+                {
+                    if (e.Button != MouseButtons.Right)
+                    {
+                        return;
+                    }
+
+                    _selectedFavoriteTimelineItem = favorite;
+                    ShowEpgRecordingMenu(box, e.Location, favorite, entry, adjustedStart, adjustedEnd);
+                };
+                text.MouseDown += (_, e) =>
+                {
+                    if (e.Button != MouseButtons.Right)
+                    {
+                        return;
+                    }
+
+                    _selectedFavoriteTimelineItem = favorite;
+                    ShowEpgRecordingMenu(text, e.Location, favorite, entry, adjustedStart, adjustedEnd);
+                };
                 box.Controls.Add(text);
                 rowHost.Controls.Add(box);
                 currentX += width + 2;
@@ -2044,6 +2074,101 @@ public sealed class MainForm : Form
         _layout.Panel2Collapsed = !_layout.Panel2Collapsed;
     }
 
+    private void ChooseRecordingFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Vælg mappe til optagelser",
+            SelectedPath = _recordingsFolderPath
+        };
+
+        if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        {
+            return;
+        }
+
+        _recordingsFolderPath = dialog.SelectedPath;
+        UpdateRecordingFolderMenuText();
+        SaveState();
+        _statusLabel.Text = $"Optagelsesmappe: {_recordingsFolderPath}";
+    }
+
+    private void UpdateRecordingFolderMenuText()
+    {
+        _recordingFolderButton.Text = $"Vælg mappe... ({_recordingsFolderPath})";
+    }
+
+    private void ShowEpgRecordingMenu(Control origin, Point location, PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc)
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Optag udsendelse", null, async (_, _) =>
+        {
+            await RecordEpgProgramAsync(channel, entry, adjustedStartUtc, adjustedEndUtc);
+        });
+        menu.Show(origin, location);
+    }
+
+    private async Task RecordEpgProgramAsync(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc)
+    {
+        if (string.IsNullOrWhiteSpace(channel.Url))
+        {
+            MessageBox.Show("Kan ikke optage denne kanal.");
+            return;
+        }
+
+        if (endUtc <= DateTime.UtcNow)
+        {
+            MessageBox.Show("Udsendelsen er allerede slut.");
+            return;
+        }
+
+        Directory.CreateDirectory(_recordingsFolderPath);
+        var safeChannel = SanitizeFileName(channel.Name);
+        var safeTitle = SanitizeFileName(entry.Title);
+        var ext = string.IsNullOrWhiteSpace(channel.ContainerExtension) ? "ts" : channel.ContainerExtension!;
+        var fileName = $"{safeChannel} - {startUtc.ToLocalTime():yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
+        var outputPath = Path.Combine(_recordingsFolderPath, fileName);
+
+        _statusLabel.Text = $"Optagelse planlagt: {entry.Title}";
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var delay = startUtc - DateTime.UtcNow;
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay);
+                }
+
+                BeginInvokeIfReady(() => _statusLabel.Text = $"Optager: {entry.Title}");
+                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+                using var response = await client.GetAsync(channel.Url, HttpCompletionOption.ResponseHeadersRead);
+                response.EnsureSuccessStatusCode();
+                await using var input = await response.Content.ReadAsStreamAsync();
+                await using var output = File.Create(outputPath);
+
+                var buffer = new byte[64 * 1024];
+                while (DateTime.UtcNow < endUtc)
+                {
+                    var bytesRead = await input.ReadAsync(buffer);
+                    if (bytesRead <= 0)
+                    {
+                        break;
+                    }
+
+                    await output.WriteAsync(buffer.AsMemory(0, bytesRead));
+                }
+
+                BeginInvokeIfReady(() => _statusLabel.Text = $"Optagelse færdig: {entry.Title}");
+            }
+            catch (Exception ex)
+            {
+                BeginInvokeIfReady(() => MessageBox.Show($"Optagelse fejlede.\n\n{ex.Message}"));
+            }
+        });
+    }
+
     private void ApplyTheme()
     {
         var back = _darkMode ? DarkSurface : SystemColors.Control;
@@ -2136,9 +2261,13 @@ public sealed class MainForm : Form
             _darkMode = true;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
             _epgTimeOffsetHours = state.EpgTimeOffsetHours;
+            _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
+                ? _recordingsFolderPath
+                : state.RecordingsFolderPath;
             _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
             _refreshEpgDailyButton.Checked = state.RefreshEpgEvery24Hours;
             UpdateStartupTabChecks();
+            UpdateRecordingFolderMenuText();
 
             if (state.ActiveProfile is not null)
             {
@@ -2213,6 +2342,7 @@ public sealed class MainForm : Form
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 RefreshPlaylistEvery24Hours = _refreshPlaylistDailyButton.Checked,
                 RefreshEpgEvery24Hours = _refreshEpgDailyButton.Checked,
+                RecordingsFolderPath = _recordingsFolderPath,
                 ActiveProfile = _activeProfile is null
                     ? null
                     : new SavedProfile
@@ -2360,6 +2490,7 @@ public sealed class MainForm : Form
         public int EpgTimeOffsetHours { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
         public bool RefreshEpgEvery24Hours { get; set; }
+        public string? RecordingsFolderPath { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
         public List<PlaylistItem>? CachedChannels { get; set; }
