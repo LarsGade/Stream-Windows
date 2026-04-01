@@ -691,10 +691,14 @@ public sealed class MainForm : Form
         _seriesTabSplit2.Dock = DockStyle.Fill;
         _seriesTabSplit2.Orientation = Orientation.Vertical;
         _seriesTabSplit2.FixedPanel = FixedPanel.Panel1;
+        _seriesTabSplit2.Panel1MinSize = 180;
+        _seriesTabSplit2.Panel2MinSize = 260;
         _seriesTabSplit2.SplitterDistance = 240;
         _seriesTabSplit3.Dock = DockStyle.Fill;
         _seriesTabSplit3.Orientation = Orientation.Vertical;
         _seriesTabSplit3.FixedPanel = FixedPanel.Panel1;
+        _seriesTabSplit3.Panel1MinSize = 100;
+        _seriesTabSplit3.Panel2MinSize = 180;
         _seriesTabSplit3.SplitterDistance = 170;
 
         _seriesTabSplit2.Panel1.Controls.Add(_seriesList);
@@ -1134,7 +1138,7 @@ public sealed class MainForm : Form
         {
             split = _seriesTabSplit3;
             min = 100;
-            max = 300;
+            max = 380;
         }
 
         if (split is null || list.Items.Count == 0)
@@ -1142,15 +1146,22 @@ public sealed class MainForm : Form
             return;
         }
 
-        var longest = 0;
-        using var g = list.CreateGraphics();
-        foreach (var item in list.Items)
+        var longest = MeasureListTextWidth(list);
+        var target = Math.Max(min, Math.Min(max, longest + 40));
+
+        if (ReferenceEquals(list, _seriesSeasonsList))
         {
-            var width = (int)Math.Ceiling(g.MeasureString(item?.ToString() ?? string.Empty, list.Font).Width);
-            longest = Math.Max(longest, width);
+            var episodeWidth = Math.Max(180, Math.Min(620, MeasureListTextWidth(_seriesEpisodesList) + 48));
+            var totalWidth = Math.Max(0, split.ClientSize.Width);
+            if (totalWidth > 0)
+            {
+                var maxSeasonByEpisode = Math.Max(min, totalWidth - episodeWidth);
+                target = Math.Min(target, maxSeasonByEpisode);
+                target = Math.Max(min, target);
+            }
         }
 
-        split.SplitterDistance = Math.Max(min, Math.Min(max, longest + 40));
+        split.SplitterDistance = target;
     }
 
     private static IReadOnlyList<PlaylistItem> Filter(IReadOnlyList<PlaylistItem> source, string term)
@@ -1178,6 +1189,12 @@ public sealed class MainForm : Form
     private static void UpdateListHorizontalExtent(ListBox list)
     {
         list.HorizontalScrollbar = true;
+        var longest = MeasureListTextWidth(list);
+        list.HorizontalExtent = Math.Max(0, longest + 24);
+    }
+
+    private static int MeasureListTextWidth(ListBox list)
+    {
         var longest = 0;
         using var g = list.CreateGraphics();
         foreach (var item in list.Items)
@@ -1186,7 +1203,7 @@ public sealed class MainForm : Form
             longest = Math.Max(longest, width);
         }
 
-        list.HorizontalExtent = Math.Max(0, longest + 24);
+        return longest;
     }
 
     private PlaylistItem? GetSelectedItem()
