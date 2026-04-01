@@ -666,7 +666,7 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
         _recordButtonIndicatorLabel.Visible = false;
 
-        _playPauseButton.Text = "Pause/Play";
+        _playPauseButton.Text = "Play";
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
@@ -812,18 +812,25 @@ public sealed class MainForm : Form
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
             RestorePlaybackStatus();
+            UpdatePlayPauseButtonText();
+        });
+        _mediaPlayer.Paused += (_, _) => BeginInvokeIfReady(() =>
+        {
+            UpdatePlayPauseButtonText();
         });
         _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() =>
         {
             _playbackTimer.Stop();
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
+            UpdatePlayPauseButtonText();
         });
         _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() =>
         {
             _playbackTimer.Stop();
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
+            UpdatePlayPauseButtonText();
         });
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
@@ -2896,10 +2903,17 @@ public sealed class MainForm : Form
         if (_mediaPlayer.IsPlaying)
         {
             _mediaPlayer.Pause();
+            UpdatePlayPauseButtonText();
             return;
         }
 
         _mediaPlayer.SetPause(false);
+        UpdatePlayPauseButtonText();
+    }
+
+    private void UpdatePlayPauseButtonText()
+    {
+        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Play";
     }
 
     private void SetupRendererDiscovery()
