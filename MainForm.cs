@@ -2,6 +2,7 @@ using LibVLCSharp.Shared;
 using LibVLCSharp.WinForms;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -32,6 +33,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
+    private readonly ToolStripMenuItem _webVideoMenu = new("Webvideo");
+    private readonly ToolStripMenuItem _downloadFromUrlButton = new("Download fra URL...");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
@@ -386,6 +389,7 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
+        _downloadFromUrlButton.Click += async (_, _) => await DownloadFromUrlAsync();
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
         _showChannelsTabButton.CheckOnClick = true;
         _showMoviesTabButton.CheckOnClick = true;
@@ -439,6 +443,8 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
+        _webVideoMenu.DropDownItems.Add(_downloadFromUrlButton);
+        _settingsMenu.DropDownItems.Add(_webVideoMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(new ToolStripSeparator());
         _hideMenu.DropDownItems.Add(_showChannelsTabButton);
@@ -2328,6 +2334,107 @@ public sealed class MainForm : Form
         }
 
         await DownloadItemAsync(target);
+    }
+
+    private async Task DownloadFromUrlAsync()
+    {
+        var url = PromptForText("Download webvideo", "Indsæt video-URL:", string.Empty)?.Trim();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            MessageBox.Show("URL skal starte med http:// eller https://");
+            return;
+        }
+
+        Directory.CreateDirectory(_recordingsFolderPath);
+        var outputTemplate = Path.Combine(_recordingsFolderPath, "%(title).120s [%(id)s].%(ext)s");
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "yt-dlp",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("--no-playlist");
+        startInfo.ArgumentList.Add("--restrict-filenames");
+        startInfo.ArgumentList.Add("-o");
+        startInfo.ArgumentList.Add(outputTemplate);
+        startInfo.ArgumentList.Add(url);
+
+        try
+        {
+            using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            if (!process.Start())
+            {
+                MessageBox.Show("Kunne ikke starte yt-dlp.");
+                return;
+            }
+
+            _statusLabel.Text = "Downloader webvideo…";
+            _downloadProgressBar.Style = ProgressBarStyle.Marquee;
+            ShowDownloadProgress(0, "...");
+            using var cancellationSource = new CancellationTokenSource();
+            _downloadCancellationTokenSource = cancellationSource;
+
+            _cancelDownloadButton.Click -= CancelWebDownloadClick;
+            _cancelDownloadButton.Click += CancelWebDownloadClick;
+
+            cancellationSource.Token.Register(() =>
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            });
+
+            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var errorTask = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync(cancellationSource.Token);
+            var output = await outputTask;
+            var error = await errorTask;
+
+            if (process.ExitCode == 0)
+            {
+                _statusLabel.Text = "Webvideo download færdig.";
+                MessageBox.Show("Download gennemført.");
+            }
+            else
+            {
+                _statusLabel.Text = "Webvideo download fejlede.";
+                MessageBox.Show($"yt-dlp fejlede med kode {process.ExitCode}.\n\n{(string.IsNullOrWhiteSpace(error) ? output : error)}");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _statusLabel.Text = "Webvideo download annulleret.";
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(
+                "yt-dlp blev ikke fundet.\n\nInstaller yt-dlp og sørg for, at den er i PATH.");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Download fra URL fejlede.\n\n{ex.Message}");
+        }
+        finally
+        {
+            _cancelDownloadButton.Click -= CancelWebDownloadClick;
+            _downloadCancellationTokenSource?.Dispose();
+            _downloadCancellationTokenSource = null;
+            _downloadProgressBar.Style = ProgressBarStyle.Continuous;
+            HideDownloadProgress();
+        }
+    }
+
+    private void CancelWebDownloadClick(object? sender, EventArgs e)
+    {
+        _downloadCancellationTokenSource?.Cancel();
     }
 
     private async Task DownloadItemAsync(PlaylistItem target)

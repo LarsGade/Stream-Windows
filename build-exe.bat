@@ -6,6 +6,9 @@ set "SCRIPT_DIR=%~dp0"
 set "PROJECT_PATH=%SCRIPT_DIR%%PROJECT%"
 set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
 set "EXE_PATH=%OUT_DIR%\IPTVPlayer.exe"
+set "YT_DLP_LOCAL=%SCRIPT_DIR%tools\yt-dlp.exe"
+set "YT_DLP_OUT=%OUT_DIR%\yt-dlp.exe"
+set "YT_DLP_URL=https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
 set "LOG_PATH=%SCRIPT_DIR%build.log"
 
 pushd "%SCRIPT_DIR%"
@@ -51,10 +54,26 @@ if not exist "%EXE_PATH%" (
   exit /b 1
 )
 
+echo [5/5] Ensuring yt-dlp.exe exists for Webvideo download...
+if exist "%YT_DLP_LOCAL%" (
+  copy /y "%YT_DLP_LOCAL%" "%YT_DLP_OUT%" >nul
+) else (
+  echo Henter yt-dlp.exe fra:
+  echo %YT_DLP_URL%
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-WebRequest -Uri '%YT_DLP_URL%' -OutFile '%YT_DLP_OUT%' -UseBasicParsing -ErrorAction Stop } catch { exit 1 }" >> "%LOG_PATH%" 2>&1
+  if errorlevel 1 (
+    echo WARNING: Kunne ikke hente yt-dlp.exe automatisk.
+    echo Webvideo-download virker foerst, naar yt-dlp.exe ligger i: %OUT_DIR%
+  )
+)
+
 echo.
 echo OK: EXE er dannet.
 echo Kør denne fil:
 echo %EXE_PATH%
+if exist "%YT_DLP_OUT%" (
+  echo yt-dlp: %YT_DLP_OUT%
+)
 echo Build log:
 echo %LOG_PATH%
 popd

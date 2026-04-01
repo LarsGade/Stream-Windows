@@ -30,6 +30,7 @@ Windows IPTV app med Xtream credentials og LibVLC.
 - Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL
 - Nederst til højre vises teksten: **Udviklet af Lars Gade**
 - Download af film og serier (serie = første episode)
+- Webvideo-download via URL (kræver `yt-dlp.exe`, som build-scriptet automatisk forsøger at hente)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
 
@@ -51,7 +52,8 @@ Scriptet gør nu følgende:
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
 4. Verificerer at `dist/win-x64/IPTVPlayer.exe` findes
-5. Gemmer build-output i `build.log`
+5. Forsøger at lægge `yt-dlp.exe` i `dist/win-x64` (til Webvideo-download)
+6. Gemmer build-output i `build.log`
 
 Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
 
