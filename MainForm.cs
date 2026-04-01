@@ -71,7 +71,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _seriesDownloadMenuItem = new("Download");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
-    private readonly Label _recordingIndicatorLabel = new();
     private readonly Panel _epgTimelineScroll = new();
     private readonly Panel _epgChannelsPanel = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
@@ -108,6 +107,7 @@ public sealed class MainForm : Form
     private readonly Button _subtitleButton = new();
     private readonly Button _audioButton = new();
     private readonly Button _recordButton = new();
+    private readonly Label _recordButtonIndicatorLabel = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
@@ -293,19 +293,7 @@ public sealed class MainForm : Form
         _clockLabel.TextAlign = ContentAlignment.MiddleRight;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
-        _recordingIndicatorLabel.Dock = DockStyle.Fill;
-        _recordingIndicatorLabel.TextAlign = ContentAlignment.TopRight;
-        _recordingIndicatorLabel.Font = new Font(Font.FontFamily, Font.Size * 1.4f, FontStyle.Bold);
-        _recordingIndicatorLabel.ForeColor = Color.Red;
-        _recordingIndicatorLabel.Text = "●";
-        _recordingIndicatorLabel.Visible = false;
-
-        var clockPanel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
-        clockPanel.Controls.Add(_clockLabel, 0, 0);
-        clockPanel.Controls.Add(_recordingIndicatorLabel, 0, 1);
-        panel.Controls.Add(clockPanel, 3, 0);
+        panel.Controls.Add(_clockLabel, 3, 0);
         return panel;
     }
 
@@ -669,6 +657,11 @@ public sealed class MainForm : Form
         _recordButton.AutoSize = true;
         _recordButton.Enabled = false;
         _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
+        _recordButtonIndicatorLabel.AutoSize = true;
+        _recordButtonIndicatorLabel.Text = "●";
+        _recordButtonIndicatorLabel.ForeColor = Color.Red;
+        _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
+        _recordButtonIndicatorLabel.Visible = false;
 
         _playPauseButton.Text = "Pause/Play";
         _playPauseButton.Click += (_, _) => TogglePlayPause();
@@ -760,6 +753,7 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_subtitleButton);
         controlsLayout.Controls.Add(_audioButton);
         controlsLayout.Controls.Add(_recordButton);
+        controlsLayout.Controls.Add(_recordButtonIndicatorLabel);
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -3318,7 +3312,7 @@ public sealed class MainForm : Form
 
         _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
         _recordButton.Enabled = isRecording || canStartRecording;
-        _recordingIndicatorLabel.Visible = isRecording;
+        _recordButtonIndicatorLabel.Visible = isRecording;
     }
 
     private void UpdatePlaybackControlVisibility()
