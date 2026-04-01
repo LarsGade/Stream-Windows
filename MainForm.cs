@@ -76,6 +76,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
+    private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -146,6 +147,7 @@ public sealed class MainForm : Form
     private string _recordingsFolderPath;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
+    private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
     private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
@@ -228,7 +230,17 @@ public sealed class MainForm : Form
         _frontSearchBox.Dock = DockStyle.Fill;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
-        _frontSearchBox.TextChanged += (_, _) => ApplySearchFilter();
+        _searchDebounceTimer.Interval = 180;
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            ApplySearchFilter();
+        };
+        _frontSearchBox.TextChanged += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+        };
         panel.Controls.Add(_frontSearchBox, 1, 0);
 
         _clockLabel.Dock = DockStyle.Fill;
@@ -1123,10 +1135,24 @@ public sealed class MainForm : Form
     private void ApplySearchFilter()
     {
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
+        var selectedTab = _tabs.SelectedTab?.Text;
 
-        RefreshCategoriesAndItems(_allChannels, _channelCategoriesList, _channelsList, term, searchAcrossAllItems: _tabs.SelectedTab?.Text == "Kanaler");
-        BindList(_moviesList, Filter(_allMovies, term));
-        BindList(_seriesList, Filter(_allSeries, term));
+        if (selectedTab == "Kanaler")
+        {
+            RefreshCategoriesAndItems(_allChannels, _channelCategoriesList, _channelsList, term, searchAcrossAllItems: true);
+            return;
+        }
+
+        if (selectedTab == "Film")
+        {
+            BindList(_moviesList, Filter(_allMovies, term));
+            return;
+        }
+
+        if (selectedTab == "Serier")
+        {
+            BindList(_seriesList, Filter(_allSeries, term));
+        }
     }
 
     private void RefreshCategoriesAndItems(IReadOnlyList<PlaylistItem> source, ListBox categoriesList, ListBox itemsList, string term, bool searchAcrossAllItems = false)
@@ -1159,6 +1185,7 @@ public sealed class MainForm : Form
             categoriesList.Items.Add(category);
         }
         categoriesList.EndUpdate();
+        InvalidateListWidthCache(categoriesList);
         UpdateListHorizontalExtent(categoriesList);
 
         if (categoriesList.Items.Count == 0)
@@ -1196,6 +1223,8 @@ public sealed class MainForm : Form
         _seriesEpisodesBySeason.Clear();
         _seriesSeasonsList.Items.Clear();
         _seriesEpisodesList.Items.Clear();
+        InvalidateListWidthCache(_seriesSeasonsList);
+        InvalidateListWidthCache(_seriesEpisodesList);
 
         if (_seriesList.SelectedItem is not PlaylistItem series || _activeProfile is null)
         {
@@ -1212,6 +1241,7 @@ public sealed class MainForm : Form
         {
             _seriesSeasonsList.Items.Add(season);
         }
+        InvalidateListWidthCache(_seriesSeasonsList);
         UpdateListHorizontalExtent(_seriesSeasonsList);
 
         if (_seriesSeasonsList.Items.Count > 0)
@@ -1226,6 +1256,7 @@ public sealed class MainForm : Form
     private void RefreshSeriesEpisodes()
     {
         _seriesEpisodesList.Items.Clear();
+        InvalidateListWidthCache(_seriesEpisodesList);
         if (_seriesSeasonsList.SelectedItem is not string season || !_seriesEpisodesBySeason.TryGetValue(season, out var episodes))
         {
             return;
@@ -1304,7 +1335,7 @@ public sealed class MainForm : Form
         return source.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private static void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
+    private void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
     {
         list.BeginUpdate();
         list.Items.Clear();
@@ -1313,27 +1344,38 @@ public sealed class MainForm : Form
             list.Items.Add(item);
         }
         list.EndUpdate();
+        InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
     }
 
-    private static void UpdateListHorizontalExtent(ListBox list)
+    private void UpdateListHorizontalExtent(ListBox list)
     {
         list.HorizontalScrollbar = true;
         var longest = MeasureListTextWidth(list);
         list.HorizontalExtent = Math.Max(0, longest + 24);
     }
 
-    private static int MeasureListTextWidth(ListBox list)
+    private int MeasureListTextWidth(ListBox list)
     {
+        if (_listWidthCache.TryGetValue(list, out var cached) && cached.Count == list.Items.Count)
+        {
+            return cached.Width;
+        }
+
         var longest = 0;
-        using var g = list.CreateGraphics();
         foreach (var item in list.Items)
         {
-            var width = (int)Math.Ceiling(g.MeasureString(item?.ToString() ?? string.Empty, list.Font).Width);
+            var width = TextRenderer.MeasureText(item?.ToString() ?? string.Empty, list.Font).Width;
             longest = Math.Max(longest, width);
         }
 
+        _listWidthCache[list] = (list.Items.Count, longest);
         return longest;
+    }
+
+    private void InvalidateListWidthCache(ListBox list)
+    {
+        _listWidthCache.Remove(list);
     }
 
     private PlaylistItem? GetSelectedItem()
