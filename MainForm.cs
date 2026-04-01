@@ -177,6 +177,7 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
+    private DateTime _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.MinValue;
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
@@ -824,6 +825,7 @@ public sealed class MainForm : Form
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
             UpdatePlayPauseButtonText();
+            EnsurePlaybackAfterRecordingStopIfNeeded();
         });
         _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() =>
         {
@@ -831,6 +833,7 @@ public sealed class MainForm : Form
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
             UpdatePlayPauseButtonText();
+            EnsurePlaybackAfterRecordingStopIfNeeded();
         });
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
@@ -1819,7 +1822,7 @@ public sealed class MainForm : Form
         {
             if (_activeLiveRecording is not null && !string.Equals(_activeLiveRecording.SourceUrl, playable.Url, StringComparison.OrdinalIgnoreCase))
             {
-                await StopLiveRecordingAsync("Optagelse stoppet, fordi kanalen blev skiftet.");
+                await StopLiveRecordingAsync("Optagelse stoppet, fordi kanalen blev skiftet.", ensurePlayback: false);
             }
 
             using var media = new Media(_libVlc, new Uri(playable.Url));
@@ -3293,7 +3296,7 @@ public sealed class MainForm : Form
         UpdateRecordingUi();
     }
 
-    private async Task StopLiveRecordingAsync(string? statusMessage = null)
+    private async Task StopLiveRecordingAsync(string? statusMessage = null, bool ensurePlayback = true)
     {
         var recording = _activeLiveRecording;
         if (recording is null)
@@ -3302,6 +3305,11 @@ public sealed class MainForm : Form
         }
 
         _activeLiveRecording = null;
+        if (ensurePlayback)
+        {
+            _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.UtcNow.AddSeconds(15);
+        }
+
         recording.Cancellation.Cancel();
         try
         {
@@ -3371,6 +3379,39 @@ public sealed class MainForm : Form
         if (_mediaPlayer.IsPlaying && _currentPlayingItem is not null)
         {
             _statusLabel.Text = $"Afspiller: {_currentPlayingItem.Name}";
+        }
+    }
+
+    private void EnsurePlaybackAfterRecordingStopIfNeeded()
+    {
+        if (DateTime.UtcNow > _ensurePlaybackAfterRecordingStopUntilUtc)
+        {
+            return;
+        }
+
+        if (_currentPlayingItem is null || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        {
+            return;
+        }
+
+        if (_currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        {
+            return;
+        }
+
+        try
+        {
+            using var media = new Media(_libVlc, new Uri(_currentPlayingItem.Url));
+            _mediaPlayer.Play(media);
+            RestorePlaybackStatus();
+        }
+        catch
+        {
+            // Ignorer fejl; afspilning håndteres normalt af brugeren.
+        }
+        finally
+        {
+            _ensurePlaybackAfterRecordingStopUntilUtc = DateTime.MinValue;
         }
     }
 
