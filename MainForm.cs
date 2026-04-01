@@ -124,6 +124,7 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
     private readonly HashSet<string> _hiddenCategoryIds = [];
     private readonly Dictionary<string, List<PlaylistItem>> _seriesEpisodesBySeason = [];
+    private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _seriesSeasonsCache = [];
     private string? _activeChannelCategoryId;
     private PlaylistItem? _activeSeriesItem;
     private string? _activeSeriesSeason;
@@ -1024,6 +1025,7 @@ public sealed class MainForm : Form
             _allMovies.AddRange(catalog.Movies);
             _allSeries.Clear();
             _allSeries.AddRange(catalog.Series);
+            _seriesSeasonsCache.Clear();
 
             ApplySearchFilter();
             await RefreshFavoritesGridAsync();
@@ -1198,12 +1200,34 @@ public sealed class MainForm : Form
             return;
         }
 
+        var cacheKey = GetSeriesCacheKey(_activeSeriesItem);
+        if (_seriesSeasonsCache.TryGetValue(cacheKey, out var cachedSeasons))
+        {
+            foreach (var pair in cachedSeasons.OrderBy(x => x.Key))
+            {
+                _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+            }
+
+            RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            return;
+        }
+
         var seasons = await XtreamClient.ResolveSeriesSeasonsAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, _activeSeriesItem);
+        var seasonsCopy = new Dictionary<string, List<PlaylistItem>>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in seasons.OrderBy(x => x.Key))
         {
             _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+            seasonsCopy[pair.Key] = pair.Value.ToList();
         }
+        _seriesSeasonsCache[cacheKey] = seasonsCopy;
         RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
+    private static string GetSeriesCacheKey(PlaylistItem series)
+    {
+        return string.IsNullOrWhiteSpace(series.ItemId)
+            ? (series.Name ?? string.Empty)
+            : series.ItemId;
     }
 
     private void RefreshSeriesEpisodes()
