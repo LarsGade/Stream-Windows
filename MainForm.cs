@@ -317,6 +317,7 @@ public sealed class MainForm : Form
             SaveState();
             UpdateFavoritesViewMode();
             _ = RefreshFavoritesGridAsync();
+            _ = HandleTabChangedAsync();
         };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
