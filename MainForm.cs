@@ -104,6 +104,7 @@ public sealed class MainForm : Form
     private string _startupTab = "Kanaler";
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
+    private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
     private int _epgTimeOffsetHours;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
@@ -1356,10 +1357,25 @@ public sealed class MainForm : Form
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
-                var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, adjustedStart, adjustedEnd);
+                var recordingKey = CreateRecordingKey(favorite, entry, adjustedStart, adjustedEnd);
+                var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, adjustedStart, adjustedEnd, recordingKey);
                 box.ContextMenuStrip = recordingMenu;
                 text.ContextMenuStrip = recordingMenu;
                 box.Controls.Add(text);
+                if (_scheduledRecordings.ContainsKey(recordingKey))
+                {
+                    var recordingDot = new Panel
+                    {
+                        Width = 10,
+                        Height = 10,
+                        BackColor = Color.Red,
+                        BorderStyle = BorderStyle.FixedSingle,
+                        Location = new Point(Math.Max(0, width - 14), 2),
+                        Anchor = AnchorStyles.Top | AnchorStyles.Right
+                    };
+                    box.Controls.Add(recordingDot);
+                    recordingDot.BringToFront();
+                }
                 rowHost.Controls.Add(box);
                 currentX += width + 2;
             }
@@ -2081,17 +2097,26 @@ public sealed class MainForm : Form
         _recordingFolderButton.Text = $"Vælg mappe... ({_recordingsFolderPath})";
     }
 
-    private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc)
+    private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, string recordingKey)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Optag udsendelse", null, async (_, _) =>
+        if (_scheduledRecordings.ContainsKey(recordingKey))
         {
-            await RecordEpgProgramAsync(channel, entry, adjustedStartUtc, adjustedEndUtc);
-        });
+            menu.Items.Add("Annuller optagelse", null, (_, _) => CancelScheduledRecording(recordingKey, entry.Title));
+        }
+        else
+        {
+            menu.Items.Add("Optag udsendelse", null, (_, _) => ScheduleEpgRecording(channel, entry, adjustedStartUtc, adjustedEndUtc, recordingKey));
+        }
         return menu;
     }
 
-    private async Task RecordEpgProgramAsync(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc)
+    private static string CreateRecordingKey(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc)
+    {
+        return $"{channel.ItemId}|{startUtc:O}|{endUtc:O}|{entry.Title}";
+    }
+
+    private void ScheduleEpgRecording(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
     {
         if (string.IsNullOrWhiteSpace(channel.Url))
         {
@@ -2105,12 +2130,20 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (_scheduledRecordings.ContainsKey(recordingKey))
+        {
+            return;
+        }
+
         Directory.CreateDirectory(_recordingsFolderPath);
         var safeChannel = SanitizeFileName(channel.Name);
         var safeTitle = SanitizeFileName(entry.Title);
         var ext = string.IsNullOrWhiteSpace(channel.ContainerExtension) ? "ts" : channel.ContainerExtension!;
         var fileName = $"{safeChannel} - {startUtc.ToLocalTime():yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
+        var cancellation = new CancellationTokenSource();
+        _scheduledRecordings[recordingKey] = new ScheduledRecording(cancellation, outputPath, entry.Title);
+        BuildEpgTimeline();
 
         _statusLabel.Text = $"Optagelse planlagt: {entry.Title}";
 
@@ -2121,35 +2154,68 @@ public sealed class MainForm : Form
                 var delay = startUtc - DateTime.UtcNow;
                 if (delay > TimeSpan.Zero)
                 {
-                    await Task.Delay(delay);
+                    await Task.Delay(delay, cancellation.Token);
                 }
 
+                cancellation.Token.ThrowIfCancellationRequested();
                 BeginInvokeIfReady(() => _statusLabel.Text = $"Optager: {entry.Title}");
                 using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                using var response = await client.GetAsync(channel.Url, HttpCompletionOption.ResponseHeadersRead);
+                using var response = await client.GetAsync(channel.Url, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
                 response.EnsureSuccessStatusCode();
-                await using var input = await response.Content.ReadAsStreamAsync();
+                await using var input = await response.Content.ReadAsStreamAsync(cancellation.Token);
                 await using var output = File.Create(outputPath);
 
                 var buffer = new byte[64 * 1024];
                 while (DateTime.UtcNow < endUtc)
                 {
-                    var bytesRead = await input.ReadAsync(buffer);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellation.Token);
                     if (bytesRead <= 0)
                     {
                         break;
                     }
 
-                    await output.WriteAsync(buffer.AsMemory(0, bytesRead));
+                    await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellation.Token);
                 }
 
                 BeginInvokeIfReady(() => _statusLabel.Text = $"Optagelse færdig: {entry.Title}");
+            }
+            catch (OperationCanceledException)
+            {
+                if (File.Exists(outputPath))
+                {
+                    File.Delete(outputPath);
+                }
+                BeginInvokeIfReady(() => _statusLabel.Text = $"Optagelse annulleret: {entry.Title}");
             }
             catch (Exception ex)
             {
                 BeginInvokeIfReady(() => MessageBox.Show($"Optagelse fejlede.\n\n{ex.Message}"));
             }
+            finally
+            {
+                BeginInvokeIfReady(() =>
+                {
+                    if (_scheduledRecordings.TryGetValue(recordingKey, out var recording))
+                    {
+                        recording.Cancellation.Dispose();
+                        _scheduledRecordings.Remove(recordingKey);
+                        BuildEpgTimeline();
+                    }
+                });
+            }
         });
+    }
+
+    private void CancelScheduledRecording(string recordingKey, string title)
+    {
+        if (!_scheduledRecordings.TryGetValue(recordingKey, out var recording))
+        {
+            return;
+        }
+
+        recording.Cancellation.Cancel();
+        _statusLabel.Text = $"Annullerer optagelse: {title}";
     }
 
     private void ApplyTheme()
@@ -2448,6 +2514,12 @@ public sealed class MainForm : Form
                 discoverer.Dispose();
             }
             _rendererDiscoverers.Clear();
+            foreach (var recording in _scheduledRecordings.Values)
+            {
+                recording.Cancellation.Cancel();
+                recording.Cancellation.Dispose();
+            }
+            _scheduledRecordings.Clear();
             _playbackTimer.Stop();
             _playbackTimer.Dispose();
             _mediaPlayer.Dispose();
@@ -2504,6 +2576,13 @@ public sealed class MainForm : Form
         public DateTime StartUtc { get; set; }
         public DateTime EndUtc { get; set; }
         public string? Title { get; set; }
+    }
+
+    private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title)
+    {
+        public CancellationTokenSource Cancellation { get; } = cancellation;
+        public string OutputPath { get; } = outputPath;
+        public string Title { get; } = title;
     }
 
     private sealed class TrackOption(int id, string? name)
