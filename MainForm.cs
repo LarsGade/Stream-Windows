@@ -178,7 +178,7 @@ public sealed class MainForm : Form
     {
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 10, 2) };
         _developerLabel.Dock = DockStyle.Fill;
-        _developerLabel.TextAlign = ContentAlignment.MiddleRight;
+        _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
         return panel;
@@ -525,7 +525,7 @@ public sealed class MainForm : Form
         _progressLabel.Visible = false;
 
         _progressRow.Dock = DockStyle.Top;
-        _progressRow.Height = 28;
+        _progressRow.Height = 36;
         _progressRow.ColumnCount = 2;
         _progressRow.Visible = false;
         _progressRow.Margin = new Padding(0);
@@ -537,6 +537,7 @@ public sealed class MainForm : Form
         _progressSlider.Margin = new Padding(0, 0, 8, 0);
         _progressLabel.Dock = DockStyle.Fill;
         _progressLabel.MinimumSize = new Size(120, 0);
+        _progressLabel.Margin = new Padding(0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
         _progressRow.Controls.Clear();
         _progressRow.Controls.Add(_progressSlider, 0, 0);
@@ -552,7 +553,7 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_audioButton);
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
-        playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         playerLayout.Controls.Add(_progressRow, 0, 0);
         playerLayout.Controls.Add(controlsContainer, 0, 1);
