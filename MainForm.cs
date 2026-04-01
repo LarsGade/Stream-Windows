@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml.Linq;
@@ -66,6 +67,7 @@ public sealed class MainForm : Form
     private readonly Label _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
+    private readonly Button _cancelDownloadButton = new();
     private readonly TableLayoutPanel _downloadProgressRow = new();
     private readonly Panel _playerControls = new();
     private readonly Button _subtitleButton = new();
@@ -112,6 +114,7 @@ public sealed class MainForm : Form
     private DateTime _lastVideoClickUtc = DateTime.MinValue;
     private bool _isScrubbing;
     private bool _isSeekableContent;
+    private CancellationTokenSource? _downloadCancellationTokenSource;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
@@ -517,7 +520,7 @@ public sealed class MainForm : Form
         };
 
         _progressLabel.AutoSize = true;
-        _progressLabel.Padding = new Padding(0, 2, 0, 0);
+        _progressLabel.Padding = new Padding(0);
         _progressLabel.Text = "00:00 / 00:00";
         _progressLabel.Visible = false;
 
@@ -577,16 +580,23 @@ public sealed class MainForm : Form
         _downloadProgressLabel.Text = "0%";
         _downloadProgressLabel.MinimumSize = new Size(64, 0);
 
+        _cancelDownloadButton.Text = "Annuller download";
+        _cancelDownloadButton.AutoSize = true;
+        _cancelDownloadButton.Enabled = false;
+        _cancelDownloadButton.Click += (_, _) => _downloadCancellationTokenSource?.Cancel();
+
         _downloadProgressRow.Dock = DockStyle.Bottom;
-        _downloadProgressRow.Height = 24;
-        _downloadProgressRow.ColumnCount = 2;
+        _downloadProgressRow.Height = 36;
+        _downloadProgressRow.ColumnCount = 3;
         _downloadProgressRow.Padding = new Padding(8, 0, 8, 0);
         _downloadProgressRow.ColumnStyles.Clear();
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+        _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _downloadProgressRow.Visible = false;
         _downloadProgressRow.Controls.Add(_downloadProgressBar, 0, 0);
         _downloadProgressRow.Controls.Add(_downloadProgressLabel, 1, 0);
+        _downloadProgressRow.Controls.Add(_cancelDownloadButton, 2, 0);
 
         _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
         {
@@ -898,10 +908,16 @@ public sealed class MainForm : Form
         var playable = selected;
         if (selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            playable = await XtreamClient.ResolveFirstSeriesEpisodeAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
-            if (playable is null)
+            var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
+            if (episodes.Count == 0)
             {
                 MessageBox.Show("Kunne ikke finde episode til serien.");
+                return;
+            }
+
+            playable = SelectSeriesEpisode(episodes, "Vælg episode til afspilning", "Afspil episode");
+            if (playable is null)
+            {
                 return;
             }
         }
@@ -1536,18 +1552,20 @@ public sealed class MainForm : Form
         {
             ToggleLoading(true);
             ShowDownloadProgress(0, "0%");
+            using var cancellationSource = new CancellationTokenSource();
+            _downloadCancellationTokenSource = cancellationSource;
             using var client = new HttpClient();
-            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, cancellationSource.Token);
             response.EnsureSuccessStatusCode();
             var totalBytes = response.Content.Headers.ContentLength;
-            await using var input = await response.Content.ReadAsStreamAsync();
+            await using var input = await response.Content.ReadAsStreamAsync(cancellationSource.Token);
             await using var output = File.Create(dialog.FileName);
             var buffer = new byte[64 * 1024];
             long writtenBytes = 0;
-            var bytesRead = await input.ReadAsync(buffer);
+            var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationSource.Token);
             while (bytesRead > 0)
             {
-                await output.WriteAsync(buffer.AsMemory(0, bytesRead));
+                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationSource.Token);
                 writtenBytes += bytesRead;
                 if (totalBytes.HasValue && totalBytes.Value > 0)
                 {
@@ -1559,11 +1577,20 @@ public sealed class MainForm : Form
                     ShowDownloadProgress(0, $"{writtenBytes / (1024d * 1024d):0.0} MB");
                 }
 
-                bytesRead = await input.ReadAsync(buffer);
+                bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationSource.Token);
             }
 
             ShowDownloadProgress(100, "100%");
             _statusLabel.Text = "Download færdig.";
+        }
+        catch (OperationCanceledException)
+        {
+            if (File.Exists(dialog.FileName))
+            {
+                File.Delete(dialog.FileName);
+            }
+
+            _statusLabel.Text = "Download annulleret.";
         }
         catch (Exception ex)
         {
@@ -1571,6 +1598,8 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _downloadCancellationTokenSource?.Dispose();
+            _downloadCancellationTokenSource = null;
             HideDownloadProgress();
             ToggleLoading(false);
         }
@@ -1578,9 +1607,14 @@ public sealed class MainForm : Form
 
     private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes)
     {
+        return SelectSeriesEpisode(episodes, "Vælg episode", "Download");
+    }
+
+    private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes, string title, string confirmButtonText)
+    {
         using var picker = new Form
         {
-            Text = "Vælg episode",
+            Text = title,
             Width = 560,
             Height = 480,
             StartPosition = FormStartPosition.CenterParent,
@@ -1604,7 +1638,7 @@ public sealed class MainForm : Form
             Padding = new Padding(8)
         };
 
-        var okButton = new Button { Text = "Download", AutoSize = true, DialogResult = DialogResult.OK };
+        var okButton = new Button { Text = confirmButtonText, AutoSize = true, DialogResult = DialogResult.OK };
         var cancelButton = new Button { Text = "Annuller", AutoSize = true, DialogResult = DialogResult.Cancel };
         buttonPanel.Controls.Add(okButton);
         buttonPanel.Controls.Add(cancelButton);
@@ -1621,12 +1655,14 @@ public sealed class MainForm : Form
     {
         _downloadProgressBar.Value = Math.Max(0, Math.Min(100, percent));
         _downloadProgressLabel.Text = text;
+        _cancelDownloadButton.Enabled = true;
         _downloadProgressRow.Visible = true;
     }
 
     private void HideDownloadProgress()
     {
         _downloadProgressRow.Visible = false;
+        _cancelDownloadButton.Enabled = false;
         _downloadProgressBar.Value = 0;
         _downloadProgressLabel.Text = "0%";
     }

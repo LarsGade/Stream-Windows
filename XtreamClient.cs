@@ -106,9 +106,10 @@ public static class XtreamClient
             .Select(x =>
             {
                 var extension = string.IsNullOrWhiteSpace(x.Episode.ContainerExtension) ? "mp4" : x.Episode.ContainerExtension!;
+                var code = $"S{x.Season}E{x.Index + 1:00}";
                 var title = string.IsNullOrWhiteSpace(x.Episode.Title)
-                    ? $"S{x.Season}E{x.Index + 1:00}"
-                    : x.Episode.Title!;
+                    ? code
+                    : $"{code} - {x.Episode.Title!}";
                 return new PlaylistItem(
                     $"{seriesItem.Name} - {title}",
                     $"{baseUrl}/series/{username}/{password}/{x.Episode.Id}.{extension}",
