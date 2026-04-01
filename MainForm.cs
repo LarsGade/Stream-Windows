@@ -21,7 +21,7 @@ public sealed class MainForm : Form
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
-    private readonly ToolStripMenuItem _editPlaylistButton = new("Rediger playliste");
+    private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér playliste...");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
@@ -195,6 +195,7 @@ public sealed class MainForm : Form
         Text = "IPTV Player";
         ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
+        ShowIcon = false;
         Width = 1440;
         Height = 900;
         MinimumSize = new Size(1220, 760);
@@ -1153,20 +1154,16 @@ public sealed class MainForm : Form
 
     private void DeletePlaylist()
     {
-        if (_activeProfile is null)
+        if (_activeProfile is null && _allChannels.Count == 0 && _allMovies.Count == 0 && _allSeries.Count == 0)
         {
-            MessageBox.Show("Der er ingen playliste at slette endnu.");
             return;
         }
 
-        var confirmationText = $"Vil du slette playlisten '{_activeProfile.Name}'?"
-            + "\n\nDette fjerner også cachede kanaler, film, serier og EPG-data.";
         var result = MessageBox.Show(
-            confirmationText,
+            "Vil du slette den aktive playliste og rydde indlæste data?",
             "Slet playliste",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
-
         if (result != DialogResult.Yes)
         {
             return;
@@ -1177,21 +1174,23 @@ public sealed class MainForm : Form
         _allChannels.Clear();
         _allMovies.Clear();
         _allSeries.Clear();
-        _favorites.Clear();
-        _epgEntriesByChannel.Clear();
+        _seriesEpisodesBySeason.Clear();
+        _seriesSeasonsCache.Clear();
         _epgCache.Clear();
+        _epgEntriesByChannel.Clear();
         _epgLoadedFromUrl = false;
+        _channelBrowserMode = BrowserMode.Root;
+        _seriesBrowserMode = BrowserMode.Root;
+        _activeChannelCategoryId = null;
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
-        _activeChannelCategoryId = null;
-        _seriesSeasonsCache.Clear();
-        _seriesEpisodesBySeason.Clear();
         _channelsPageIndex = 0;
         _moviesPageIndex = 0;
         _seriesPageIndex = 0;
+        _favorites.Clear();
+        _frontSearchBox.Text = string.Empty;
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
-        BuildEpgTimeline();
         _statusLabel.Text = "Playliste slettet.";
         SaveState();
     }
@@ -3164,7 +3163,7 @@ public sealed class MainForm : Form
         _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
-            ? new DarkMenuRenderer()
+            ? new DarkToolStripRenderer(new DarkColorTable())
             : new ToolStripProfessionalRenderer();
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
@@ -3587,12 +3586,9 @@ public sealed class MainForm : Form
         public override Color ImageMarginGradientEnd => DarkPanel;
     }
 
-    private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
-    {
-        public DarkMenuRenderer() : base(new DarkColorTable())
-        {
-        }
 
+    private sealed class DarkToolStripRenderer(ProfessionalColorTable colorTable) : ToolStripProfessionalRenderer(colorTable)
+    {
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
             e.ArrowColor = DarkText;
