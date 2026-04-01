@@ -52,6 +52,11 @@ public sealed class MainForm : Form
     private readonly ListBox _channelCategoriesList = new();
     private readonly ListBox _movieCategoriesList = new();
     private readonly ListBox _seriesCategoriesList = new();
+    private readonly SplitContainer _channelsTabSplit = new();
+    private readonly SplitContainer _moviesTabSplit = new();
+    private readonly SplitContainer _seriesTabSplit1 = new();
+    private readonly SplitContainer _seriesTabSplit2 = new();
+    private readonly SplitContainer _seriesTabSplit3 = new();
     private readonly DataGridView _favoritesGrid = new();
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
@@ -356,8 +361,8 @@ public sealed class MainForm : Form
         _tabs.Dock = DockStyle.Fill;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem += DrawTabItem;
-        _tabs.TabPages.Add(CreateCategorizedTab("Kanaler", _channelCategoriesList, _channelsList));
-        _tabs.TabPages.Add(CreateCategorizedTab("Film", _movieCategoriesList, _moviesList));
+        _tabs.TabPages.Add(CreateCategorizedTab("Kanaler", _channelCategoriesList, _channelsList, _channelsTabSplit));
+        _tabs.TabPages.Add(CreateCategorizedTab("Film", _movieCategoriesList, _moviesList, _moviesTabSplit));
         _tabs.TabPages.Add(CreateSeriesTab());
         _tabs.TabPages.Add(CreateFavoritesTab());
         _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedAsync();
@@ -664,16 +669,13 @@ public sealed class MainForm : Form
         SetupRendererDiscovery();
     }
 
-    private static TabPage CreateCategorizedTab(string title, ListBox categories, ListBox items)
+    private static TabPage CreateCategorizedTab(string title, ListBox categories, ListBox items, SplitContainer split)
     {
         var page = new TabPage(title);
-        var split = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            FixedPanel = FixedPanel.Panel1,
-            SplitterDistance = 210
-        };
+        split.Dock = DockStyle.Fill;
+        split.Orientation = Orientation.Vertical;
+        split.FixedPanel = FixedPanel.Panel1;
+        split.SplitterDistance = 210;
 
         split.Panel1.Controls.Add(categories);
         split.Panel2.Controls.Add(items);
@@ -684,35 +686,26 @@ public sealed class MainForm : Form
     private TabPage CreateSeriesTab()
     {
         var page = new TabPage("Serier");
-        var firstSplit = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            FixedPanel = FixedPanel.Panel1,
-            SplitterDistance = 200
-        };
-        var secondSplit = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            FixedPanel = FixedPanel.Panel1,
-            SplitterDistance = 240
-        };
-        var thirdSplit = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            FixedPanel = FixedPanel.Panel1,
-            SplitterDistance = 170
-        };
+        _seriesTabSplit1.Dock = DockStyle.Fill;
+        _seriesTabSplit1.Orientation = Orientation.Vertical;
+        _seriesTabSplit1.FixedPanel = FixedPanel.Panel1;
+        _seriesTabSplit1.SplitterDistance = 200;
+        _seriesTabSplit2.Dock = DockStyle.Fill;
+        _seriesTabSplit2.Orientation = Orientation.Vertical;
+        _seriesTabSplit2.FixedPanel = FixedPanel.Panel1;
+        _seriesTabSplit2.SplitterDistance = 240;
+        _seriesTabSplit3.Dock = DockStyle.Fill;
+        _seriesTabSplit3.Orientation = Orientation.Vertical;
+        _seriesTabSplit3.FixedPanel = FixedPanel.Panel1;
+        _seriesTabSplit3.SplitterDistance = 170;
 
-        firstSplit.Panel1.Controls.Add(_seriesCategoriesList);
-        firstSplit.Panel2.Controls.Add(secondSplit);
-        secondSplit.Panel1.Controls.Add(_seriesList);
-        secondSplit.Panel2.Controls.Add(thirdSplit);
-        thirdSplit.Panel1.Controls.Add(_seriesSeasonsList);
-        thirdSplit.Panel2.Controls.Add(_seriesEpisodesList);
-        page.Controls.Add(firstSplit);
+        _seriesTabSplit1.Panel1.Controls.Add(_seriesCategoriesList);
+        _seriesTabSplit1.Panel2.Controls.Add(_seriesTabSplit2);
+        _seriesTabSplit2.Panel1.Controls.Add(_seriesList);
+        _seriesTabSplit2.Panel2.Controls.Add(_seriesTabSplit3);
+        _seriesTabSplit3.Panel1.Controls.Add(_seriesSeasonsList);
+        _seriesTabSplit3.Panel2.Controls.Add(_seriesEpisodesList);
+        page.Controls.Add(_seriesTabSplit1);
         return page;
     }
 
@@ -977,6 +970,12 @@ public sealed class MainForm : Form
                 _layout.Panel2.Controls.Clear();
                 _layout.Panel1.Controls.Add(_tabs);
                 _layout.Panel2.Controls.Add(_videoHost);
+                var maxLeft = _layout.Width - _layout.Panel2MinSize;
+                var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(420, maxLeft));
+                if (safeLeft >= _layout.Panel1MinSize)
+                {
+                    _layout.SplitterDistance = safeLeft;
+                }
             }
 
             UpdateFavoritesViewMode();
@@ -1028,6 +1027,7 @@ public sealed class MainForm : Form
         if (searchAcrossAllItems && !string.IsNullOrWhiteSpace(term))
         {
             BindList(itemsList, filtered);
+            UpdateListSplitWidth(categoriesList);
             return;
         }
 
@@ -1054,6 +1054,7 @@ public sealed class MainForm : Form
         var preferredIndex = groups.FindIndex(x => x.Id == previousCategoryId);
         categoriesList.SelectedIndex = preferredIndex >= 0 ? preferredIndex : 0;
         RefreshCategoryItems(source, categoriesList, itemsList, term);
+        UpdateListSplitWidth(categoriesList);
     }
 
     private void RefreshCategoryItems(IReadOnlyList<PlaylistItem> source, ListBox categoriesList, ListBox itemsList, string term)
@@ -1100,6 +1101,9 @@ public sealed class MainForm : Form
         {
             _seriesSeasonsList.SelectedIndex = 0;
         }
+
+        UpdateListSplitWidth(_seriesList);
+        UpdateListSplitWidth(_seriesSeasonsList);
     }
 
     private void RefreshSeriesEpisodes()
@@ -1111,6 +1115,52 @@ public sealed class MainForm : Form
         }
 
         BindList(_seriesEpisodesList, episodes.OrderBy(x => x.Name).ToList());
+        UpdateListSplitWidth(_seriesSeasonsList);
+    }
+
+    private void UpdateListSplitWidth(ListBox list)
+    {
+        SplitContainer? split = null;
+        var min = 130;
+        var max = 520;
+
+        if (ReferenceEquals(list, _channelCategoriesList))
+        {
+            split = _channelsTabSplit;
+        }
+        else if (ReferenceEquals(list, _movieCategoriesList))
+        {
+            split = _moviesTabSplit;
+        }
+        else if (ReferenceEquals(list, _seriesCategoriesList))
+        {
+            split = _seriesTabSplit1;
+        }
+        else if (ReferenceEquals(list, _seriesList))
+        {
+            split = _seriesTabSplit2;
+        }
+        else if (ReferenceEquals(list, _seriesSeasonsList))
+        {
+            split = _seriesTabSplit3;
+            min = 100;
+            max = 300;
+        }
+
+        if (split is null || list.Items.Count == 0)
+        {
+            return;
+        }
+
+        var longest = 0;
+        using var g = list.CreateGraphics();
+        foreach (var item in list.Items)
+        {
+            var width = (int)Math.Ceiling(g.MeasureString(item?.ToString() ?? string.Empty, list.Font).Width);
+            longest = Math.Max(longest, width);
+        }
+
+        split.SplitterDistance = Math.Max(min, Math.Min(max, longest + 40));
     }
 
     private static IReadOnlyList<PlaylistItem> Filter(IReadOnlyList<PlaylistItem> source, string term)
