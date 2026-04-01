@@ -471,6 +471,7 @@ public sealed class MainForm : Form
             (int)Math.Ceiling(tabWidth * 1.08),
             (int)Math.Ceiling(tabHeight * 1.08));
         _tabs.DrawItem += DrawTabItem;
+        _tabs.MouseDown += OnTabsMouseDown;
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
@@ -788,8 +789,10 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _channelsBackButton.Text = "◀ Tilbage";
-        _channelsBackButton.AutoSize = true;
-        _channelsBackButton.Dock = DockStyle.Left;
+        _channelsBackButton.AutoSize = false;
+        _channelsBackButton.Size = new Size(120, 30);
+        _channelsBackButton.Location = new Point(8, 8);
+        _channelsBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _channelsBackButton.Visible = false;
         _channelsBackButton.Click += (_, _) => NavigateChannelsBack();
         var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsPageLabel);
@@ -877,8 +880,10 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _seriesBackButton.Text = "◀ Tilbage";
-        _seriesBackButton.AutoSize = true;
-        _seriesBackButton.Dock = DockStyle.Left;
+        _seriesBackButton.AutoSize = false;
+        _seriesBackButton.Size = new Size(120, 30);
+        _seriesBackButton.Location = new Point(8, 8);
+        _seriesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _seriesBackButton.Visible = false;
         _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
         var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
@@ -928,7 +933,29 @@ public sealed class MainForm : Form
 
     private int GetFixedListPanelWidth()
     {
-        return (_tabs.ItemSize.Width * 4) + 24;
+        return _tabs.ItemSize.Width * 4;
+    }
+
+    private void OnTabsMouseDown(object? sender, MouseEventArgs e)
+    {
+        for (var i = 0; i < _tabs.TabCount; i++)
+        {
+            if (!_tabs.GetTabRect(i).Contains(e.Location))
+            {
+                continue;
+            }
+
+            var tabText = _tabs.TabPages[i].Text;
+            if (tabText == "Kanaler")
+            {
+                ResetChannelsToRoot();
+            }
+            else if (tabText == "Serier")
+            {
+                ResetSeriesToRoot();
+            }
+            break;
+        }
     }
 
     private TabPage CreateFavoritesTab()
@@ -1449,6 +1476,11 @@ public sealed class MainForm : Form
 
     private void NavigateChannelsBack()
     {
+        ResetChannelsToRoot();
+    }
+
+    private void ResetChannelsToRoot()
+    {
         _channelBrowserMode = BrowserMode.Root;
         _activeChannelCategoryId = null;
         _channelsPageIndex = 0;
@@ -1467,6 +1499,16 @@ public sealed class MainForm : Form
 
         _seriesBrowserMode = BrowserMode.Root;
         _activeSeriesItem = null;
+        _seriesEpisodesBySeason.Clear();
+        _seriesPageIndex = 0;
+        RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
+    private void ResetSeriesToRoot()
+    {
+        _seriesBrowserMode = BrowserMode.Root;
+        _activeSeriesItem = null;
+        _activeSeriesSeason = null;
         _seriesEpisodesBySeason.Clear();
         _seriesPageIndex = 0;
         RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
