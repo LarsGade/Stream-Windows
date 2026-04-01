@@ -1356,26 +1356,9 @@ public sealed class MainForm : Form
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
-                box.MouseDown += (_, e) =>
-                {
-                    if (e.Button != MouseButtons.Right)
-                    {
-                        return;
-                    }
-
-                    _selectedFavoriteTimelineItem = favorite;
-                    ShowEpgRecordingMenu(box, e.Location, favorite, entry, adjustedStart, adjustedEnd);
-                };
-                text.MouseDown += (_, e) =>
-                {
-                    if (e.Button != MouseButtons.Right)
-                    {
-                        return;
-                    }
-
-                    _selectedFavoriteTimelineItem = favorite;
-                    ShowEpgRecordingMenu(text, e.Location, favorite, entry, adjustedStart, adjustedEnd);
-                };
+                var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, adjustedStart, adjustedEnd);
+                box.ContextMenuStrip = recordingMenu;
+                text.ContextMenuStrip = recordingMenu;
                 box.Controls.Add(text);
                 rowHost.Controls.Add(box);
                 currentX += width + 2;
@@ -2098,14 +2081,14 @@ public sealed class MainForm : Form
         _recordingFolderButton.Text = $"Vælg mappe... ({_recordingsFolderPath})";
     }
 
-    private void ShowEpgRecordingMenu(Control origin, Point location, PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc)
+    private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc)
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Optag udsendelse", null, async (_, _) =>
         {
             await RecordEpgProgramAsync(channel, entry, adjustedStartUtc, adjustedEndUtc);
         });
-        menu.Show(origin, location);
+        return menu;
     }
 
     private async Task RecordEpgProgramAsync(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc)
