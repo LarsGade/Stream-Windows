@@ -86,8 +86,30 @@ Kommando:
 dotnet publish AndroidApp/IPTVPlayer.Android.csproj -f net8.0-android -c Release
 ```
 
+Eller via script:
+
+```bash
+./build-android-apk.sh Release
+```
+
 Typisk output-sti (kan variere):
 
 `AndroidApp/bin/Release/net8.0-android/publish/`
 
-Hvis du vil have en signeret release-APK til Play Store/distribution, skal der tilføjes keystore-signering i projektets publish-indstillinger.
+### Installer på Android-telefon (sideload)
+
+1. Aktivér **Udviklerindstillinger** og **USB-fejlfinding** på telefonen.
+2. Forbind telefonen via USB.
+3. Installer APK med ADB:
+
+```bash
+adb install -r AndroidApp/bin/Release/net8.0-android/publish/com.larsgade.iptvplayer-Signed.apk
+```
+
+Hvis filnavnet er anderledes, find den først:
+
+```bash
+find AndroidApp/bin -name "*.apk"
+```
+
+> Bemærk: Release-installation uden for egen enhed kan kræve korrekt signering/keystore.
