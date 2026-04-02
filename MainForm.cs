@@ -3100,8 +3100,11 @@ public sealed class MainForm : Form
 
     private void StopCasting()
     {
+        _mediaPlayer.Stop();
         _mediaPlayer.SetRenderer(null);
-        _statusLabel.Text = "Cast stoppet.";
+        _playbackTimer.Stop();
+        UpdatePlayPauseButtonText();
+        _statusLabel.Text = "Cast stoppet og Chromecast-forbindelse afbrudt.";
     }
 
     private void ToggleSidebar()
