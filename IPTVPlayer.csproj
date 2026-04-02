@@ -19,4 +19,12 @@
     <PackageReference Include="LibVLCSharp.WinForms" Version="3.8.5" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keep Android MAUI sources out of the WinForms project compile graph -->
+    <Compile Remove="AndroidApp/**/*.cs" />
+    <EmbeddedResource Remove="AndroidApp/**/*.xaml" />
+    <None Remove="AndroidApp/**/*.xaml" />
+    <MauiXaml Remove="AndroidApp/**/*.xaml" />
+  </ItemGroup>
 </Project>
