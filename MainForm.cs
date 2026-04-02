@@ -3103,7 +3103,6 @@ public sealed class MainForm : Form
         _mediaPlayer.Stop();
         _mediaPlayer.SetRenderer(null);
         _playbackTimer.Stop();
-        UpdateProgressUi();
         UpdatePlayPauseButtonText();
         _statusLabel.Text = "Cast stoppet og Chromecast-forbindelse afbrudt.";
     }
