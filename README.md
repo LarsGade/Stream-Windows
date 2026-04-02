@@ -60,3 +60,34 @@ Output:
 `dist/win-x64/IPTVPlayer.exe`
 
 > Kør `IPTVPlayer.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.
+
+## Android APK (ny)
+
+Der er nu tilføjet et Android-projekt i `AndroidApp/` baseret på .NET MAUI (`net8.0-android`).
+
+### Hvad Android-versionen kan
+
+- Log ind med Xtream server URL, brugernavn og password
+- Hente live-kanaler, film og serier fra Xtream API
+- Afspille live-kanaler og film direkte i appen
+- Åbne første episode for en serie og afspille den
+- Gemme credentials lokalt på telefonen
+
+### Byg APK
+
+Forudsætninger:
+- .NET 8 SDK
+- .NET MAUI workload (`dotnet workload install maui`)
+- Android SDK (installeres typisk via Visual Studio eller command line tools)
+
+Kommando:
+
+```bash
+dotnet publish AndroidApp/IPTVPlayer.Android.csproj -f net8.0-android -c Release
+```
+
+Typisk output-sti (kan variere):
+
+`AndroidApp/bin/Release/net8.0-android/publish/`
+
+Hvis du vil have en signeret release-APK til Play Store/distribution, skal der tilføjes keystore-signering i projektets publish-indstillinger.

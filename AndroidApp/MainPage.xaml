@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             x:Class="IPTVPlayer.Android.MainPage"
+             BackgroundColor="#121620"
+             Title="IPTV Player">
+    <Grid RowDefinitions="Auto,*">
+        <ScrollView Grid.Row="0" Orientation="Vertical">
+            <VerticalStackLayout Padding="12" Spacing="8">
+                <Label Text="Server URL" FontAttributes="Bold" />
+                <Entry x:Name="ServerEntry" Placeholder="https://example.com" />
+
+                <Label Text="Brugernavn" FontAttributes="Bold" />
+                <Entry x:Name="UsernameEntry" Placeholder="username" />
+
+                <Label Text="Password" FontAttributes="Bold" />
+                <Entry x:Name="PasswordEntry" Placeholder="password" IsPassword="True" />
+
+                <HorizontalStackLayout Spacing="8">
+                    <Button Text="Hent indhold" Clicked="OnLoadClicked" HorizontalOptions="Fill" />
+                    <Button Text="Stop" Clicked="OnStopClicked" BackgroundColor="#545b69" />
+                </HorizontalStackLayout>
+
+                <Label x:Name="StatusLabel" Text="Indtast credentials og tryk Hent indhold." TextColor="#b9c4d7" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Grid Grid.Row="1" RowDefinitions="220,*" Padding="8">
+            <toolkit:MediaElement x:Name="VideoPlayer"
+                                  Grid.Row="0"
+                                  AutoPlay="True"
+                                  ShowsPlaybackControls="True"
+                                  ShouldKeepScreenOn="True"
+                                  HeightRequest="220" />
+
+            <TabView Grid.Row="1" Margin="0,8,0,0">
+                <TabViewItem Text="Kanaler">
+                    <CollectionView x:Name="ChannelsView" SelectionMode="Single" SelectionChanged="OnChannelSelected" />
+                </TabViewItem>
+                <TabViewItem Text="Film">
+                    <CollectionView x:Name="MoviesView" SelectionMode="Single" SelectionChanged="OnChannelSelected" />
+                </TabViewItem>
+                <TabViewItem Text="Serier">
+                    <CollectionView x:Name="SeriesView" SelectionMode="Single" SelectionChanged="OnSeriesSelected" />
+                </TabViewItem>
+            </TabView>
+        </Grid>
+    </Grid>
+</ContentPage>
