@@ -113,3 +113,15 @@ find AndroidApp/bin -name "*.apk"
 ```
 
 > Bemærk: Release-installation uden for egen enhed kan kræve korrekt signering/keystore.
+
+### Færdig APK via GitHub Actions (anbefalet)
+
+Der er tilføjet en workflow-fil: `.github/workflows/android-apk.yml`, som bygger en **installérbar signed Debug APK** og uploader den som artifact.
+
+Sådan får du APK'en:
+
+1. Gå til repository på GitHub → **Actions**.
+2. Vælg workflow **Build Android APK**.
+3. Klik **Run workflow**.
+4. Når jobbet er færdigt, download artifact: **IPTVPlayer-Android-APK**.
+5. Overfør APK'en til telefonen og installer (tillad installation fra ukendte kilder hvis nødvendigt).

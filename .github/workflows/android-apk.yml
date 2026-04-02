@@ -1,0 +1,40 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main", "work"]
+    paths:
+      - "AndroidApp/**"
+      - ".github/workflows/android-apk.yml"
+      - "PlaylistItem.cs"
+      - "XtreamClient.cs"
+
+jobs:
+  build-apk:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Restore
+        run: dotnet restore AndroidApp/IPTVPlayer.Android.csproj
+
+      - name: Publish APK (Debug, signed)
+        run: dotnet publish AndroidApp/IPTVPlayer.Android.csproj -f net8.0-android -c Debug -p:AndroidPackageFormat=apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPTVPlayer-Android-APK
+          path: AndroidApp/bin/Debug/net8.0-android/**/*-Signed.apk
+          if-no-files-found: error
