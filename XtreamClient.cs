@@ -16,6 +16,29 @@ public sealed record XtreamCatalog(
 
 public static class XtreamClient
 {
+    public static async Task<DateTimeOffset?> GetPlaylistExpiryAsync(
+        string serverUrl,
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = serverUrl.Trim().TrimEnd('/');
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}";
+
+        using var httpClient = new HttpClient();
+        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var auth = JsonSerializer.Deserialize<AuthResponse>(json, JsonOptions);
+        if (auth?.UserInfo?.ExpDate is null || !long.TryParse(auth.UserInfo.ExpDate, out var expUnix))
+        {
+            return null;
+        }
+
+        return DateTimeOffset.FromUnixTimeSeconds(expUnix);
+    }
+
     public static async Task<XtreamCatalog> LoadCatalogAsync(
         string serverUrl,
         string username,
@@ -334,6 +357,18 @@ public static class XtreamClient
     {
         [JsonPropertyName("episodes")]
         public Dictionary<string, List<SeriesEpisode>>? Episodes { get; set; }
+    }
+
+    private sealed class AuthResponse
+    {
+        [JsonPropertyName("user_info")]
+        public UserInfoDto? UserInfo { get; set; }
+    }
+
+    private sealed class UserInfoDto
+    {
+        [JsonPropertyName("exp_date")]
+        public string? ExpDate { get; set; }
     }
 
     private sealed class SeriesEpisode

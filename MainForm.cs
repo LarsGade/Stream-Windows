@@ -1206,7 +1206,20 @@ public sealed class MainForm : Form
 
     private async Task EditCredentialsAsync()
     {
-        var dialog = new CredentialsDialog(_activeProfile);
+        DateTimeOffset? playlistExpiry = null;
+        if (_activeProfile is not null)
+        {
+            try
+            {
+                playlistExpiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+            }
+            catch
+            {
+                playlistExpiry = null;
+            }
+        }
+
+        var dialog = new CredentialsDialog(_activeProfile, playlistExpiry);
         if (dialog.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -3987,17 +4000,17 @@ public sealed class MainForm : Form
         public string Password => _pass.Text.Trim();
         public string EpgUrl => _epg.Text.Trim();
 
-        public CredentialsDialog(PlaylistProfile? existing)
+        public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
             Width = 560;
-            Height = 380;
+            Height = 420;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(10) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -4006,6 +4019,7 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
             grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_name, 1, 0);
@@ -4025,6 +4039,17 @@ public sealed class MainForm : Form
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
             grid.Controls.Add(buttons, 1, 5);
+
+            var expiryText = playlistExpiry.HasValue
+                ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy HH:mm")
+                : "Ukendt";
+            var expiryLabel = new Label
+            {
+                Text = $"Udløber: {expiryText}",
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            grid.Controls.Add(expiryLabel, 1, 6);
 
             Controls.Add(grid);
             AcceptButton = ok;
