@@ -2491,8 +2491,13 @@ public sealed class MainForm : Form
                 Tag = favorite,
                 Cursor = Cursors.Hand
             };
-            rowHost.Click += async (_, _) =>
+            rowHost.MouseClick += async (_, e) =>
             {
+                if (e.Button != MouseButtons.Left)
+                {
+                    return;
+                }
+
                 _selectedFavoriteTimelineItem = favorite;
                 await PlaySelectedAsync();
             };
