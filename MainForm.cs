@@ -79,6 +79,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _seriesDownloadMenuItem = new("Download");
     private readonly ToolStripMenuItem _showFavoriteEpgMenuItem = new("Vis EPG");
     private readonly ToolStripMenuItem _showFavoriteTimelineEpgMenuItem = new("Vis EPG");
+    private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
     private readonly Panel _epgTimelineScroll = new();
@@ -596,6 +597,8 @@ public sealed class MainForm : Form
 
         _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _channelContextMenu.Items.Add(_toggleFavoriteMenuItem);
+        _channelContextMenu.Items.Add(_showChannelEpgMenuItem);
+        _showChannelEpgMenuItem.Click += async (_, _) => await ShowSelectedChannelEpgAsync();
         _channelContextMenu.Opening += (_, e) =>
         {
             if (_channelsList.SelectedItem is not PlaylistItem selected)
@@ -607,6 +610,7 @@ public sealed class MainForm : Form
             _toggleFavoriteMenuItem.Text = IsFavorite(selected)
                 ? "Fjern fra favoritter"
                 : "Tilføj til favoritter";
+            _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
         _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
@@ -2037,6 +2041,22 @@ public sealed class MainForm : Form
             && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
     }
 
+    private bool CanShowSelectedChannelEpg()
+    {
+        return _channelsList.SelectedItem is PlaylistItem selected
+            && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private async Task ShowSelectedChannelEpgAsync()
+    {
+        if (!CanShowSelectedChannelEpg() || _channelsList.SelectedItem is not PlaylistItem selected)
+        {
+            return;
+        }
+
+        await ShowEpgDialogForChannelAsync(selected);
+    }
+
     private async Task ShowSelectedFavoriteEpgAsync()
     {
         var selected = GetSelectedFavoriteForEditing();
@@ -2045,8 +2065,13 @@ public sealed class MainForm : Form
             return;
         }
 
+        await ShowEpgDialogForChannelAsync(selected);
+    }
+
+    private async Task ShowEpgDialogForChannelAsync(PlaylistItem selected)
+    {
         await EnsureEpgLoadedAsync();
-        var channelId = _allChannels.FirstOrDefault(x => x.ItemId == selected.ItemId)?.EpgChannelId;
+        var channelId = _allChannels.FirstOrDefault(x => x.ItemId == selected.ItemId)?.EpgChannelId ?? selected.EpgChannelId;
         if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
         {
             MessageBox.Show("Ingen EPG fundet for denne kanal.");
@@ -2080,12 +2105,40 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular)
         };
+        var recordingMenu = new ContextMenuStrip();
+        recordingMenu.Items.Add("Optag", null, (_, _) =>
+        {
+            if (list.SelectedItem is not EpgDialogListItem selectedEntry)
+            {
+                return;
+            }
+
+            var recordingKey = CreateRecordingKey(selected, selectedEntry.Entry, selectedEntry.AdjustedStartUtc, selectedEntry.AdjustedEndUtc);
+            ScheduleEpgRecording(selected, selectedEntry.Entry, selectedEntry.AdjustedStartUtc, selectedEntry.AdjustedEndUtc, recordingKey);
+        });
+        recordingMenu.Opening += (_, e) => e.Cancel = list.SelectedItem is not EpgDialogListItem;
+        list.ContextMenuStrip = recordingMenu;
+        list.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right)
+            {
+                return;
+            }
+
+            var index = list.IndexFromPoint(e.Location);
+            if (index < 0)
+            {
+                return;
+            }
+
+            list.SelectedIndex = index;
+        };
 
         foreach (var entry in upcoming)
         {
-            var startLocal = entry.StartUtc.AddHours(_epgTimeOffsetHours);
-            var endLocal = entry.EndUtc.AddHours(_epgTimeOffsetHours);
-            list.Items.Add($"{startLocal:HH:mm} - {endLocal:HH:mm}  {entry.Title}");
+            var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
+            var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
+            list.Items.Add(new EpgDialogListItem(entry, adjustedStart, adjustedEnd));
         }
 
         dialog.Controls.Add(list);
@@ -4058,6 +4111,14 @@ public sealed class MainForm : Form
         public DateTime StartUtc { get; set; }
         public DateTime EndUtc { get; set; }
         public string? Title { get; set; }
+    }
+
+    private sealed class EpgDialogListItem(EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc)
+    {
+        public EpgEntry Entry { get; } = entry;
+        public DateTime AdjustedStartUtc { get; } = adjustedStartUtc;
+        public DateTime AdjustedEndUtc { get; } = adjustedEndUtc;
+        public override string ToString() => $"{AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
     private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title)
