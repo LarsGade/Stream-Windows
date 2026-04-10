@@ -29,6 +29,10 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshEpgMenu = new("Refresh EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshEpgDailyButton = new("Refresh hver 24 timer");
+    private readonly ToolStripMenuItem _bufferSizeMenu = new("Buffer size");
+    private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
+    private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
+    private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
@@ -185,6 +189,7 @@ public sealed class MainForm : Form
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private readonly Label _developerLabel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
+    private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
     private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
@@ -197,6 +202,13 @@ public sealed class MainForm : Form
     {
         Root,
         Child
+    }
+
+    private enum BufferSizePreset
+    {
+        Small,
+        Medium,
+        Large
     }
 
     public MainForm()
@@ -357,6 +369,53 @@ public sealed class MainForm : Form
         }
     }
 
+    private void SetBufferSize(BufferSizePreset preset)
+    {
+        _bufferSizePreset = preset;
+        UpdateBufferSizeChecks();
+        SaveState();
+        ShowTemporaryStatus($"Buffer size: {GetBufferSizeLabel(_bufferSizePreset)}", 2000);
+    }
+
+    private void UpdateBufferSizeChecks()
+    {
+        _bufferSizeSmallButton.Checked = _bufferSizePreset == BufferSizePreset.Small;
+        _bufferSizeMediumButton.Checked = _bufferSizePreset == BufferSizePreset.Medium;
+        _bufferSizeLargeButton.Checked = _bufferSizePreset == BufferSizePreset.Large;
+    }
+
+    private string GetBufferSizeLabel(BufferSizePreset preset)
+    {
+        return preset switch
+        {
+            BufferSizePreset.Small => "Lille",
+            BufferSizePreset.Medium => "Mellem",
+            BufferSizePreset.Large => "Stor",
+            _ => "Mellem"
+        };
+    }
+
+    private int GetBufferDurationMilliseconds()
+    {
+        return _bufferSizePreset switch
+        {
+            BufferSizePreset.Small => 1000,
+            BufferSizePreset.Medium => 3000,
+            BufferSizePreset.Large => 6000,
+            _ => 3000
+        };
+    }
+
+    private Media CreatePlaybackMedia(string playbackUrl)
+    {
+        var media = new Media(_libVlc, new Uri(playbackUrl));
+        var bufferMs = GetBufferDurationMilliseconds();
+        media.AddOption($":network-caching={bufferMs}");
+        media.AddOption($":live-caching={bufferMs}");
+        media.AddOption($":file-caching={bufferMs}");
+        return media;
+    }
+
     private void ConfigureSplitterSafe()
     {
         if (_splitConfigured)
@@ -398,6 +457,16 @@ public sealed class MainForm : Form
         _refreshEpgDailyButton.CheckedChanged += (_, _) => _epgRefreshTimer.Enabled = _refreshEpgDailyButton.Checked;
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
+        _bufferSizeSmallButton.CheckOnClick = true;
+        _bufferSizeMediumButton.CheckOnClick = true;
+        _bufferSizeLargeButton.CheckOnClick = true;
+        _bufferSizeSmallButton.Click += (_, _) => SetBufferSize(BufferSizePreset.Small);
+        _bufferSizeMediumButton.Click += (_, _) => SetBufferSize(BufferSizePreset.Medium);
+        _bufferSizeLargeButton.Click += (_, _) => SetBufferSize(BufferSizePreset.Large);
+        _bufferSizeMenu.DropDownItems.Add(_bufferSizeSmallButton);
+        _bufferSizeMenu.DropDownItems.Add(_bufferSizeMediumButton);
+        _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
+        UpdateBufferSizeChecks();
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
@@ -450,6 +519,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
+        _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
@@ -1868,7 +1938,7 @@ public sealed class MainForm : Form
                 await StopLiveRecordingAsync("Optagelse stoppet, fordi kanalen blev skiftet.", ensurePlayback: false);
             }
 
-            using var media = new Media(_libVlc, new Uri(playable.Url));
+            using var media = CreatePlaybackMedia(playable.Url);
             _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
             _progressSlider.Visible = _isSeekableContent;
             _progressLabel.Visible = _isSeekableContent;
@@ -3512,7 +3582,7 @@ public sealed class MainForm : Form
 
         try
         {
-            using var media = new Media(_libVlc, new Uri(_currentPlayingItem.Url));
+            using var media = CreatePlaybackMedia(_currentPlayingItem.Url);
             _mediaPlayer.Play(media);
             RestorePlaybackStatus();
         }
@@ -3622,6 +3692,7 @@ public sealed class MainForm : Form
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
+            _bufferSizePreset = state.BufferSizePreset;
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
                 ? _recordingsFolderPath
                 : state.RecordingsFolderPath;
@@ -3635,6 +3706,7 @@ public sealed class MainForm : Form
             }
             _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
             _refreshEpgDailyButton.Checked = state.RefreshEpgEvery24Hours;
+            UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
             UpdateRecordingFolderMenuText();
             UpdateFavoritesViewMode();
@@ -3718,6 +3790,7 @@ public sealed class MainForm : Form
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
+                BufferSizePreset = _bufferSizePreset,
                 RefreshPlaylistEvery24Hours = _refreshPlaylistDailyButton.Checked,
                 RefreshEpgEvery24Hours = _refreshEpgDailyButton.Checked,
                 RecordingsFolderPath = _recordingsFolderPath,
@@ -3888,6 +3961,7 @@ public sealed class MainForm : Form
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
+        public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
         public bool RefreshPlaylistEvery24Hours { get; set; }
         public bool RefreshEpgEvery24Hours { get; set; }
         public string? RecordingsFolderPath { get; set; }
@@ -4041,7 +4115,7 @@ public sealed class MainForm : Form
             grid.Controls.Add(buttons, 1, 5);
 
             var expiryText = playlistExpiry.HasValue
-                ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy HH:mm")
+                ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
                 : "Ukendt";
             var expiryLabel = new Label
             {
