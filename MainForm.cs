@@ -105,6 +105,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
+    private readonly ToolTip _epgProgramToolTip = new();
 
     private readonly Panel _videoHost = new();
     private readonly VideoView _videoView = new();
@@ -555,6 +556,7 @@ public sealed class MainForm : Form
         _playlistRefreshTimer.Tick += async (_, _) => await RefreshAsync();
         _epgRefreshTimer.Interval = 24 * 60 * 60 * 1000;
         _epgRefreshTimer.Tick += async (_, _) => await RefreshEpgAsync();
+        _epgProgramToolTip.ShowAlways = true;
     }
 
     private void BuildTabs()
@@ -2483,6 +2485,8 @@ public sealed class MainForm : Form
                 var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, adjustedStart, adjustedEnd, recordingKey);
                 box.ContextMenuStrip = recordingMenu;
                 text.ContextMenuStrip = recordingMenu;
+                _epgProgramToolTip.SetToolTip(box, entry.Title);
+                _epgProgramToolTip.SetToolTip(text, entry.Title);
                 box.Controls.Add(text);
                 if (_scheduledRecordings.ContainsKey(recordingKey))
                 {
@@ -3988,6 +3992,7 @@ public sealed class MainForm : Form
             _playbackTimer.Dispose();
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
+            _epgProgramToolTip.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
