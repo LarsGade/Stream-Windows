@@ -2106,7 +2106,7 @@ public sealed class MainForm : Form
             Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular)
         };
         var recordingMenu = new ContextMenuStrip();
-        recordingMenu.Items.Add("Optag", null, (_, _) =>
+        var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
             if (list.SelectedItem is not EpgDialogListItem selectedEntry)
             {
@@ -2116,7 +2116,18 @@ public sealed class MainForm : Form
             var recordingKey = CreateRecordingKey(selected, selectedEntry.Entry, selectedEntry.AdjustedStartUtc, selectedEntry.AdjustedEndUtc);
             ScheduleEpgRecording(selected, selectedEntry.Entry, selectedEntry.AdjustedStartUtc, selectedEntry.AdjustedEndUtc, recordingKey);
         });
-        recordingMenu.Opening += (_, e) => e.Cancel = list.SelectedItem is not EpgDialogListItem;
+        recordingMenu.Opening += (_, e) =>
+        {
+            if (list.SelectedItem is not EpgDialogListItem selectedEntry)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            var nowEpgTime = GetCurrentEpgTime();
+            var isInProgress = selectedEntry.AdjustedStartUtc <= nowEpgTime && selectedEntry.AdjustedEndUtc > nowEpgTime;
+            recordMenuItem.Text = isInProgress ? "Optag fra nu" : "Optag";
+        };
         list.ContextMenuStrip = recordingMenu;
         list.MouseDown += (_, e) =>
         {
@@ -3411,7 +3422,10 @@ public sealed class MainForm : Form
         }
         else
         {
-            menu.Items.Add("Optag udsendelse", null, (_, _) => ScheduleEpgRecording(channel, entry, adjustedStartUtc, adjustedEndUtc, recordingKey));
+            var nowEpgTime = GetCurrentEpgTime();
+            var isInProgress = adjustedStartUtc <= nowEpgTime && adjustedEndUtc > nowEpgTime;
+            var recordText = isInProgress ? "Optag fra nu" : "Optag udsendelse";
+            menu.Items.Add(recordText, null, (_, _) => ScheduleEpgRecording(channel, entry, adjustedStartUtc, adjustedEndUtc, recordingKey));
         }
         return menu;
     }
