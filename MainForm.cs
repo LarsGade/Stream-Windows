@@ -29,6 +29,10 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshEpgMenu = new("Refresh EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshEpgDailyButton = new("Refresh hver 24 timer");
+    private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
+    private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
+    private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
+    private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
     private readonly ToolStripMenuItem _bufferSizeMenu = new("Buffer size");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
@@ -168,7 +172,7 @@ public sealed class MainForm : Form
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
-    private int _epgTimeOffsetHours = (int)Math.Round(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalHours);
+    private int _epgTimeOffsetHours = GetCopenhagenUtcOffsetHours();
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
@@ -457,6 +461,14 @@ public sealed class MainForm : Form
         _refreshEpgDailyButton.CheckedChanged += (_, _) => _epgRefreshTimer.Enabled = _refreshEpgDailyButton.Checked;
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
+        _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
+        _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
+        _epgTimezoneCurrentLabel.Enabled = false;
+        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
+        _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
+        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
+        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneCurrentLabel);
+        UpdateEpgTimezoneMenuText();
         _bufferSizeSmallButton.CheckOnClick = true;
         _bufferSizeMediumButton.CheckOnClick = true;
         _bufferSizeLargeButton.CheckOnClick = true;
@@ -519,6 +531,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
+        _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
@@ -3285,6 +3298,48 @@ public sealed class MainForm : Form
         _recordingFolderButton.Text = $"Vælg mappe... ({_recordingsFolderPath})";
     }
 
+    private static int GetCopenhagenUtcOffsetHours()
+    {
+        var nowUtc = DateTime.UtcNow;
+        var timezoneIds = new[] { "Europe/Copenhagen", "Romance Standard Time" };
+        foreach (var timezoneId in timezoneIds)
+        {
+            try
+            {
+                var timezone = TimeZoneInfo.FindSystemTimeZoneById(timezoneId);
+                return (int)Math.Round(timezone.GetUtcOffset(nowUtc).TotalHours);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                // Try next id.
+            }
+            catch (InvalidTimeZoneException)
+            {
+                // Try next id.
+            }
+        }
+
+        return 1;
+    }
+
+    private static string FormatUtcOffset(int hours)
+    {
+        return hours >= 0 ? $"UTC+{hours}" : $"UTC{hours}";
+    }
+
+    private void UpdateEpgTimezoneMenuText()
+    {
+        _epgTimezoneCurrentLabel.Text = $"Aktuel: {FormatUtcOffset(_epgTimeOffsetHours)}";
+    }
+
+    private void AdjustEpgTimezoneHours(int deltaHours)
+    {
+        _epgTimeOffsetHours += deltaHours;
+        UpdateEpgTimezoneMenuText();
+        SaveState();
+        _ = RefreshFavoritesGridAsync();
+    }
+
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, string recordingKey)
     {
         var menu = new ContextMenuStrip();
@@ -3683,11 +3738,7 @@ public sealed class MainForm : Form
 
             _darkMode = true;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
-            _epgTimeOffsetHours = state.EpgTimeOffsetHours;
-            if (_epgTimeOffsetHours == 0)
-            {
-                _epgTimeOffsetHours = (int)Math.Round(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalHours);
-            }
+            _epgTimeOffsetHours = state.EpgTimeOffsetHours ?? GetCopenhagenUtcOffsetHours();
             _epgEnabled = state.EpgEnabled;
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
@@ -3709,6 +3760,7 @@ public sealed class MainForm : Form
             UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
             UpdateRecordingFolderMenuText();
+            UpdateEpgTimezoneMenuText();
             UpdateFavoritesViewMode();
             _showChannelsTabButton.Checked = _showChannelsTab;
             _showMoviesTabButton.Checked = _showMoviesTab;
@@ -3956,7 +4008,7 @@ public sealed class MainForm : Form
     {
         public bool DarkMode { get; set; }
         public string? StartupTab { get; set; }
-        public int EpgTimeOffsetHours { get; set; }
+        public int? EpgTimeOffsetHours { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
