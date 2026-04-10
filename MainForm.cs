@@ -173,7 +173,7 @@ public sealed class MainForm : Form
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
-    private int _epgTimeOffsetHours = GetCopenhagenUtcOffsetHours();
+    private int _epgTimeOffsetHours = GetCopenhagenUtcOffsetHours() + 1;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
@@ -3747,7 +3747,7 @@ public sealed class MainForm : Form
 
             _darkMode = true;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
-            _epgTimeOffsetHours = state.EpgTimeOffsetHours ?? GetCopenhagenUtcOffsetHours();
+            _epgTimeOffsetHours = state.EpgTimeOffsetHours ?? (GetCopenhagenUtcOffsetHours() + 1);
             _epgEnabled = state.EpgEnabled;
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
