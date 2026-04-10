@@ -2054,20 +2054,20 @@ public sealed class MainForm : Form
         }
 
         var now = DateTime.UtcNow;
-        var nextEightHours = now.AddHours(8);
+        var nextTwentyFourHours = now.AddHours(24);
         var upcoming = entries
-            .Where(x => x.EndUtc > now && x.StartUtc < nextEightHours)
+            .Where(x => x.EndUtc > now && x.StartUtc < nextTwentyFourHours)
             .OrderBy(x => x.StartUtc)
             .ToList();
         if (upcoming.Count == 0)
         {
-            MessageBox.Show("Ingen EPG de næste 8 timer for denne kanal.");
+            MessageBox.Show("Ingen EPG de næste 24 timer for denne kanal.");
             return;
         }
 
         using var dialog = new Form
         {
-            Text = $"EPG - {selected.Name} (næste 8 timer)",
+            Text = $"EPG - {selected.Name} (næste 24 timer)",
             Width = 760,
             Height = 420,
             StartPosition = FormStartPosition.CenterParent,
@@ -2371,7 +2371,7 @@ public sealed class MainForm : Form
 
         const int channelLabelWidth = 280;
         const int rowHeight = 64;
-        const int windowMinutes = 600;
+        const int windowMinutes = 24 * 60;
         _epgRowHeight = rowHeight;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
@@ -2385,7 +2385,7 @@ public sealed class MainForm : Form
             nowEpgTime.Minute < 30 ? 0 : 30,
             0,
             DateTimeKind.Utc);
-        var windowStartUtc = alignedNowEpgTime.AddHours(-2);
+        var windowStartUtc = alignedNowEpgTime;
         var windowEndUtc = windowStartUtc.AddMinutes(windowMinutes);
         _epgTimelineStartUtc = windowStartUtc;
         _epgNowLineX = 0;
