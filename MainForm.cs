@@ -2114,6 +2114,19 @@ public sealed class MainForm : Form
             }
 
             var recordingKey = CreateRecordingKey(selected, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc);
+            if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
+            {
+                if (existingRecording.HasStarted)
+                {
+                    StopScheduledRecording(recordingKey, selectedEntry.Entry.Title);
+                }
+                else
+                {
+                    CancelScheduledRecording(recordingKey, selectedEntry.Entry.Title);
+                }
+                return;
+            }
+
             ScheduleEpgRecording(selected, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc, recordingKey);
         });
         recordingMenu.Opening += (_, e) =>
@@ -2121,6 +2134,13 @@ public sealed class MainForm : Form
             if (list.SelectedItem is not EpgDialogListItem selectedEntry)
             {
                 e.Cancel = true;
+                return;
+            }
+
+            var recordingKey = CreateRecordingKey(selected, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc);
+            if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
+            {
+                recordMenuItem.Text = existingRecording.HasStarted ? "Stop optagelse" : "Annuller optagelse";
                 return;
             }
 
@@ -3415,9 +3435,16 @@ public sealed class MainForm : Form
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
     {
         var menu = new ContextMenuStrip();
-        if (_scheduledRecordings.ContainsKey(recordingKey))
+        if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
         {
-            menu.Items.Add("Annuller optagelse", null, (_, _) => CancelScheduledRecording(recordingKey, entry.Title));
+            if (existingRecording.HasStarted)
+            {
+                menu.Items.Add("Stop optagelse", null, (_, _) => StopScheduledRecording(recordingKey, entry.Title));
+            }
+            else
+            {
+                menu.Items.Add("Annuller optagelse", null, (_, _) => CancelScheduledRecording(recordingKey, entry.Title));
+            }
         }
         else
         {
@@ -3459,7 +3486,8 @@ public sealed class MainForm : Form
         var fileName = $"{safeChannel} - {startUtc.ToLocalTime():yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
         var cancellation = new CancellationTokenSource();
-        _scheduledRecordings[recordingKey] = new ScheduledRecording(cancellation, outputPath, entry.Title);
+        var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title);
+        _scheduledRecordings[recordingKey] = scheduledRecording;
         BuildEpgTimeline();
 
         _statusLabel.Text = $"Optagelse planlagt: {entry.Title}";
@@ -3475,6 +3503,7 @@ public sealed class MainForm : Form
                 }
 
                 cancellation.Token.ThrowIfCancellationRequested();
+                scheduledRecording.HasStarted = true;
                 BeginInvokeIfReady(() => _statusLabel.Text = $"Optager: {entry.Title}");
                 using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
                 using var response = await client.GetAsync(channel.Url, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
@@ -3499,11 +3528,14 @@ public sealed class MainForm : Form
             }
             catch (OperationCanceledException)
             {
-                if (File.Exists(outputPath))
+                if (!scheduledRecording.HasStarted && File.Exists(outputPath))
                 {
                     File.Delete(outputPath);
                 }
-                BeginInvokeIfReady(() => _statusLabel.Text = $"Optagelse annulleret: {entry.Title}");
+                var cancelStatus = scheduledRecording.HasStarted
+                    ? (scheduledRecording.StopRequested ? $"Optagelse stoppet og gemt: {entry.Title}" : $"Optagelse stoppet: {entry.Title}")
+                    : $"Optagelse annulleret: {entry.Title}";
+                BeginInvokeIfReady(() => _statusLabel.Text = cancelStatus);
             }
             catch (Exception ex)
             {
@@ -3531,8 +3563,21 @@ public sealed class MainForm : Form
             return;
         }
 
+        recording.StopRequested = false;
         recording.Cancellation.Cancel();
         _statusLabel.Text = $"Annullerer optagelse: {title}";
+    }
+
+    private void StopScheduledRecording(string recordingKey, string title)
+    {
+        if (!_scheduledRecordings.TryGetValue(recordingKey, out var recording))
+        {
+            return;
+        }
+
+        recording.StopRequested = true;
+        recording.Cancellation.Cancel();
+        _statusLabel.Text = $"Stopper optagelse: {title}";
     }
 
     private async Task ToggleLiveRecordingAsync()
@@ -4140,6 +4185,8 @@ public sealed class MainForm : Form
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public string OutputPath { get; } = outputPath;
         public string Title { get; } = title;
+        public bool HasStarted { get; set; }
+        public bool StopRequested { get; set; }
     }
 
     private sealed class LiveRecordingSession(CancellationTokenSource cancellation, Task recordingTask, string outputPath, string sourceUrl)
