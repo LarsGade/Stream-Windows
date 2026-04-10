@@ -3491,7 +3491,7 @@ public sealed class MainForm : Form
         var fileName = $"{safeChannel} - {startUtc.ToLocalTime():yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
         var cancellation = new CancellationTokenSource();
-        var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title);
+        var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title, channel.ItemId);
         _scheduledRecordings[recordingKey] = scheduledRecording;
         BuildEpgTimeline();
 
@@ -3509,7 +3509,11 @@ public sealed class MainForm : Form
 
                 cancellation.Token.ThrowIfCancellationRequested();
                 scheduledRecording.HasStarted = true;
-                BeginInvokeIfReady(() => _statusLabel.Text = $"Optager: {entry.Title}");
+                BeginInvokeIfReady(() =>
+                {
+                    _statusLabel.Text = $"Optager: {entry.Title}";
+                    UpdateRecordingUi();
+                });
                 using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
                 using var response = await client.GetAsync(channel.Url, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
                 response.EnsureSuccessStatusCode();
@@ -3555,6 +3559,7 @@ public sealed class MainForm : Form
                         recording.Cancellation.Dispose();
                         _scheduledRecordings.Remove(recordingKey);
                         BuildEpgTimeline();
+                        UpdateRecordingUi();
                     }
                 });
             }
@@ -3571,6 +3576,7 @@ public sealed class MainForm : Form
         recording.StopRequested = false;
         recording.Cancellation.Cancel();
         _statusLabel.Text = $"Annullerer optagelse: {title}";
+        UpdateRecordingUi();
     }
 
     private void StopScheduledRecording(string recordingKey, string title)
@@ -3583,6 +3589,7 @@ public sealed class MainForm : Form
         recording.StopRequested = true;
         recording.Cancellation.Cancel();
         _statusLabel.Text = $"Stopper optagelse: {title}";
+        UpdateRecordingUi();
     }
 
     private async Task ToggleLiveRecordingAsync()
@@ -3590,6 +3597,12 @@ public sealed class MainForm : Form
         if (_activeLiveRecording is not null)
         {
             await StopLiveRecordingAsync();
+            return;
+        }
+
+        if (TryGetRunningScheduledRecordingForCurrentChannel(out var scheduledRecordingKey, out var scheduledRecording))
+        {
+            StopScheduledRecording(scheduledRecordingKey, scheduledRecording.Title);
             return;
         }
 
@@ -3695,15 +3708,40 @@ public sealed class MainForm : Form
 
     private void UpdateRecordingUi()
     {
-        var isRecording = _activeLiveRecording is not null;
+        var isRecording = _activeLiveRecording is not null || TryGetRunningScheduledRecordingForCurrentChannel(out _, out _);
         var canStartRecording = _currentPlayingItem is not null
             && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url)
             && _currentPlayingItem.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite
-            && _mediaPlayer.IsPlaying;
+            && _mediaPlayer.IsPlaying
+            && _activeLiveRecording is null;
 
         _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
         _recordButton.Enabled = isRecording || canStartRecording;
         _recordButtonIndicatorLabel.Visible = isRecording;
+    }
+
+    private bool TryGetRunningScheduledRecordingForCurrentChannel(out string recordingKey, out ScheduledRecording recording)
+    {
+        recordingKey = string.Empty;
+        recording = default!;
+        if (_currentPlayingItem is null)
+        {
+            return false;
+        }
+
+        foreach (var pair in _scheduledRecordings)
+        {
+            if (!pair.Value.HasStarted || pair.Value.ChannelItemId != _currentPlayingItem.ItemId)
+            {
+                continue;
+            }
+
+            recordingKey = pair.Key;
+            recording = pair.Value;
+            return true;
+        }
+
+        return false;
     }
 
     private void UpdatePlaybackControlVisibility()
@@ -4185,11 +4223,12 @@ public sealed class MainForm : Form
         public override string ToString() => $"{AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
-    private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title)
+    private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title, int channelItemId)
     {
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public string OutputPath { get; } = outputPath;
         public string Title { get; } = title;
+        public int ChannelItemId { get; } = channelItemId;
         public bool HasStarted { get; set; }
         public bool StopRequested { get; set; }
     }
