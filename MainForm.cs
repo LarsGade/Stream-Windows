@@ -2113,8 +2113,8 @@ public sealed class MainForm : Form
                 return;
             }
 
-            var recordingKey = CreateRecordingKey(selected, selectedEntry.Entry, selectedEntry.AdjustedStartUtc, selectedEntry.AdjustedEndUtc);
-            ScheduleEpgRecording(selected, selectedEntry.Entry, selectedEntry.AdjustedStartUtc, selectedEntry.AdjustedEndUtc, recordingKey);
+            var recordingKey = CreateRecordingKey(selected, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc);
+            ScheduleEpgRecording(selected, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc, recordingKey);
         });
         recordingMenu.Opening += (_, e) =>
         {
@@ -2124,8 +2124,7 @@ public sealed class MainForm : Form
                 return;
             }
 
-            var nowEpgTime = GetCurrentEpgTime();
-            var isInProgress = selectedEntry.AdjustedStartUtc <= nowEpgTime && selectedEntry.AdjustedEndUtc > nowEpgTime;
+            var isInProgress = selectedEntry.StartUtc <= DateTime.UtcNow && selectedEntry.EndUtc > DateTime.UtcNow;
             recordMenuItem.Text = isInProgress ? "Optag fra nu" : "Optag";
         };
         list.ContextMenuStrip = recordingMenu;
@@ -2149,7 +2148,7 @@ public sealed class MainForm : Form
         {
             var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
             var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
-            list.Items.Add(new EpgDialogListItem(entry, adjustedStart, adjustedEnd));
+            list.Items.Add(new EpgDialogListItem(entry, adjustedStart, adjustedEnd, entry.StartUtc, entry.EndUtc));
         }
 
         dialog.Controls.Add(list);
@@ -2545,8 +2544,8 @@ public sealed class MainForm : Form
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
-                var recordingKey = CreateRecordingKey(favorite, entry, adjustedStart, adjustedEnd);
-                var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, adjustedStart, adjustedEnd, recordingKey);
+                var recordingKey = CreateRecordingKey(favorite, entry, entry.StartUtc, entry.EndUtc);
+                var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, entry.StartUtc, entry.EndUtc, recordingKey);
                 box.ContextMenuStrip = recordingMenu;
                 text.ContextMenuStrip = recordingMenu;
                 _epgProgramToolTip.SetToolTip(box, entry.Title);
@@ -3413,7 +3412,7 @@ public sealed class MainForm : Form
         _ = RefreshFavoritesGridAsync();
     }
 
-    private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, string recordingKey)
+    private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
     {
         var menu = new ContextMenuStrip();
         if (_scheduledRecordings.ContainsKey(recordingKey))
@@ -3422,10 +3421,9 @@ public sealed class MainForm : Form
         }
         else
         {
-            var nowEpgTime = GetCurrentEpgTime();
-            var isInProgress = adjustedStartUtc <= nowEpgTime && adjustedEndUtc > nowEpgTime;
+            var isInProgress = startUtc <= DateTime.UtcNow && endUtc > DateTime.UtcNow;
             var recordText = isInProgress ? "Optag fra nu" : "Optag udsendelse";
-            menu.Items.Add(recordText, null, (_, _) => ScheduleEpgRecording(channel, entry, adjustedStartUtc, adjustedEndUtc, recordingKey));
+            menu.Items.Add(recordText, null, (_, _) => ScheduleEpgRecording(channel, entry, startUtc, endUtc, recordingKey));
         }
         return menu;
     }
@@ -4127,11 +4125,13 @@ public sealed class MainForm : Form
         public string? Title { get; set; }
     }
 
-    private sealed class EpgDialogListItem(EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc)
+    private sealed class EpgDialogListItem(EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, DateTime startUtc, DateTime endUtc)
     {
         public EpgEntry Entry { get; } = entry;
         public DateTime AdjustedStartUtc { get; } = adjustedStartUtc;
         public DateTime AdjustedEndUtc { get; } = adjustedEndUtc;
+        public DateTime StartUtc { get; } = startUtc;
+        public DateTime EndUtc { get; } = endUtc;
         public override string ToString() => $"{AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
