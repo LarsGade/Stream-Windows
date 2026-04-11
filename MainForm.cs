@@ -91,7 +91,8 @@ public sealed class MainForm : Form
     private readonly VScrollBar _epgVerticalScroll = new();
     private readonly Button _epgBackButton = new();
     private readonly Button _epgForwardButton = new();
-    private readonly TrackBar _epgZoomSlider = new();
+    private readonly Button _epgZoomOutButton = new();
+    private readonly Button _epgZoomInButton = new();
     private readonly Label _epgZoomLabel = new();
     private readonly Button _channelsBackButton = new();
     private readonly Button _seriesBackButton = new();
@@ -108,7 +109,6 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
-    private readonly System.Windows.Forms.Timer _epgZoomDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
     private readonly ToolTip _epgProgramToolTip = new();
 
@@ -199,9 +199,9 @@ public sealed class MainForm : Form
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesGridDragIndex = -1;
-    private int _epgPendingZoomValue = NormalEpgPixelsPerMinute;
     private bool _isBuildingEpgTimeline;
     private int _epgSmoothScrollTarget;
+    private int _epgZoomPercentIndex = 3;
     private readonly Label _developerLabel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
@@ -212,9 +212,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
-    private const int MinEpgPixelsPerMinute = 2;
-    private const int MaxEpgPixelsPerMinute = 16;
     private const int NormalEpgPixelsPerMinute = 8;
+    private static readonly int[] EpgZoomPercentSteps = [40, 60, 80, 100, 120, 140, 160];
 
     private enum BrowserMode
     {
@@ -573,12 +572,6 @@ public sealed class MainForm : Form
         _epgProgramToolTip.AutoPopDelay = 10000;
         _epgProgramToolTip.InitialDelay = 250;
         _epgProgramToolTip.ReshowDelay = 100;
-        _epgZoomDebounceTimer.Interval = 120;
-        _epgZoomDebounceTimer.Tick += (_, _) =>
-        {
-            _epgZoomDebounceTimer.Stop();
-            ApplyEpgZoom(_epgPendingZoomValue);
-        };
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
     }
@@ -1316,14 +1309,16 @@ public sealed class MainForm : Form
         _epgZoomLabel.AutoSize = true;
         _epgZoomLabel.TextAlign = ContentAlignment.MiddleRight;
         _epgZoomLabel.Dock = DockStyle.Fill;
-        _epgZoomSlider.Minimum = MinEpgPixelsPerMinute;
-        _epgZoomSlider.Maximum = MaxEpgPixelsPerMinute;
-        _epgZoomSlider.TickStyle = TickStyle.None;
-        _epgZoomSlider.AutoSize = false;
-        _epgZoomSlider.Width = 180;
-        _epgZoomSlider.Height = 28;
-        _epgZoomSlider.Value = Math.Max(_epgZoomSlider.Minimum, Math.Min(_epgZoomSlider.Maximum, NormalEpgPixelsPerMinute));
-        _epgZoomSlider.ValueChanged += (_, _) => QueueEpgZoom(_epgZoomSlider.Value);
+        _epgZoomOutButton.Text = "− %";
+        _epgZoomOutButton.Width = 46;
+        _epgZoomOutButton.Height = 28;
+        _epgZoomOutButton.TabStop = false;
+        _epgZoomOutButton.Click += (_, _) => StepEpgZoom(-1);
+        _epgZoomInButton.Text = "+ %";
+        _epgZoomInButton.Width = 46;
+        _epgZoomInButton.Height = 28;
+        _epgZoomInButton.TabStop = false;
+        _epgZoomInButton.Click += (_, _) => StepEpgZoom(1);
         var zoomButtons = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -1334,7 +1329,8 @@ public sealed class MainForm : Form
             Padding = new Padding(0)
         };
         zoomButtons.Controls.Add(_epgZoomLabel);
-        zoomButtons.Controls.Add(_epgZoomSlider);
+        zoomButtons.Controls.Add(_epgZoomOutButton);
+        zoomButtons.Controls.Add(_epgZoomInButton);
         footer.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
         footer.Controls.Add(zoomButtons, 1, 0);
 
@@ -2580,7 +2576,7 @@ public sealed class MainForm : Form
         const int rowHeight = 64;
         const int windowMinutes = 24 * 60;
         _epgRowHeight = rowHeight;
-        _epgPixelsPerMinute = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, _epgPixelsPerMinute));
+        _epgPixelsPerMinute = Math.Max(1, (int)Math.Round(NormalEpgPixelsPerMinute * (GetCurrentEpgZoomPercent() / 100d)));
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
         var nowEpgTime = GetCurrentEpgTime();
@@ -2944,32 +2940,23 @@ public sealed class MainForm : Form
         _favoritesSimpleDragIndex = -1;
     }
 
-    private void QueueEpgZoom(int zoomValue)
+    private int GetCurrentEpgZoomPercent()
     {
-        _epgPendingZoomValue = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, zoomValue));
-        _epgZoomDebounceTimer.Stop();
-        _epgZoomDebounceTimer.Start();
+        _epgZoomPercentIndex = Math.Max(0, Math.Min(EpgZoomPercentSteps.Length - 1, _epgZoomPercentIndex));
+        return EpgZoomPercentSteps[_epgZoomPercentIndex];
     }
 
-    private void ApplyEpgZoom(int zoomValue)
+    private void StepEpgZoom(int direction)
     {
-        var next = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, zoomValue));
-        if (next == _epgPixelsPerMinute)
+        var nextIndex = Math.Max(0, Math.Min(EpgZoomPercentSteps.Length - 1, _epgZoomPercentIndex + direction));
+        if (nextIndex == _epgZoomPercentIndex)
         {
             return;
         }
 
-        if (_isBuildingEpgTimeline)
-        {
-            _epgPendingZoomValue = next;
-            _epgZoomDebounceTimer.Stop();
-            _epgZoomDebounceTimer.Start();
-            return;
-        }
-
-        _epgPixelsPerMinute = next;
+        _epgZoomPercentIndex = nextIndex;
         UpdateEpgZoomUi();
-        if (_epgEnabled)
+        if (_epgEnabled && !_isBuildingEpgTimeline)
         {
             BuildEpgTimeline();
         }
@@ -2977,12 +2964,10 @@ public sealed class MainForm : Form
 
     private void UpdateEpgZoomUi()
     {
-        var zoomName = _epgPixelsPerMinute == NormalEpgPixelsPerMinute ? "Normal" : $"{_epgPixelsPerMinute}x";
-        _epgZoomLabel.Text = $"Zoom: {zoomName}";
-        if (_epgZoomSlider.Value != _epgPixelsPerMinute)
-        {
-            _epgZoomSlider.Value = _epgPixelsPerMinute;
-        }
+        var zoomPercent = GetCurrentEpgZoomPercent();
+        _epgZoomLabel.Text = zoomPercent == 100 ? "Normal" : $"{zoomPercent}%";
+        _epgZoomOutButton.Enabled = _epgZoomPercentIndex > 0;
+        _epgZoomInButton.Enabled = _epgZoomPercentIndex < EpgZoomPercentSteps.Length - 1;
     }
 
     private async Task DownloadSelectedAsync()
