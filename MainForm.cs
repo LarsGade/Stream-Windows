@@ -91,6 +91,9 @@ public sealed class MainForm : Form
     private readonly VScrollBar _epgVerticalScroll = new();
     private readonly Button _epgBackButton = new();
     private readonly Button _epgForwardButton = new();
+    private readonly Button _epgZoomOutButton = new();
+    private readonly Button _epgZoomInButton = new();
+    private readonly Label _epgZoomLabel = new();
     private readonly Button _channelsBackButton = new();
     private readonly Button _seriesBackButton = new();
     private readonly Button _channelsPrevPageButton = new();
@@ -179,7 +182,7 @@ public sealed class MainForm : Form
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
-    private int _epgPixelsPerMinute = 2;
+    private int _epgPixelsPerMinute = 4;
     private int _epgRowHeight = 64;
     private int _epgVisibleRowCount;
     private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
@@ -193,6 +196,8 @@ public sealed class MainForm : Form
     private int _statusResetToken;
     private string _recordingsFolderPath;
     private PlaylistItem? _selectedFavoriteTimelineItem;
+    private int _favoritesSimpleDragIndex = -1;
+    private int _favoritesGridDragIndex = -1;
     private readonly Label _developerLabel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
@@ -203,6 +208,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
+    private const int MinEpgPixelsPerMinute = 2;
+    private const int MaxEpgPixelsPerMinute = 8;
 
     private enum BrowserMode
     {
@@ -636,6 +643,10 @@ public sealed class MainForm : Form
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.CellClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
+        _favoritesGrid.MouseMove += FavoritesGridMouseMove;
+        _favoritesGrid.DragOver += FavoritesGridDragOver;
+        _favoritesGrid.DragDrop += FavoritesGridDragDrop;
+        _favoritesGrid.AllowDrop = true;
 
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
         _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
@@ -679,18 +690,53 @@ public sealed class MainForm : Form
 
     private void FavoritesGridMouseDown(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Right)
-        {
-            return;
-        }
-
         var hit = _favoritesGrid.HitTest(e.X, e.Y);
         if (hit.RowIndex >= 0)
         {
             _favoritesGrid.ClearSelection();
             _favoritesGrid.Rows[hit.RowIndex].Selected = true;
             _favoritesGrid.CurrentCell = _favoritesGrid.Rows[hit.RowIndex].Cells[0];
+            if (e.Button == MouseButtons.Left)
+            {
+                _favoritesGridDragIndex = hit.RowIndex;
+            }
         }
+
+        if (e.Button != MouseButtons.Right)
+        {
+            return;
+        }
+    }
+
+    private void FavoritesGridMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || _favoritesGridDragIndex < 0 || _favoritesGridDragIndex >= _favorites.Count)
+        {
+            return;
+        }
+
+        _favoritesGrid.DoDragDrop(_favoritesGrid.Rows[_favoritesGridDragIndex], DragDropEffects.Move);
+    }
+
+    private void FavoritesGridDragOver(object? sender, DragEventArgs e)
+    {
+        e.Effect = e.Data?.GetDataPresent(typeof(DataGridViewRow)) == true
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+    }
+
+    private void FavoritesGridDragDrop(object? sender, DragEventArgs e)
+    {
+        if (_favoritesGridDragIndex < 0 || _favoritesGridDragIndex >= _favorites.Count)
+        {
+            return;
+        }
+
+        var client = _favoritesGrid.PointToClient(new Point(e.X, e.Y));
+        var hit = _favoritesGrid.HitTest(client.X, client.Y);
+        var targetIndex = hit.RowIndex < 0 ? _favorites.Count - 1 : hit.RowIndex;
+        MoveFavoriteToIndex(_favoritesGridDragIndex, targetIndex);
+        _favoritesGridDragIndex = -1;
     }
 
     private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
@@ -1158,9 +1204,10 @@ public sealed class MainForm : Form
     private TabPage CreateFavoritesTab()
     {
         var page = new TabPage("Favoritter");
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(6, 4, 6, 4) };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -1247,6 +1294,35 @@ public sealed class MainForm : Form
         epgBody.Controls.Add(_epgChannelsPanel, 0, 0);
         epgBody.Controls.Add(_epgTimelineScroll, 1, 0);
 
+        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(6, 0, 6, 4) };
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _epgZoomLabel.AutoSize = true;
+        _epgZoomLabel.TextAlign = ContentAlignment.MiddleRight;
+        _epgZoomLabel.Dock = DockStyle.Fill;
+        _epgZoomOutButton.Text = "Zoom -";
+        _epgZoomOutButton.AutoSize = true;
+        _epgZoomOutButton.TabStop = false;
+        _epgZoomOutButton.Click += (_, _) => ChangeEpgZoom(-1);
+        _epgZoomInButton.Text = "Zoom +";
+        _epgZoomInButton.AutoSize = true;
+        _epgZoomInButton.TabStop = false;
+        _epgZoomInButton.Click += (_, _) => ChangeEpgZoom(1);
+        var zoomButtons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Right,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        zoomButtons.Controls.Add(_epgZoomLabel);
+        zoomButtons.Controls.Add(_epgZoomOutButton);
+        zoomButtons.Controls.Add(_epgZoomInButton);
+        footer.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
+        footer.Controls.Add(zoomButtons, 1, 0);
+
         _favoritesEpgHost.Dock = DockStyle.Fill;
         _favoritesEpgHost.Controls.Clear();
         _favoritesEpgHost.Controls.Add(root);
@@ -1273,6 +1349,11 @@ public sealed class MainForm : Form
         {
             _selectedFavoriteTimelineItem = _favoritesSimpleList.SelectedItem as PlaylistItem;
         };
+        _favoritesSimpleList.MouseDown += FavoritesSimpleListMouseDown;
+        _favoritesSimpleList.MouseMove += FavoritesSimpleListMouseMove;
+        _favoritesSimpleList.DragOver += FavoritesSimpleListDragOver;
+        _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
+        _favoritesSimpleList.AllowDrop = true;
         _favoritesSimpleList.DoubleClick += async (_, _) => await PlaySelectedAsync();
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
 
@@ -1280,7 +1361,9 @@ public sealed class MainForm : Form
         page.Controls.Add(_favoritesEpgHost);
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(epgBody, 0, 1);
+        root.Controls.Add(footer, 0, 2);
         UpdateFavoritesViewMode();
+        UpdateEpgZoomUi();
 
         _clockTimer.Interval = 1000;
         _clockTimer.Tick += (_, _) =>
@@ -2235,7 +2318,25 @@ public sealed class MainForm : Form
             return;
         }
 
-        (_favorites[index], _favorites[newIndex]) = (_favorites[newIndex], _favorites[index]);
+        MoveFavoriteToIndex(index, newIndex);
+    }
+
+    private void MoveFavoriteToIndex(int sourceIndex, int targetIndex)
+    {
+        if (sourceIndex < 0 || sourceIndex >= _favorites.Count || targetIndex < 0 || targetIndex >= _favorites.Count || sourceIndex == targetIndex)
+        {
+            return;
+        }
+
+        var movingItem = _favorites[sourceIndex];
+        _favorites.RemoveAt(sourceIndex);
+        if (targetIndex > sourceIndex)
+        {
+            targetIndex--;
+        }
+
+        _favorites.Insert(targetIndex, movingItem);
+        _selectedFavoriteTimelineItem = movingItem;
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -2456,7 +2557,7 @@ public sealed class MainForm : Form
         const int rowHeight = 64;
         const int windowMinutes = 24 * 60;
         _epgRowHeight = rowHeight;
-        _epgPixelsPerMinute = 4;
+        _epgPixelsPerMinute = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, _epgPixelsPerMinute));
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
         var nowEpgTime = GetCurrentEpgTime();
@@ -2573,8 +2674,9 @@ public sealed class MainForm : Form
                 var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, entry.StartUtc, entry.EndUtc, recordingKey);
                 box.ContextMenuStrip = recordingMenu;
                 text.ContextMenuStrip = recordingMenu;
-                _epgProgramToolTip.SetToolTip(box, entry.Title);
-                _epgProgramToolTip.SetToolTip(text, entry.Title);
+                var tooltipText = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
+                _epgProgramToolTip.SetToolTip(box, tooltipText);
+                _epgProgramToolTip.SetToolTip(text, tooltipText);
                 box.Controls.Add(text);
                 if (_scheduledRecordings.ContainsKey(recordingKey))
                 {
@@ -2742,6 +2844,74 @@ public sealed class MainForm : Form
         var next = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value + delta));
         _epgVerticalScroll.Value = next;
         ApplyVerticalScroll();
+    }
+
+    private void FavoritesSimpleListMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        _favoritesSimpleDragIndex = _favoritesSimpleList.IndexFromPoint(e.Location);
+    }
+
+    private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favorites.Count)
+        {
+            return;
+        }
+
+        _favoritesSimpleList.DoDragDrop(_favorites[_favoritesSimpleDragIndex], DragDropEffects.Move);
+    }
+
+    private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
+    {
+        e.Effect = e.Data?.GetDataPresent(typeof(PlaylistItem)) == true
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+    }
+
+    private void FavoritesSimpleListDragDrop(object? sender, DragEventArgs e)
+    {
+        if (_favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favorites.Count)
+        {
+            return;
+        }
+
+        var clientPoint = _favoritesSimpleList.PointToClient(new Point(e.X, e.Y));
+        var targetIndex = _favoritesSimpleList.IndexFromPoint(clientPoint);
+        if (targetIndex < 0)
+        {
+            targetIndex = _favorites.Count - 1;
+        }
+
+        MoveFavoriteToIndex(_favoritesSimpleDragIndex, targetIndex);
+        _favoritesSimpleDragIndex = -1;
+    }
+
+    private void ChangeEpgZoom(int delta)
+    {
+        var next = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, _epgPixelsPerMinute + delta));
+        if (next == _epgPixelsPerMinute)
+        {
+            return;
+        }
+
+        _epgPixelsPerMinute = next;
+        UpdateEpgZoomUi();
+        if (_epgEnabled)
+        {
+            BuildEpgTimeline();
+        }
+    }
+
+    private void UpdateEpgZoomUi()
+    {
+        _epgZoomLabel.Text = $"Zoom: {_epgPixelsPerMinute}x";
+        _epgZoomOutButton.Enabled = _epgPixelsPerMinute > MinEpgPixelsPerMinute;
+        _epgZoomInButton.Enabled = _epgPixelsPerMinute < MaxEpgPixelsPerMinute;
     }
 
     private async Task DownloadSelectedAsync()
