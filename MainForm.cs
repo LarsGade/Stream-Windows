@@ -91,8 +91,7 @@ public sealed class MainForm : Form
     private readonly VScrollBar _epgVerticalScroll = new();
     private readonly Button _epgBackButton = new();
     private readonly Button _epgForwardButton = new();
-    private readonly Button _epgZoomOutButton = new();
-    private readonly Button _epgZoomInButton = new();
+    private readonly TrackBar _epgZoomSlider = new();
     private readonly Label _epgZoomLabel = new();
     private readonly Button _channelsBackButton = new();
     private readonly Button _seriesBackButton = new();
@@ -565,6 +564,9 @@ public sealed class MainForm : Form
         _epgRefreshTimer.Interval = 24 * 60 * 60 * 1000;
         _epgRefreshTimer.Tick += async (_, _) => await RefreshEpgAsync();
         _epgProgramToolTip.ShowAlways = true;
+        _epgProgramToolTip.AutoPopDelay = 10000;
+        _epgProgramToolTip.InitialDelay = 250;
+        _epgProgramToolTip.ReshowDelay = 100;
     }
 
     private void BuildTabs()
@@ -1300,14 +1302,14 @@ public sealed class MainForm : Form
         _epgZoomLabel.AutoSize = true;
         _epgZoomLabel.TextAlign = ContentAlignment.MiddleRight;
         _epgZoomLabel.Dock = DockStyle.Fill;
-        _epgZoomOutButton.Text = "Zoom -";
-        _epgZoomOutButton.AutoSize = true;
-        _epgZoomOutButton.TabStop = false;
-        _epgZoomOutButton.Click += (_, _) => ChangeEpgZoom(-1);
-        _epgZoomInButton.Text = "Zoom +";
-        _epgZoomInButton.AutoSize = true;
-        _epgZoomInButton.TabStop = false;
-        _epgZoomInButton.Click += (_, _) => ChangeEpgZoom(1);
+        _epgZoomSlider.Minimum = MinEpgPixelsPerMinute;
+        _epgZoomSlider.Maximum = MaxEpgPixelsPerMinute;
+        _epgZoomSlider.TickStyle = TickStyle.None;
+        _epgZoomSlider.AutoSize = false;
+        _epgZoomSlider.Width = 180;
+        _epgZoomSlider.Height = 28;
+        _epgZoomSlider.Value = Math.Max(_epgZoomSlider.Minimum, Math.Min(_epgZoomSlider.Maximum, _epgPixelsPerMinute));
+        _epgZoomSlider.ValueChanged += (_, _) => ChangeEpgZoom(_epgZoomSlider.Value);
         var zoomButtons = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -1318,8 +1320,7 @@ public sealed class MainForm : Form
             Padding = new Padding(0)
         };
         zoomButtons.Controls.Add(_epgZoomLabel);
-        zoomButtons.Controls.Add(_epgZoomOutButton);
-        zoomButtons.Controls.Add(_epgZoomInButton);
+        zoomButtons.Controls.Add(_epgZoomSlider);
         footer.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
         footer.Controls.Add(zoomButtons, 1, 0);
 
@@ -2653,14 +2654,14 @@ public sealed class MainForm : Form
                 }
 
                 var minutes = Math.Max(1, (int)Math.Round((clippedEnd - clippedStart).TotalMinutes));
-                var width = Math.Max(18, minutes * _epgPixelsPerMinute);
+                var width = Math.Max(1, minutes * _epgPixelsPerMinute);
                 var isCurrentProgram = adjustedStart <= nowEpgTime && adjustedEnd > nowEpgTime;
                 var box = new Panel
                 {
                     Width = width,
                     Height = rowHeight,
                     BorderStyle = BorderStyle.FixedSingle,
-                    Margin = new Padding(1),
+                    Margin = new Padding(0),
                     BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : Color.Transparent
                 };
                 var text = new Label
@@ -2677,6 +2678,10 @@ public sealed class MainForm : Form
                 var tooltipText = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
                 _epgProgramToolTip.SetToolTip(box, tooltipText);
                 _epgProgramToolTip.SetToolTip(text, tooltipText);
+                box.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
+                text.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, text, text.Width / 2, text.Height / 2, 6000);
+                box.MouseLeave += (_, _) => _epgProgramToolTip.Hide(box);
+                text.MouseLeave += (_, _) => _epgProgramToolTip.Hide(text);
                 box.Controls.Add(text);
                 if (_scheduledRecordings.ContainsKey(recordingKey))
                 {
@@ -2693,7 +2698,7 @@ public sealed class MainForm : Form
                     recordingDot.BringToFront();
                 }
                 rowHost.Controls.Add(box);
-                currentX += width + 2;
+                currentX += width;
             }
 
             if (currentX < axisWidth)
@@ -2891,9 +2896,9 @@ public sealed class MainForm : Form
         _favoritesSimpleDragIndex = -1;
     }
 
-    private void ChangeEpgZoom(int delta)
+    private void ChangeEpgZoom(int zoomValue)
     {
-        var next = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, _epgPixelsPerMinute + delta));
+        var next = Math.Max(MinEpgPixelsPerMinute, Math.Min(MaxEpgPixelsPerMinute, zoomValue));
         if (next == _epgPixelsPerMinute)
         {
             return;
@@ -2910,8 +2915,10 @@ public sealed class MainForm : Form
     private void UpdateEpgZoomUi()
     {
         _epgZoomLabel.Text = $"Zoom: {_epgPixelsPerMinute}x";
-        _epgZoomOutButton.Enabled = _epgPixelsPerMinute > MinEpgPixelsPerMinute;
-        _epgZoomInButton.Enabled = _epgPixelsPerMinute < MaxEpgPixelsPerMinute;
+        if (_epgZoomSlider.Value != _epgPixelsPerMinute)
+        {
+            _epgZoomSlider.Value = _epgPixelsPerMinute;
+        }
     }
 
     private async Task DownloadSelectedAsync()
