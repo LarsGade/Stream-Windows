@@ -94,6 +94,7 @@ public sealed class MainForm : Form
     private readonly Button _epgZoomOutButton = new();
     private readonly Button _epgZoomInButton = new();
     private readonly Label _epgZoomLabel = new();
+    private readonly Label _epgZoomStatusLabel = new();
     private readonly Button _channelsBackButton = new();
     private readonly Button _seriesBackButton = new();
     private readonly Button _channelsPrevPageButton = new();
@@ -200,6 +201,7 @@ public sealed class MainForm : Form
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesGridDragIndex = -1;
     private bool _isBuildingEpgTimeline;
+    private bool _isZoomUpdateInProgress;
     private int _epgSmoothScrollTarget;
     private int _epgZoomPercentIndex = 3;
     private readonly Label _developerLabel = new();
@@ -1309,12 +1311,12 @@ public sealed class MainForm : Form
         _epgZoomLabel.AutoSize = true;
         _epgZoomLabel.TextAlign = ContentAlignment.MiddleRight;
         _epgZoomLabel.Dock = DockStyle.Fill;
-        _epgZoomOutButton.Text = "− %";
+        _epgZoomOutButton.Text = "-";
         _epgZoomOutButton.Width = 46;
         _epgZoomOutButton.Height = 28;
         _epgZoomOutButton.TabStop = false;
         _epgZoomOutButton.Click += (_, _) => StepEpgZoom(-1);
-        _epgZoomInButton.Text = "+ %";
+        _epgZoomInButton.Text = "+";
         _epgZoomInButton.Width = 46;
         _epgZoomInButton.Height = 28;
         _epgZoomInButton.TabStop = false;
@@ -1331,7 +1333,9 @@ public sealed class MainForm : Form
         zoomButtons.Controls.Add(_epgZoomLabel);
         zoomButtons.Controls.Add(_epgZoomOutButton);
         zoomButtons.Controls.Add(_epgZoomInButton);
-        footer.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 0);
+        _epgZoomStatusLabel.Dock = DockStyle.Fill;
+        _epgZoomStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+        footer.Controls.Add(_epgZoomStatusLabel, 0, 0);
         footer.Controls.Add(zoomButtons, 1, 0);
 
         _favoritesEpgHost.Dock = DockStyle.Fill;
@@ -2741,6 +2745,11 @@ public sealed class MainForm : Form
         finally
         {
             _isBuildingEpgTimeline = false;
+            if (_isZoomUpdateInProgress)
+            {
+                _isZoomUpdateInProgress = false;
+                UpdateEpgZoomUi();
+            }
         }
     }
 
@@ -2948,6 +2957,11 @@ public sealed class MainForm : Form
 
     private void StepEpgZoom(int direction)
     {
+        if (_isZoomUpdateInProgress || _isBuildingEpgTimeline)
+        {
+            return;
+        }
+
         var nextIndex = Math.Max(0, Math.Min(EpgZoomPercentSteps.Length - 1, _epgZoomPercentIndex + direction));
         if (nextIndex == _epgZoomPercentIndex)
         {
@@ -2955,19 +2969,25 @@ public sealed class MainForm : Form
         }
 
         _epgZoomPercentIndex = nextIndex;
+        _isZoomUpdateInProgress = true;
         UpdateEpgZoomUi();
-        if (_epgEnabled && !_isBuildingEpgTimeline)
+        if (_epgEnabled)
         {
-            BuildEpgTimeline();
+            BeginInvokeIfReady(BuildEpgTimeline);
+            return;
         }
+
+        _isZoomUpdateInProgress = false;
+        UpdateEpgZoomUi();
     }
 
     private void UpdateEpgZoomUi()
     {
         var zoomPercent = GetCurrentEpgZoomPercent();
         _epgZoomLabel.Text = zoomPercent == 100 ? "Normal" : $"{zoomPercent}%";
-        _epgZoomOutButton.Enabled = _epgZoomPercentIndex > 0;
-        _epgZoomInButton.Enabled = _epgZoomPercentIndex < EpgZoomPercentSteps.Length - 1;
+        _epgZoomOutButton.Enabled = !_isZoomUpdateInProgress && _epgZoomPercentIndex > 0;
+        _epgZoomInButton.Enabled = !_isZoomUpdateInProgress && _epgZoomPercentIndex < EpgZoomPercentSteps.Length - 1;
+        _epgZoomStatusLabel.Text = _isZoomUpdateInProgress ? "Opdaterer EPG zoom..." : "Klar";
     }
 
     private async Task DownloadSelectedAsync()
