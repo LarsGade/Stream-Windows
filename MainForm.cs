@@ -203,7 +203,7 @@ public sealed class MainForm : Form
     private bool _isBuildingEpgTimeline;
     private bool _isZoomUpdateInProgress;
     private int _epgSmoothScrollTarget;
-    private int _epgZoomPercentIndex = 3;
+    private int _epgZoomPercentIndex = 1;
     private readonly Label _developerLabel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
@@ -215,7 +215,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private const int NormalEpgPixelsPerMinute = 8;
-    private static readonly int[] EpgZoomPercentSteps = [40, 60, 80, 100, 120, 140, 160];
+    private static readonly int[] EpgZoomPercentSteps = [40, 60, 80, 120, 140, 160];
 
     private enum BrowserMode
     {
@@ -1314,11 +1314,13 @@ public sealed class MainForm : Form
         _epgZoomOutButton.Text = "-";
         _epgZoomOutButton.Width = 46;
         _epgZoomOutButton.Height = 28;
+        _epgZoomOutButton.Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold);
         _epgZoomOutButton.TabStop = false;
         _epgZoomOutButton.Click += (_, _) => StepEpgZoom(-1);
         _epgZoomInButton.Text = "+";
         _epgZoomInButton.Width = 46;
         _epgZoomInButton.Height = 28;
+        _epgZoomInButton.Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold);
         _epgZoomInButton.TabStop = false;
         _epgZoomInButton.Click += (_, _) => StepEpgZoom(1);
         var zoomButtons = new FlowLayoutPanel
@@ -2973,7 +2975,14 @@ public sealed class MainForm : Form
         UpdateEpgZoomUi();
         if (_epgEnabled)
         {
-            BeginInvokeIfReady(BuildEpgTimeline);
+            if (IsHandleCreated && !IsDisposed)
+            {
+                BeginInvoke(BuildEpgTimeline);
+            }
+            else
+            {
+                BuildEpgTimeline();
+            }
             return;
         }
 
@@ -2984,7 +2993,7 @@ public sealed class MainForm : Form
     private void UpdateEpgZoomUi()
     {
         var zoomPercent = GetCurrentEpgZoomPercent();
-        _epgZoomLabel.Text = zoomPercent == 100 ? "Normal" : $"{zoomPercent}%";
+        _epgZoomLabel.Text = zoomPercent == 60 ? "Normal" : $"{zoomPercent}%";
         _epgZoomOutButton.Enabled = !_isZoomUpdateInProgress && _epgZoomPercentIndex > 0;
         _epgZoomInButton.Enabled = !_isZoomUpdateInProgress && _epgZoomPercentIndex < EpgZoomPercentSteps.Length - 1;
         _epgZoomStatusLabel.Text = _isZoomUpdateInProgress ? "Opdaterer EPG zoom..." : "Klar";
