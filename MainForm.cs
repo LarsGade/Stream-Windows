@@ -190,6 +190,7 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
+    private PlaylistItem? _lastPlayedItemFromState;
     private string? _activeRendererName;
     private int _statusMessageToken;
     private int _statusResetToken;
@@ -338,9 +339,10 @@ public sealed class MainForm : Form
         ApplySearchFilter();
     }
 
-    protected override void OnShown(EventArgs e)
+    protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        var splashTask = ShowStartupSplashAsync();
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
         if (_searchBar is not null)
@@ -354,7 +356,53 @@ public sealed class MainForm : Form
         {
             _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             _statusLabel.Text = "Klar.";
+            _ = RefreshEpgAsync();
         }
+
+        await splashTask;
+
+        if (_lastPlayedItemFromState is not null)
+        {
+            await PlayItemAsync(_lastPlayedItemFromState);
+            _lastPlayedItemFromState = null;
+        }
+    }
+
+    private async Task ShowStartupSplashAsync()
+    {
+        using var splash = new Form
+        {
+            FormBorderStyle = FormBorderStyle.None,
+            StartPosition = FormStartPosition.Manual,
+            Bounds = Screen.FromControl(this).Bounds,
+            TopMost = true,
+            BackColor = Color.Black,
+            ShowInTaskbar = false
+        };
+
+        var title = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "IPTV Player",
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
+            ForeColor = Color.White
+        };
+        var subtitle = new Label
+        {
+            Dock = DockStyle.Bottom,
+            Height = 100,
+            Text = "Udviklet af Lars Gade",
+            TextAlign = ContentAlignment.TopCenter,
+            Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
+            ForeColor = Color.White
+        };
+
+        splash.Controls.Add(title);
+        splash.Controls.Add(subtitle);
+        splash.Show(this);
+        await Task.Delay(5000);
+        splash.Close();
     }
 
     private void SetStartupTab(string tabName)
@@ -2025,45 +2073,51 @@ public sealed class MainForm : Form
 
         try
         {
-            if (_activeLiveRecording is not null && !string.Equals(_activeLiveRecording.SourceUrl, playable.Url, StringComparison.OrdinalIgnoreCase))
-            {
-                await StopLiveRecordingAsync("Optagelse stoppet, fordi kanalen blev skiftet.", ensurePlayback: false);
-            }
-
-            using var media = CreatePlaybackMedia(playable.Url);
-            _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
-            _progressSlider.Visible = _isSeekableContent;
-            _progressLabel.Visible = _isSeekableContent;
-            _progressRow.Visible = _isSeekableContent;
-            _progressSlider.Value = 0;
-            _progressLabel.Text = "00:00 / 00:00";
-            if (_volumeSlider.Value <= 0)
-            {
-                _volumeSlider.Value = 80;
-            }
-            _mediaPlayer.Volume = _volumeSlider.Value;
-            _muteCheckBox.Checked = false;
-            _mediaPlayer.Mute = false;
-            var started = _mediaPlayer.Play(media);
-            if (!started)
-            {
-                await Task.Delay(180);
-                started = _mediaPlayer.Play(media);
-            }
-
-            if (!started)
-            {
-                throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
-            }
-            _currentPlayingItem = playable;
-            UpdateRecordingUi();
-            UpdatePlaybackControlVisibility();
-            RestorePlaybackStatus();
+            await PlayItemAsync(playable);
         }
         catch (Exception ex)
         {
             MessageBox.Show($"Afspilning fejlede.\n\n{ex.Message}");
         }
+    }
+
+    private async Task PlayItemAsync(PlaylistItem playable)
+    {
+        if (_activeLiveRecording is not null && !string.Equals(_activeLiveRecording.SourceUrl, playable.Url, StringComparison.OrdinalIgnoreCase))
+        {
+            await StopLiveRecordingAsync("Optagelse stoppet, fordi kanalen blev skiftet.", ensurePlayback: false);
+        }
+
+        using var media = CreatePlaybackMedia(playable.Url);
+        _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
+        _progressSlider.Visible = _isSeekableContent;
+        _progressLabel.Visible = _isSeekableContent;
+        _progressRow.Visible = _isSeekableContent;
+        _progressSlider.Value = 0;
+        _progressLabel.Text = "00:00 / 00:00";
+        if (_volumeSlider.Value <= 0)
+        {
+            _volumeSlider.Value = 80;
+        }
+        _mediaPlayer.Volume = _volumeSlider.Value;
+        _muteCheckBox.Checked = false;
+        _mediaPlayer.Mute = false;
+        var started = _mediaPlayer.Play(media);
+        if (!started)
+        {
+            await Task.Delay(180);
+            started = _mediaPlayer.Play(media);
+        }
+
+        if (!started)
+        {
+            throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
+        }
+        _currentPlayingItem = playable;
+        UpdateRecordingUi();
+        UpdatePlaybackControlVisibility();
+        RestorePlaybackStatus();
+        SaveState();
     }
 
     private void AddSelectedToFavorites()
@@ -4212,6 +4266,7 @@ public sealed class MainForm : Form
             }
 
             _epgLoadedFromUrl = state.CachedEpgLoadedFromUrl;
+            _lastPlayedItemFromState = state.LastPlayedItem;
         }
         catch
         {
@@ -4257,6 +4312,7 @@ public sealed class MainForm : Form
                 CachedChannels = _allChannels.ToList(),
                 CachedMovies = _allMovies.ToList(),
                 CachedSeries = _allSeries.ToList(),
+                LastPlayedItem = _currentPlayingItem,
                 CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
                 CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
                     pair => pair.Key,
@@ -4420,6 +4476,7 @@ public sealed class MainForm : Form
         public List<PlaylistItem>? CachedChannels { get; set; }
         public List<PlaylistItem>? CachedMovies { get; set; }
         public List<PlaylistItem>? CachedSeries { get; set; }
+        public PlaylistItem? LastPlayedItem { get; set; }
         public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
         public bool CachedEpgLoadedFromUrl { get; set; }
     }
