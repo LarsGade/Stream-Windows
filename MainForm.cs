@@ -28,7 +28,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistDailyButton = new("Refresh hver 24 timer");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("Refresh EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
-    private readonly ToolStripMenuItem _refreshEpgDailyButton = new("Refresh hver 24 timer");
+    private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
@@ -108,7 +108,6 @@ public sealed class MainForm : Form
     private readonly Label _seriesPageLabel = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
-    private readonly System.Windows.Forms.Timer _epgRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
     private readonly ToolTip _epgProgramToolTip = new();
@@ -377,7 +376,10 @@ public sealed class MainForm : Form
         {
             _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             _statusLabel.Text = "Klar.";
-            _ = RefreshEpgAsync();
+            if (_refreshEpgOnStartupButton.Checked)
+            {
+                _ = RefreshEpgAsync();
+            }
         }
 
         if (_lastPlayedItemFromState is not null)
@@ -548,10 +550,10 @@ public sealed class MainForm : Form
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistDailyButton);
 
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
-        _refreshEpgDailyButton.CheckOnClick = true;
-        _refreshEpgDailyButton.CheckedChanged += (_, _) => _epgRefreshTimer.Enabled = _refreshEpgDailyButton.Checked;
+        _refreshEpgOnStartupButton.CheckOnClick = true;
+        _refreshEpgOnStartupButton.Checked = true;
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
-        _refreshEpgMenu.DropDownItems.Add(_refreshEpgDailyButton);
+        _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
@@ -658,8 +660,6 @@ public sealed class MainForm : Form
 
         _playlistRefreshTimer.Interval = 24 * 60 * 60 * 1000;
         _playlistRefreshTimer.Tick += async (_, _) => await RefreshAsync();
-        _epgRefreshTimer.Interval = 24 * 60 * 60 * 1000;
-        _epgRefreshTimer.Tick += async (_, _) => await RefreshEpgAsync();
         _epgProgramToolTip.ShowAlways = true;
         _epgProgramToolTip.AutoPopDelay = 10000;
         _epgProgramToolTip.InitialDelay = 250;
@@ -4292,7 +4292,7 @@ public sealed class MainForm : Form
                 }
             }
             _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
-            _refreshEpgDailyButton.Checked = state.RefreshEpgEvery24Hours;
+            _refreshEpgOnStartupButton.Checked = state.RefreshEpgOnStartup;
             UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
             UpdateRecordingFolderMenuText();
@@ -4381,7 +4381,7 @@ public sealed class MainForm : Form
                 ShowSeriesTab = _showSeriesTab,
                 BufferSizePreset = _bufferSizePreset,
                 RefreshPlaylistEvery24Hours = _refreshPlaylistDailyButton.Checked,
-                RefreshEpgEvery24Hours = _refreshEpgDailyButton.Checked,
+                RefreshEpgOnStartup = _refreshEpgOnStartupButton.Checked,
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
                 StartupSplashImagePath = _startupSplashImagePath,
@@ -4556,7 +4556,7 @@ public sealed class MainForm : Form
         public bool ShowSeriesTab { get; set; } = true;
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
         public bool RefreshPlaylistEvery24Hours { get; set; }
-        public bool RefreshEpgEvery24Hours { get; set; }
+        public bool RefreshEpgOnStartup { get; set; } = true;
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public string? StartupSplashImagePath { get; set; }
