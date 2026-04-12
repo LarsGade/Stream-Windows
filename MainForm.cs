@@ -1304,6 +1304,7 @@ public sealed class MainForm : Form
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold);
+        _favoritesSimpleList.Cursor = Cursors.Hand;
         _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
         _favoritesSimpleList.MouseDown += (_, e) =>
         {
@@ -1329,6 +1330,23 @@ public sealed class MainForm : Form
         _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
         _favoritesSimpleList.AllowDrop = true;
         _favoritesSimpleList.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        _favoritesSimpleList.MouseClick += async (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            var index = _favoritesSimpleList.IndexFromPoint(e.Location);
+            if (index < 0)
+            {
+                return;
+            }
+
+            _favoritesSimpleList.SelectedIndex = index;
+            _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
+            await PlaySelectedAsync();
+        };
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
 
         page.Controls.Add(_favoritesSimpleHost);
@@ -2026,7 +2044,17 @@ public sealed class MainForm : Form
             _mediaPlayer.Volume = _volumeSlider.Value;
             _muteCheckBox.Checked = false;
             _mediaPlayer.Mute = false;
-            _mediaPlayer.Play(media);
+            var started = _mediaPlayer.Play(media);
+            if (!started)
+            {
+                await Task.Delay(180);
+                started = _mediaPlayer.Play(media);
+            }
+
+            if (!started)
+            {
+                throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
+            }
             _currentPlayingItem = playable;
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
@@ -3441,11 +3469,11 @@ public sealed class MainForm : Form
         }
 
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Stop cast", null, (_, _) => StopCasting());
+        menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
         menu.Show(_castButton, new Point(0, _castButton.Height));
     }
 
-    private void StopCasting()
+    private async Task StopCastingAsync()
     {
         var rendererName = _activeRendererName;
 
@@ -3462,6 +3490,27 @@ public sealed class MainForm : Form
         _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
             ? "Cast stoppet og Chromecast-forbindelse afbrudt."
             : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
+
+        if (!string.IsNullOrWhiteSpace(rendererName) && _currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        {
+            await ResumeLocalPlaybackFromCurrentItemAsync(rendererName);
+        }
+    }
+
+    private Task ResumeLocalPlaybackFromCurrentItemAsync(string rendererName)
+    {
+        try
+        {
+            using var media = CreatePlaybackMedia(_currentPlayingItem!.Url);
+            _mediaPlayer.Play(media);
+            _statusLabel.Text = $"Casting stoppet på {rendererName}. Afspiller nu lokalt i appen.";
+        }
+        catch (Exception ex)
+        {
+            _statusLabel.Text = $"Casting stoppet, men lokal afspilning fejlede: {ex.Message}";
+        }
+
+        return Task.CompletedTask;
     }
 
     private void ToggleSidebar()
