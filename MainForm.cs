@@ -52,6 +52,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupSplashMenu = new("Loadingskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis ved opstart");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
+    private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
@@ -394,34 +395,37 @@ public sealed class MainForm : Form
             ShowInTaskbar = false
         };
 
-        if (!string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath))
+        var hasCustomSplashImage = !string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath);
+        if (hasCustomSplashImage)
         {
             splash.BackgroundImage = Image.FromFile(_startupSplashImagePath);
             splash.BackgroundImageLayout = ImageLayout.Zoom;
         }
-
-        var title = new Label
+        else
         {
-            Dock = DockStyle.Fill,
-            Text = "IPTV Player",
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
-            ForeColor = Color.White,
-            BackColor = Color.Transparent
-        };
-        var subtitle = new Label
-        {
-            Dock = DockStyle.Bottom,
-            Height = 100,
-            Text = "Udviklet af Lars Gade",
-            TextAlign = ContentAlignment.TopCenter,
-            Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
-            ForeColor = Color.White,
-            BackColor = Color.Transparent
-        };
+            var title = new Label
+            {
+                Dock = DockStyle.Fill,
+                Text = "IPTV Player",
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
+                ForeColor = Color.White,
+                BackColor = Color.Transparent
+            };
+            var subtitle = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 100,
+                Text = "Udviklet af Lars Gade",
+                TextAlign = ContentAlignment.TopCenter,
+                Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
+                ForeColor = Color.White,
+                BackColor = Color.Transparent
+            };
 
-        splash.Controls.Add(title);
-        splash.Controls.Add(subtitle);
+            splash.Controls.Add(title);
+            splash.Controls.Add(subtitle);
+        }
         splash.Show();
         await Task.Delay(5000);
         splash.Close();
@@ -606,6 +610,8 @@ public sealed class MainForm : Form
             SaveState();
         };
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
+        _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
+        UpdateStartupSplashModeChecks();
 
         _startupTabMenu.DropDownItems.Add(_startupChannels);
         _startupTabMenu.DropDownItems.Add(_startupMovies);
@@ -613,6 +619,7 @@ public sealed class MainForm : Form
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
         _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
+        _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
 
         _menu.Items.Add(_activeListLabel);
 
@@ -3658,8 +3665,24 @@ public sealed class MainForm : Form
         }
 
         _startupSplashImagePath = dialog.FileName;
+        UpdateStartupSplashModeChecks();
         SaveState();
         _statusLabel.Text = "Billede til loadingskærm gemt.";
+    }
+
+    private void UseDefaultStartupSplash()
+    {
+        _startupSplashImagePath = null;
+        UpdateStartupSplashModeChecks();
+        SaveState();
+        _statusLabel.Text = "Standard loadingskærm valgt.";
+    }
+
+    private void UpdateStartupSplashModeChecks()
+    {
+        var useDefaultSplash = string.IsNullOrWhiteSpace(_startupSplashImagePath) || !File.Exists(_startupSplashImagePath);
+        _startupSplashUseDefaultButton.Checked = useDefaultSplash;
+        _startupSplashImageButton.Checked = !useDefaultSplash;
     }
 
     private void EditHiddenCategories()
@@ -4250,6 +4273,7 @@ public sealed class MainForm : Form
                 : state.RecordingsFolderPath;
             _showStartupSplash = state.ShowStartupSplash;
             _startupSplashImagePath = state.StartupSplashImagePath;
+            UpdateStartupSplashModeChecks();
             _hiddenCategoryIds.Clear();
             if (state.HiddenCategoryIds is not null)
             {
