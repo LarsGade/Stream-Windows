@@ -238,6 +238,7 @@ public sealed class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
         Height = 900;
+        WindowState = FormWindowState.Maximized;
         MinimumSize = new Size(1220, 760);
 
         Core.Initialize();
