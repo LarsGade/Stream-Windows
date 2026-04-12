@@ -410,7 +410,7 @@ public sealed class MainForm : Form
         if (hasCustomSplashImage)
         {
             splash.BackgroundImage = Image.FromFile(_startupSplashImagePath);
-            splash.BackgroundImageLayout = ImageLayout.Zoom;
+            splash.BackgroundImageLayout = ImageLayout.Stretch;
         }
         else
         {
