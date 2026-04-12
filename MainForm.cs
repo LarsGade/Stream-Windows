@@ -190,6 +190,7 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
+    private string? _activeRendererName;
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
@@ -3432,6 +3433,8 @@ public sealed class MainForm : Form
                 menu.Items.Add(pair.Key, null, (_, _) =>
                 {
                     _mediaPlayer.SetRenderer(pair.Value);
+                    _activeRendererName = pair.Key;
+                    _castButton.Text = $"Cast: {pair.Key}";
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
             }
@@ -3444,11 +3447,21 @@ public sealed class MainForm : Form
 
     private void StopCasting()
     {
+        var rendererName = _activeRendererName;
+
+        // Send stop while renderer is still attached to ensure Chromecast playback is terminated.
+        _mediaPlayer.Pause();
         _mediaPlayer.Stop();
         _mediaPlayer.SetRenderer(null);
+        _mediaPlayer.Stop();
+
+        _activeRendererName = null;
+        _castButton.Text = "Cast";
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
-        _statusLabel.Text = "Cast stoppet og Chromecast-forbindelse afbrudt.";
+        _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
+            ? "Cast stoppet og Chromecast-forbindelse afbrudt."
+            : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
     }
 
     private void ToggleSidebar()
