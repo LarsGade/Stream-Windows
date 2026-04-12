@@ -3450,6 +3450,15 @@ public sealed class MainForm : Form
     {
         var menu = new ContextMenuStrip();
 
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        {
+            menu.Items.Add($"Caster til: {_activeRendererName}", null, (_, _) => { }).Enabled = false;
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
+            menu.Show(_castButton, new Point(0, _castButton.Height));
+            return;
+        }
+
         if (_renderers.Count == 0)
         {
             menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
@@ -3462,7 +3471,7 @@ public sealed class MainForm : Form
                 {
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
-                    _castButton.Text = $"Cast: {pair.Key}";
+                    _castButton.Text = "Stop cast";
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
             }
@@ -3494,8 +3503,8 @@ public sealed class MainForm : Form
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
         _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
-            ? "Cast stoppet, og forbindelsen er afbrudt (også i Home-appen)."
-            : $"Cast stoppet på {rendererName}, og forbindelsen er afbrudt (også i Home-appen).";
+            ? "Cast stoppet og Chromecast-forbindelse afbrudt."
+            : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
 
         if (!string.IsNullOrWhiteSpace(rendererName) && _currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
