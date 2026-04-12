@@ -3463,7 +3463,7 @@ public sealed class MainForm : Form
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
                     _castButton.Text = $"Cast: {pair.Key}";
-                    _statusLabel.Text = $"Caster til: {pair.Key}";
+                    _statusLabel.Text = $"Caster til ({pair.Key})";
                 });
             }
         }
@@ -3479,8 +3479,11 @@ public sealed class MainForm : Form
 
         // Send stop while renderer is still attached to ensure Chromecast playback is terminated.
         _mediaPlayer.Pause();
+        await Task.Delay(120);
         _mediaPlayer.Stop();
+        await Task.Delay(120);
         _mediaPlayer.SetRenderer(null);
+        await Task.Delay(120);
         _mediaPlayer.Stop();
 
         _activeRendererName = null;
@@ -3999,7 +4002,9 @@ public sealed class MainForm : Form
     {
         if (_mediaPlayer.IsPlaying && _currentPlayingItem is not null)
         {
-            _statusLabel.Text = $"Afspiller: {_currentPlayingItem.Name}";
+            _statusLabel.Text = string.IsNullOrWhiteSpace(_activeRendererName)
+                ? $"Afspiller: {_currentPlayingItem.Name}"
+                : $"Caster til ({_activeRendererName})";
         }
     }
 
