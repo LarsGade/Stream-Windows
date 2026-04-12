@@ -3477,8 +3477,6 @@ public sealed class MainForm : Form
             }
         }
 
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
         menu.Show(_castButton, new Point(0, _castButton.Height));
     }
 
