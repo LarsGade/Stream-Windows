@@ -239,6 +239,7 @@ public sealed class MainForm : Form
         Width = 1440;
         Height = 900;
         WindowState = FormWindowState.Maximized;
+        Opacity = 0;
         MinimumSize = new Size(1220, 760);
 
         Core.Initialize();
@@ -361,6 +362,7 @@ public sealed class MainForm : Form
             Show();
             Activate();
         }
+        Opacity = 1;
 
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
