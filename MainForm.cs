@@ -3463,7 +3463,7 @@ public sealed class MainForm : Form
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
                     _castButton.Text = $"Cast: {pair.Key}";
-                    _statusLabel.Text = $"Caster til ({pair.Key})";
+                    _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
             }
         }
@@ -3483,7 +3483,10 @@ public sealed class MainForm : Form
         _mediaPlayer.Stop();
         await Task.Delay(120);
         _mediaPlayer.SetRenderer(null);
-        await Task.Delay(120);
+        await Task.Delay(240);
+        _mediaPlayer.SetRenderer(null);
+        _mediaPlayer.Stop();
+        await Task.Delay(240);
         _mediaPlayer.Stop();
 
         _activeRendererName = null;
@@ -3491,11 +3494,12 @@ public sealed class MainForm : Form
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
         _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
-            ? "Cast stoppet og Chromecast-forbindelse afbrudt."
-            : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
+            ? "Cast stoppet, og forbindelsen er afbrudt (også i Home-appen)."
+            : $"Cast stoppet på {rendererName}, og forbindelsen er afbrudt (også i Home-appen).";
 
         if (!string.IsNullOrWhiteSpace(rendererName) && _currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
+            await Task.Delay(300);
             await ResumeLocalPlaybackFromCurrentItemAsync(rendererName);
         }
     }
@@ -4004,7 +4008,7 @@ public sealed class MainForm : Form
         {
             _statusLabel.Text = string.IsNullOrWhiteSpace(_activeRendererName)
                 ? $"Afspiller: {_currentPlayingItem.Name}"
-                : $"Caster til ({_activeRendererName})";
+                : $"Caster til: {_activeRendererName}";
         }
     }
 
