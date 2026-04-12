@@ -49,6 +49,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
+    private readonly ToolStripMenuItem _startupSplashMenu = new("Loadingskærm");
+    private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis ved opstart");
+    private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
@@ -195,6 +198,9 @@ public sealed class MainForm : Form
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
+    private bool _showStartupSplash = true;
+    private string? _startupSplashImagePath;
+    private bool _startupFlowCompleted;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesGridDragIndex = -1;
@@ -342,7 +348,18 @@ public sealed class MainForm : Form
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        var splashTask = ShowStartupSplashAsync();
+        if (!_startupFlowCompleted)
+        {
+            Hide();
+            if (_showStartupSplash)
+            {
+                await ShowStartupSplashAsync();
+            }
+            _startupFlowCompleted = true;
+            Show();
+            Activate();
+        }
+
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
         if (_searchBar is not null)
@@ -359,8 +376,6 @@ public sealed class MainForm : Form
             _ = RefreshEpgAsync();
         }
 
-        await splashTask;
-
         if (_lastPlayedItemFromState is not null)
         {
             await PlayItemAsync(_lastPlayedItemFromState);
@@ -373,12 +388,17 @@ public sealed class MainForm : Form
         using var splash = new Form
         {
             FormBorderStyle = FormBorderStyle.None,
-            StartPosition = FormStartPosition.Manual,
-            Bounds = Screen.FromControl(this).Bounds,
-            TopMost = true,
+            StartPosition = FormStartPosition.CenterScreen,
+            Size = Size,
             BackColor = Color.Black,
             ShowInTaskbar = false
         };
+
+        if (!string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath))
+        {
+            splash.BackgroundImage = Image.FromFile(_startupSplashImagePath);
+            splash.BackgroundImageLayout = ImageLayout.Zoom;
+        }
 
         var title = new Label
         {
@@ -386,7 +406,8 @@ public sealed class MainForm : Form
             Text = "IPTV Player",
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
-            ForeColor = Color.White
+            ForeColor = Color.White,
+            BackColor = Color.Transparent
         };
         var subtitle = new Label
         {
@@ -395,12 +416,13 @@ public sealed class MainForm : Form
             Text = "Udviklet af Lars Gade",
             TextAlign = ContentAlignment.TopCenter,
             Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
-            ForeColor = Color.White
+            ForeColor = Color.White,
+            BackColor = Color.Transparent
         };
 
         splash.Controls.Add(title);
         splash.Controls.Add(subtitle);
-        splash.Show(this);
+        splash.Show();
         await Task.Delay(5000);
         splash.Close();
     }
@@ -576,11 +598,21 @@ public sealed class MainForm : Form
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
         _startupFavorites.Click += (_, _) => SetStartupTab("Favoritter");
+        _startupSplashEnabledButton.CheckOnClick = true;
+        _startupSplashEnabledButton.Checked = _showStartupSplash;
+        _startupSplashEnabledButton.CheckedChanged += (_, _) =>
+        {
+            _showStartupSplash = _startupSplashEnabledButton.Checked;
+            SaveState();
+        };
+        _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
 
         _startupTabMenu.DropDownItems.Add(_startupChannels);
         _startupTabMenu.DropDownItems.Add(_startupMovies);
         _startupTabMenu.DropDownItems.Add(_startupSeries);
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
+        _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
+        _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
 
         _menu.Items.Add(_activeListLabel);
 
@@ -601,6 +633,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_enableEpgButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
+        _settingsMenu.DropDownItems.Add(_startupSplashMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
 
@@ -3611,6 +3644,24 @@ public sealed class MainForm : Form
         _statusLabel.Text = $"Optagelsesmappe: {_recordingsFolderPath}";
     }
 
+    private void ChooseStartupSplashImage()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp",
+            Title = "Vælg billede til loadingskærm"
+        };
+
+        if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        _startupSplashImagePath = dialog.FileName;
+        SaveState();
+        _statusLabel.Text = "Billede til loadingskærm gemt.";
+    }
+
     private void EditHiddenCategories()
     {
         var categories = _allChannels
@@ -4197,6 +4248,8 @@ public sealed class MainForm : Form
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
                 ? _recordingsFolderPath
                 : state.RecordingsFolderPath;
+            _showStartupSplash = state.ShowStartupSplash;
+            _startupSplashImagePath = state.StartupSplashImagePath;
             _hiddenCategoryIds.Clear();
             if (state.HiddenCategoryIds is not null)
             {
@@ -4297,6 +4350,8 @@ public sealed class MainForm : Form
                 RefreshPlaylistEvery24Hours = _refreshPlaylistDailyButton.Checked,
                 RefreshEpgEvery24Hours = _refreshEpgDailyButton.Checked,
                 RecordingsFolderPath = _recordingsFolderPath,
+                ShowStartupSplash = _showStartupSplash,
+                StartupSplashImagePath = _startupSplashImagePath,
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
                 ActiveProfile = _activeProfile is null
                     ? null
@@ -4470,6 +4525,8 @@ public sealed class MainForm : Form
         public bool RefreshPlaylistEvery24Hours { get; set; }
         public bool RefreshEpgEvery24Hours { get; set; }
         public string? RecordingsFolderPath { get; set; }
+        public bool ShowStartupSplash { get; set; } = true;
+        public string? StartupSplashImagePath { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
