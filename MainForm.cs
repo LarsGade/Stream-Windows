@@ -134,6 +134,7 @@ public sealed class MainForm : Form
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
+    private readonly ToolTip _playlistItemToolTip = new();
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -208,6 +209,7 @@ public sealed class MainForm : Form
     private int _epgSmoothScrollTarget;
     private readonly Label _developerLabel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
+    private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
@@ -239,7 +241,7 @@ public sealed class MainForm : Form
         Height = 900;
         WindowState = FormWindowState.Maximized;
         Opacity = 0;
-        MinimumSize = new Size(1220, 760);
+        MinimumSize = new Size(980, 620);
 
         Core.Initialize();
         _libVlc = new LibVLC();
@@ -664,6 +666,10 @@ public sealed class MainForm : Form
         _epgProgramToolTip.AutoPopDelay = 10000;
         _epgProgramToolTip.InitialDelay = 250;
         _epgProgramToolTip.ReshowDelay = 100;
+        _playlistItemToolTip.ShowAlways = true;
+        _playlistItemToolTip.AutoPopDelay = 12000;
+        _playlistItemToolTip.InitialDelay = 300;
+        _playlistItemToolTip.ReshowDelay = 100;
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
     }
@@ -695,6 +701,8 @@ public sealed class MainForm : Form
         {
             list.Dock = DockStyle.Fill;
             list.Font = new Font(Font.FontFamily, 10);
+            list.MouseMove += PlaylistListMouseMove;
+            list.MouseLeave += PlaylistListMouseLeave;
         }
         foreach (var list in new[] { _moviesList })
         {
@@ -858,6 +866,52 @@ public sealed class MainForm : Form
         };
     }
 
+    private void PlaylistListMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (sender is not ListBox list)
+        {
+            return;
+        }
+
+        var index = list.IndexFromPoint(e.Location);
+        if (index < 0 || index >= list.Items.Count)
+        {
+            HidePlaylistItemTooltip(list);
+            return;
+        }
+
+        if (_hoveredListIndexes.TryGetValue(list, out var hoveredIndex) && hoveredIndex == index)
+        {
+            return;
+        }
+
+        _hoveredListIndexes[list] = index;
+        var title = list.Items[index]?.ToString() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            HidePlaylistItemTooltip(list);
+            return;
+        }
+
+        _playlistItemToolTip.Show(title, list, e.Location.X + 16, e.Location.Y + 18, 5000);
+    }
+
+    private void PlaylistListMouseLeave(object? sender, EventArgs e)
+    {
+        if (sender is not ListBox list)
+        {
+            return;
+        }
+
+        HidePlaylistItemTooltip(list);
+    }
+
+    private void HidePlaylistItemTooltip(ListBox list)
+    {
+        _hoveredListIndexes.Remove(list);
+        _playlistItemToolTip.Hide(list);
+    }
+
     private void BuildVideoPanel()
     {
         _videoHost.Dock = DockStyle.Fill;
@@ -891,9 +945,16 @@ public sealed class MainForm : Form
             var x = Math.Max(0, (controlsContainer.ClientSize.Width - controlsLayout.Width) / 2);
             var y = Math.Max(0, (controlsContainer.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
+            var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
+            var targetHeight = Math.Max(88, controlsLayout.Height + progressHeight + 16);
+            if (_playerControls.Height != targetHeight)
+            {
+                _playerControls.Height = targetHeight;
+            }
         }
         controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
         controlsContainer.Resize += (_, _) => CenterPlayerControls();
+        _progressRow.VisibleChanged += (_, _) => CenterPlayerControls();
 
         _subtitleButton.Text = "Undertekster";
         _subtitleButton.AutoSize = true;
@@ -1423,6 +1484,8 @@ public sealed class MainForm : Form
         };
         _favoritesSimpleList.MouseDown += FavoritesSimpleListMouseDown;
         _favoritesSimpleList.MouseMove += FavoritesSimpleListMouseMove;
+        _favoritesSimpleList.MouseMove += PlaylistListMouseMove;
+        _favoritesSimpleList.MouseLeave += PlaylistListMouseLeave;
         _favoritesSimpleList.DragOver += FavoritesSimpleListDragOver;
         _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
         _favoritesSimpleList.AllowDrop = true;
@@ -4529,6 +4592,7 @@ public sealed class MainForm : Form
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
             _epgProgramToolTip.Dispose();
+            _playlistItemToolTip.Dispose();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
