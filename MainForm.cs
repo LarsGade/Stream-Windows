@@ -25,7 +25,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
-    private readonly ToolStripMenuItem _refreshPlaylistDailyButton = new("Refresh hver 24 timer");
+    private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Refresh ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("Refresh EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
@@ -107,7 +107,6 @@ public sealed class MainForm : Form
     private readonly Button _seriesNextPageButton = new();
     private readonly Label _seriesPageLabel = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
-    private readonly System.Windows.Forms.Timer _playlistRefreshTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
     private readonly ToolTip _epgProgramToolTip = new();
@@ -128,6 +127,7 @@ public sealed class MainForm : Form
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
     private readonly TrackBar _volumeSlider = new();
+    private readonly Label _volumePercentLabel = new();
     private readonly CheckBox _muteCheckBox = new();
     private readonly TrackBar _progressSlider = new();
     private readonly Label _progressLabel = new();
@@ -378,6 +378,10 @@ public sealed class MainForm : Form
         {
             _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             _statusLabel.Text = "Klar.";
+            if (_refreshPlaylistOnStartupButton.Checked)
+            {
+                _ = RefreshAsync();
+            }
             if (_refreshEpgOnStartupButton.Checked)
             {
                 _ = RefreshEpgAsync();
@@ -546,10 +550,9 @@ public sealed class MainForm : Form
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
-        _refreshPlaylistDailyButton.CheckOnClick = true;
-        _refreshPlaylistDailyButton.CheckedChanged += (_, _) => _playlistRefreshTimer.Enabled = _refreshPlaylistDailyButton.Checked;
+        _refreshPlaylistOnStartupButton.CheckOnClick = true;
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistNowButton);
-        _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistDailyButton);
+        _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistOnStartupButton);
 
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
         _refreshEpgOnStartupButton.CheckOnClick = true;
@@ -660,8 +663,6 @@ public sealed class MainForm : Form
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
 
-        _playlistRefreshTimer.Interval = 24 * 60 * 60 * 1000;
-        _playlistRefreshTimer.Tick += async (_, _) => await RefreshAsync();
         _epgProgramToolTip.ShowAlways = true;
         _epgProgramToolTip.AutoPopDelay = 10000;
         _epgProgramToolTip.InitialDelay = 250;
@@ -992,6 +993,10 @@ public sealed class MainForm : Form
         _volumeSlider.Maximum = 100;
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.Value = Math.Max(0, Math.Min(100, _mediaPlayer.Volume));
+        _volumePercentLabel.AutoSize = true;
+        _volumePercentLabel.TextAlign = ContentAlignment.TopCenter;
+        _volumePercentLabel.Padding = new Padding(0, 2, 0, 0);
+        UpdateVolumePercentLabel();
         _volumeSlider.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
@@ -1001,6 +1006,7 @@ public sealed class MainForm : Form
 
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
             _mediaPlayer.Volume = _volumeSlider.Value;
+            UpdateVolumePercentLabel();
             if (_volumeSlider.Value > 0)
             {
                 _muteCheckBox.Checked = false;
@@ -1009,6 +1015,7 @@ public sealed class MainForm : Form
         _volumeSlider.Scroll += (_, _) =>
         {
             _mediaPlayer.Volume = _volumeSlider.Value;
+            UpdateVolumePercentLabel();
             if (_volumeSlider.Value > 0)
             {
                 _muteCheckBox.Checked = false;
@@ -1077,7 +1084,21 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        controlsLayout.Controls.Add(_volumeSlider);
+        var volumePanel = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0)
+        };
+        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumeSlider.Anchor = AnchorStyles.None;
+        _volumePercentLabel.Anchor = AnchorStyles.None;
+        volumePanel.Controls.Add(_volumeSlider, 0, 0);
+        volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
+        controlsLayout.Controls.Add(volumePanel);
         controlsLayout.Controls.Add(_muteCheckBox);
         controlsLayout.Controls.Add(_subtitleButton);
         controlsLayout.Controls.Add(_audioButton);
@@ -2210,6 +2231,7 @@ public sealed class MainForm : Form
         if (_volumeSlider.Value <= 0)
         {
             _volumeSlider.Value = 80;
+            UpdateVolumePercentLabel();
         }
         _mediaPlayer.Volume = _volumeSlider.Value;
         _muteCheckBox.Checked = false;
@@ -3552,11 +3574,17 @@ public sealed class MainForm : Form
 
     private static void SetTrackBarValueFromMousePosition(TrackBar slider, int mouseX)
     {
-        var width = Math.Max(1, slider.ClientSize.Width);
-        var clampedX = Math.Max(0, Math.Min(width, mouseX));
-        var ratio = clampedX / (double)width;
+        var width = Math.Max(2, slider.ClientSize.Width);
+        var maxX = width - 1;
+        var clampedX = Math.Max(0, Math.Min(maxX, mouseX));
+        var ratio = clampedX / (double)maxX;
         var value = slider.Minimum + (int)Math.Round((slider.Maximum - slider.Minimum) * ratio);
         slider.Value = Math.Max(slider.Minimum, Math.Min(slider.Maximum, value));
+    }
+
+    private void UpdateVolumePercentLabel()
+    {
+        _volumePercentLabel.Text = $"{_volumeSlider.Value}%";
     }
 
     private void SetupRendererDiscovery()
@@ -4354,7 +4382,7 @@ public sealed class MainForm : Form
                     _hiddenCategoryIds.Add(categoryId);
                 }
             }
-            _refreshPlaylistDailyButton.Checked = state.RefreshPlaylistEvery24Hours;
+            _refreshPlaylistOnStartupButton.Checked = state.RefreshPlaylistOnStartup ?? state.RefreshPlaylistEvery24Hours;
             _refreshEpgOnStartupButton.Checked = state.RefreshEpgOnStartup;
             UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
@@ -4443,7 +4471,8 @@ public sealed class MainForm : Form
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
                 BufferSizePreset = _bufferSizePreset,
-                RefreshPlaylistEvery24Hours = _refreshPlaylistDailyButton.Checked,
+                RefreshPlaylistOnStartup = _refreshPlaylistOnStartupButton.Checked,
+                RefreshPlaylistEvery24Hours = _refreshPlaylistOnStartupButton.Checked,
                 RefreshEpgOnStartup = _refreshEpgOnStartupButton.Checked,
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
@@ -4619,6 +4648,7 @@ public sealed class MainForm : Form
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
+        public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
         public bool RefreshEpgOnStartup { get; set; } = true;
         public string? RecordingsFolderPath { get; set; }
