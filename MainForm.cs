@@ -993,9 +993,11 @@ public sealed class MainForm : Form
         _volumeSlider.Maximum = 100;
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.Value = Math.Max(0, Math.Min(100, _mediaPlayer.Volume));
-        _volumePercentLabel.AutoSize = true;
-        _volumePercentLabel.TextAlign = ContentAlignment.TopCenter;
-        _volumePercentLabel.Padding = new Padding(0, 2, 0, 0);
+        _volumePercentLabel.AutoSize = false;
+        _volumePercentLabel.Width = _volumeSlider.Width;
+        _volumePercentLabel.Height = 18;
+        _volumePercentLabel.TextAlign = ContentAlignment.MiddleCenter;
+        _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
         UpdateVolumePercentLabel();
         _volumeSlider.MouseDown += (_, e) =>
         {
@@ -1084,20 +1086,18 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        var volumePanel = new TableLayoutPanel
+        var volumePanel = new FlowLayoutPanel
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1,
-            RowCount = 2,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
             Margin = new Padding(0)
         };
-        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _volumeSlider.Anchor = AnchorStyles.None;
         _volumePercentLabel.Anchor = AnchorStyles.None;
-        volumePanel.Controls.Add(_volumeSlider, 0, 0);
-        volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
+        volumePanel.Controls.Add(_volumeSlider);
+        volumePanel.Controls.Add(_volumePercentLabel);
         controlsLayout.Controls.Add(volumePanel);
         controlsLayout.Controls.Add(_muteCheckBox);
         controlsLayout.Controls.Add(_subtitleButton);
