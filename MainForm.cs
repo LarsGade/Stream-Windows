@@ -992,6 +992,7 @@ public sealed class MainForm : Form
         _volumeSlider.Minimum = 0;
         _volumeSlider.Maximum = 100;
         _volumeSlider.TickStyle = TickStyle.None;
+        _volumeSlider.TabStop = false;
         _volumeSlider.Value = Math.Max(0, Math.Min(100, _mediaPlayer.Volume));
         _volumePercentLabel.AutoSize = false;
         _volumePercentLabel.Width = _volumeSlider.Width;
@@ -1018,6 +1019,19 @@ public sealed class MainForm : Form
             ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
         };
         _volumeSlider.ValueChanged += (_, _) => UpdateVolumePercentLabel();
+        _volumeSlider.PreviewKeyDown += (_, e) => e.IsInputKey = false;
+        _volumeSlider.KeyDown += (_, e) =>
+        {
+            e.SuppressKeyPress = true;
+            e.Handled = true;
+        };
+        _volumeSlider.MouseWheel += (_, e) =>
+        {
+            if (e is HandledMouseEventArgs handled)
+            {
+                handled.Handled = true;
+            }
+        };
 
         _muteCheckBox.Text = "Mute";
         _muteCheckBox.AutoSize = true;
