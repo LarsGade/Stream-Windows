@@ -998,6 +998,8 @@ public sealed class MainForm : Form
         _volumePercentLabel.Height = 18;
         _volumePercentLabel.TextAlign = ContentAlignment.MiddleCenter;
         _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
+        _volumePercentLabel.ForeColor = Color.White;
+        _volumePercentLabel.BackColor = Color.Transparent;
         UpdateVolumePercentLabel();
         _volumeSlider.MouseDown += (_, e) =>
         {
@@ -1081,23 +1083,17 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         var volumePanel = new Panel
         {
+            Width = _volumeSlider.Width,
+            Height = _volumeSlider.Height + _volumePercentLabel.Height + 4,
             Margin = new Padding(0),
-            Padding = new Padding(0)
+            Padding = new Padding(0),
+            BackColor = Color.Transparent
         };
-        void LayoutVolumePanel()
-        {
-            var sliderHeight = Math.Max(_volumeSlider.Height, _volumeSlider.PreferredSize.Height);
-            _volumeSlider.Location = new Point(0, 0);
-            _volumeSlider.Size = new Size(_volumeSlider.Width, sliderHeight);
-            _volumePercentLabel.Location = new Point(0, sliderHeight + 2);
-            _volumePercentLabel.Width = _volumeSlider.Width;
-            volumePanel.Size = new Size(_volumeSlider.Width, sliderHeight + _volumePercentLabel.Height + 2);
-        }
-
-        _volumeSlider.SizeChanged += (_, _) => LayoutVolumePanel();
-        LayoutVolumePanel();
+        _volumeSlider.Dock = DockStyle.Top;
+        _volumePercentLabel.Dock = DockStyle.Bottom;
         volumePanel.Controls.Add(_volumeSlider);
         volumePanel.Controls.Add(_volumePercentLabel);
+        _volumePercentLabel.BringToFront();
         controlsLayout.Controls.Add(volumePanel);
         controlsLayout.Controls.Add(_muteCheckBox);
         controlsLayout.Controls.Add(_subtitleButton);
@@ -4545,7 +4541,12 @@ public sealed class MainForm : Form
                 continue;
             }
 
-            if (c is Button b)
+            if (ReferenceEquals(c, _volumePercentLabel))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = Color.White;
+            }
+            else if (c is Button b)
             {
                 b.UseVisualStyleBackColor = false;
                 b.FlatStyle = FlatStyle.Flat;
