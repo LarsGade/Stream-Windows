@@ -1007,26 +1007,19 @@ public sealed class MainForm : Form
             }
 
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
-            _mediaPlayer.Volume = _volumeSlider.Value;
             UpdateVolumePercentLabel();
-            if (_volumeSlider.Value > 0)
-            {
-                _muteCheckBox.Checked = false;
-            }
+            ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
         };
         _volumeSlider.Scroll += (_, _) =>
         {
-            _mediaPlayer.Volume = _volumeSlider.Value;
             UpdateVolumePercentLabel();
-            if (_volumeSlider.Value > 0)
-            {
-                _muteCheckBox.Checked = false;
-            }
+            ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
         };
 
         _muteCheckBox.Text = "Mute";
         _muteCheckBox.AutoSize = true;
-        _muteCheckBox.CheckedChanged += (_, _) => _mediaPlayer.Mute = _muteCheckBox.Checked;
+        _muteCheckBox.CheckedChanged += (_, _) => ApplyVolumeState();
+        ApplyVolumeState();
 
         _progressSlider.Width = 260;
         _progressSlider.Minimum = 0;
@@ -1086,16 +1079,14 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        var volumePanel = new FlowLayoutPanel
+        var volumePanel = new Panel
         {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Margin = new Padding(0)
+            Size = new Size(_volumeSlider.Width, _volumeSlider.Height + _volumePercentLabel.Height + 4),
+            Margin = new Padding(0),
+            Padding = new Padding(0)
         };
-        _volumeSlider.Anchor = AnchorStyles.None;
-        _volumePercentLabel.Anchor = AnchorStyles.None;
+        _volumeSlider.Location = new Point(0, 0);
+        _volumePercentLabel.Location = new Point(0, _volumeSlider.Height + 2);
         volumePanel.Controls.Add(_volumeSlider);
         volumePanel.Controls.Add(_volumePercentLabel);
         controlsLayout.Controls.Add(volumePanel);
@@ -2228,14 +2219,7 @@ public sealed class MainForm : Form
         _progressRow.Visible = _isSeekableContent;
         _progressSlider.Value = 0;
         _progressLabel.Text = "00:00 / 00:00";
-        if (_volumeSlider.Value <= 0)
-        {
-            _volumeSlider.Value = 80;
-            UpdateVolumePercentLabel();
-        }
-        _mediaPlayer.Volume = _volumeSlider.Value;
-        _muteCheckBox.Checked = false;
-        _mediaPlayer.Mute = false;
+        ApplyVolumeState();
         var started = _mediaPlayer.Play(media);
         if (!started)
         {
@@ -2247,6 +2231,7 @@ public sealed class MainForm : Form
         {
             throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
         }
+        BeginInvoke(() => ApplyVolumeState());
         _currentPlayingItem = playable;
         UpdateRecordingUi();
         UpdatePlaybackControlVisibility();
@@ -3585,6 +3570,18 @@ public sealed class MainForm : Form
     private void UpdateVolumePercentLabel()
     {
         _volumePercentLabel.Text = $"{_volumeSlider.Value}%";
+    }
+
+    private void ApplyVolumeState(bool unmuteWhenVolumeAboveZero = false)
+    {
+        if (unmuteWhenVolumeAboveZero && _volumeSlider.Value > 0 && _muteCheckBox.Checked)
+        {
+            _muteCheckBox.Checked = false;
+            return;
+        }
+
+        _mediaPlayer.Volume = _volumeSlider.Value;
+        _mediaPlayer.Mute = _muteCheckBox.Checked;
     }
 
     private void SetupRendererDiscovery()
