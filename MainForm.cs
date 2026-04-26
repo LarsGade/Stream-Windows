@@ -1017,6 +1017,7 @@ public sealed class MainForm : Form
             UpdateVolumePercentLabel();
             ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
         };
+        _volumeSlider.ValueChanged += (_, _) => UpdateVolumePercentLabel();
 
         _muteCheckBox.Text = "Mute";
         _muteCheckBox.AutoSize = true;
@@ -1081,19 +1082,24 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
-        var volumePanel = new Panel
+        var volumePanel = new TableLayoutPanel
         {
-            Width = _volumeSlider.Width,
-            Height = _volumeSlider.Height + _volumePercentLabel.Height + 4,
+            ColumnCount = 1,
+            RowCount = 2,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = new Padding(0),
             Padding = new Padding(0),
             BackColor = Color.Transparent
         };
-        _volumeSlider.Dock = DockStyle.Top;
-        _volumePercentLabel.Dock = DockStyle.Bottom;
-        volumePanel.Controls.Add(_volumeSlider);
-        volumePanel.Controls.Add(_volumePercentLabel);
-        _volumePercentLabel.BringToFront();
+        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumeSlider.Dock = DockStyle.Fill;
+        _volumeSlider.Margin = new Padding(0);
+        _volumePercentLabel.Dock = DockStyle.Fill;
+        _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
+        volumePanel.Controls.Add(_volumeSlider, 0, 0);
+        volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
         controlsLayout.Controls.Add(volumePanel);
         controlsLayout.Controls.Add(_muteCheckBox);
         controlsLayout.Controls.Add(_subtitleButton);
