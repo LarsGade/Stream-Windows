@@ -989,6 +989,8 @@ public sealed class MainForm : Form
         _playPauseButton.AutoSize = true;
         _fullscreenButton.AutoSize = true;
         _volumeSlider.Width = 140;
+        _volumeSlider.AutoSize = false;
+        _volumeSlider.Height = 24;
         _volumeSlider.Minimum = 0;
         _volumeSlider.Maximum = 100;
         _volumeSlider.TickStyle = TickStyle.None;
@@ -1005,6 +1007,10 @@ public sealed class MainForm : Form
         _volumeSlider.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+            if (!IsTrackLineClick(_volumeSlider, e.Y))
             {
                 return;
             }
@@ -3605,6 +3611,13 @@ public sealed class MainForm : Form
         var ratio = clampedX / (double)maxX;
         var value = slider.Minimum + (int)Math.Round((slider.Maximum - slider.Minimum) * ratio);
         slider.Value = Math.Max(slider.Minimum, Math.Min(slider.Maximum, value));
+    }
+
+    private static bool IsTrackLineClick(TrackBar slider, int mouseY)
+    {
+        var centerY = slider.ClientSize.Height / 2;
+        const int tolerance = 6;
+        return Math.Abs(mouseY - centerY) <= tolerance;
     }
 
     private void UpdateVolumePercentLabel()
