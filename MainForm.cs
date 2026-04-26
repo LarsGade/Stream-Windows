@@ -380,7 +380,7 @@ public sealed class MainForm : Form
             _statusLabel.Text = "Klar.";
             if (_refreshPlaylistOnStartupButton.Checked)
             {
-                _ = RefreshAsync();
+                _ = RefreshAsync(silent: true);
             }
             if (_refreshEpgOnStartupButton.Checked)
             {
@@ -1081,12 +1081,21 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 8, 0, 0) });
         var volumePanel = new Panel
         {
-            Size = new Size(_volumeSlider.Width, _volumeSlider.Height + _volumePercentLabel.Height + 4),
             Margin = new Padding(0),
             Padding = new Padding(0)
         };
-        _volumeSlider.Location = new Point(0, 0);
-        _volumePercentLabel.Location = new Point(0, _volumeSlider.Height + 2);
+        void LayoutVolumePanel()
+        {
+            var sliderHeight = Math.Max(_volumeSlider.Height, _volumeSlider.PreferredSize.Height);
+            _volumeSlider.Location = new Point(0, 0);
+            _volumeSlider.Size = new Size(_volumeSlider.Width, sliderHeight);
+            _volumePercentLabel.Location = new Point(0, sliderHeight + 2);
+            _volumePercentLabel.Width = _volumeSlider.Width;
+            volumePanel.Size = new Size(_volumeSlider.Width, sliderHeight + _volumePercentLabel.Height + 2);
+        }
+
+        _volumeSlider.SizeChanged += (_, _) => LayoutVolumePanel();
+        LayoutVolumePanel();
         volumePanel.Controls.Add(_volumeSlider);
         volumePanel.Controls.Add(_volumePercentLabel);
         controlsLayout.Controls.Add(volumePanel);
@@ -1613,18 +1622,24 @@ public sealed class MainForm : Form
         SaveState();
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(bool silent = false)
     {
         if (_activeProfile is null)
         {
-            MessageBox.Show("Tilføj credentials først.");
+            if (!silent)
+            {
+                MessageBox.Show("Tilføj credentials først.");
+            }
             return;
         }
 
         try
         {
-            ToggleLoading(true);
-            _statusLabel.Text = "Henter kanaler, film og serier...";
+            if (!silent)
+            {
+                ToggleLoading(true);
+                _statusLabel.Text = "Henter kanaler, film og serier...";
+            }
 
             var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
             _allChannels.Clear();
@@ -1638,16 +1653,25 @@ public sealed class MainForm : Form
             ApplySearchFilter();
             await RefreshFavoritesGridAsync();
 
-            _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
+            if (!silent)
+            {
+                _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
+            }
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Kunne ikke hente data fra Xtream API.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            _statusLabel.Text = "Refresh fejlede.";
+            if (!silent)
+            {
+                MessageBox.Show($"Kunne ikke hente data fra Xtream API.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _statusLabel.Text = "Refresh fejlede.";
+            }
         }
         finally
         {
-            ToggleLoading(false);
+            if (!silent)
+            {
+                ToggleLoading(false);
+            }
         }
     }
 
