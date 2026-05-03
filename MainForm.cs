@@ -81,6 +81,8 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
     private readonly ContextMenuStrip _seriesContextMenu = new();
+    private readonly ToolStripMenuItem _toggleMovieFavoriteMenuItem = new("Tilføj til favoritter");
+    private readonly ToolStripMenuItem _toggleSeriesFavoriteMenuItem = new("Tilføj til favoritter");
     private readonly ContextMenuStrip _favoritesContextMenu = new();
     private readonly ContextMenuStrip _favoriteTimelineContextMenu = new();
     private readonly ToolStripMenuItem _toggleFavoriteMenuItem = new("Tilføj til favoritter");
@@ -767,12 +769,40 @@ public sealed class MainForm : Form
                 : "Tilføj til favoritter";
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
+        _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
         _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
+        _downloadContextMenu.Opening += (_, e) =>
+        {
+            if (_moviesList.SelectedItem is not PlaylistItem selectedMovie)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
+                ? "Fjern fra favoritter"
+                : "Tilføj til favoritter";
+        };
+
+        _toggleSeriesFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _seriesContextMenu.Items.Add(_toggleSeriesFavoriteMenuItem);
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
         _seriesContextMenu.Items.Add(_seriesDownloadMenuItem);
         _seriesContextMenu.Opening += (_, e) =>
         {
-            e.Cancel = !CanDownloadSelectedSeriesItem();
+            if (_seriesList.SelectedItem is not PlaylistItem selectedSeries)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            var canFavoriteSeries = CanFavoriteSelectedSeriesItem(selectedSeries);
+            _toggleSeriesFavoriteMenuItem.Enabled = canFavoriteSeries;
+            _toggleSeriesFavoriteMenuItem.Text = IsFavorite(selectedSeries)
+                ? "Fjern fra favoritter"
+                : "Tilføj til favoritter";
+            _seriesDownloadMenuItem.Enabled = CanDownloadSelectedSeriesItem();
         };
 
         AttachRightClickMenu(_channelsList, _channelContextMenu);
@@ -2385,6 +2415,12 @@ public sealed class MainForm : Form
         return _seriesList.SelectedItem is PlaylistItem selected
             && selected.ItemType == PlaylistItemType.Series
             && !string.IsNullOrWhiteSpace(selected.Url);
+    }
+
+    private bool CanFavoriteSelectedSeriesItem(PlaylistItem selected)
+    {
+        return selected.ItemType == PlaylistItemType.Series
+            && _seriesBrowserMode == BrowserMode.Root;
     }
 
     private bool CanShowSelectedFavoriteEpg()
