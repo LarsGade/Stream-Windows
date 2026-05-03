@@ -57,6 +57,10 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
+    private readonly ToolStripMenuItem _startupFavoritesSubTabMenu = new("Favoritter underfane");
+    private readonly ToolStripMenuItem _startupFavoritesChannels = new("Kanaler");
+    private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
+    private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
     private Control? _searchBar;
@@ -154,6 +158,8 @@ public sealed class MainForm : Form
     private bool _splitConfigured;
     private readonly string _stateFilePath;
     private string _startupTab = "Kanaler";
+    private string _favoritesSubTab = "Kanaler";
+    private string _startupFavoritesSubTab = "Kanaler";
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
@@ -171,6 +177,7 @@ public sealed class MainForm : Form
     private const int PageSize = 50;
     private bool _epgEnabled = true;
     private readonly Panel _favoritesSimpleHost = new();
+    private readonly TabControl _favoritesSubTabs = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
@@ -205,6 +212,8 @@ public sealed class MainForm : Form
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesGridDragIndex = -1;
+
+    private string ActiveFavoritesTab => _tabs.SelectedTab?.Text == "Favoritter" ? _favoritesSubTab : "Kanaler";
     private bool _isBuildingEpgTimeline;
     private int _epgSmoothScrollTarget;
     private readonly Label _developerLabel = new();
@@ -461,6 +470,16 @@ public sealed class MainForm : Form
         _startupMovies.Checked = _startupTab == "Film";
         _startupSeries.Checked = _startupTab == "Serier";
         _startupFavorites.Checked = _startupTab == "Favoritter";
+        _startupFavoritesChannels.Checked = _startupFavoritesSubTab == "Kanaler";
+        _startupFavoritesMovies.Checked = _startupFavoritesSubTab == "Film";
+        _startupFavoritesSeries.Checked = _startupFavoritesSubTab == "Serier";
+    }
+
+    private void SetStartupFavoritesSubTab(string tabName)
+    {
+        _startupFavoritesSubTab = tabName;
+        UpdateStartupTabChecks();
+        SaveState();
     }
 
     private void ApplyStartupTabSelection()
@@ -469,6 +488,18 @@ public sealed class MainForm : Form
         if (page is not null)
         {
             _tabs.SelectedTab = page;
+            if (_startupTab == "Favoritter")
+            {
+                _favoritesSubTab = _startupFavoritesSubTab;
+                foreach (TabPage favoritesPage in _favoritesSubTabs.TabPages)
+                {
+                    if (favoritesPage.Text == _favoritesSubTab)
+                    {
+                        _favoritesSubTabs.SelectedTab = favoritesPage;
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -618,6 +649,9 @@ public sealed class MainForm : Form
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
         _startupFavorites.Click += (_, _) => SetStartupTab("Favoritter");
+        _startupFavoritesChannels.Click += (_, _) => SetStartupFavoritesSubTab("Kanaler");
+        _startupFavoritesMovies.Click += (_, _) => SetStartupFavoritesSubTab("Film");
+        _startupFavoritesSeries.Click += (_, _) => SetStartupFavoritesSubTab("Serier");
         _startupSplashEnabledButton.CheckOnClick = true;
         _startupSplashEnabledButton.Checked = _showStartupSplash;
         _startupSplashEnabledButton.CheckedChanged += (_, _) =>
@@ -633,6 +667,9 @@ public sealed class MainForm : Form
         _startupTabMenu.DropDownItems.Add(_startupMovies);
         _startupTabMenu.DropDownItems.Add(_startupSeries);
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
+        _startupFavoritesSubTabMenu.DropDownItems.Add(_startupFavoritesChannels);
+        _startupFavoritesSubTabMenu.DropDownItems.Add(_startupFavoritesMovies);
+        _startupFavoritesSubTabMenu.DropDownItems.Add(_startupFavoritesSeries);
         _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
@@ -656,6 +693,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_enableEpgButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
+        _settingsMenu.DropDownItems.Add(_startupFavoritesSubTabMenu);
         _settingsMenu.DropDownItems.Add(_startupSplashMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
@@ -1409,6 +1447,18 @@ public sealed class MainForm : Form
     private TabPage CreateFavoritesTab()
     {
         var page = new TabPage("Favoritter");
+        _favoritesSubTabs.Dock = DockStyle.Top;
+        _favoritesSubTabs.Height = 34;
+        _favoritesSubTabs.TabPages.Clear();
+        _favoritesSubTabs.TabPages.Add("Kanaler", "Kanaler");
+        _favoritesSubTabs.TabPages.Add("Film", "Film");
+        _favoritesSubTabs.TabPages.Add("Serier", "Serier");
+        _favoritesSubTabs.SelectedIndexChanged += async (_, _) =>
+        {
+            _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
+            SaveState();
+            await RefreshFavoritesGridAsync();
+        };
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -1553,6 +1603,7 @@ public sealed class MainForm : Form
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
 
         page.Controls.Add(_favoritesSimpleHost);
+        page.Controls.Add(_favoritesSubTabs);
         page.Controls.Add(_favoritesEpgHost);
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(epgBody, 0, 1);
@@ -2204,7 +2255,7 @@ public sealed class MainForm : Form
             "Kanaler" => _channelsList.SelectedItem as PlaylistItem,
             "Film" => _moviesList.SelectedItem as PlaylistItem,
             "Serier" => _seriesList.SelectedItem as PlaylistItem,
-            "Favoritter" => _epgEnabled
+            "Favoritter" => _epgEnabled && ActiveFavoritesTab == "Kanaler"
                 ? _selectedFavoriteTimelineItem ?? _favoritesGrid.CurrentRow?.Tag as PlaylistItem
                 : _favoritesSimpleList.SelectedItem as PlaylistItem,
             _ => null
@@ -2634,9 +2685,10 @@ public sealed class MainForm : Form
     private async Task RefreshFavoritesGridAsync()
     {
         _favoritesGrid.Rows.Clear();
-        BindList(_favoritesSimpleList, _favorites);
+        var scopedFavorites = _favorites.Where(x => ActiveFavoritesTab switch { "Film" => x.ItemType == PlaylistItemType.Movie, "Serier" => x.ItemType == PlaylistItemType.Series, _ => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite }).ToList();
+        BindList(_favoritesSimpleList, scopedFavorites);
 
-        foreach (var item in _favorites)
+        foreach (var item in scopedFavorites)
         {
             var epg = string.Empty;
             if (_activeProfile is not null && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
@@ -4412,6 +4464,8 @@ public sealed class MainForm : Form
 
             _darkMode = true;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
+            _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
+            _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = state.EpgTimeOffsetHours ?? (GetCopenhagenUtcOffsetHours() + 1);
             _epgEnabled = state.EpgEnabled;
             _showChannelsTab = state.ShowChannelsTab;
@@ -4515,6 +4569,8 @@ public sealed class MainForm : Form
             {
                 DarkMode = _darkMode,
                 StartupTab = _startupTab,
+                StartupFavoritesSubTab = _startupFavoritesSubTab,
+                FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgEnabled = _epgEnabled,
                 ShowChannelsTab = _showChannelsTab,
@@ -4698,6 +4754,8 @@ public sealed class MainForm : Form
         public bool DarkMode { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
+        public string? StartupFavoritesSubTab { get; set; }
+        public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
