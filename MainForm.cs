@@ -464,6 +464,13 @@ public sealed class MainForm : Form
         SaveState();
     }
 
+    private void SetStartupFavoritesTab(string tabName)
+    {
+        _startupFavoritesTab = tabName;
+        UpdateStartupTabChecks();
+        SaveState();
+    }
+
     private void UpdateStartupTabChecks()
     {
         _startupChannels.Checked = _startupTab == "Kanaler";
@@ -481,10 +488,10 @@ public sealed class MainForm : Form
         if (page is not null)
         {
             _tabs.SelectedTab = page;
-        if (_startupTab == "Favoritter")
-        {
-            _favoritesTabs.SelectedTab = _favoritesTabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == _startupFavoritesTab) ?? _favoritesTabs.TabPages[0];
-        }
+            if (_startupTab == "Favoritter" && _favoritesTabs.TabPages.Count > 0)
+            {
+                _favoritesTabs.SelectedTab = _favoritesTabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == _startupFavoritesTab) ?? _favoritesTabs.TabPages[0];
+            }
         }
     }
 
@@ -1527,9 +1534,15 @@ public sealed class MainForm : Form
 
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesTabs.Dock = DockStyle.Fill;
-        _favoritesTabs.TabPages.Add("Kanaler").Controls.Add(_favoriteChannelsList);
-        _favoritesTabs.TabPages.Add("Film").Controls.Add(_favoriteMoviesList);
-        _favoritesTabs.TabPages.Add("Serier").Controls.Add(_favoriteSeriesList);
+        var favoriteChannelsTab = new TabPage("Kanaler");
+        var favoriteMoviesTab = new TabPage("Film");
+        var favoriteSeriesTab = new TabPage("Serier");
+        _favoritesTabs.TabPages.Add(favoriteChannelsTab);
+        _favoritesTabs.TabPages.Add(favoriteMoviesTab);
+        _favoritesTabs.TabPages.Add(favoriteSeriesTab);
+        favoriteChannelsTab.Controls.Add(_favoriteChannelsList);
+        favoriteMoviesTab.Controls.Add(_favoriteMoviesList);
+        favoriteSeriesTab.Controls.Add(_favoriteSeriesList);
         _favoriteChannelsList.Dock = DockStyle.Fill;
         _favoriteMoviesList.Dock = DockStyle.Fill;
         _favoriteSeriesList.Dock = DockStyle.Fill;
@@ -1538,7 +1551,7 @@ public sealed class MainForm : Form
         _favoritesTabs.SelectedIndexChanged += (_, _) => SaveState();
         _favoriteSeriesList.SelectedIndexChanged += async (_, _) => await LoadFavoriteSeriesEpisodesAsync();
         _favoriteSeriesEpisodesList.DoubleClick += async (_, _) => await PlayFavoriteSeriesEpisodeAsync();
-        _favoritesTabs.TabPages[2].Controls.Add(_favoriteSeriesEpisodesList);
+        favoriteSeriesTab.Controls.Add(_favoriteSeriesEpisodesList);
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold);
         _favoritesSimpleList.Cursor = Cursors.Hand;
