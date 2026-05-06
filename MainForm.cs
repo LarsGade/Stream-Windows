@@ -2605,6 +2605,7 @@ public sealed class MainForm : Form
         var searchLabel = new Label { Text = "Søg:", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
         var searchBox = new TextBox { Width = 360 };
         var dkUkOnlyCheckBox = new CheckBox { Text = "Kun DK/UK", AutoSize = true, Margin = new Padding(12, 6, 0, 0) };
+        var todayOnlyCheckBox = new CheckBox { Text = "Kun i dag", AutoSize = true, Margin = new Padding(12, 6, 0, 0) };
         var eventsList = new ListBox { Dock = DockStyle.Fill };
         var channelsList = new ListBox { Dock = DockStyle.Fill };
         var hintLabel = new Label { Dock = DockStyle.Fill, Height = 28, TextAlign = ContentAlignment.MiddleLeft };
@@ -2612,6 +2613,7 @@ public sealed class MainForm : Form
         searchRow.Controls.Add(searchLabel);
         searchRow.Controls.Add(searchBox);
         searchRow.Controls.Add(dkUkOnlyCheckBox);
+        searchRow.Controls.Add(todayOnlyCheckBox);
         root.Controls.Add(searchRow, 0, 0);
         root.Controls.Add(hintLabel, 0, 1);
         root.Controls.Add(eventsList, 0, 2);
@@ -2627,11 +2629,13 @@ public sealed class MainForm : Form
                     .Select(pair => pair.Key)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
                 : null;
+            var today = GetCurrentEpgTime().Date;
             return _epgEntriesByChannel
                 .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry }))
                 .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
                 .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
+                .Where(x => !todayOnlyCheckBox.Checked || x.Entry.StartUtc.AddHours(_epgTimeOffsetHours).Date == today)
                 .Where(x => x.Entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => $"{x.Entry.Title.Trim().ToUpperInvariant()}|{x.Entry.StartUtc:O}|{x.Entry.EndUtc:O}")
                 .Select(g =>
@@ -2699,6 +2703,7 @@ public sealed class MainForm : Form
 
         searchBox.TextChanged += (_, _) => RefreshEventMatches();
         dkUkOnlyCheckBox.CheckedChanged += (_, _) => RefreshEventMatches();
+        todayOnlyCheckBox.CheckedChanged += (_, _) => RefreshEventMatches();
         eventsList.SelectedIndexChanged += (_, _) => ShowChannelsForEvent(eventsList.SelectedItem as SportsEventSearchItem);
         channelsList.DoubleClick += async (_, _) =>
         {
