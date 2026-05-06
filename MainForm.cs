@@ -2582,7 +2582,7 @@ public sealed class MainForm : Form
 
         var channelByEpgId = _allChannels
             .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
-            .GroupBy(x => x.EpgChannelId!.Trim())
+            .GroupBy(x => x.EpgChannelId!.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
 
         using var dialog = new Form
