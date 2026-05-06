@@ -2602,14 +2602,16 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
 
         var searchRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        var searchLabel = new Label { Text = "Søg (fx Manchester):", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
+        var searchLabel = new Label { Text = "Søg:", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
         var searchBox = new TextBox { Width = 360 };
+        var dkUkOnlyCheckBox = new CheckBox { Text = "Kun DK/UK", AutoSize = true, Margin = new Padding(12, 6, 0, 0) };
         var eventsList = new ListBox { Dock = DockStyle.Fill };
         var channelsList = new ListBox { Dock = DockStyle.Fill };
         var hintLabel = new Label { Dock = DockStyle.Fill, Height = 28, TextAlign = ContentAlignment.MiddleLeft };
 
         searchRow.Controls.Add(searchLabel);
         searchRow.Controls.Add(searchBox);
+        searchRow.Controls.Add(dkUkOnlyCheckBox);
         root.Controls.Add(searchRow, 0, 0);
         root.Controls.Add(hintLabel, 0, 1);
         root.Controls.Add(eventsList, 0, 2);
@@ -2619,8 +2621,15 @@ public sealed class MainForm : Form
         List<SportsEventSearchItem> BuildEvents(string query)
         {
             var now = DateTime.UtcNow;
+            var allowedEpgIds = dkUkOnlyCheckBox.Checked
+                ? channelByEpgId
+                    .Where(pair => IsDkOrUkChannel(pair.Value))
+                    .Select(pair => pair.Key)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : null;
             return _epgEntriesByChannel
                 .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry }))
+                .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
                 .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
                 .Where(x => x.Entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -2672,6 +2681,7 @@ public sealed class MainForm : Form
                     && entry.EndUtc == selectedEvent.EndUtc))
                 .Select(pair => channelByEpgId.TryGetValue(pair.Key, out var item) ? item : null)
                 .Where(item => item is not null)
+                .Where(item => !dkUkOnlyCheckBox.Checked || IsDkOrUkChannel(item!))
                 .DistinctBy(item => item!.ItemId)
                 .Cast<PlaylistItem>()
                 .OrderBy(item => item.Name)
@@ -2688,6 +2698,7 @@ public sealed class MainForm : Form
         }
 
         searchBox.TextChanged += (_, _) => RefreshEventMatches();
+        dkUkOnlyCheckBox.CheckedChanged += (_, _) => RefreshEventMatches();
         eventsList.SelectedIndexChanged += (_, _) => ShowChannelsForEvent(eventsList.SelectedItem as SportsEventSearchItem);
         channelsList.DoubleClick += async (_, _) =>
         {
@@ -2709,6 +2720,20 @@ public sealed class MainForm : Form
 
         RefreshEventMatches();
         dialog.ShowDialog(this);
+    }
+
+    private static bool IsDkOrUkChannel(PlaylistItem item)
+    {
+        var text = $"{item.Name} {item.CategoryName}".ToLowerInvariant();
+        return text.Contains(" dk")
+            || text.Contains("danmark")
+            || text.Contains("denmark")
+            || text.Contains(" uk")
+            || text.Contains("united kingdom")
+            || text.Contains("england")
+            || text.Contains("brit")
+            || text.StartsWith("dk ")
+            || text.StartsWith("uk ");
     }
 
     private void RenameSelectedFavorite()
