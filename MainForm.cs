@@ -46,6 +46,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _enableEpgButton = new("Aktivér EPG");
+    private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -693,6 +694,8 @@ public sealed class MainForm : Form
         _hideMenu.DropDownItems.Add(_showSeriesTabButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(_enableEpgButton);
+        _sportsEventSearchButton.Click += async (_, _) => await ShowSportsEventSearchDialogAsync();
+        _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_startupFavoritesSubTabMenu);
@@ -2561,6 +2564,150 @@ public sealed class MainForm : Form
         }
 
         dialog.Controls.Add(list);
+        dialog.ShowDialog(this);
+    }
+
+    private async Task ShowSportsEventSearchDialogAsync()
+    {
+        if (!_epgLoadedFromUrl)
+        {
+            await EnsureEpgLoadedAsync();
+        }
+
+        if (_epgEntriesByChannel.Count == 0)
+        {
+            MessageBox.Show("Ingen EPG-data er tilgængelig. Opdater EPG først.");
+            return;
+        }
+
+        var channelById = _allChannels
+            .Where(x => !string.IsNullOrWhiteSpace(x.ItemId))
+            .GroupBy(x => x.ItemId)
+            .ToDictionary(x => x.Key, x => x.First());
+
+        using var dialog = new Form
+        {
+            Text = "Søg sportsbegivenhed",
+            Width = 980,
+            Height = 620,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = true
+        };
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, Padding = new Padding(10) };
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+
+        var searchRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        var searchLabel = new Label { Text = "Søg (fx Manchester):", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
+        var searchBox = new TextBox { Width = 360 };
+        var eventsList = new ListBox { Dock = DockStyle.Fill };
+        var channelsList = new ListBox { Dock = DockStyle.Fill };
+        var hintLabel = new Label { Dock = DockStyle.Fill, Height = 28, TextAlign = ContentAlignment.MiddleLeft };
+
+        searchRow.Controls.Add(searchLabel);
+        searchRow.Controls.Add(searchBox);
+        root.Controls.Add(searchRow, 0, 0);
+        root.Controls.Add(hintLabel, 0, 1);
+        root.Controls.Add(eventsList, 0, 2);
+        root.Controls.Add(channelsList, 0, 3);
+        dialog.Controls.Add(root);
+
+        List<SportsEventSearchItem> BuildEvents(string query)
+        {
+            var now = DateTime.UtcNow;
+            return _epgEntriesByChannel
+                .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry }))
+                .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
+                .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
+                .Where(x => x.Entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(x => $"{x.Entry.Title.Trim().ToUpperInvariant()}|{x.Entry.StartUtc:O}|{x.Entry.EndUtc:O}")
+                .Select(g =>
+                {
+                    var first = g.First().Entry;
+                    return new SportsEventSearchItem(first.Title.Trim(), first.StartUtc, first.EndUtc);
+                })
+                .OrderBy(x => x.StartUtc)
+                .Take(500)
+                .ToList();
+        }
+
+        void RefreshEventMatches()
+        {
+            eventsList.Items.Clear();
+            channelsList.Items.Clear();
+            var query = searchBox.Text.Trim();
+            if (query.Length < 2)
+            {
+                hintLabel.Text = "Skriv mindst 2 tegn for at søge.";
+                return;
+            }
+
+            var matches = BuildEvents(query);
+            foreach (var match in matches)
+            {
+                eventsList.Items.Add(match);
+            }
+
+            hintLabel.Text = matches.Count == 0
+                ? "Ingen sportsbegivenheder fundet."
+                : $"Vælg en begivenhed ({matches.Count} fundet).";
+        }
+
+        void ShowChannelsForEvent(SportsEventSearchItem? selectedEvent)
+        {
+            channelsList.Items.Clear();
+            if (selectedEvent is null)
+            {
+                return;
+            }
+
+            var channels = _epgEntriesByChannel
+                .Where(pair => pair.Value.Any(entry =>
+                    string.Equals(entry.Title.Trim(), selectedEvent.Title, StringComparison.OrdinalIgnoreCase)
+                    && entry.StartUtc == selectedEvent.StartUtc
+                    && entry.EndUtc == selectedEvent.EndUtc))
+                .Select(pair => channelById.TryGetValue(pair.Key, out var item) ? item : null)
+                .Where(item => item is not null)
+                .DistinctBy(item => item!.ItemId)
+                .Cast<PlaylistItem>()
+                .OrderBy(item => item.Name)
+                .ToList();
+
+            foreach (var channel in channels)
+            {
+                channelsList.Items.Add(channel);
+            }
+
+            hintLabel.Text = channels.Count == 0
+                ? "Ingen afspilbare kanaler fundet for begivenheden."
+                : "Dobbeltklik på en kanal for at afspille.";
+        }
+
+        searchBox.TextChanged += (_, _) => RefreshEventMatches();
+        eventsList.SelectedIndexChanged += (_, _) => ShowChannelsForEvent(eventsList.SelectedItem as SportsEventSearchItem);
+        channelsList.DoubleClick += async (_, _) =>
+        {
+            if (channelsList.SelectedItem is not PlaylistItem selectedChannel)
+            {
+                return;
+            }
+
+            try
+            {
+                await PlayItemAsync(selectedChannel);
+                dialog.Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Afspilning fejlede.\n\n{ex.Message}");
+            }
+        };
+
+        RefreshEventMatches();
         dialog.ShowDialog(this);
     }
 
@@ -4845,6 +4992,20 @@ public sealed class MainForm : Form
         public DateTime StartUtc { get; } = startUtc;
         public DateTime EndUtc { get; } = endUtc;
         public override string ToString() => $"{AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
+    }
+
+    private sealed class SportsEventSearchItem(string title, DateTime startUtc, DateTime endUtc)
+    {
+        public string Title { get; } = title;
+        public DateTime StartUtc { get; } = startUtc;
+        public DateTime EndUtc { get; } = endUtc;
+
+        public override string ToString()
+        {
+            var adjustedStart = StartUtc.AddHours(GetCopenhagenUtcOffsetHours() + 1);
+            var adjustedEnd = EndUtc.AddHours(GetCopenhagenUtcOffsetHours() + 1);
+            return $"{adjustedStart:dd-MM HH:mm}-{adjustedEnd:HH:mm}  {Title}";
+        }
     }
 
     private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title, int channelItemId)
