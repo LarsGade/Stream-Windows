@@ -2580,10 +2580,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var channelById = _allChannels
-            .Where(x => !string.IsNullOrWhiteSpace(x.ItemId))
-            .GroupBy(x => x.ItemId)
-            .ToDictionary(x => x.Key, x => x.First());
+        var channelByEpgId = _allChannels
+            .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
+            .GroupBy(x => x.EpgChannelId!.Trim())
+            .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
 
         using var dialog = new Form
         {
@@ -2670,7 +2670,7 @@ public sealed class MainForm : Form
                     string.Equals(entry.Title.Trim(), selectedEvent.Title, StringComparison.OrdinalIgnoreCase)
                     && entry.StartUtc == selectedEvent.StartUtc
                     && entry.EndUtc == selectedEvent.EndUtc))
-                .Select(pair => channelById.TryGetValue(pair.Key, out var item) ? item : null)
+                .Select(pair => channelByEpgId.TryGetValue(pair.Key, out var item) ? item : null)
                 .Where(item => item is not null)
                 .DistinctBy(item => item!.ItemId)
                 .Cast<PlaylistItem>()
