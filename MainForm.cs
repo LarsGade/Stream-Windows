@@ -215,6 +215,7 @@ public sealed class MainForm : Form
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesGridDragIndex = -1;
+    private string? _seriesSearchTermBeforeDrilldown;
 
     private string ActiveFavoritesTab => _tabs.SelectedTab?.Text == "Favoritter" ? _favoritesSubTab : "Kanaler";
     private bool _isBuildingEpgTimeline;
@@ -2049,6 +2050,7 @@ public sealed class MainForm : Form
     {
         if (_seriesBrowserMode == BrowserMode.Root && _seriesList.SelectedItem is PlaylistItem series)
         {
+            _seriesSearchTermBeforeDrilldown = (_frontSearchBox.Text ?? string.Empty).Trim();
             _activeSeriesItem = series;
             _activeSeriesSeason = null;
             _seriesBrowserMode = BrowserMode.Child;
@@ -2099,7 +2101,11 @@ public sealed class MainForm : Form
         _activeSeriesItem = null;
         _seriesEpisodesBySeason.Clear();
         _seriesPageIndex = 0;
-        RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+        var restoredSearchTerm = _seriesSearchTermBeforeDrilldown ?? string.Empty;
+        _seriesSearchTermBeforeDrilldown = null;
+        _searchDebounceTimer.Stop();
+        _frontSearchBox.Text = restoredSearchTerm;
+        RefreshSeriesBrowser(restoredSearchTerm);
     }
 
     private void ResetSeriesToRoot()
@@ -2109,6 +2115,7 @@ public sealed class MainForm : Form
         _activeSeriesSeason = null;
         _seriesEpisodesBySeason.Clear();
         _seriesPageIndex = 0;
+        _seriesSearchTermBeforeDrilldown = null;
         RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
