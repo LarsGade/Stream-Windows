@@ -22,6 +22,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Rediger playliste");
+    private readonly ToolStripMenuItem _testPopupButton = new("Test popup");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
@@ -391,6 +392,7 @@ public sealed class MainForm : Form
         {
             _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             _statusLabel.Text = "Klar.";
+            _ = CheckAndShowExpiryWarningAsync();
             if (_refreshPlaylistOnStartupButton.Checked)
             {
                 _ = RefreshAsync(silent: true);
@@ -581,8 +583,10 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.Fill;
 
         _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
+        _testPopupButton.Click += (_, _) => ShowSubscriptionExpiryPopup(DateTimeOffset.Now.AddDays(3));
         _deletePlaylistButton.Click += (_, _) => DeletePlaylist();
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
+        _credentialsButton.DropDownItems.Add(_testPopupButton);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
         _refreshPlaylistOnStartupButton.CheckOnClick = true;
@@ -1764,6 +1768,8 @@ public sealed class MainForm : Form
             {
                 _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
             }
+
+            await CheckAndShowExpiryWarningAsync();
         }
         catch (Exception ex)
         {
@@ -1782,6 +1788,81 @@ public sealed class MainForm : Form
         }
     }
 
+
+    private async Task CheckAndShowExpiryWarningAsync()
+    {
+        if (_activeProfile is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var expiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+            if (expiry.HasValue)
+            {
+                ShowSubscriptionExpiryPopup(expiry.Value);
+            }
+        }
+        catch
+        {
+            // Ignorer fejl ved opslag af udløbsdato.
+        }
+    }
+
+    private void ShowSubscriptionExpiryPopup(DateTimeOffset expiryDate)
+    {
+        var daysLeft = (int)Math.Ceiling((expiryDate.ToLocalTime().Date - DateTime.Now.Date).TotalDays);
+        if (daysLeft < 0 || daysLeft > 7)
+        {
+            return;
+        }
+
+        using var popup = new Form
+        {
+            Text = "Abonnement udløber snart",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            TopMost = true,
+            BackColor = Color.FromArgb(180, 0, 0),
+            ForeColor = Color.White,
+            Width = 500,
+            Height = 220
+        };
+
+        var message = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font(Font.FontFamily, 14, FontStyle.Bold),
+            Text = $"Dit TV-abonnement udløber om {daysLeft} dage."
+        };
+
+        var okButton = new Button
+        {
+            Text = "OK",
+            Width = 100,
+            Height = 36,
+            Anchor = AnchorStyles.None,
+            DialogResult = DialogResult.OK
+        };
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Padding = new Padding(16) };
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        layout.Controls.Add(message, 0, 0);
+
+        var buttonHost = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+        buttonHost.Controls.Add(okButton);
+        layout.Controls.Add(buttonHost, 0, 1);
+
+        popup.Controls.Add(layout);
+        popup.AcceptButton = okButton;
+        popup.ShowDialog(this);
+    }
     private async Task RefreshEpgAsync()
     {
         _epgCache.Clear();
