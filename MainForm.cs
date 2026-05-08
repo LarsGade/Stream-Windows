@@ -22,7 +22,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Rediger playliste");
-    private readonly ToolStripMenuItem _testPopupButton = new("Test popup");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
@@ -583,10 +582,8 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.Fill;
 
         _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
-        _testPopupButton.Click += (_, _) => ShowSubscriptionExpiryPopup(DateTimeOffset.Now.AddDays(3));
         _deletePlaylistButton.Click += (_, _) => DeletePlaylist();
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
-        _credentialsButton.DropDownItems.Add(_testPopupButton);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
         _refreshPlaylistOnStartupButton.CheckOnClick = true;
