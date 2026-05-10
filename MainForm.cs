@@ -2714,15 +2714,14 @@ public sealed class MainForm : Form
                     .Select(pair => pair.Key)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
                 : null;
-            var today = GetCurrentEpgTime().Date;
-            var startOfToday = today;
-            var endOfToday = today.AddDays(1).AddTicks(-1);
+            var epgNow = GetCurrentEpgTime();
+            var endOfTodayExclusive = epgNow.Date.AddDays(1);
             return _epgEntriesByChannel
                 .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry }))
                 .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
                 .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
-                .Where(x => !todayOnlyCheckBox.Checked || (x.Entry.StartUtc.AddHours(_epgTimeOffsetHours) >= startOfToday && x.Entry.StartUtc.AddHours(_epgTimeOffsetHours) <= endOfToday))
+                .Where(x => !todayOnlyCheckBox.Checked || (x.Entry.StartUtc.AddHours(_epgTimeOffsetHours) >= epgNow && x.Entry.StartUtc.AddHours(_epgTimeOffsetHours) < endOfTodayExclusive))
                 .Where(x => x.Entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => $"{x.Entry.Title.Trim().ToUpperInvariant()}|{x.Entry.StartUtc:O}|{x.Entry.EndUtc:O}")
                 .Select(g =>
@@ -5123,7 +5122,7 @@ public sealed class MainForm : Form
             var adjustedEnd = EndUtc.AddHours(GetCopenhagenUtcOffsetHours() + 1);
             var da = new System.Globalization.CultureInfo("da-DK");
             var monthShort = da.DateTimeFormat.GetAbbreviatedMonthName(adjustedStart.Month).ToLowerInvariant();
-            return $"{adjustedStart.Day}. {monthShort} kl. {adjustedStart:HH.mm} - {adjustedEnd:HH.mm}  {Title}";
+            return $"{adjustedStart.Day}. {monthShort} kl. {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}:  {Title}";
         }
     }
 
