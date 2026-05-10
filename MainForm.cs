@@ -2890,7 +2890,8 @@ public sealed class MainForm : Form
             return;
         }
 
-        MoveFavoriteToIndex(index, newIndex);
+        var targetIndex = delta > 0 ? Math.Min(_favorites.Count - 1, newIndex + 1) : newIndex;
+        MoveFavoriteToIndex(index, targetIndex);
     }
 
     private void MoveFavoriteToIndex(int sourceIndex, int targetIndex)
