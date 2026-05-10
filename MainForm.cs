@@ -2730,7 +2730,7 @@ public sealed class MainForm : Form
                 .Select(g =>
                 {
                     var first = g.First().Entry;
-                    return new SportsEventSearchItem(first.Title.Trim(), first.StartUtc, first.EndUtc);
+                    return new SportsEventSearchItem(first.Title.Trim(), first.StartUtc, first.EndUtc, first.StartUtc.AddHours(_epgTimeOffsetHours), first.EndUtc.AddHours(_epgTimeOffsetHours));
                 })
                 .OrderBy(x => x.StartUtc)
                 .Take(500)
@@ -5113,19 +5113,19 @@ public sealed class MainForm : Form
         public override string ToString() => $"{AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
-    private sealed class SportsEventSearchItem(string title, DateTime startUtc, DateTime endUtc)
+    private sealed class SportsEventSearchItem(string title, DateTime startUtc, DateTime endUtc, DateTime adjustedStart, DateTime adjustedEnd)
     {
         public string Title { get; } = title;
         public DateTime StartUtc { get; } = startUtc;
         public DateTime EndUtc { get; } = endUtc;
+        public DateTime AdjustedStart { get; } = adjustedStart;
+        public DateTime AdjustedEnd { get; } = adjustedEnd;
 
         public override string ToString()
         {
-            var adjustedStart = StartUtc.AddHours(GetCopenhagenUtcOffsetHours() + 1);
-            var adjustedEnd = EndUtc.AddHours(GetCopenhagenUtcOffsetHours() + 1);
             var da = new System.Globalization.CultureInfo("da-DK");
-            var monthShort = da.DateTimeFormat.GetAbbreviatedMonthName(adjustedStart.Month).ToLowerInvariant();
-            return $"{adjustedStart.Day}. {monthShort} kl. {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}:  {Title}";
+            var monthShort = da.DateTimeFormat.GetAbbreviatedMonthName(AdjustedStart.Month).ToLowerInvariant();
+            return $"{AdjustedStart.Day}. {monthShort} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm}:  {Title}";
         }
     }
 
