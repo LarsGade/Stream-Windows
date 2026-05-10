@@ -2715,13 +2715,16 @@ public sealed class MainForm : Form
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
                 : null;
             var epgNow = GetCurrentEpgTime();
-            var endOfTodayExclusive = epgNow.Date.AddDays(1);
+            var selectedDate = epgNow.Date;
+            var endOfSelectedWeekExclusive = selectedDate.AddDays(8);
             return _epgEntriesByChannel
                 .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry, AdjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours) }))
                 .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
                 .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
-                .Where(x => !todayOnlyCheckBox.Checked || (x.AdjustedStart >= epgNow && x.AdjustedStart < endOfTodayExclusive && x.AdjustedStart.TimeOfDay != TimeSpan.Zero))
+                .Where(x => todayOnlyCheckBox.Checked
+                    ? (x.AdjustedStart.Date == selectedDate && x.AdjustedStart.TimeOfDay != TimeSpan.Zero)
+                    : (x.AdjustedStart >= epgNow && x.AdjustedStart < endOfSelectedWeekExclusive))
                 .Where(x => x.Entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => $"{x.Entry.Title.Trim().ToUpperInvariant()}|{x.Entry.StartUtc:O}|{x.Entry.EndUtc:O}")
                 .Select(g =>
