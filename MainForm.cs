@@ -2717,11 +2717,11 @@ public sealed class MainForm : Form
             var epgNow = GetCurrentEpgTime();
             var endOfTodayExclusive = epgNow.Date.AddDays(1);
             return _epgEntriesByChannel
-                .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry }))
+                .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry, AdjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours) }))
                 .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
                 .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
-                .Where(x => !todayOnlyCheckBox.Checked || (x.Entry.StartUtc.AddHours(_epgTimeOffsetHours) >= epgNow && x.Entry.StartUtc.AddHours(_epgTimeOffsetHours) < endOfTodayExclusive))
+                .Where(x => !todayOnlyCheckBox.Checked || (x.AdjustedStart >= epgNow && x.AdjustedStart < endOfTodayExclusive && x.AdjustedStart.TimeOfDay != TimeSpan.Zero))
                 .Where(x => x.Entry.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => $"{x.Entry.Title.Trim().ToUpperInvariant()}|{x.Entry.StartUtc:O}|{x.Entry.EndUtc:O}")
                 .Select(g =>
