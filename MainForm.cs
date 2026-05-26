@@ -2804,7 +2804,7 @@ public sealed class MainForm : Form
 
         try
         {
-            using var client = new HttpClient();
+            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var xml = await client.GetStringAsync(epgUrl);
             var doc = XDocument.Parse(xml);
 

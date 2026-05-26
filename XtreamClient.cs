@@ -25,7 +25,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}";
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
@@ -47,7 +47,7 @@ public static class XtreamClient
     {
         var baseUrl = serverUrl.Trim().TrimEnd('/');
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
         var liveCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
         var movieCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
