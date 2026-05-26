@@ -1779,7 +1779,7 @@ public sealed class MainForm : Form
                 _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
             }
 
-            await CheckAndShowExpiryWarningAsync();
+            _ = CheckAndShowExpiryWarningAsync();
         }
         catch (Exception ex)
         {

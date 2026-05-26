@@ -54,15 +54,23 @@ public static class XtreamClient
 
         using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
-        var liveCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
-        var movieCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
-        var seriesCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+        var liveCategoriesTask = LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
+        var movieCategoriesTask = LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
+        var seriesCategoriesTask = LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+        await Task.WhenAll(liveCategoriesTask, movieCategoriesTask, seriesCategoriesTask);
+        var liveCategories = liveCategoriesTask.Result;
+        var movieCategories = movieCategoriesTask.Result;
+        var seriesCategories = seriesCategoriesTask.Result;
 
-        var live = await LoadLiveAsync(httpClient, baseUrl, username, password, liveCategories, cancellationToken);
+        var liveTask = LoadLiveAsync(httpClient, baseUrl, username, password, liveCategories, cancellationToken);
+        var moviesTask = LoadMoviesAsync(httpClient, baseUrl, username, password, movieCategories, cancellationToken);
+        var seriesTask = LoadSeriesAsync(httpClient, baseUrl, username, password, seriesCategories, cancellationToken);
+        await Task.WhenAll(liveTask, moviesTask, seriesTask);
+        var live = liveTask.Result;
         live = FilterByCategories(live, liveCategoryIds);
-        var movies = await LoadMoviesAsync(httpClient, baseUrl, username, password, movieCategories, cancellationToken);
+        var movies = moviesTask.Result;
         movies = FilterByCategories(movies, movieCategoryIds);
-        var series = await LoadSeriesAsync(httpClient, baseUrl, username, password, seriesCategories, cancellationToken);
+        var series = seriesTask.Result;
         series = FilterByCategories(series, seriesCategoryIds);
 
         return new XtreamCatalog(live, movies, series);
