@@ -609,7 +609,7 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.Fill;
 
         _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
-        _deletePlaylistButton.Click += (_, _) => DeletePlaylist();
+        _deletePlaylistButton.Click += async (_, _) => await DeletePlaylistAsync();
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
@@ -1728,7 +1728,7 @@ public sealed class MainForm : Form
         SaveState();
     }
 
-    private void DeletePlaylist()
+    private async Task DeletePlaylistAsync()
     {
         if (_activeProfile is null)
         {
@@ -1748,6 +1748,8 @@ public sealed class MainForm : Form
         {
             return;
         }
+
+        await StopPlaybackForDeletedPlaylistAsync();
 
         _activeProfile = null;
         _activeListLabel.Text = "Liste: (ingen)";
@@ -1773,6 +1775,24 @@ public sealed class MainForm : Form
         SaveState();
     }
 
+
+    private async Task StopPlaybackForDeletedPlaylistAsync()
+    {
+        if (_activeLiveRecording is not null)
+        {
+            await StopLiveRecordingAsync("Optagelse stoppet, fordi playlisten blev slettet.", ensurePlayback: false);
+        }
+
+        _mediaPlayer.Pause();
+        _mediaPlayer.Stop();
+        _mediaPlayer.SetRenderer(null);
+        _activeRendererName = null;
+        _playbackTimer.Stop();
+        _currentPlayingItem = null;
+        UpdatePlayPauseButtonText();
+        UpdatePlaybackPositionUi();
+        UpdateRecordingUi();
+    }
     private async Task RefreshAsync(bool silent = false)
     {
         if (_activeProfile is null)
