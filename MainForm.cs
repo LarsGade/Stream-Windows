@@ -429,7 +429,8 @@ public sealed class MainForm : Form
         var hasCustomSplashImage = !string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath);
         if (hasCustomSplashImage)
         {
-            splash.BackgroundImage = Image.FromFile(_startupSplashImagePath);
+            var splashImagePath = _startupSplashImagePath!;
+            splash.BackgroundImage = Image.FromFile(splashImagePath);
             splash.BackgroundImageLayout = ImageLayout.Stretch;
         }
         else
@@ -5061,7 +5062,7 @@ public sealed class MainForm : Form
         base.Dispose(disposing);
     }
 
-    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password, string epgUrl, List<string>? selectedLiveCategoryIds = null, List<string>? selectedMovieCategoryIds = null, List<string>? selectedSeriesCategoryIds = null)
+    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password, string epgUrl, IReadOnlyList<string>? selectedLiveCategoryIds = null, IReadOnlyList<string>? selectedMovieCategoryIds = null, IReadOnlyList<string>? selectedSeriesCategoryIds = null)
     {
         public string Name { get; } = name;
         public string ServerUrl { get; } = serverUrl;
