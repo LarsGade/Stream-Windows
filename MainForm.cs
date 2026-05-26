@@ -5250,8 +5250,8 @@ public sealed class MainForm : Form
             Text = "Playliste";
             Width = 980;
             Height = 760;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
@@ -5264,9 +5264,9 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 33.34f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
@@ -5284,10 +5284,13 @@ public sealed class MainForm : Form
             grid.Controls.Add(new Label { Text = "Kategorier", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 5);
             grid.Controls.Add(_loadCategoriesButton, 1, 5);
             grid.Controls.Add(new Label { Text = "Kanaler", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 6);
+            _liveCategories.Dock = DockStyle.Fill;
             grid.Controls.Add(_liveCategories, 1, 6);
             grid.Controls.Add(new Label { Text = "Film", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 7);
+            _movieCategories.Dock = DockStyle.Fill;
             grid.Controls.Add(_movieCategories, 1, 7);
             grid.Controls.Add(new Label { Text = "Serier", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 8);
+            _seriesCategories.Dock = DockStyle.Fill;
             grid.Controls.Add(_seriesCategories, 1, 8);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
