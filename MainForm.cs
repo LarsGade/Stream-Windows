@@ -1671,12 +1671,24 @@ public sealed class MainForm : Form
         }
 
         var dialog = new CredentialsDialog(_activeProfile, playlistExpiry);
+        dialog.LoadCategorySelectionRequested += async (_, args) =>
+        {
+            try
+            {
+                var categories = await XtreamClient.LoadCategoriesAsync(args.ServerUrl, args.Username, args.Password);
+                dialog.SetAvailableCategories(categories.Live, categories.Movies, categories.Series);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Kunne ikke hente kategorier.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        };
         if (dialog.ShowDialog() != DialogResult.OK)
         {
             return;
         }
 
-        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password, dialog.EpgUrl);
+        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password, dialog.EpgUrl, dialog.SelectedLiveCategoryIds, dialog.SelectedMovieCategoryIds, dialog.SelectedSeriesCategoryIds);
         _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
         _epgLoadedFromUrl = false;
         _epgEntriesByChannel.Clear();
@@ -1749,7 +1761,7 @@ public sealed class MainForm : Form
                 _statusLabel.Text = "Henter kanaler, film og serier...";
             }
 
-            var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+            var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, _activeProfile.SelectedLiveCategoryIds, _activeProfile.SelectedMovieCategoryIds, _activeProfile.SelectedSeriesCategoryIds);
             _allChannels.Clear();
             _allChannels.AddRange(catalog.LiveChannels);
             _allMovies.Clear();
@@ -4808,7 +4820,10 @@ public sealed class MainForm : Form
                     state.ActiveProfile.ServerUrl ?? string.Empty,
                     state.ActiveProfile.Username ?? string.Empty,
                     state.ActiveProfile.Password ?? string.Empty,
-                    state.ActiveProfile.EpgUrl ?? string.Empty);
+                    state.ActiveProfile.EpgUrl ?? string.Empty,
+                    state.ActiveProfile.SelectedLiveCategoryIds,
+                    state.ActiveProfile.SelectedMovieCategoryIds,
+                    state.ActiveProfile.SelectedSeriesCategoryIds);
                 _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             }
 
@@ -4895,7 +4910,10 @@ public sealed class MainForm : Form
                         ServerUrl = _activeProfile.ServerUrl,
                         Username = _activeProfile.Username,
                         Password = _activeProfile.Password,
-                        EpgUrl = _activeProfile.EpgUrl
+                        EpgUrl = _activeProfile.EpgUrl,
+                        SelectedLiveCategoryIds = _activeProfile.SelectedLiveCategoryIds,
+                        SelectedMovieCategoryIds = _activeProfile.SelectedMovieCategoryIds,
+                        SelectedSeriesCategoryIds = _activeProfile.SelectedSeriesCategoryIds
                     },
                 Favorites = _favorites,
                 CachedChannels = _allChannels.ToList(),
@@ -5043,13 +5061,16 @@ public sealed class MainForm : Form
         base.Dispose(disposing);
     }
 
-    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password, string epgUrl)
+    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password, string epgUrl, List<string>? selectedLiveCategoryIds = null, List<string>? selectedMovieCategoryIds = null, List<string>? selectedSeriesCategoryIds = null)
     {
         public string Name { get; } = name;
         public string ServerUrl { get; } = serverUrl;
         public string Username { get; } = username;
         public string Password { get; } = password;
         public string EpgUrl { get; } = epgUrl;
+        public List<string> SelectedLiveCategoryIds { get; } = selectedLiveCategoryIds?.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList() ?? [];
+        public List<string> SelectedMovieCategoryIds { get; } = selectedMovieCategoryIds?.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList() ?? [];
+        public List<string> SelectedSeriesCategoryIds { get; } = selectedSeriesCategoryIds?.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList() ?? [];
     }
 
     private sealed class AppState
@@ -5088,6 +5109,9 @@ public sealed class MainForm : Form
         public string? Username { get; set; }
         public string? Password { get; set; }
         public string? EpgUrl { get; set; }
+        public List<string>? SelectedLiveCategoryIds { get; set; }
+        public List<string>? SelectedMovieCategoryIds { get; set; }
+        public List<string>? SelectedSeriesCategoryIds { get; set; }
     }
 
     private sealed class EpgEntry(DateTime startUtc, DateTime endUtc, string title)
@@ -5202,24 +5226,35 @@ public sealed class MainForm : Form
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
         private readonly TextBox _epg = new();
+        private readonly CheckedListBox _liveCategories = new() { CheckOnClick = true, Height = 120 };
+        private readonly CheckedListBox _movieCategories = new() { CheckOnClick = true, Height = 120 };
+        private readonly CheckedListBox _seriesCategories = new() { CheckOnClick = true, Height = 120 };
+        private readonly Button _loadCategoriesButton = new() { Text = "Hent kategorier", Width = 130 };
+        private List<string> _selectedLiveCategoryIds = [];
+        private List<string> _selectedMovieCategoryIds = [];
+        private List<string> _selectedSeriesCategoryIds = [];
 
         public string ListName => _name.Text.Trim();
         public string ServerUrl => _server.Text.Trim();
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
         public string EpgUrl => _epg.Text.Trim();
+        public IReadOnlyList<string> SelectedLiveCategoryIds => ReadSelectedIds(_liveCategories, _selectedLiveCategoryIds);
+        public IReadOnlyList<string> SelectedMovieCategoryIds => ReadSelectedIds(_movieCategories, _selectedMovieCategoryIds);
+        public IReadOnlyList<string> SelectedSeriesCategoryIds => ReadSelectedIds(_seriesCategories, _selectedSeriesCategoryIds);
+        public event EventHandler<CategoryLoadRequestEventArgs>? LoadCategorySelectionRequested;
 
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
-            Width = 560;
-            Height = 420;
+            Width = 760;
+            Height = 720;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(10) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 11, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -5227,6 +5262,10 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
@@ -5241,13 +5280,21 @@ public sealed class MainForm : Form
             grid.Controls.Add(_pass, 1, 3);
             grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
             grid.Controls.Add(_epg, 1, 4);
+            grid.Controls.Add(new Label { Text = "Kategorier", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 5);
+            grid.Controls.Add(_loadCategoriesButton, 1, 5);
+            grid.Controls.Add(new Label { Text = "Kanaler", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 6);
+            grid.Controls.Add(_liveCategories, 1, 6);
+            grid.Controls.Add(new Label { Text = "Film", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 7);
+            grid.Controls.Add(_movieCategories, 1, 7);
+            grid.Controls.Add(new Label { Text = "Serier", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 8);
+            grid.Controls.Add(_seriesCategories, 1, 8);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
-            grid.Controls.Add(buttons, 1, 5);
+            grid.Controls.Add(buttons, 1, 9);
 
             var expiryText = playlistExpiry.HasValue
                 ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
@@ -5258,7 +5305,7 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            grid.Controls.Add(expiryLabel, 1, 6);
+            grid.Controls.Add(expiryLabel, 1, 10);
 
             Controls.Add(grid);
             AcceptButton = ok;
@@ -5271,7 +5318,62 @@ public sealed class MainForm : Form
                 _user.Text = existing.Username;
                 _pass.Text = existing.Password;
                 _epg.Text = existing.EpgUrl;
+                _selectedLiveCategoryIds = existing.SelectedLiveCategoryIds.ToList();
+                _selectedMovieCategoryIds = existing.SelectedMovieCategoryIds.ToList();
+                _selectedSeriesCategoryIds = existing.SelectedSeriesCategoryIds.ToList();
             }
+
+            _loadCategoriesButton.Click += async (_, _) =>
+            {
+                if (LoadCategorySelectionRequested is null)
+                {
+                    return;
+                }
+
+                _loadCategoriesButton.Enabled = false;
+                try
+                {
+                    LoadCategorySelectionRequested.Invoke(this, new CategoryLoadRequestEventArgs(ServerUrl, Username, Password));
+                }
+                finally
+                {
+                    _loadCategoriesButton.Enabled = true;
+                }
+            };
+        }
+
+        public void SetAvailableCategories(IReadOnlyList<XtreamCategory> live, IReadOnlyList<XtreamCategory> movies, IReadOnlyList<XtreamCategory> series)
+        {
+            PopulateCategoryList(_liveCategories, live, _selectedLiveCategoryIds);
+            PopulateCategoryList(_movieCategories, movies, _selectedMovieCategoryIds);
+            PopulateCategoryList(_seriesCategories, series, _selectedSeriesCategoryIds);
+        }
+
+        private static IReadOnlyList<string> ReadSelectedIds(CheckedListBox list, List<string> fallback)
+        {
+            if (list.Items.Count == 0)
+            {
+                return fallback;
+            }
+
+            return list.CheckedItems.OfType<CategoryListItem>().Select(x => x.Id).ToList();
+        }
+
+        private static void PopulateCategoryList(CheckedListBox list, IReadOnlyList<XtreamCategory> categories, List<string> selectedIds)
+        {
+            list.Items.Clear();
+            foreach (var category in categories)
+            {
+                var index = list.Items.Add(new CategoryListItem(category.Id, category.Name, 0));
+                list.SetItemChecked(index, selectedIds.Contains(category.Id));
+            }
+        }
+
+        public sealed class CategoryLoadRequestEventArgs(string serverUrl, string username, string password) : EventArgs
+        {
+            public string ServerUrl { get; } = serverUrl;
+            public string Username { get; } = username;
+            public string Password { get; } = password;
         }
     }
 }

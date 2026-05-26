@@ -14,6 +14,8 @@ public sealed record XtreamCatalog(
     IReadOnlyList<PlaylistItem> Movies,
     IReadOnlyList<PlaylistItem> Series);
 
+public sealed record XtreamCategory(string Id, string Name);
+
 public static class XtreamClient
 {
     public static async Task<DateTimeOffset?> GetPlaylistExpiryAsync(
@@ -25,7 +27,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}";
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
@@ -43,24 +45,63 @@ public static class XtreamClient
         string serverUrl,
         string username,
         string password,
+        IReadOnlyCollection<string>? liveCategoryIds = null,
+        IReadOnlyCollection<string>? movieCategoryIds = null,
+        IReadOnlyCollection<string>? seriesCategoryIds = null,
         CancellationToken cancellationToken = default)
     {
         var baseUrl = serverUrl.Trim().TrimEnd('/');
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
         var liveCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
         var movieCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
         var seriesCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
 
         var live = await LoadLiveAsync(httpClient, baseUrl, username, password, liveCategories, cancellationToken);
+        live = FilterByCategories(live, liveCategoryIds);
         var movies = await LoadMoviesAsync(httpClient, baseUrl, username, password, movieCategories, cancellationToken);
+        movies = FilterByCategories(movies, movieCategoryIds);
         var series = await LoadSeriesAsync(httpClient, baseUrl, username, password, seriesCategories, cancellationToken);
+        series = FilterByCategories(series, seriesCategoryIds);
 
         return new XtreamCatalog(live, movies, series);
     }
 
-    public static async Task<PlaylistItem?> ResolveFirstSeriesEpisodeAsync(
+    
+    public static async Task<(IReadOnlyList<XtreamCategory> Live, IReadOnlyList<XtreamCategory> Movies, IReadOnlyList<XtreamCategory> Series)> LoadCategoriesAsync(
+        string serverUrl,
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = serverUrl.Trim().TrimEnd('/');
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var live = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
+        var movies = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
+        var series = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+        return (ToCategories(live), ToCategories(movies), ToCategories(series));
+    }
+
+    private static IReadOnlyList<XtreamCategory> ToCategories(IReadOnlyDictionary<string, string> map)
+        => map.Select(x => new XtreamCategory(x.Key, x.Value)).OrderBy(x => x.Name).ToList();
+
+    private static IReadOnlyList<PlaylistItem> FilterByCategories(IReadOnlyList<PlaylistItem> items, IReadOnlyCollection<string>? allowedCategoryIds)
+    {
+        if (allowedCategoryIds is null || allowedCategoryIds.Count == 0)
+        {
+            return items;
+        }
+
+        var allowed = new HashSet<string>(allowedCategoryIds.Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (allowed.Count == 0)
+        {
+            return items;
+        }
+
+        return items.Where(x => !string.IsNullOrWhiteSpace(x.CategoryId) && allowed.Contains(x.CategoryId!)).ToList();
+    }
+public static async Task<PlaylistItem?> ResolveFirstSeriesEpisodeAsync(
         string serverUrl,
         string username,
         string password,
@@ -70,7 +111,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
@@ -112,7 +153,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
@@ -157,7 +198,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
 
-        using var httpClient = new HttpClient();
+        using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
