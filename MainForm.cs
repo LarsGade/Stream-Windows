@@ -5248,15 +5248,15 @@ public sealed class MainForm : Form
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
-            Width = 980;
+            Width = 1400;
             Height = 760;
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = true;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 11, Padding = new Padding(12) };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 11, Padding = new Padding(16) };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
