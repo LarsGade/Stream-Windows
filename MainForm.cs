@@ -4807,10 +4807,44 @@ public sealed class MainForm : Form
     {
         if (_mediaPlayer.IsPlaying && _currentPlayingItem is not null)
         {
-            _statusLabel.Text = string.IsNullOrWhiteSpace(_activeRendererName)
-                ? $"Afspiller: {_currentPlayingItem.Name}"
-                : $"Caster til: {_activeRendererName}";
+            if (!string.IsNullOrWhiteSpace(_activeRendererName))
+            {
+                _statusLabel.Text = $"Caster til: {_activeRendererName}";
+                return;
+            }
+
+            _statusLabel.Text = BuildNowPlayingStatus(_currentPlayingItem);
         }
+    }
+
+    private string BuildNowPlayingStatus(PlaylistItem item)
+    {
+        if (item.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        {
+            return $"Afspiller: {item.Name}";
+        }
+
+        var epgEntry = GetCurrentEpgEntryForItem(item);
+        if (epgEntry is null || string.IsNullOrWhiteSpace(epgEntry.Title))
+        {
+            return $"Nu afspilles: {item.Name}";
+        }
+
+        return $"Nu afspilles: {epgEntry.Title.Trim()} på {item.Name}";
+    }
+
+    private EpgEntry? GetCurrentEpgEntryForItem(PlaylistItem item)
+    {
+        var channelId = ResolveEpgChannelId(item);
+        if (string.IsNullOrWhiteSpace(channelId)
+            || !_epgEntriesByChannel.TryGetValue(channelId, out var entries)
+            || entries.Count == 0)
+        {
+            return null;
+        }
+
+        var now = DateTime.UtcNow;
+        return entries.FirstOrDefault(entry => entry.StartUtc <= now && entry.EndUtc > now);
     }
 
     private void RestartCurrentLivePlayback()
