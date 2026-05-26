@@ -5394,9 +5394,9 @@ public sealed class MainForm : Form
             var liveList = CreateCategoryPickerPanel("Kanaler", _liveCategories);
             var movieList = CreateCategoryPickerPanel("Film", _movieCategories);
             var seriesList = CreateCategoryPickerPanel("Serier", _seriesCategories);
-            root.Controls.Add(liveList, 0, 0);
-            root.Controls.Add(movieList, 1, 0);
-            root.Controls.Add(seriesList, 2, 0);
+            root.Controls.Add(liveList.Panel, 0, 0);
+            root.Controls.Add(movieList.Panel, 1, 0);
+            root.Controls.Add(seriesList.Panel, 2, 0);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
             var ok = new Button { Text = "Brug valg", DialogResult = DialogResult.OK, Width = 100, Height = 32 };
