@@ -1790,7 +1790,8 @@ public sealed class MainForm : Form
         _playbackTimer.Stop();
         _currentPlayingItem = null;
         UpdatePlayPauseButtonText();
-        UpdatePlaybackPositionUi();
+        _progressSlider.Value = 0;
+        _progressLabel.Text = "00:00 / 00:00";
         UpdateRecordingUi();
     }
     private async Task RefreshAsync(bool silent = false)
