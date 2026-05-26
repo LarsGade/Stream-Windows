@@ -5248,15 +5248,15 @@ public sealed class MainForm : Form
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
-            Width = 760;
-            Height = 720;
+            Width = 980;
+            Height = 760;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 11, Padding = new Padding(10) };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 11, Padding = new Padding(12) };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -5348,6 +5348,7 @@ public sealed class MainForm : Form
             PopulateCategoryList(_liveCategories, live, _selectedLiveCategoryIds);
             PopulateCategoryList(_movieCategories, movies, _selectedMovieCategoryIds);
             PopulateCategoryList(_seriesCategories, series, _selectedSeriesCategoryIds);
+            ShowCategorySelectionPopup();
         }
 
         private static IReadOnlyList<string> ReadSelectedIds(CheckedListBox list, List<string> fallback)
@@ -5367,6 +5368,81 @@ public sealed class MainForm : Form
             {
                 var index = list.Items.Add(new CategoryListItem(category.Id, category.Name, 0));
                 list.SetItemChecked(index, selectedIds.Contains(category.Id));
+            }
+        }
+
+        private void ShowCategorySelectionPopup()
+        {
+            using var dialog = new Form
+            {
+                Text = "Vælg kategorier",
+                Width = 1100,
+                Height = 760,
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.SizableToolWindow,
+                MinimizeBox = false,
+                MaximizeBox = true
+            };
+
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, Padding = new Padding(10) };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34f));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+
+            var liveList = CreateCategoryPickerPanel("Kanaler", _liveCategories);
+            var movieList = CreateCategoryPickerPanel("Film", _movieCategories);
+            var seriesList = CreateCategoryPickerPanel("Serier", _seriesCategories);
+            root.Controls.Add(liveList, 0, 0);
+            root.Controls.Add(movieList, 1, 0);
+            root.Controls.Add(seriesList, 2, 0);
+
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var ok = new Button { Text = "Brug valg", DialogResult = DialogResult.OK, Width = 100, Height = 32 };
+            var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 100, Height = 32 };
+            buttons.Controls.Add(ok);
+            buttons.Controls.Add(cancel);
+            root.Controls.Add(buttons, 0, 1);
+            root.SetColumnSpan(buttons, 3);
+
+            dialog.Controls.Add(root);
+            dialog.AcceptButton = ok;
+            dialog.CancelButton = cancel;
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            SyncChecks(liveList.List, _liveCategories);
+            SyncChecks(movieList.List, _movieCategories);
+            SyncChecks(seriesList.List, _seriesCategories);
+        }
+
+        private static (Control Panel, CheckedListBox List) CreateCategoryPickerPanel(string title, CheckedListBox source)
+        {
+            var panel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var label = new Label { Text = title, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+            var list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true };
+            for (var i = 0; i < source.Items.Count; i++)
+            {
+                var index = list.Items.Add(source.Items[i]);
+                list.SetItemChecked(index, source.GetItemChecked(i));
+            }
+            panel.Controls.Add(label, 0, 0);
+            panel.Controls.Add(list, 0, 1);
+            return (panel, list);
+        }
+
+        private static void SyncChecks(CheckedListBox from, CheckedListBox to)
+        {
+            to.Items.Clear();
+            for (var i = 0; i < from.Items.Count; i++)
+            {
+                var index = to.Items.Add(from.Items[i]);
+                to.SetItemChecked(index, from.GetItemChecked(i));
             }
         }
 
