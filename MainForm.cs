@@ -90,6 +90,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _seriesDownloadMenuItem = new("Download");
     private readonly ToolStripMenuItem _showFavoriteEpgMenuItem = new("Vis EPG");
     private readonly ToolStripMenuItem _showFavoriteTimelineEpgMenuItem = new("Vis EPG");
+    private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt EPG");
+    private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil EPG");
     private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
@@ -153,12 +155,14 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _favorites = [];
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
+    private readonly Dictionary<int, string> _favoriteEpgOverrides = [];
     private bool _epgLoadedFromUrl;
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
     private bool _darkMode = true;
     private bool _splitConfigured;
+    private const int MinimumVideoPanelWidth = 620;
     private readonly string _stateFilePath;
     private string _startupTab = "Kanaler";
     private string _favoritesSubTab = "Kanaler";
@@ -280,6 +284,8 @@ public sealed class MainForm : Form
         _layout.Panel1MinSize = 0;
         _layout.Panel2MinSize = 0;
         _layout.FixedPanel = FixedPanel.Panel1;
+        _layout.SplitterMoved += (_, _) => EnsureVideoPanelFullyVisible();
+        _layout.SizeChanged += (_, _) => EnsureVideoPanelFullyVisible();
 
         BuildTabs();
         BuildVideoPanel();
@@ -564,7 +570,7 @@ public sealed class MainForm : Form
 
         var fixedListWidth = GetFixedListPanelWidth();
         _layout.Panel1MinSize = fixedListWidth;
-        _layout.Panel2MinSize = 420;
+        _layout.Panel2MinSize = MinimumVideoPanelWidth;
         _layout.IsSplitterFixed = true;
         _layout.FixedPanel = FixedPanel.Panel1;
         var maxLeft = _layout.Width - _layout.Panel2MinSize;
@@ -574,6 +580,27 @@ public sealed class MainForm : Form
         {
             _layout.SplitterDistance = safe;
             _splitConfigured = true;
+            EnsureVideoPanelFullyVisible();
+        }
+    }
+
+    private void EnsureVideoPanelFullyVisible()
+    {
+        if (_layout.Panel1Collapsed || _layout.Panel2Collapsed)
+        {
+            return;
+        }
+
+        var requiredWidth = Math.Max(MinimumVideoPanelWidth, _layout.Panel2MinSize);
+        if (_layout.Orientation == Orientation.Horizontal)
+        {
+            return;
+        }
+
+        var maxLeft = Math.Max(_layout.Panel1MinSize, _layout.Width - requiredWidth);
+        if (_layout.SplitterDistance > maxLeft)
+        {
+            _layout.SplitterDistance = maxLeft;
         }
     }
 
@@ -835,20 +862,36 @@ public sealed class MainForm : Form
         _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
+        _favoritesContextMenu.Items.Add(_insertFavoriteEpgMenuItem);
+        _favoritesContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(new ToolStripSeparator());
         _favoritesContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
-        _favoritesContextMenu.Opening += (_, _) => _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
+        _favoritesContextMenu.Opening += (_, _) =>
+        {
+            _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
+            _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
+            _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
+        };
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
         _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
+        _favoriteTimelineContextMenu.Items.Add(_insertFavoriteEpgMenuItem);
+        _favoriteTimelineContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(new ToolStripSeparator());
         _favoriteTimelineContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
-        _favoriteTimelineContextMenu.Opening += (_, _) => _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
+        _favoriteTimelineContextMenu.Opening += (_, _) =>
+        {
+            _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
+            _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
+            _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
+        };
         _showFavoriteEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _showFavoriteTimelineEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
+        _insertFavoriteEpgMenuItem.Click += (_, _) => InsertSelectedFavoriteEpg();
+        _resetFavoriteEpgMenuItem.Click += (_, _) => ResetSelectedFavoriteEpg();
     }
 
     private void DrawTabItem(object? sender, DrawItemEventArgs e)
@@ -2518,6 +2561,18 @@ public sealed class MainForm : Form
             && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
     }
 
+    private bool CanCustomizeSelectedFavoriteEpg()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private bool CanResetSelectedFavoriteEpg()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        return selected is not null && _favoriteEpgOverrides.ContainsKey(selected.ItemId);
+    }
+
     private bool CanShowSelectedChannelEpg()
     {
         return _channelsList.SelectedItem is PlaylistItem selected
@@ -2548,7 +2603,7 @@ public sealed class MainForm : Form
     private async Task ShowEpgDialogForChannelAsync(PlaylistItem selected)
     {
         await EnsureEpgLoadedAsync();
-        var channelId = _allChannels.FirstOrDefault(x => x.ItemId == selected.ItemId)?.EpgChannelId ?? selected.EpgChannelId;
+        var channelId = ResolveEpgChannelId(selected);
         if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
         {
             MessageBox.Show("Ingen EPG fundet for denne kanal.");
@@ -2650,6 +2705,60 @@ public sealed class MainForm : Form
 
         dialog.Controls.Add(list);
         dialog.ShowDialog(this);
+    }
+
+    private void InsertSelectedFavoriteEpg()
+    {
+        var selectedFavorite = GetSelectedFavoriteForEditing();
+        if (selectedFavorite is null)
+        {
+            return;
+        }
+
+        var source = _allChannels
+            .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
+            .OrderBy(x => x.Name)
+            .ToList();
+        if (source.Count == 0)
+        {
+            MessageBox.Show("Ingen kanaler med EPG fundet.");
+            return;
+        }
+
+        var picked = PickChannelDialog("Vælg kanal med EPG der skal indsættes", source);
+        if (picked is null || string.IsNullOrWhiteSpace(picked.EpgChannelId))
+        {
+            return;
+        }
+
+        _favoriteEpgOverrides[selectedFavorite.ItemId] = picked.EpgChannelId;
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private void ResetSelectedFavoriteEpg()
+    {
+        var selectedFavorite = GetSelectedFavoriteForEditing();
+        if (selectedFavorite is null)
+        {
+            return;
+        }
+
+        if (_favoriteEpgOverrides.Remove(selectedFavorite.ItemId))
+        {
+            _ = RefreshFavoritesGridAsync();
+            SaveState();
+        }
+    }
+
+    private string? ResolveEpgChannelId(PlaylistItem item)
+    {
+        if (_favoriteEpgOverrides.TryGetValue(item.ItemId, out var overrideId) && !string.IsNullOrWhiteSpace(overrideId))
+        {
+            return overrideId;
+        }
+
+        return _allChannels.FirstOrDefault(x => x.ItemId == item.ItemId)?.EpgChannelId ?? item.EpgChannelId;
     }
 
     private async Task ShowSportsEventSearchDialogAsync()
@@ -3193,7 +3302,7 @@ public sealed class MainForm : Form
             };
             rowHost.ContextMenuStrip = _favoriteTimelineContextMenu;
 
-            var channelId = _allChannels.FirstOrDefault(x => x.ItemId == favorite.ItemId)?.EpgChannelId;
+            var channelId = ResolveEpgChannelId(favorite);
             if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
             {
                 var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
@@ -3705,6 +3814,37 @@ public sealed class MainForm : Form
         picker.Controls.Add(list);
         picker.Controls.Add(buttonPanel);
 
+        return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
+    }
+
+    private PlaylistItem? PickChannelDialog(string title, IReadOnlyList<PlaylistItem> channels)
+    {
+        using var picker = new Form
+        {
+            Text = title,
+            Width = 560,
+            Height = 480,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.SizableToolWindow,
+            MinimizeBox = false,
+            MaximizeBox = false
+        };
+        var list = new ListBox { Dock = DockStyle.Fill };
+        list.Items.AddRange(channels.Cast<object>().ToArray());
+        if (list.Items.Count > 0)
+        {
+            list.SelectedIndex = 0;
+        }
+
+        var buttonPanel = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+        var okButton = new Button { Text = "Vælg", AutoSize = true, DialogResult = DialogResult.OK };
+        var cancelButton = new Button { Text = "Annuller", AutoSize = true, DialogResult = DialogResult.Cancel };
+        buttonPanel.Controls.Add(okButton);
+        buttonPanel.Controls.Add(cancelButton);
+        picker.AcceptButton = okButton;
+        picker.CancelButton = cancelButton;
+        picker.Controls.Add(list);
+        picker.Controls.Add(buttonPanel);
         return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
 
@@ -4851,6 +4991,17 @@ public sealed class MainForm : Form
 
             _epgLoadedFromUrl = state.CachedEpgLoadedFromUrl;
             _lastPlayedItemFromState = state.LastPlayedItem;
+            _favoriteEpgOverrides.Clear();
+            if (state.FavoriteEpgOverrides is not null)
+            {
+                foreach (var pair in state.FavoriteEpgOverrides)
+                {
+                    if (!string.IsNullOrWhiteSpace(pair.Value))
+                    {
+                        _favoriteEpgOverrides[pair.Key] = pair.Value;
+                    }
+                }
+            }
         }
         catch
         {
@@ -4903,6 +5054,7 @@ public sealed class MainForm : Form
                 CachedSeries = _allSeries.ToList(),
                 LastPlayedItem = _currentPlayingItem,
                 CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
+                FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
                 CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
                     pair => pair.Key,
                     pair => pair.Value
@@ -5079,6 +5231,7 @@ public sealed class MainForm : Form
         public PlaylistItem? LastPlayedItem { get; set; }
         public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
         public bool CachedEpgLoadedFromUrl { get; set; }
+        public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
     }
 
     private sealed class SavedProfile
