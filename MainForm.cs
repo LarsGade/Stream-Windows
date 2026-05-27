@@ -176,6 +176,8 @@ public sealed class MainForm : Form
     private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
     private readonly HashSet<string> _hiddenCategoryIds = [];
+    private readonly HashSet<string> _hiddenMovieCategories = [];
+    private readonly HashSet<string> _hiddenSeriesCategories = [];
     private readonly Dictionary<string, List<PlaylistItem>> _seriesEpisodesBySeason = [];
     private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _seriesSeasonsCache = [];
     private string? _activeChannelCategoryId;
@@ -2224,7 +2226,10 @@ public sealed class MainForm : Form
 
     private void RefreshMoviesBrowser(string term)
     {
-        BindPage(_moviesList, Filter(_allMovies, term), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
+        var visibleMovies = _allMovies
+            .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenMovieCategories, ExtractMovieCategory))
+            .ToList();
+        BindPage(_moviesList, Filter(visibleMovies, term), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
     }
 
     private async Task LoadSelectedSeriesSeasonsAsync()
@@ -2286,7 +2291,10 @@ public sealed class MainForm : Form
     {
         if (_seriesBrowserMode == BrowserMode.Root)
         {
-            BindPage(_seriesList, Filter(_allSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            var visibleSeries = _allSeries
+                .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
+                .ToList();
+            BindPage(_seriesList, Filter(visibleSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
             _seriesBackButton.Visible = false;
             return;
         }
@@ -4488,6 +4496,56 @@ public sealed class MainForm : Form
 
     private void EditHiddenCategories()
     {
+        using var scopeDialog = new Form
+        {
+            Text = "Skjul kategorier",
+            Width = 360,
+            Height = 220,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedToolWindow
+        };
+
+        var channelsOption = new RadioButton { Text = "Kanaler", Checked = true, AutoSize = true };
+        var moviesOption = new RadioButton { Text = "Film", AutoSize = true };
+        var seriesOption = new RadioButton { Text = "Serier", AutoSize = true };
+        var optionsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) };
+        optionsPanel.Controls.Add(channelsOption);
+        optionsPanel.Controls.Add(moviesOption);
+        optionsPanel.Controls.Add(seriesOption);
+
+        var scopeButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+        var scopeOkButton = new Button { Text = "Næste", DialogResult = DialogResult.OK, AutoSize = true };
+        var scopeCancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
+        scopeButtons.Controls.Add(scopeOkButton);
+        scopeButtons.Controls.Add(scopeCancelButton);
+
+        scopeDialog.AcceptButton = scopeOkButton;
+        scopeDialog.CancelButton = scopeCancelButton;
+        scopeDialog.Controls.Add(optionsPanel);
+        scopeDialog.Controls.Add(scopeButtons);
+
+        if (scopeDialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        if (channelsOption.Checked)
+        {
+            EditChannelsHiddenCategories();
+            return;
+        }
+
+        if (moviesOption.Checked)
+        {
+            EditNamedHiddenCategories("Skjul filmkategorier", _allMovies, _hiddenMovieCategories, ExtractMovieCategory);
+            return;
+        }
+
+        EditNamedHiddenCategories("Skjul seriekategorier", _allSeries, _hiddenSeriesCategories, ExtractSeriesCategory);
+    }
+
+    private void EditChannelsHiddenCategories()
+    {
         var categories = _allChannels
             .Where(x => !string.IsNullOrWhiteSpace(x.CategoryId))
             .GroupBy(x => x.CategoryId!)
@@ -4503,7 +4561,7 @@ public sealed class MainForm : Form
 
         using var dialog = new Form
         {
-            Text = "Skjul kategorier",
+            Text = "Skjul kategorier (Kanaler)",
             Width = 460,
             Height = 520,
             StartPosition = FormStartPosition.CenterParent,
@@ -4517,18 +4575,7 @@ public sealed class MainForm : Form
             checkedList.SetItemChecked(index, _hiddenCategoryIds.Contains(category.Id));
         }
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
-        var okButton = new Button { Text = "Gem", DialogResult = DialogResult.OK, AutoSize = true };
-        var cancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
-        buttons.Controls.Add(okButton);
-        buttons.Controls.Add(cancelButton);
-
-        dialog.AcceptButton = okButton;
-        dialog.CancelButton = cancelButton;
-        dialog.Controls.Add(checkedList);
-        dialog.Controls.Add(buttons);
-
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (!ShowCategorySelectionDialog(dialog, checkedList))
         {
             return;
         }
@@ -4544,6 +4591,125 @@ public sealed class MainForm : Form
 
         SaveState();
         ApplySearchFilter();
+    }
+
+    private void EditNamedHiddenCategories(string dialogTitle, IReadOnlyList<PlaylistItem> source, HashSet<string> hiddenTargets, Func<string, string?> getCategory)
+    {
+        var categories = source
+            .Select(x => getCategory(x.Name))
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x)
+            .ToList();
+
+        if (categories.Count == 0)
+        {
+            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en playliste først.");
+            return;
+        }
+
+        using var dialog = new Form
+        {
+            Text = dialogTitle,
+            Width = 460,
+            Height = 520,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.SizableToolWindow
+        };
+
+        var checkedList = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true };
+        foreach (var category in categories)
+        {
+            var index = checkedList.Items.Add(category);
+            checkedList.SetItemChecked(index, hiddenTargets.Contains(category));
+        }
+
+        if (!ShowCategorySelectionDialog(dialog, checkedList))
+        {
+            return;
+        }
+
+        hiddenTargets.Clear();
+        for (var i = 0; i < checkedList.Items.Count; i++)
+        {
+            if (checkedList.GetItemChecked(i) && checkedList.Items[i] is string value && !string.IsNullOrWhiteSpace(value))
+            {
+                hiddenTargets.Add(value);
+            }
+        }
+
+        SaveState();
+        ApplySearchFilter();
+    }
+
+    private bool ShowCategorySelectionDialog(Form dialog, CheckedListBox checkedList)
+    {
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+        var okButton = new Button { Text = "Gem", DialogResult = DialogResult.OK, AutoSize = true };
+        var cancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
+        buttons.Controls.Add(okButton);
+        buttons.Controls.Add(cancelButton);
+
+        dialog.AcceptButton = okButton;
+        dialog.CancelButton = cancelButton;
+        dialog.Controls.Add(checkedList);
+        dialog.Controls.Add(buttons);
+
+        return dialog.ShowDialog(this) == DialogResult.OK;
+    }
+
+    private static bool IsHiddenByNamedCategory(string name, HashSet<string> hiddenCategories, Func<string, string?> categorySelector)
+    {
+        if (hiddenCategories.Count == 0)
+        {
+            return false;
+        }
+
+        var category = categorySelector(name);
+        return !string.IsNullOrWhiteSpace(category) && hiddenCategories.Contains(category);
+    }
+
+    private static string? ExtractMovieCategory(string name)
+    {
+        return ExtractBeforeDash(name);
+    }
+
+    private static string? ExtractSeriesCategory(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var trimmed = name.Trim();
+        if (trimmed.StartsWith("[", StringComparison.Ordinal))
+        {
+            var end = trimmed.IndexOf(']');
+            if (end > 1)
+            {
+                return trimmed.Substring(0, end + 1).Trim();
+            }
+        }
+
+        return ExtractBeforeDash(trimmed);
+    }
+
+    private static string? ExtractBeforeDash(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var idx = name.IndexOf('-');
+        if (idx <= 0)
+        {
+            return null;
+        }
+
+        var prefix = name[..idx].Trim();
+        return string.IsNullOrWhiteSpace(prefix) ? null : prefix;
     }
 
     private void UpdateRecordingFolderMenuText()
@@ -5119,6 +5285,22 @@ public sealed class MainForm : Form
                     _hiddenCategoryIds.Add(categoryId);
                 }
             }
+            _hiddenMovieCategories.Clear();
+            if (state.HiddenMovieCategories is not null)
+            {
+                foreach (var category in state.HiddenMovieCategories.Where(x => !string.IsNullOrWhiteSpace(x)))
+                {
+                    _hiddenMovieCategories.Add(category);
+                }
+            }
+            _hiddenSeriesCategories.Clear();
+            if (state.HiddenSeriesCategories is not null)
+            {
+                foreach (var category in state.HiddenSeriesCategories.Where(x => !string.IsNullOrWhiteSpace(x)))
+                {
+                    _hiddenSeriesCategories.Add(category);
+                }
+            }
             _refreshPlaylistOnStartupButton.Checked = state.RefreshPlaylistOnStartup ?? state.RefreshPlaylistEvery24Hours;
             _refreshEpgOnStartupButton.Checked = state.RefreshEpgOnStartup;
             UpdateBufferSizeChecks();
@@ -5230,6 +5412,8 @@ public sealed class MainForm : Form
                 ShowStartupSplash = _showStartupSplash,
                 StartupSplashImagePath = _startupSplashImagePath,
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
+                HiddenMovieCategories = _hiddenMovieCategories.ToList(),
+                HiddenSeriesCategories = _hiddenSeriesCategories.ToList(),
                 ActiveProfile = _activeProfile is null
                     ? null
                     : new SavedProfile
@@ -5419,6 +5603,8 @@ public sealed class MainForm : Form
         public bool ShowStartupSplash { get; set; } = true;
         public string? StartupSplashImagePath { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
+        public List<string>? HiddenMovieCategories { get; set; }
+        public List<string>? HiddenSeriesCategories { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
         public List<PlaylistItem>? CachedChannels { get; set; }
