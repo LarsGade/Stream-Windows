@@ -2023,7 +2023,7 @@ public sealed class MainForm : Form
         _m3uSeriesSeasonsByTitle.Clear();
         foreach (var item in _allSeries)
         {
-            if (!TryParseM3uEpisodeInfo(item.Name, out var seriesTitle, out var seasonLabel))
+            if (!TryParseM3uEpisodeInfo(item.Name, item.CategoryName, out var seriesTitle, out var seasonLabel))
             {
                 seriesTitle = item.Name;
                 seasonLabel = "Sæson 1";
@@ -2045,7 +2045,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private static bool TryParseM3uEpisodeInfo(string rawName, out string seriesTitle, out string seasonLabel)
+    private static bool TryParseM3uEpisodeInfo(string rawName, string? groupTitle, out string seriesTitle, out string seasonLabel)
     {
         seriesTitle = rawName.Trim();
         seasonLabel = "Sæson 1";
@@ -2054,16 +2054,42 @@ public sealed class MainForm : Form
             return false;
         }
 
-        var match = Regex.Match(rawName, @"^(?<title>.*?)[\s._-]*S(?<season>\d{1,2})E\d{1,3}\b", RegexOptions.IgnoreCase);
-        if (!match.Success)
+        var patterns = new[]
         {
-            return false;
+            @"^(?<title>.*?)[\s._-]*S(?<season>\d{1,2})E\d{1,3}\b",
+            @"^(?<title>.*?)[\s._-]+(?<season>\d{1,2})x\d{1,3}\b",
+            @"^(?<title>.*?)[\s._-]+season[\s._-]*(?<season>\d{1,2})[\s._-]*episode\d{1,3}\b"
+        };
+
+        Match? matched = null;
+        foreach (var pattern in patterns)
+        {
+            var current = Regex.Match(rawName, pattern, RegexOptions.IgnoreCase);
+            if (current.Success)
+            {
+                matched = current;
+                break;
+            }
         }
 
-        var title = match.Groups["title"].Value.Trim(' ', '-', '.', '_');
-        seriesTitle = string.IsNullOrWhiteSpace(title) ? rawName.Trim() : title;
-        seasonLabel = $"Sæson {int.Parse(match.Groups["season"].Value, CultureInfo.InvariantCulture)}";
-        return true;
+        if (matched is not null)
+        {
+            var title = matched.Groups["title"].Value.Trim(' ', '-', '.', '_');
+            seriesTitle = string.IsNullOrWhiteSpace(title) ? rawName.Trim() : title;
+            seasonLabel = $"Sæson {int.Parse(matched.Groups["season"].Value, CultureInfo.InvariantCulture)}";
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(groupTitle) &&
+            !groupTitle.Contains("series", StringComparison.OrdinalIgnoreCase) &&
+            !groupTitle.Contains("serier", StringComparison.OrdinalIgnoreCase))
+        {
+            seriesTitle = groupTitle.Trim();
+            seasonLabel = "Sæson 1";
+            return true;
+        }
+
+        return false;
     }
 
     private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name)
