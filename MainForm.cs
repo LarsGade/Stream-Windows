@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -178,6 +179,7 @@ public sealed class MainForm : Form
     private readonly HashSet<string> _hiddenCategoryIds = [];
     private readonly Dictionary<string, List<PlaylistItem>> _seriesEpisodesBySeason = [];
     private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _seriesSeasonsCache = [];
+    private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _m3uSeriesSeasonsByTitle = [];
     private string? _activeChannelCategoryId;
     private PlaylistItem? _activeSeriesItem;
     private string? _activeSeriesSeason;
@@ -1773,6 +1775,7 @@ public sealed class MainForm : Form
         _activeChannelCategoryId = null;
         _seriesSeasonsCache.Clear();
         _seriesEpisodesBySeason.Clear();
+        _m3uSeriesSeasonsByTitle.Clear();
         _channelsPageIndex = 0;
         _moviesPageIndex = 0;
         _seriesPageIndex = 0;
@@ -1837,6 +1840,7 @@ public sealed class MainForm : Form
                 _allChannels.AddRange(catalog.Channels);
                 _allMovies.AddRange(catalog.Movies);
                 _allSeries.AddRange(catalog.Series);
+                BuildM3uSeriesHierarchy();
             }
             _seriesSeasonsCache.Clear();
 
@@ -2012,6 +2016,54 @@ public sealed class MainForm : Form
         }
 
         return new M3uCatalog(channels, movies, series);
+    }
+
+    private void BuildM3uSeriesHierarchy()
+    {
+        _m3uSeriesSeasonsByTitle.Clear();
+        foreach (var item in _allSeries)
+        {
+            if (!TryParseM3uEpisodeInfo(item.Name, out var seriesTitle, out var seasonLabel))
+            {
+                seriesTitle = item.Name;
+                seasonLabel = "Sæson 1";
+            }
+
+            if (!_m3uSeriesSeasonsByTitle.TryGetValue(seriesTitle, out var seasons))
+            {
+                seasons = new Dictionary<string, List<PlaylistItem>>(StringComparer.OrdinalIgnoreCase);
+                _m3uSeriesSeasonsByTitle[seriesTitle] = seasons;
+            }
+
+            if (!seasons.TryGetValue(seasonLabel, out var episodes))
+            {
+                episodes = [];
+                seasons[seasonLabel] = episodes;
+            }
+
+            episodes.Add(item);
+        }
+    }
+
+    private static bool TryParseM3uEpisodeInfo(string rawName, out string seriesTitle, out string seasonLabel)
+    {
+        seriesTitle = rawName.Trim();
+        seasonLabel = "Sæson 1";
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            return false;
+        }
+
+        var match = Regex.Match(rawName, @"^(?<title>.*?)[\s._-]*S(?<season>\d{1,2})E\d{1,3}\b", RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        var title = match.Groups["title"].Value.Trim(' ', '-', '.', '_');
+        seriesTitle = string.IsNullOrWhiteSpace(title) ? rawName.Trim() : title;
+        seasonLabel = $"Sæson {int.Parse(match.Groups["season"].Value, CultureInfo.InvariantCulture)}";
+        return true;
     }
 
     private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name)
@@ -2286,7 +2338,20 @@ public sealed class MainForm : Form
     {
         if (_seriesBrowserMode == BrowserMode.Root)
         {
-            BindPage(_seriesList, Filter(_allSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            if (_activeProfile?.SourceType == PlaylistSourceType.M3U)
+            {
+                var titles = _m3uSeriesSeasonsByTitle.Keys.OrderBy(x => x).ToList();
+                if (!string.IsNullOrWhiteSpace(term))
+                {
+                    titles = titles.Where(x => x.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+                }
+
+                BindObjectPage(_seriesList, titles.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            }
+            else
+            {
+                BindPage(_seriesList, Filter(_allSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            }
             _seriesBackButton.Visible = false;
             return;
         }
@@ -2325,15 +2390,34 @@ public sealed class MainForm : Form
 
     private async Task HandleSeriesListActionAsync()
     {
-        if (_seriesBrowserMode == BrowserMode.Root && _seriesList.SelectedItem is PlaylistItem series)
+        if (_seriesBrowserMode == BrowserMode.Root)
         {
             _seriesSearchTermBeforeDrilldown = (_frontSearchBox.Text ?? string.Empty).Trim();
-            _activeSeriesItem = series;
             _activeSeriesSeason = null;
             _seriesBrowserMode = BrowserMode.Child;
             _seriesPageIndex = 0;
             ClearSearchAndApplyFilter();
-            await LoadSelectedSeriesSeasonsAsync();
+
+            if (_activeProfile?.SourceType == PlaylistSourceType.M3U && _seriesList.SelectedItem is string m3uSeriesTitle && _m3uSeriesSeasonsByTitle.TryGetValue(m3uSeriesTitle, out var m3uSeasons))
+            {
+                _activeSeriesItem = new PlaylistItem(m3uSeriesTitle, string.Empty, PlaylistItemType.Series);
+                _seriesEpisodesBySeason.Clear();
+                foreach (var pair in m3uSeasons)
+                {
+                    _seriesEpisodesBySeason[pair.Key] = pair.Value.OrderBy(x => x.Name).ToList();
+                }
+                RefreshSeriesBrowser(string.Empty);
+                return;
+            }
+
+            if (_seriesList.SelectedItem is PlaylistItem series)
+            {
+                _activeSeriesItem = series;
+                await LoadSelectedSeriesSeasonsAsync();
+                return;
+            }
+
+            _seriesBrowserMode = BrowserMode.Root;
             return;
         }
 
