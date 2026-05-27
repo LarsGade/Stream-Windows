@@ -1833,8 +1833,10 @@ public sealed class MainForm : Form
             }
             else
             {
-                var channels = await LoadM3uChannelsAsync(_activeProfile.M3uUrl);
-                _allChannels.AddRange(channels);
+                var catalog = await LoadM3uCatalogAsync(_activeProfile.M3uUrl);
+                _allChannels.AddRange(catalog.Channels);
+                _allMovies.AddRange(catalog.Movies);
+                _allSeries.AddRange(catalog.Series);
             }
             _seriesSeasonsCache.Clear();
 
@@ -1946,7 +1948,12 @@ public sealed class MainForm : Form
         popup.ShowDialog(this);
     }
 
-    private async Task<List<PlaylistItem>> LoadM3uChannelsAsync(string m3uUrl)
+    private sealed record M3uCatalog(
+        IReadOnlyList<PlaylistItem> Channels,
+        IReadOnlyList<PlaylistItem> Movies,
+        IReadOnlyList<PlaylistItem> Series);
+
+    private async Task<M3uCatalog> LoadM3uCatalogAsync(string m3uUrl)
     {
         if (string.IsNullOrWhiteSpace(m3uUrl))
         {
@@ -1956,7 +1963,9 @@ public sealed class MainForm : Form
         using var client = new HttpClient();
         var content = await client.GetStringAsync(m3uUrl);
         var lines = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-        var items = new List<PlaylistItem>();
+        var channels = new List<PlaylistItem>();
+        var movies = new List<PlaylistItem>();
+        var series = new List<PlaylistItem>();
         string? pendingName = null;
         string? pendingTvgId = null;
         string? pendingGroupTitle = null;
@@ -1977,13 +1986,48 @@ public sealed class MainForm : Form
             }
 
             var name = string.IsNullOrWhiteSpace(pendingName) ? line : pendingName;
-            items.Add(new PlaylistItem(name, line, PlaylistItemType.Live, EpgChannelId: pendingTvgId, CategoryId: pendingGroupTitle, CategoryName: pendingGroupTitle));
+            var itemType = InferM3uItemType(line, pendingGroupTitle, name);
+            var item = new PlaylistItem(
+                name,
+                line,
+                itemType,
+                EpgChannelId: pendingTvgId,
+                CategoryId: pendingGroupTitle,
+                CategoryName: pendingGroupTitle);
+            switch (itemType)
+            {
+                case PlaylistItemType.Movie:
+                    movies.Add(item);
+                    break;
+                case PlaylistItemType.Series:
+                    series.Add(item);
+                    break;
+                default:
+                    channels.Add(item);
+                    break;
+            }
             pendingName = null;
             pendingTvgId = null;
             pendingGroupTitle = null;
         }
 
-        return items;
+        return new M3uCatalog(channels, movies, series);
+    }
+
+    private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name)
+    {
+        var text = $"{groupTitle} {name} {url}".ToLowerInvariant();
+        if (text.Contains("series") || text.Contains("serier") || text.Contains("s0") || text.Contains("season"))
+        {
+            return PlaylistItemType.Series;
+        }
+
+        if (text.Contains("movie") || text.Contains("film") || text.Contains("/movie/") || text.Contains("/vod/"))
+        {
+            return PlaylistItemType.Movie;
+        }
+
+        return PlaylistItemType.Live;
     }
 
     private static string ParseExtinfDisplayName(string line)
