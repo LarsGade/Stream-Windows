@@ -17,6 +17,11 @@ namespace IPTVPlayer;
 
 public sealed class MainForm : Form
 {
+    private enum PlaylistSourceType
+    {
+        Xtream,
+        M3U
+    }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
@@ -1705,7 +1710,10 @@ public sealed class MainForm : Form
         {
             try
             {
-                playlistExpiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+                if (_activeProfile.SourceType == PlaylistSourceType.Xtream)
+                {
+                    playlistExpiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+                }
             }
             catch
             {
@@ -1719,7 +1727,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.ServerUrl, dialog.Username, dialog.Password, dialog.EpgUrl);
+        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.SourceType, dialog.ServerUrl, dialog.Username, dialog.Password, dialog.M3uUrl, dialog.EpgUrl);
         _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
         _epgLoadedFromUrl = false;
         _epgEntriesByChannel.Clear();
@@ -1813,13 +1821,21 @@ public sealed class MainForm : Form
                 _statusLabel.Text = "Henter kanaler, film og serier...";
             }
 
-            var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
             _allChannels.Clear();
-            _allChannels.AddRange(catalog.LiveChannels);
             _allMovies.Clear();
-            _allMovies.AddRange(catalog.Movies);
             _allSeries.Clear();
-            _allSeries.AddRange(catalog.Series);
+            if (_activeProfile.SourceType == PlaylistSourceType.Xtream)
+            {
+                var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
+                _allChannels.AddRange(catalog.LiveChannels);
+                _allMovies.AddRange(catalog.Movies);
+                _allSeries.AddRange(catalog.Series);
+            }
+            else
+            {
+                var channels = await LoadM3uChannelsAsync(_activeProfile.M3uUrl);
+                _allChannels.AddRange(channels);
+            }
             _seriesSeasonsCache.Clear();
 
             ApplySearchFilter();
@@ -1836,7 +1852,7 @@ public sealed class MainForm : Form
         {
             if (!silent)
             {
-                MessageBox.Show($"Kunne ikke hente data fra Xtream API.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"Kunne ikke hente data fra playliste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 _statusLabel.Text = "Refresh fejlede.";
             }
         }
@@ -1859,6 +1875,11 @@ public sealed class MainForm : Form
 
         try
         {
+            if (_activeProfile.SourceType != PlaylistSourceType.Xtream)
+            {
+                return;
+            }
+
             var expiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
             if (expiry.HasValue)
             {
@@ -1923,6 +1944,76 @@ public sealed class MainForm : Form
         popup.Controls.Add(layout);
         popup.AcceptButton = okButton;
         popup.ShowDialog(this);
+    }
+
+    private async Task<List<PlaylistItem>> LoadM3uChannelsAsync(string m3uUrl)
+    {
+        if (string.IsNullOrWhiteSpace(m3uUrl))
+        {
+            throw new InvalidOperationException("M3U link mangler.");
+        }
+
+        using var client = new HttpClient();
+        var content = await client.GetStringAsync(m3uUrl);
+        var lines = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var items = new List<PlaylistItem>();
+        string? pendingName = null;
+        string? pendingTvgId = null;
+        string? pendingGroupTitle = null;
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
+            {
+                pendingName = ParseExtinfDisplayName(line);
+                pendingTvgId = ParseExtinfAttribute(line, "tvg-id");
+                pendingGroupTitle = ParseExtinfAttribute(line, "group-title");
+                continue;
+            }
+
+            if (line.StartsWith("#", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var name = string.IsNullOrWhiteSpace(pendingName) ? line : pendingName;
+            items.Add(new PlaylistItem(name, line, PlaylistItemType.Live, EpgChannelId: pendingTvgId, CategoryId: pendingGroupTitle, CategoryName: pendingGroupTitle));
+            pendingName = null;
+            pendingTvgId = null;
+            pendingGroupTitle = null;
+        }
+
+        return items;
+    }
+
+    private static string ParseExtinfDisplayName(string line)
+    {
+        var commaIndex = line.LastIndexOf(',');
+        if (commaIndex >= 0 && commaIndex + 1 < line.Length)
+        {
+            return line[(commaIndex + 1)..].Trim();
+        }
+
+        return "Ukendt kanal";
+    }
+
+    private static string? ParseExtinfAttribute(string line, string attributeName)
+    {
+        var token = attributeName + "=\"";
+        var index = line.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        index += token.Length;
+        var end = line.IndexOf('"', index);
+        if (end < 0)
+        {
+            return null;
+        }
+
+        return line[index..end].Trim();
     }
     private async Task RefreshEpgAsync()
     {
@@ -5000,9 +5091,11 @@ public sealed class MainForm : Form
             {
                 _activeProfile = new PlaylistProfile(
                     state.ActiveProfile.Name ?? "Liste",
+                    state.ActiveProfile.SourceType ?? PlaylistSourceType.Xtream,
                     state.ActiveProfile.ServerUrl ?? string.Empty,
                     state.ActiveProfile.Username ?? string.Empty,
                     state.ActiveProfile.Password ?? string.Empty,
+                    state.ActiveProfile.M3uUrl ?? string.Empty,
                     state.ActiveProfile.EpgUrl ?? string.Empty);
                 _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
             }
@@ -5098,9 +5191,11 @@ public sealed class MainForm : Form
                     : new SavedProfile
                     {
                         Name = _activeProfile.Name,
+                        SourceType = _activeProfile.SourceType,
                         ServerUrl = _activeProfile.ServerUrl,
                         Username = _activeProfile.Username,
                         Password = _activeProfile.Password,
+                        M3uUrl = _activeProfile.M3uUrl,
                         EpgUrl = _activeProfile.EpgUrl
                     },
                 Favorites = _favorites,
@@ -5250,12 +5345,14 @@ public sealed class MainForm : Form
         base.Dispose(disposing);
     }
 
-    private sealed class PlaylistProfile(string name, string serverUrl, string username, string password, string epgUrl)
+    private sealed class PlaylistProfile(string name, PlaylistSourceType sourceType, string serverUrl, string username, string password, string m3uUrl, string epgUrl)
     {
         public string Name { get; } = name;
+        public PlaylistSourceType SourceType { get; } = sourceType;
         public string ServerUrl { get; } = serverUrl;
         public string Username { get; } = username;
         public string Password { get; } = password;
+        public string M3uUrl { get; } = m3uUrl;
         public string EpgUrl { get; } = epgUrl;
     }
 
@@ -5292,9 +5389,11 @@ public sealed class MainForm : Form
     private sealed class SavedProfile
     {
         public string? Name { get; set; }
+        public PlaylistSourceType? SourceType { get; set; }
         public string? ServerUrl { get; set; }
         public string? Username { get; set; }
         public string? Password { get; set; }
+        public string? M3uUrl { get; set; }
         public string? EpgUrl { get; set; }
     }
 
@@ -5406,15 +5505,23 @@ public sealed class MainForm : Form
     private sealed class CredentialsDialog : Form
     {
         private readonly TextBox _name = new();
+        private readonly ComboBox _sourceType = new();
         private readonly TextBox _server = new();
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
+        private readonly TextBox _m3u = new();
         private readonly TextBox _epg = new();
+        private readonly Label _serverLabel = new();
+        private readonly Label _userLabel = new();
+        private readonly Label _passLabel = new();
+        private readonly Label _m3uLabel = new();
 
         public string ListName => _name.Text.Trim();
+        public PlaylistSourceType SourceType => _sourceType.SelectedIndex == 1 ? PlaylistSourceType.M3U : PlaylistSourceType.Xtream;
         public string ServerUrl => _server.Text.Trim();
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
+        public string M3uUrl => _m3u.Text.Trim();
         public string EpgUrl => _epg.Text.Trim();
 
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
@@ -5427,9 +5534,10 @@ public sealed class MainForm : Form
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(10) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -5440,22 +5548,43 @@ public sealed class MainForm : Form
 
             grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_name, 1, 0);
-            grid.Controls.Add(new Label { Text = "Server URL", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            grid.Controls.Add(new Label { Text = "Type", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            _sourceType.DropDownStyle = ComboBoxStyle.DropDownList;
+            _sourceType.Items.Add("Xtream");
+            _sourceType.Items.Add("M3U link");
+            _sourceType.SelectedIndex = 0;
+            grid.Controls.Add(_sourceType, 1, 1);
+            _serverLabel.Text = "Server URL";
+            _serverLabel.Dock = DockStyle.Fill;
+            _serverLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_serverLabel, 0, 2);
             grid.Controls.Add(_server, 1, 1);
-            grid.Controls.Add(new Label { Text = "Username", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
-            grid.Controls.Add(_user, 1, 2);
-            grid.Controls.Add(new Label { Text = "Password", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 3);
+            grid.SetRow(_server, 2);
+            _userLabel.Text = "Username";
+            _userLabel.Dock = DockStyle.Fill;
+            _userLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_userLabel, 0, 3);
+            grid.Controls.Add(_user, 1, 3);
+            _passLabel.Text = "Password";
+            _passLabel.Dock = DockStyle.Fill;
+            _passLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_passLabel, 0, 4);
             _pass.UseSystemPasswordChar = true;
-            grid.Controls.Add(_pass, 1, 3);
-            grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
-            grid.Controls.Add(_epg, 1, 4);
+            grid.Controls.Add(_pass, 1, 4);
+            _m3uLabel.Text = "M3U URL";
+            _m3uLabel.Dock = DockStyle.Fill;
+            _m3uLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_m3uLabel, 0, 5);
+            grid.Controls.Add(_m3u, 1, 5);
+            grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 6);
+            grid.Controls.Add(_epg, 1, 6);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
-            grid.Controls.Add(buttons, 1, 5);
+            grid.Controls.Add(buttons, 1, 7);
 
             var expiryText = playlistExpiry.HasValue
                 ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
@@ -5466,20 +5595,38 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            grid.Controls.Add(expiryLabel, 1, 6);
+            grid.Controls.Add(expiryLabel, 1, 8);
 
             Controls.Add(grid);
             AcceptButton = ok;
             CancelButton = cancel;
+            _sourceType.SelectedIndexChanged += (_, _) => UpdateSourceFields();
 
             if (existing is not null)
             {
                 _name.Text = existing.Name;
+                _sourceType.SelectedIndex = existing.SourceType == PlaylistSourceType.M3U ? 1 : 0;
                 _server.Text = existing.ServerUrl;
                 _user.Text = existing.Username;
                 _pass.Text = existing.Password;
+                _m3u.Text = existing.M3uUrl;
                 _epg.Text = existing.EpgUrl;
             }
+
+            UpdateSourceFields();
+        }
+
+        private void UpdateSourceFields()
+        {
+            var isXtream = SourceType == PlaylistSourceType.Xtream;
+            _server.Enabled = isXtream;
+            _user.Enabled = isXtream;
+            _pass.Enabled = isXtream;
+            _serverLabel.Enabled = isXtream;
+            _userLabel.Enabled = isXtream;
+            _passLabel.Enabled = isXtream;
+            _m3u.Enabled = !isXtream;
+            _m3uLabel.Enabled = !isXtream;
         }
     }
 }
