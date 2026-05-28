@@ -77,7 +77,7 @@ public sealed class MainForm : Form
     private Control? _searchBar;
 
     private readonly SplitContainer _layout = new();
-    private readonly TabControl _tabs = new();
+    private readonly HiddenTabControl _tabs = new();
     private readonly ListBox _channelsList = new();
     private readonly ListBox _moviesList = new();
     private readonly ListBox _seriesList = new();
@@ -199,7 +199,17 @@ public sealed class MainForm : Form
     private const int PageSize = 50;
     private bool _epgEnabled = true;
     private readonly Panel _favoritesSimpleHost = new();
-    private readonly TabControl _favoritesSubTabs = new();
+    private readonly HiddenTabControl _favoritesSubTabs = new();
+    private readonly TableLayoutPanel _tabHost = new();
+    private readonly TableLayoutPanel _mainTabsRow = new();
+    private readonly Button _channelsTabButton = new();
+    private readonly Button _moviesTabButton = new();
+    private readonly Button _seriesTabButton = new();
+    private readonly Button _favoritesTabButton = new();
+    private readonly TableLayoutPanel _favoritesSubTabsRow = new();
+    private readonly Button _favoriteChannelsSubTabButton = new();
+    private readonly Button _favoriteMoviesSubTabButton = new();
+    private readonly Button _favoriteSeriesSubTabButton = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
@@ -316,7 +326,7 @@ public sealed class MainForm : Form
         BuildTabs();
         BuildVideoPanel();
 
-        _layout.Panel1.Controls.Add(_tabs);
+        _layout.Panel1.Controls.Add(_tabHost);
         _layout.Panel2.Controls.Add(_videoHost);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1 };
@@ -778,14 +788,108 @@ public sealed class MainForm : Form
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
     }
 
+    private void BuildTabHost()
+    {
+        _tabHost.Dock = DockStyle.Fill;
+        _tabHost.Margin = Padding.Empty;
+        _tabHost.Padding = Padding.Empty;
+        _tabHost.ColumnCount = 1;
+        _tabHost.RowCount = 4;
+        _tabHost.RowStyles.Clear();
+        _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        _tabHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _tabHost.Controls.Clear();
+
+        ConfigureTabButtonRow(_mainTabsRow, 3);
+        ConfigureTabButton(_channelsTabButton, "Kanaler", () =>
+        {
+            if (_channelsTabPage is not null)
+            {
+                _tabs.SelectedTab = _channelsTabPage;
+                ResetChannelsToRoot();
+            }
+        });
+        ConfigureTabButton(_moviesTabButton, "Film", () =>
+        {
+            if (_moviesTabPage is not null)
+            {
+                _tabs.SelectedTab = _moviesTabPage;
+            }
+        });
+        ConfigureTabButton(_seriesTabButton, "Serier", () =>
+        {
+            if (_seriesTabPage is not null)
+            {
+                _tabs.SelectedTab = _seriesTabPage;
+                ResetSeriesToRoot();
+            }
+        });
+        _mainTabsRow.Controls.Add(_channelsTabButton, 0, 0);
+        _mainTabsRow.Controls.Add(_moviesTabButton, 1, 0);
+        _mainTabsRow.Controls.Add(_seriesTabButton, 2, 0);
+
+        ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
+        {
+            if (_favoritesTabPage is not null)
+            {
+                _tabs.SelectedTab = _favoritesTabPage;
+            }
+        });
+
+        ConfigureTabButtonRow(_favoritesSubTabsRow, 3);
+        ConfigureTabButton(_favoriteChannelsSubTabButton, "Kanaler", () => SelectFavoritesSubTab("Kanaler"));
+        ConfigureTabButton(_favoriteMoviesSubTabButton, "Film", () => SelectFavoritesSubTab("Film"));
+        ConfigureTabButton(_favoriteSeriesSubTabButton, "Serier", () => SelectFavoritesSubTab("Serier"));
+        _favoritesSubTabsRow.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
+        _favoritesSubTabsRow.Controls.Add(_favoriteMoviesSubTabButton, 1, 0);
+        _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
+
+        _tabHost.Controls.Add(_mainTabsRow, 0, 0);
+        _tabHost.Controls.Add(_favoritesTabButton, 0, 1);
+        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 2);
+        _tabHost.Controls.Add(_tabs, 0, 3);
+    }
+
+    private static void ConfigureTabButtonRow(TableLayoutPanel row, int columns)
+    {
+        row.Dock = DockStyle.Fill;
+        row.Margin = Padding.Empty;
+        row.Padding = Padding.Empty;
+        row.RowCount = 1;
+        row.ColumnCount = columns;
+        row.ColumnStyles.Clear();
+        row.RowStyles.Clear();
+        row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        for (var i = 0; i < columns; i++)
+        {
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
+        }
+
+        row.Controls.Clear();
+    }
+
+    private void ConfigureTabButton(Button button, string text, Action onClick)
+    {
+        button.Text = text;
+        button.Dock = DockStyle.Fill;
+        button.Margin = Padding.Empty;
+        button.Padding = Padding.Empty;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 1;
+        button.UseVisualStyleBackColor = false;
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.Click += (_, _) => onClick();
+    }
+
     private void BuildTabs()
     {
+        BuildTabHost();
+
         _tabs.Dock = DockStyle.Fill;
-        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.SizeMode = TabSizeMode.Fixed;
-        _tabs.ItemSize = new Size(MainTabSlotWidth, 28);
-        _tabs.DrawItem += DrawTabItem;
-        _tabs.MouseDown += OnTabsMouseDown;
+        _tabs.ItemSize = new Size(1, 1);
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
@@ -1588,6 +1692,8 @@ public sealed class MainForm : Form
         {
             _tabs.SelectedTab = selectedTab;
         }
+
+        UpdateTabButtonStates();
     }
 
     private void ApplySingleTabVisibility(TabPage? tabPage, bool visible, int insertIndex)
@@ -1749,6 +1855,7 @@ public sealed class MainForm : Form
         _favoritesSubTabs.SelectedIndexChanged += async (_, _) =>
         {
             _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
+            UpdateTabButtonStates();
             SaveState();
             await RefreshFavoritesGridAsync();
         };
@@ -1890,7 +1997,6 @@ public sealed class MainForm : Form
         _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList));
 
         page.Controls.Add(_favoritesSimpleHost);
-        page.Controls.Add(_favoritesSubTabs);
         page.Controls.Add(_favoritesEpgHost);
         root.Controls.Add(header, 0, 0);
         root.Controls.Add(epgBody, 0, 1);
@@ -2295,6 +2401,60 @@ public sealed class MainForm : Form
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
     }
 
+    private void SelectFavoritesSubTab(string tabName)
+    {
+        foreach (TabPage page in _favoritesSubTabs.TabPages)
+        {
+            if (page.Text == tabName)
+            {
+                _favoritesSubTabs.SelectedTab = page;
+                return;
+            }
+        }
+
+        _favoritesSubTab = tabName;
+        UpdateTabButtonStates();
+        SaveState();
+        _ = RefreshFavoritesGridAsync();
+    }
+
+    private void UpdateTabButtonStates()
+    {
+        var selectedMainTab = _tabs.SelectedTab?.Text;
+        var showFavoritesSubTabs = selectedMainTab == "Favoritter";
+        _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
+        if (_tabHost.RowStyles.Count > 2)
+        {
+            _tabHost.RowStyles[2].Height = showFavoritesSubTabs ? 36 : 0;
+        }
+
+        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler");
+        StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
+        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
+        StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter");
+        StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler");
+        StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film");
+        StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier");
+    }
+
+    private void StyleTabButton(Button button, bool selected)
+    {
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 1;
+        button.Margin = Padding.Empty;
+        button.Padding = Padding.Empty;
+        button.MinimumSize = Size.Empty;
+        button.AutoEllipsis = true;
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.BackColor = _darkMode
+            ? (selected ? DarkAccent : DarkPanel)
+            : (selected ? SystemColors.Highlight : SystemColors.Control);
+        button.ForeColor = _darkMode || selected ? Color.White : SystemColors.ControlText;
+        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+    }
+
     private void UpdateFavoritesViewMode()
     {
         _favoritesEpgHost.Visible = _epgEnabled;
@@ -2307,6 +2467,7 @@ public sealed class MainForm : Form
 
     private async Task HandleTabChangedAsync()
     {
+        UpdateTabButtonStates();
         if (_tabs.SelectedTab?.Text == "Favoritter")
         {
             if (_searchBar is not null)
@@ -2323,7 +2484,7 @@ public sealed class MainForm : Form
                 _layout.Panel1.Controls.Clear();
                 _layout.Panel2.Controls.Clear();
                 _layout.Panel1.Controls.Add(_videoHost);
-                _layout.Panel2.Controls.Add(_tabs);
+                _layout.Panel2.Controls.Add(_tabHost);
                 var maxTop = _layout.Height - _layout.Panel2MinSize;
                 var safeTop = Math.Max(_layout.Panel1MinSize, Math.Min(Math.Max(260, _layout.Height / 2), maxTop));
                 if (safeTop >= _layout.Panel1MinSize)
@@ -2341,7 +2502,7 @@ public sealed class MainForm : Form
                 _layout.FixedPanel = FixedPanel.Panel1;
                 _layout.Panel1.Controls.Clear();
                 _layout.Panel2.Controls.Clear();
-                _layout.Panel1.Controls.Add(_tabs);
+                _layout.Panel1.Controls.Add(_tabHost);
                 _layout.Panel2.Controls.Add(_videoHost);
                 var maxLeft = _layout.Width - _layout.Panel2MinSize;
                 var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
@@ -2368,7 +2529,7 @@ public sealed class MainForm : Form
             _layout.FixedPanel = FixedPanel.Panel1;
             _layout.Panel1.Controls.Clear();
             _layout.Panel2.Controls.Clear();
-            _layout.Panel1.Controls.Add(_tabs);
+            _layout.Panel1.Controls.Add(_tabHost);
             _layout.Panel2.Controls.Add(_videoHost);
             var maxLeft = _layout.Width - _layout.Panel2MinSize;
             var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
@@ -5813,6 +5974,7 @@ public sealed class MainForm : Form
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
         _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkAccent : SystemColors.Highlight;
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
+        UpdateTabButtonStates();
     }
 
     private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
@@ -6192,6 +6354,22 @@ public sealed class MainForm : Form
         }
 
         base.Dispose(disposing);
+    }
+
+    private sealed class HiddenTabControl : TabControl
+    {
+        private const int TcmAdjustRect = 0x1328;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == TcmAdjustRect && !DesignMode)
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
     }
 
     private sealed class PlaylistProfile(string name, PlaylistSourceType sourceType, string serverUrl, string username, string password, string m3uUrl, string epgUrl)
