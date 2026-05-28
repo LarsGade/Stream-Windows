@@ -245,6 +245,7 @@ public sealed class MainForm : Form
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesSimplePlayButtonHoverIndex = -1;
+    private bool _suppressFavoritesSubTabChanged;
     private Point _favoritesSimpleDragStartPoint;
     private int _favoritesGridDragIndex = -1;
     private int _favoritesGridDragInsertIndex = -1;
@@ -813,14 +814,14 @@ public sealed class MainForm : Form
                 _tabs.SelectedTab = _channelsTabPage;
                 ResetChannelsToRoot();
             }
-        });
+        }, emphasize: true);
         ConfigureTabButton(_moviesTabButton, "Film", () =>
         {
             if (_moviesTabPage is not null)
             {
                 _tabs.SelectedTab = _moviesTabPage;
             }
-        });
+        }, emphasize: true);
         ConfigureTabButton(_seriesTabButton, "Serier", () =>
         {
             if (_seriesTabPage is not null)
@@ -828,7 +829,7 @@ public sealed class MainForm : Form
                 _tabs.SelectedTab = _seriesTabPage;
                 ResetSeriesToRoot();
             }
-        });
+        }, emphasize: true);
         _mainTabsRow.Controls.Add(_channelsTabButton, 0, 0);
         _mainTabsRow.Controls.Add(_moviesTabButton, 1, 0);
         _mainTabsRow.Controls.Add(_seriesTabButton, 2, 0);
@@ -873,7 +874,7 @@ public sealed class MainForm : Form
         row.Controls.Clear();
     }
 
-    private void ConfigureTabButton(Button button, string text, Action onClick)
+    private void ConfigureTabButton(Button button, string text, Action onClick, bool emphasize = false)
     {
         button.Text = text;
         button.Dock = DockStyle.Fill;
@@ -883,6 +884,9 @@ public sealed class MainForm : Form
         button.FlatAppearance.BorderSize = 1;
         button.UseVisualStyleBackColor = false;
         button.TextAlign = ContentAlignment.MiddleCenter;
+        button.Font = emphasize
+            ? new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Bold)
+            : new Font(Font.FontFamily, Font.Size, FontStyle.Regular);
         button.Click += (_, _) => onClick();
     }
 
@@ -1859,10 +1863,15 @@ public sealed class MainForm : Form
         _favoritesSubTabs.TabPages.Add("Serier", "Serier");
         _favoritesSubTabs.SelectedIndexChanged += async (_, _) =>
         {
+            if (_suppressFavoritesSubTabChanged)
+            {
+                return;
+            }
+
             _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
             UpdateTabButtonStates();
             SaveState();
-            await RefreshFavoritesGridAsync();
+            await RefreshFavoritesGridAsync(loadEpgDetails: false);
         };
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -2409,18 +2418,26 @@ public sealed class MainForm : Form
     private void SelectFavoritesSubTab(string tabName)
     {
         _favoritesSubTab = tabName;
-        foreach (TabPage page in _favoritesSubTabs.TabPages)
+        _suppressFavoritesSubTabChanged = true;
+        try
         {
-            if (page.Text == tabName)
+            foreach (TabPage page in _favoritesSubTabs.TabPages)
             {
-                _favoritesSubTabs.SelectedTab = page;
-                break;
+                if (page.Text == tabName)
+                {
+                    _favoritesSubTabs.SelectedTab = page;
+                    break;
+                }
             }
+        }
+        finally
+        {
+            _suppressFavoritesSubTabChanged = false;
         }
 
         UpdateTabButtonStates();
         SaveState();
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
     }
 
     private void UpdateTabButtonStates()
@@ -4311,9 +4328,16 @@ public sealed class MainForm : Form
             return;
         }
 
-        e.DrawBackground();
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var foreColor = selected ? SystemColors.HighlightText : (_darkMode ? DarkText : SystemColors.ControlText);
+        var backColor = selected
+            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            : (_darkMode ? DarkInput : Color.White);
+        using (var backBrush = new SolidBrush(backColor))
+        {
+            e.Graphics.FillRectangle(backBrush, e.Bounds);
+        }
+
+        var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var textBounds = selected
             ? new Rectangle(
                 e.Bounds.Left,
@@ -4357,9 +4381,9 @@ public sealed class MainForm : Form
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
     {
         var fill = hovered
-            ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
-            : (_darkMode ? DarkAccent : SystemColors.Control);
-        var border = _darkMode ? DarkText : SystemColors.Highlight;
+            ? (_darkMode ? DarkFavoriteAccentHover : Color.FromArgb(36, 170, 102))
+            : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
+        var border = _darkMode ? DarkText : LightFavoriteAccent;
         var text = _darkMode ? Color.White : SystemColors.ControlText;
 
         using var fillBrush = new SolidBrush(fill);
@@ -5983,7 +6007,7 @@ public sealed class MainForm : Form
         _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
         _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkPanel : Color.White;
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkAccent : SystemColors.Highlight;
+        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
         UpdateTabButtonStates();
     }
