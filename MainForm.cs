@@ -783,13 +783,8 @@ public sealed class MainForm : Form
         _tabs.Dock = DockStyle.Fill;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.SizeMode = TabSizeMode.Fixed;
-        var tabWidth = _tabs.ItemSize.Width > 0 ? _tabs.ItemSize.Width : 120;
-        var tabHeight = _tabs.ItemSize.Height > 0 ? _tabs.ItemSize.Height : 28;
-        _tabs.ItemSize = new Size(
-            (int)Math.Ceiling(tabWidth * 1.08),
-            (int)Math.Ceiling(tabHeight * 1.08));
+        _tabs.ItemSize = new Size(MainTabSlotWidth, 28);
         _tabs.DrawItem += DrawTabItem;
-        _tabs.Resize += (_, _) => UpdateMainTabItemSize();
         _tabs.MouseDown += OnTabsMouseDown;
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
@@ -947,7 +942,7 @@ public sealed class MainForm : Form
 
         var tabPage = _tabs.TabPages[e.Index];
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var bounds = GetFilledTabBounds(_tabs, e.Index);
+        var bounds = GetFilledTabBounds(_tabs, e);
         var back = _darkMode
             ? (selected ? DarkAccent : DarkPanel)
             : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
@@ -979,7 +974,7 @@ public sealed class MainForm : Form
         }
 
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var bounds = GetFilledTabBounds(_favoritesSubTabs, e.Index);
+        var bounds = GetFilledTabBounds(_favoritesSubTabs, e);
         var back = _darkMode
             ? (selected ? DarkAccent : DarkPanel)
             : (selected ? SystemColors.Highlight : SystemColors.Control);
@@ -1010,47 +1005,10 @@ public sealed class MainForm : Form
         e.Graphics.DrawLine(separatorPen, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
     }
 
-    private static Rectangle GetFilledTabBounds(TabControl tabControl, int index)
+    private static Rectangle GetFilledTabBounds(TabControl tabControl, DrawItemEventArgs e)
     {
-        if (tabControl.TabCount <= 0)
-        {
-            return Rectangle.Empty;
-        }
-
-        var tabHeight = tabControl.ItemSize.Height > 0 ? tabControl.ItemSize.Height : 28;
-        var baseWidth = Math.Max(1, tabControl.ClientSize.Width / tabControl.TabCount);
-        var left = index * baseWidth;
-        var width = index == tabControl.TabCount - 1
-            ? Math.Max(1, tabControl.ClientSize.Width - left)
-            : baseWidth;
-        return new Rectangle(left, 0, width, tabHeight);
-    }
-
-    private void UpdateMainTabItemSize()
-    {
-        UpdateFilledTabItemSize(_tabs, 28);
-    }
-
-    private void UpdateFavoritesSubTabItemSize()
-    {
-        UpdateFilledTabItemSize(_favoritesSubTabs, 30);
-    }
-
-    private static void UpdateFilledTabItemSize(TabControl tabControl, int tabHeight)
-    {
-        if (tabControl.TabCount <= 0 || tabControl.ClientSize.Width <= 0)
-        {
-            return;
-        }
-
-        var tabWidth = Math.Max(1, tabControl.ClientSize.Width / tabControl.TabCount);
-        var desired = new Size(tabWidth, tabHeight);
-        if (tabControl.ItemSize != desired)
-        {
-            tabControl.ItemSize = desired;
-        }
-
-        tabControl.Invalidate();
+        var tabHeight = tabControl.ItemSize.Height > 0 ? tabControl.ItemSize.Height : e.Bounds.Height;
+        return new Rectangle(e.Bounds.Left, 0, e.Bounds.Width, tabHeight);
     }
 
     private void FavoritesGridMouseDown(object? sender, MouseEventArgs e)
@@ -1604,41 +1562,52 @@ public sealed class MainForm : Form
     private void ApplyTabVisibility()
     {
         var selectedTabText = _tabs.SelectedTab?.Text;
-        var orderedTabs = new List<TabPage>();
-        if (_showChannelsTab && _channelsTabPage is not null)
-        {
-            orderedTabs.Add(_channelsTabPage);
-        }
 
-        if (_showMoviesTab && _moviesTabPage is not null)
-        {
-            orderedTabs.Add(_moviesTabPage);
-        }
-
-        if (_showSeriesTab && _seriesTabPage is not null)
-        {
-            orderedTabs.Add(_seriesTabPage);
-        }
+        ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
+        ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
-            orderedTabs.Add(_favoritesTabPage);
+            if (_tabs.TabPages.Contains(_favoritesTabPage))
+            {
+                if (_tabs.TabPages.IndexOf(_favoritesTabPage) != _tabs.TabPages.Count - 1)
+                {
+                    _tabs.TabPages.Remove(_favoritesTabPage);
+                    _tabs.TabPages.Add(_favoritesTabPage);
+                }
+            }
+            else
+            {
+                _tabs.TabPages.Add(_favoritesTabPage);
+            }
         }
 
-        _tabs.TabPages.Clear();
-        foreach (var tab in orderedTabs)
-        {
-            _tabs.TabPages.Add(tab);
-        }
-
-        var selectedTab = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab => tab.Text == selectedTabText)
-            ?? _tabs.TabPages.Cast<TabPage>().FirstOrDefault();
+        var selectedTab = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab => tab.Text == selectedTabText);
         if (selectedTab is not null)
         {
             _tabs.SelectedTab = selectedTab;
         }
+    }
 
-        UpdateMainTabItemSize();
+    private void ApplySingleTabVisibility(TabPage? tabPage, bool visible, int insertIndex)
+    {
+        if (tabPage is null)
+        {
+            return;
+        }
+
+        if (visible)
+        {
+            if (!_tabs.TabPages.Contains(tabPage))
+            {
+                _tabs.TabPages.Insert(Math.Min(insertIndex, _tabs.TabPages.Count), tabPage);
+            }
+        }
+        else if (_tabs.TabPages.Contains(tabPage))
+        {
+            _tabs.TabPages.Remove(tabPage);
+        }
     }
 
     private TabPage CreateSeriesTab()
@@ -1770,15 +1739,13 @@ public sealed class MainForm : Form
         _favoritesSubTabs.Height = 36;
         _favoritesSubTabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _favoritesSubTabs.SizeMode = TabSizeMode.Fixed;
-        _favoritesSubTabs.ItemSize = new Size(96, 30);
+        _favoritesSubTabs.ItemSize = new Size(GetFixedListPanelWidth() / 3, 30);
         _favoritesSubTabs.Padding = new Point(0, 0);
         _favoritesSubTabs.DrawItem += DrawFavoritesSubTabItem;
-        _favoritesSubTabs.Resize += (_, _) => UpdateFavoritesSubTabItemSize();
         _favoritesSubTabs.TabPages.Clear();
         _favoritesSubTabs.TabPages.Add("Kanaler", "Kanaler");
         _favoritesSubTabs.TabPages.Add("Film", "Film");
         _favoritesSubTabs.TabPages.Add("Serier", "Serier");
-        UpdateFavoritesSubTabItemSize();
         _favoritesSubTabs.SelectedIndexChanged += async (_, _) =>
         {
             _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
