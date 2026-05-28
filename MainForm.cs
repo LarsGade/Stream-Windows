@@ -52,6 +52,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
+    private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
@@ -218,6 +219,7 @@ public sealed class MainForm : Form
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
+    private bool _hideTabsShowFavoritesOnly;
     private int _epgTimeOffsetHours = GetCopenhagenUtcOffsetHours() + 1;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
@@ -246,6 +248,7 @@ public sealed class MainForm : Form
     private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesSimplePlayButtonHoverIndex = -1;
     private bool _suppressFavoritesSubTabChanged;
+    private bool _isLoadingState;
     private Point _favoritesSimpleDragStartPoint;
     private int _favoritesGridDragIndex = -1;
     private int _favoritesGridDragInsertIndex = -1;
@@ -685,6 +688,16 @@ public sealed class MainForm : Form
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
+        _hideTabsButton.CheckOnClick = true;
+        _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
+        _hideTabsButton.CheckedChanged += (_, _) =>
+        {
+            _hideTabsShowFavoritesOnly = _hideTabsButton.Checked;
+            if (!_isLoadingState)
+            {
+                ApplyHideTabsMode();
+            }
+        };
         _showChannelsTabButton.CheckOnClick = true;
         _showMoviesTabButton.CheckOnClick = true;
         _showSeriesTabButton.CheckOnClick = true;
@@ -762,6 +775,7 @@ public sealed class MainForm : Form
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
+        _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(new ToolStripSeparator());
         _hideMenu.DropDownItems.Add(_showChannelsTabButton);
         _hideMenu.DropDownItems.Add(_showMoviesTabButton);
@@ -2415,7 +2429,28 @@ public sealed class MainForm : Form
         _clockLabel.Text = DateTime.Now.ToString("HH:mm");
     }
 
-    private void SelectFavoritesSubTab(string tabName)
+    private void ApplyHideTabsMode()
+    {
+        if (_hideTabsShowFavoritesOnly)
+        {
+            SelectFavoritesSubTab("Kanaler", refresh: false);
+            if (_favoritesTabPage is not null && _tabs.TabPages.Contains(_favoritesTabPage))
+            {
+                _tabs.SelectedTab = _favoritesTabPage;
+            }
+        }
+
+        UpdateTabButtonStates();
+        UpdateFavoritesViewMode();
+        SaveState();
+        _ = HandleTabChangedAsync();
+        if (_hideTabsShowFavoritesOnly)
+        {
+            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        }
+    }
+
+    private void SelectFavoritesSubTab(string tabName, bool refresh = true)
     {
         _favoritesSubTab = tabName;
         _suppressFavoritesSubTabChanged = true;
@@ -2437,16 +2472,23 @@ public sealed class MainForm : Form
 
         UpdateTabButtonStates();
         SaveState();
-        _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        if (refresh)
+        {
+            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        }
     }
 
     private void UpdateTabButtonStates()
     {
         var selectedMainTab = _tabs.SelectedTab?.Text;
-        var showFavoritesSubTabs = selectedMainTab == "Favoritter";
+        var showFavoritesSubTabs = selectedMainTab == "Favoritter" && !_hideTabsShowFavoritesOnly;
+        _mainTabsRow.Visible = !_hideTabsShowFavoritesOnly;
+        _favoritesTabButton.Visible = !_hideTabsShowFavoritesOnly;
         _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
         if (_tabHost.RowStyles.Count > 2)
         {
+            _tabHost.RowStyles[0].Height = _hideTabsShowFavoritesOnly ? 0 : 36;
+            _tabHost.RowStyles[1].Height = _hideTabsShowFavoritesOnly ? 0 : 36;
             _tabHost.RowStyles[2].Height = showFavoritesSubTabs ? 36 : 0;
         }
 
@@ -2485,11 +2527,12 @@ public sealed class MainForm : Form
 
     private void UpdateFavoritesViewMode()
     {
-        _favoritesEpgHost.Visible = _epgEnabled;
-        _favoritesSimpleHost.Visible = !_epgEnabled;
-        _epgBackButton.Visible = _epgEnabled;
-        _epgForwardButton.Visible = _epgEnabled;
-        _epgWindowLabel.Text = _epgEnabled ? _epgWindowLabel.Text : "Favoritter";
+        var showSimpleFavorites = !_epgEnabled || _hideTabsShowFavoritesOnly;
+        _favoritesEpgHost.Visible = !showSimpleFavorites;
+        _favoritesSimpleHost.Visible = showSimpleFavorites;
+        _epgBackButton.Visible = !showSimpleFavorites;
+        _epgForwardButton.Visible = !showSimpleFavorites;
+        _epgWindowLabel.Text = showSimpleFavorites ? "Favoritter" : _epgWindowLabel.Text;
         _enableEpgButton.Checked = _epgEnabled;
     }
 
@@ -2502,7 +2545,7 @@ public sealed class MainForm : Form
             {
                 _searchBar.Visible = true;
             }
-            if (_epgEnabled)
+            if (_epgEnabled && !_hideTabsShowFavoritesOnly)
             {
                 _layout.IsSplitterFixed = false;
                 _layout.FixedPanel = FixedPanel.None;
@@ -6060,6 +6103,7 @@ public sealed class MainForm : Form
 
     private void LoadState()
     {
+        _isLoadingState = true;
         try
         {
             if (!File.Exists(_stateFilePath))
@@ -6083,6 +6127,7 @@ public sealed class MainForm : Form
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
+            _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
             _bufferSizePreset = state.BufferSizePreset;
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
                 ? _recordingsFolderPath
@@ -6124,6 +6169,7 @@ public sealed class MainForm : Form
             _showChannelsTabButton.Checked = _showChannelsTab;
             _showMoviesTabButton.Checked = _showMoviesTab;
             _showSeriesTabButton.Checked = _showSeriesTab;
+            _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             ApplyTabVisibility();
 
             if (state.ActiveProfile is not null)
@@ -6189,10 +6235,20 @@ public sealed class MainForm : Form
                     }
                 }
             }
+
+            _isLoadingState = false;
+            if (_hideTabsShowFavoritesOnly)
+            {
+                ApplyHideTabsMode();
+            }
         }
         catch
         {
             // Ignore invalid state file and continue with defaults.
+        }
+        finally
+        {
+            _isLoadingState = false;
         }
     }
 
@@ -6217,6 +6273,7 @@ public sealed class MainForm : Form
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
+                HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
                 BufferSizePreset = _bufferSizePreset,
                 RefreshPlaylistOnStartup = _refreshPlaylistOnStartupButton.Checked,
                 RefreshPlaylistEvery24Hours = _refreshPlaylistOnStartupButton.Checked,
@@ -6436,6 +6493,7 @@ public sealed class MainForm : Form
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
+        public bool HideTabsShowFavoritesOnly { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
         public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
