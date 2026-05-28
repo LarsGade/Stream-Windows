@@ -231,8 +231,10 @@ public sealed class MainForm : Form
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
+    private Point _favoritesSimpleDragStartPoint;
     private int _favoritesGridDragIndex = -1;
     private int _favoritesGridDragInsertIndex = -1;
+    private Point _favoritesGridDragStartPoint;
     private string? _seriesSearchTermBeforeDrilldown;
 
     private string ActiveFavoritesTab => _tabs.SelectedTab?.Text == "Favoritter" ? _favoritesSubTab : "Kanaler";
@@ -946,9 +948,14 @@ public sealed class MainForm : Form
             _favoritesGrid.ClearSelection();
             _favoritesGrid.Rows[hit.RowIndex].Selected = true;
             _favoritesGrid.CurrentCell = _favoritesGrid.Rows[hit.RowIndex].Cells[0];
-            if (e.Button == MouseButtons.Left)
+            if (e.Button == MouseButtons.Left && e.Clicks == 1)
             {
                 _favoritesGridDragIndex = hit.RowIndex;
+                _favoritesGridDragStartPoint = e.Location;
+            }
+            else
+            {
+                _favoritesGridDragIndex = -1;
             }
         }
     }
@@ -956,6 +963,11 @@ public sealed class MainForm : Form
     private void FavoritesGridMouseMove(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left || _favoritesGridDragIndex < 0 || _favoritesGridDragIndex >= _favoritesGrid.Rows.Count)
+        {
+            return;
+        }
+
+        if (IsWithinDragThreshold(_favoritesGridDragStartPoint, e.Location))
         {
             return;
         }
@@ -1005,6 +1017,17 @@ public sealed class MainForm : Form
         ClearFavoritesGridDropIndicator();
         MoveFavoriteToIndex(sourceIndex, targetIndex);
         _favoritesGridDragIndex = -1;
+    }
+
+    private static bool IsWithinDragThreshold(Point startPoint, Point currentPoint)
+    {
+        var dragSize = SystemInformation.DragSize;
+        var dragRectangle = new Rectangle(
+            startPoint.X - (dragSize.Width / 2),
+            startPoint.Y - (dragSize.Height / 2),
+            dragSize.Width,
+            dragSize.Height);
+        return dragRectangle.Contains(currentPoint);
     }
 
     private int GetFavoritesGridInsertionIndex(Point clientPoint)
@@ -1762,12 +1785,10 @@ public sealed class MainForm : Form
         _favoritesSimpleList.DragLeave += (_, _) => ClearFavoritesSimpleDropIndicator();
         _favoritesSimpleList.Paint += FavoritesSimpleListPaintDropIndicator;
         _favoritesSimpleList.AllowDrop = true;
-        _favoritesSimpleList.MouseDoubleClick += async (_, e) =>
+        _favoritesSimpleList.DoubleClick += async (_, _) =>
         {
-            var index = _favoritesSimpleList.IndexFromPoint(e.Location);
-            if (index >= 0 && _favoritesSimpleList.Items[index] is PlaylistItem favorite)
+            if (_favoritesSimpleList.SelectedItem is PlaylistItem favorite)
             {
-                _favoritesSimpleList.SelectedIndex = index;
                 await PlayFavoriteAsync(favorite);
             }
         };
@@ -3934,12 +3955,24 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (e.Clicks > 1)
+        {
+            _favoritesSimpleDragIndex = -1;
+            return;
+        }
+
         _favoritesSimpleDragIndex = _favoritesSimpleList.IndexFromPoint(e.Location);
+        _favoritesSimpleDragStartPoint = e.Location;
     }
 
     private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favoritesSimpleList.Items.Count)
+        {
+            return;
+        }
+
+        if (IsWithinDragThreshold(_favoritesSimpleDragStartPoint, e.Location))
         {
             return;
         }
