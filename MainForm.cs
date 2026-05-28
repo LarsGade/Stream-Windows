@@ -268,9 +268,9 @@ public sealed class MainForm : Form
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 128, 84);
-    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(39, 154, 100);
-    private static readonly Color LightFavoriteAccent = Color.FromArgb(26, 150, 88);
+    private static readonly Color DarkFavoriteAccent = DarkAccent;
+    private static readonly Color DarkFavoriteAccentHover = DarkAccentHover;
+    private static readonly Color LightFavoriteAccent = SystemColors.Highlight;
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -2514,7 +2514,7 @@ public sealed class MainForm : Form
             ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
         var hoverBack = useFavoriteAccent
-            ? (_darkMode ? DarkFavoriteAccentHover : Color.FromArgb(36, 170, 102))
+            ? (_darkMode ? DarkFavoriteAccentHover : SystemColors.Highlight)
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
         button.BackColor = selected
             ? selectedBack
@@ -4424,7 +4424,7 @@ public sealed class MainForm : Form
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
     {
         var fill = hovered
-            ? (_darkMode ? DarkFavoriteAccentHover : Color.FromArgb(36, 170, 102))
+            ? (_darkMode ? DarkFavoriteAccentHover : SystemColors.Highlight)
             : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
         var border = _darkMode ? DarkText : LightFavoriteAccent;
         var text = _darkMode ? Color.White : SystemColors.ControlText;
