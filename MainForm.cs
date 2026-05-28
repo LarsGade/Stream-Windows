@@ -268,9 +268,9 @@ public sealed class MainForm : Form
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color DarkFavoriteAccent = Color.FromArgb(56, 118, 210);
-    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(76, 138, 230);
-    private static readonly Color LightFavoriteAccent = Color.FromArgb(30, 144, 255);
+    private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
+    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
+    private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -2510,7 +2510,7 @@ public sealed class MainForm : Form
             ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
         var hoverBack = useFavoriteAccent
-            ? (_darkMode ? DarkFavoriteAccentHover : SystemColors.Highlight)
+            ? DarkFavoriteAccentHover
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
         button.BackColor = selected
             ? selectedBack
@@ -4420,7 +4420,7 @@ public sealed class MainForm : Form
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
     {
         var fill = hovered
-            ? (_darkMode ? DarkFavoriteAccentHover : SystemColors.Highlight)
+            ? DarkFavoriteAccentHover
             : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
         var border = _darkMode ? DarkText : LightFavoriteAccent;
         var text = _darkMode ? Color.White : SystemColors.ControlText;
