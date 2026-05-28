@@ -268,9 +268,9 @@ public sealed class MainForm : Form
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color DarkFavoriteAccent = DarkAccent;
-    private static readonly Color DarkFavoriteAccentHover = DarkAccentHover;
-    private static readonly Color LightFavoriteAccent = SystemColors.Highlight;
+    private static readonly Color DarkFavoriteAccent = Color.FromArgb(56, 118, 210);
+    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(76, 138, 230);
+    private static readonly Color LightFavoriteAccent = Color.FromArgb(30, 144, 255);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -776,10 +776,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
-        _hideMenu.DropDownItems.Add(new ToolStripSeparator());
-        _hideMenu.DropDownItems.Add(_showChannelsTabButton);
-        _hideMenu.DropDownItems.Add(_showMoviesTabButton);
-        _hideMenu.DropDownItems.Add(_showSeriesTabButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(_enableEpgButton);
         _sportsEventSearchButton.Click += async (_, _) => await ShowSportsEventSearchDialogAsync();
