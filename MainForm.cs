@@ -234,6 +234,7 @@ public sealed class MainForm : Form
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
+    private int _favoritesSimplePlayButtonHoverIndex = -1;
     private Point _favoritesSimpleDragStartPoint;
     private int _favoritesGridDragIndex = -1;
     private int _favoritesGridDragInsertIndex = -1;
@@ -256,6 +257,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
+    private const int FavoritePlayButtonWidth = 68;
+    private const int FavoritePlayButtonHorizontalMargin = 8;
 
     private enum BrowserMode
     {
@@ -1803,7 +1806,7 @@ public sealed class MainForm : Form
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
-        _favoritesSimpleList.ItemHeight = _favoritesSimpleList.Font.Height + 4;
+        _favoritesSimpleList.ItemHeight = Math.Max(_favoritesSimpleList.Font.Height + 8, 28);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
         _favoritesSimpleList.Cursor = Cursors.Default;
         _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
@@ -1827,8 +1830,7 @@ public sealed class MainForm : Form
         };
         _favoritesSimpleList.MouseDown += FavoritesSimpleListMouseDown;
         _favoritesSimpleList.MouseMove += FavoritesSimpleListMouseMove;
-        _favoritesSimpleList.MouseMove += PlaylistListMouseMove;
-        _favoritesSimpleList.MouseLeave += PlaylistListMouseLeave;
+        _favoritesSimpleList.MouseLeave += FavoritesSimpleListMouseLeave;
         _favoritesSimpleList.DragOver += FavoritesSimpleListDragOver;
         _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
         _favoritesSimpleList.DragLeave += (_, _) => ClearFavoritesSimpleDropIndicator();
@@ -4096,13 +4098,25 @@ public sealed class MainForm : Form
         e.DrawBackground();
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var foreColor = selected ? SystemColors.HighlightText : (_darkMode ? DarkText : SystemColors.ControlText);
+        var textBounds = selected
+            ? new Rectangle(
+                e.Bounds.Left,
+                e.Bounds.Top,
+                Math.Max(0, e.Bounds.Width - FavoritePlayButtonWidth - (FavoritePlayButtonHorizontalMargin * 2)),
+                e.Bounds.Height)
+            : e.Bounds;
         TextRenderer.DrawText(
             e.Graphics,
             _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
             e.Font ?? _favoritesSimpleList.Font,
-            e.Bounds,
+            textBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        if (selected)
+        {
+            DrawFavoritePlayButton(e.Graphics, GetFavoritePlayButtonBounds(e.Bounds), e.Index == _favoritesSimplePlayButtonHoverIndex);
+        }
 
         if (_favoritesSimpleDragInsertIndex == e.Index || (_favoritesSimpleDragInsertIndex == _favoritesSimpleList.Items.Count && e.Index == _favoritesSimpleList.Items.Count - 1))
         {
@@ -4114,10 +4128,59 @@ public sealed class MainForm : Form
         e.DrawFocusRectangle();
     }
 
-    private void FavoritesSimpleListMouseDown(object? sender, MouseEventArgs e)
+    private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
+    {
+        var buttonHeight = Math.Min(24, Math.Max(20, itemBounds.Height - 6));
+        return new Rectangle(
+            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonHorizontalMargin,
+            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
+            FavoritePlayButtonWidth,
+            buttonHeight);
+    }
+
+    private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
+    {
+        var fill = hovered
+            ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
+            : (_darkMode ? DarkAccent : SystemColors.Control);
+        var border = _darkMode ? DarkText : SystemColors.Highlight;
+        var text = _darkMode ? Color.White : SystemColors.ControlText;
+
+        using var fillBrush = new SolidBrush(fill);
+        using var borderPen = new Pen(border);
+        graphics.FillRectangle(fillBrush, bounds);
+        graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        TextRenderer.DrawText(
+            graphics,
+            "Afspil",
+            _favoritesSimpleList.Font,
+            bounds,
+            text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+
+    private bool IsFavoritePlayButtonHit(Point location, int index)
+    {
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count || index != _favoritesSimpleList.SelectedIndex)
+        {
+            return false;
+        }
+
+        return GetFavoritePlayButtonBounds(_favoritesSimpleList.GetItemRectangle(index)).Contains(location);
+    }
+
+    private async void FavoritesSimpleListMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left)
         {
+            return;
+        }
+
+        var index = _favoritesSimpleList.IndexFromPoint(e.Location);
+        if (IsFavoritePlayButtonHit(e.Location, index) && _favoritesSimpleList.Items[index] is PlaylistItem favorite)
+        {
+            _favoritesSimpleDragIndex = -1;
+            await PlayFavoriteAsync(favorite);
             return;
         }
 
@@ -4127,12 +4190,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        _favoritesSimpleDragIndex = _favoritesSimpleList.IndexFromPoint(e.Location);
+        _favoritesSimpleDragIndex = index;
         _favoritesSimpleDragStartPoint = e.Location;
     }
 
     private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
     {
+        UpdateFavoritePlayButtonHover(e.Location);
         if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favoritesSimpleList.Items.Count)
         {
             return;
@@ -4147,6 +4211,44 @@ public sealed class MainForm : Form
         {
             _favoritesSimpleList.DoDragDrop(item, DragDropEffects.Move);
         }
+    }
+
+    private void FavoritesSimpleListMouseLeave(object? sender, EventArgs e)
+    {
+        if (_favoritesSimplePlayButtonHoverIndex >= 0)
+        {
+            var previousIndex = _favoritesSimplePlayButtonHoverIndex;
+            _favoritesSimplePlayButtonHoverIndex = -1;
+            InvalidateFavoritesSimpleListItem(previousIndex);
+        }
+
+        _favoritesSimpleList.Cursor = Cursors.Default;
+    }
+
+    private void UpdateFavoritePlayButtonHover(Point location)
+    {
+        var index = _favoritesSimpleList.IndexFromPoint(location);
+        var hoverIndex = IsFavoritePlayButtonHit(location, index) ? index : -1;
+        if (_favoritesSimplePlayButtonHoverIndex == hoverIndex)
+        {
+            return;
+        }
+
+        var previousIndex = _favoritesSimplePlayButtonHoverIndex;
+        _favoritesSimplePlayButtonHoverIndex = hoverIndex;
+        _favoritesSimpleList.Cursor = hoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
+        InvalidateFavoritesSimpleListItem(previousIndex);
+        InvalidateFavoritesSimpleListItem(hoverIndex);
+    }
+
+    private void InvalidateFavoritesSimpleListItem(int index)
+    {
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count)
+        {
+            return;
+        }
+
+        _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(index));
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
