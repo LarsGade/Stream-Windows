@@ -1012,7 +1012,7 @@ public sealed class MainForm : Form
         _favoritesGrid.Columns.Add("epg", "EPG");
         _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-        _favoritesGrid.Font = new Font(Font.FontFamily, 10);
+        _favoritesGrid.Font = new Font(Font.FontFamily, 11f);
         _favoritesGrid.DefaultCellStyle.Font = _favoritesGrid.Font;
         _favoritesGrid.ColumnHeadersDefaultCellStyle.Font = _favoritesGrid.Font;
         _favoritesGrid.CellDoubleClick += async (_, e) =>
@@ -1988,7 +1988,7 @@ public sealed class MainForm : Form
 
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
-        _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
+        _favoritesSimpleList.Font = new Font(Font.FontFamily, 11f);
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
         _favoritesSimpleList.ItemHeight = Math.Max(_favoritesSimpleList.Font.Height + 8, 28);
