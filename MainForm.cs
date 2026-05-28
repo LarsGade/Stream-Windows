@@ -869,9 +869,9 @@ public sealed class MainForm : Form
         _favoritesGrid.ColumnHeadersDefaultCellStyle.Font = _favoritesGrid.Font;
         _favoritesGrid.CellDoubleClick += async (_, e) =>
         {
-            if (e.RowIndex >= 0)
+            if (e.RowIndex >= 0 && _favoritesGrid.Rows[e.RowIndex].Tag is PlaylistItem favorite)
             {
-                await PlaySelectedAsync();
+                await PlayFavoriteAsync(favorite);
             }
         };
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
@@ -1765,11 +1765,10 @@ public sealed class MainForm : Form
         _favoritesSimpleList.MouseDoubleClick += async (_, e) =>
         {
             var index = _favoritesSimpleList.IndexFromPoint(e.Location);
-            if (index >= 0)
+            if (index >= 0 && _favoritesSimpleList.Items[index] is PlaylistItem favorite)
             {
                 _favoritesSimpleList.SelectedIndex = index;
-                _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
-                await PlaySelectedAsync();
+                await PlayFavoriteAsync(favorite);
             }
         };
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
@@ -2706,6 +2705,17 @@ public sealed class MainForm : Form
             return;
         }
 
+        await PlaySelectionAsync(selected);
+    }
+
+    private async Task PlayFavoriteAsync(PlaylistItem favorite)
+    {
+        _selectedFavoriteTimelineItem = favorite;
+        await PlaySelectionAsync(favorite);
+    }
+
+    private async Task PlaySelectionAsync(PlaylistItem selected)
+    {
         if (_activeProfile is null)
         {
             return;
@@ -3611,8 +3621,7 @@ public sealed class MainForm : Form
                     return;
                 }
 
-                _selectedFavoriteTimelineItem = favorite;
-                await PlaySelectedAsync();
+                await PlayFavoriteAsync(favorite);
             };
             rowHost.MouseDown += (_, e) =>
             {
@@ -3759,10 +3768,12 @@ public sealed class MainForm : Form
 
     private void BindFavoriteSelection(Control control, PlaylistItem favorite)
     {
-        control.DoubleClick += async (_, _) =>
+        control.MouseDoubleClick += async (_, e) =>
         {
-            _selectedFavoriteTimelineItem = favorite;
-            await PlaySelectedAsync();
+            if (e.Button == MouseButtons.Left)
+            {
+                await PlayFavoriteAsync(favorite);
+            }
         };
         control.MouseDown += (_, e) =>
         {
