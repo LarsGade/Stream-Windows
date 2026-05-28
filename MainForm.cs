@@ -57,7 +57,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
-    private readonly ToolStripMenuItem _enableEpgButton = new("Aktivér EPG");
+    private readonly ToolStripMenuItem _enableEpgButton = new("Vis EPG");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -674,6 +674,7 @@ public sealed class MainForm : Form
         _epgLinkButton.Click += (_, _) => EditEpgLink();
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
+        _refreshEpgMenu.DropDownItems.Add(_enableEpgButton);
         _refreshEpgMenu.DropDownItems.Add(new ToolStripSeparator());
         _refreshEpgMenu.DropDownItems.Add(_epgLinkButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
@@ -788,7 +789,6 @@ public sealed class MainForm : Form
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
-        _settingsMenu.DropDownItems.Add(_enableEpgButton);
         _sportsEventSearchButton.Click += async (_, _) => await ShowSportsEventSearchDialogAsync();
         _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
