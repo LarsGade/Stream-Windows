@@ -31,11 +31,12 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _editPlaylistButton = new("Tilføj/Redigér playliste");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
-    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
+    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Refresh ved opstart");
-    private readonly ToolStripMenuItem _refreshEpgMenu = new("Refresh EPG");
-    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh nu");
+    private readonly ToolStripMenuItem _refreshEpgMenu = new("EPG");
+    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh EPG nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
+    private readonly ToolStripMenuItem _epgLinkButton = new("EPG-link");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
@@ -44,7 +45,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
-    private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
+    private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
@@ -61,7 +62,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
-    private readonly ToolStripMenuItem _startupSplashMenu = new("Loadingskærm");
+    private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis ved opstart");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
@@ -69,7 +70,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
-    private readonly ToolStripMenuItem _startupFavoritesSubTabMenu = new("Favoritter underfane");
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
@@ -536,6 +536,14 @@ public sealed class MainForm : Form
         SaveState();
     }
 
+    private void SetStartupFavoriteTabAndSubTab(string tabName)
+    {
+        _startupTab = "Favoritter";
+        _startupFavoritesSubTab = tabName;
+        UpdateStartupTabChecks();
+        SaveState();
+    }
+
     private void ApplyStartupTabSelection()
     {
         var page = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == _startupTab);
@@ -663,8 +671,11 @@ public sealed class MainForm : Form
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
         _refreshEpgOnStartupButton.CheckOnClick = true;
         _refreshEpgOnStartupButton.Checked = true;
+        _epgLinkButton.Click += (_, _) => EditEpgLink();
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
+        _refreshEpgMenu.DropDownItems.Add(new ToolStripSeparator());
+        _refreshEpgMenu.DropDownItems.Add(_epgLinkButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
@@ -736,9 +747,9 @@ public sealed class MainForm : Form
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
         _startupFavorites.Click += (_, _) => SetStartupTab("Favoritter");
-        _startupFavoritesChannels.Click += (_, _) => SetStartupFavoritesSubTab("Kanaler");
-        _startupFavoritesMovies.Click += (_, _) => SetStartupFavoritesSubTab("Film");
-        _startupFavoritesSeries.Click += (_, _) => SetStartupFavoritesSubTab("Serier");
+        _startupFavoritesChannels.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Kanaler");
+        _startupFavoritesMovies.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Film");
+        _startupFavoritesSeries.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Serier");
         _startupSplashEnabledButton.CheckOnClick = true;
         _startupSplashEnabledButton.Checked = _showStartupSplash;
         _startupSplashEnabledButton.CheckedChanged += (_, _) =>
@@ -754,21 +765,20 @@ public sealed class MainForm : Form
         _startupTabMenu.DropDownItems.Add(_startupMovies);
         _startupTabMenu.DropDownItems.Add(_startupSeries);
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
-        _startupFavoritesSubTabMenu.DropDownItems.Add(_startupFavoritesChannels);
-        _startupFavoritesSubTabMenu.DropDownItems.Add(_startupFavoritesMovies);
-        _startupFavoritesSubTabMenu.DropDownItems.Add(_startupFavoritesSeries);
+        _startupFavorites.DropDownItems.Add(_startupFavoritesChannels);
+        _startupFavorites.DropDownItems.Add(_startupFavoritesMovies);
+        _startupFavorites.DropDownItems.Add(_startupFavoritesSeries);
         _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
 
         _menu.Items.Add(_activeListLabel);
 
+        _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
-        _settingsMenu.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
-        _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
@@ -776,13 +786,13 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
+        _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(_enableEpgButton);
         _sportsEventSearchButton.Click += async (_, _) => await ShowSportsEventSearchDialogAsync();
         _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
-        _settingsMenu.DropDownItems.Add(_startupFavoritesSubTabMenu);
         _settingsMenu.DropDownItems.Add(_startupSplashMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
@@ -2061,7 +2071,14 @@ public sealed class MainForm : Form
             return;
         }
 
-        _activeProfile = new PlaylistProfile(dialog.ListName, dialog.SourceType, dialog.ServerUrl, dialog.Username, dialog.Password, dialog.M3uUrl, dialog.EpgUrl);
+        _activeProfile = new PlaylistProfile(
+            dialog.ListName,
+            dialog.SourceType,
+            dialog.ServerUrl,
+            dialog.Username,
+            dialog.Password,
+            dialog.M3uUrl,
+            _activeProfile?.EpgUrl ?? string.Empty);
         _activeListLabel.Text = $"Liste: {_activeProfile.Name}";
         _epgLoadedFromUrl = false;
         _epgEntriesByChannel.Clear();
@@ -2408,6 +2425,36 @@ public sealed class MainForm : Form
 
         return line[index..end].Trim();
     }
+
+    private void EditEpgLink()
+    {
+        if (_activeProfile is null)
+        {
+            MessageBox.Show("Vælg eller opret en playliste først.", "EPG-link", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var input = PromptForText("EPG-link", "EPG-link:", _activeProfile.EpgUrl ?? string.Empty);
+        if (input is null)
+        {
+            return;
+        }
+
+        _activeProfile = new PlaylistProfile(
+            _activeProfile.Name,
+            _activeProfile.SourceType,
+            _activeProfile.ServerUrl,
+            _activeProfile.Username,
+            _activeProfile.Password,
+            _activeProfile.M3uUrl,
+            input.Trim());
+        _epgCache.Clear();
+        _epgEntriesByChannel.Clear();
+        _epgLoadedFromUrl = false;
+        SaveState();
+        ShowTemporaryStatus("EPG-link gemt.", 5000);
+    }
+
     private async Task RefreshEpgAsync()
     {
         _epgCache.Clear();
@@ -6635,7 +6682,6 @@ public sealed class MainForm : Form
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
         private readonly TextBox _m3u = new();
-        private readonly TextBox _epg = new();
         private readonly Label _serverLabel = new();
         private readonly Label _userLabel = new();
         private readonly Label _passLabel = new();
@@ -6647,13 +6693,12 @@ public sealed class MainForm : Form
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
         public string M3uUrl => _m3u.Text.Trim();
-        public string EpgUrl => _epg.Text.Trim();
 
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
             Width = 560;
-            Height = 420;
+            Height = 380;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -6701,15 +6746,13 @@ public sealed class MainForm : Form
             _m3uLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_m3uLabel, 0, 5);
             grid.Controls.Add(_m3u, 1, 5);
-            grid.Controls.Add(new Label { Text = "EPG URL (valgfri)", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 6);
-            grid.Controls.Add(_epg, 1, 6);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
-            grid.Controls.Add(buttons, 1, 7);
+            grid.Controls.Add(buttons, 1, 6);
 
             var expiryText = playlistExpiry.HasValue
                 ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
@@ -6720,7 +6763,7 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            grid.Controls.Add(expiryLabel, 1, 8);
+            grid.Controls.Add(expiryLabel, 1, 7);
 
             Controls.Add(grid);
             AcceptButton = ok;
@@ -6735,7 +6778,6 @@ public sealed class MainForm : Form
                 _user.Text = existing.Username;
                 _pass.Text = existing.Password;
                 _m3u.Text = existing.M3uUrl;
-                _epg.Text = existing.EpgUrl;
             }
 
             UpdateSourceFields();
