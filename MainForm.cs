@@ -17,6 +17,8 @@ namespace IPTVPlayer;
 
 public sealed class MainForm : Form
 {
+    private static readonly HttpClient SharedHttpClient = new();
+
     private enum PlaylistSourceType
     {
         Xtream,
@@ -1823,34 +1825,42 @@ public sealed class MainForm : Form
                 _statusLabel.Text = "Henter kanaler, film og serier...";
             }
 
-            _allChannels.Clear();
-            _allMovies.Clear();
-            _allSeries.Clear();
+            IReadOnlyList<PlaylistItem> channels;
+            IReadOnlyList<PlaylistItem> movies;
+            IReadOnlyList<PlaylistItem> series;
             if (_activeProfile.SourceType == PlaylistSourceType.Xtream)
             {
                 var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
-                _allChannels.AddRange(catalog.LiveChannels);
-                _allMovies.AddRange(catalog.Movies);
-                _allSeries.AddRange(catalog.Series);
+                channels = catalog.LiveChannels;
+                movies = catalog.Movies;
+                series = catalog.Series;
             }
             else
             {
                 var catalog = await LoadM3uCatalogAsync(_activeProfile.M3uUrl);
-                _allChannels.AddRange(catalog.Channels);
-                _allMovies.AddRange(catalog.Movies);
-                _allSeries.AddRange(catalog.Series);
+                channels = catalog.Channels;
+                movies = catalog.Movies;
+                series = catalog.Series;
             }
+
+            _allChannels.Clear();
+            _allChannels.AddRange(channels);
+            _allMovies.Clear();
+            _allMovies.AddRange(movies);
+            _allSeries.Clear();
+            _allSeries.AddRange(series);
             _seriesSeasonsCache.Clear();
+            _epgCache.Clear();
 
             ApplySearchFilter();
-            await RefreshFavoritesGridAsync();
+            await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
 
             if (!silent)
             {
                 _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
             }
 
-            await CheckAndShowExpiryWarningAsync();
+            _ = CheckAndShowExpiryWarningAsync();
         }
         catch (Exception ex)
         {
@@ -1962,18 +1972,25 @@ public sealed class MainForm : Form
             throw new InvalidOperationException("M3U link mangler.");
         }
 
-        using var client = new HttpClient();
-        var content = await client.GetStringAsync(m3uUrl);
-        var lines = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        using var response = await SharedHttpClient.GetAsync(m3uUrl, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        using var reader = new StreamReader(stream);
+
         var channels = new List<PlaylistItem>();
         var movies = new List<PlaylistItem>();
         var series = new List<PlaylistItem>();
         string? pendingName = null;
         string? pendingTvgId = null;
         string? pendingGroupTitle = null;
-        foreach (var rawLine in lines)
+        while (await reader.ReadLineAsync() is { } rawLine)
         {
             var line = rawLine.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
             if (line.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
             {
                 pendingName = ParseExtinfDisplayName(line);
@@ -3258,25 +3275,33 @@ public sealed class MainForm : Form
         return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
     }
 
-    private async Task RefreshFavoritesGridAsync()
+    private async Task RefreshFavoritesGridAsync(bool loadEpgDetails = true, bool rebuildTimeline = true)
     {
-        _favoritesGrid.Rows.Clear();
-        var scopedFavorites = _favorites.Where(x => ActiveFavoritesTab switch { "Film" => x.ItemType == PlaylistItemType.Movie, "Serier" => x.ItemType == PlaylistItemType.Series, _ => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite }).ToList();
-        BindList(_favoritesSimpleList, scopedFavorites);
-
-        foreach (var item in scopedFavorites)
+        _favoritesGrid.SuspendLayout();
+        try
         {
-            var epg = string.Empty;
-            if (_activeProfile is not null && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
-            {
-                epg = await GetEpgTextAsync(item.ItemId);
-            }
+            _favoritesGrid.Rows.Clear();
+            var scopedFavorites = _favorites.Where(x => ActiveFavoritesTab switch { "Film" => x.ItemType == PlaylistItemType.Movie, "Serier" => x.ItemType == PlaylistItemType.Series, _ => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite }).ToList();
+            BindList(_favoritesSimpleList, scopedFavorites);
 
-            var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
-            row.Tag = item;
+            foreach (var item in scopedFavorites)
+            {
+                var epg = string.Empty;
+                if (loadEpgDetails && _activeProfile is not null && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
+                {
+                    epg = await GetEpgTextAsync(item.ItemId);
+                }
+
+                var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
+                row.Tag = item;
+            }
+        }
+        finally
+        {
+            _favoritesGrid.ResumeLayout();
         }
 
-        if (_epgEnabled)
+        if (rebuildTimeline && _epgEnabled)
         {
             BuildEpgTimeline();
         }

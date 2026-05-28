@@ -16,6 +16,8 @@ public sealed record XtreamCatalog(
 
 public static class XtreamClient
 {
+    private static readonly HttpClient SharedHttpClient = new();
+
     public static async Task<DateTimeOffset?> GetPlaylistExpiryAsync(
         string serverUrl,
         string username,
@@ -25,8 +27,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}";
 
-        using var httpClient = new HttpClient();
-        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        using var response = await SharedHttpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -47,15 +48,18 @@ public static class XtreamClient
     {
         var baseUrl = serverUrl.Trim().TrimEnd('/');
 
-        using var httpClient = new HttpClient();
+        var liveCategoriesTask = LoadCategoryMapAsync(baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
+        var movieCategoriesTask = LoadCategoryMapAsync(baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
+        var seriesCategoriesTask = LoadCategoryMapAsync(baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+        var liveStreamsTask = LoadJsonListAsync<LiveDto>(baseUrl, username, password, "get_live_streams", cancellationToken);
+        var movieStreamsTask = LoadJsonListAsync<MovieDto>(baseUrl, username, password, "get_vod_streams", cancellationToken);
+        var seriesStreamsTask = LoadJsonListAsync<SeriesDto>(baseUrl, username, password, "get_series", cancellationToken);
 
-        var liveCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
-        var movieCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
-        var seriesCategories = await LoadCategoryMapAsync(httpClient, baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+        await Task.WhenAll(liveCategoriesTask, movieCategoriesTask, seriesCategoriesTask, liveStreamsTask, movieStreamsTask, seriesStreamsTask);
 
-        var live = await LoadLiveAsync(httpClient, baseUrl, username, password, liveCategories, cancellationToken);
-        var movies = await LoadMoviesAsync(httpClient, baseUrl, username, password, movieCategories, cancellationToken);
-        var series = await LoadSeriesAsync(httpClient, baseUrl, username, password, seriesCategories, cancellationToken);
+        var live = BuildLive(baseUrl, username, password, liveStreamsTask.Result, liveCategoriesTask.Result);
+        var movies = BuildMovies(baseUrl, username, password, movieStreamsTask.Result, movieCategoriesTask.Result);
+        var series = BuildSeries(seriesStreamsTask.Result, seriesCategoriesTask.Result);
 
         return new XtreamCatalog(live, movies, series);
     }
@@ -70,8 +74,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
 
-        using var httpClient = new HttpClient();
-        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        using var response = await SharedHttpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -112,8 +115,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
 
-        using var httpClient = new HttpClient();
-        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        using var response = await SharedHttpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -157,8 +159,7 @@ public static class XtreamClient
         var baseUrl = serverUrl.Trim().TrimEnd('/');
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series_info&series_id={seriesItem.ItemId}";
 
-        using var httpClient = new HttpClient();
-        using var response = await httpClient.GetAsync(apiUrl, cancellationToken);
+        using var response = await SharedHttpClient.GetAsync(apiUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -195,7 +196,6 @@ public static class XtreamClient
     }
 
     private static async Task<IReadOnlyDictionary<string, string>> LoadCategoryMapAsync(
-        HttpClient client,
         string baseUrl,
         string username,
         string password,
@@ -205,12 +205,12 @@ public static class XtreamClient
         CancellationToken ct)
     {
         var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action={action}";
-        using var response = await client.GetAsync(apiUrl, ct);
+        using var response = await SharedHttpClient.GetAsync(apiUrl, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadAsStringAsync(ct);
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
 
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        using var doc = JsonDocument.Parse(json);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
         if (doc.RootElement.ValueKind != JsonValueKind.Array)
         {
             return result;
@@ -238,18 +238,31 @@ public static class XtreamClient
         return result;
     }
 
-    private static async Task<IReadOnlyList<PlaylistItem>> LoadLiveAsync(HttpClient client, string baseUrl, string username, string password, IReadOnlyDictionary<string, string> categories, CancellationToken ct)
+    private static async Task<List<T>> LoadJsonListAsync<T>(
+        string baseUrl,
+        string username,
+        string password,
+        string action,
+        CancellationToken ct)
     {
-        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_live_streams";
-        using var response = await client.GetAsync(apiUrl, ct);
+        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action={action}";
+        using var response = await SharedHttpClient.GetAsync(apiUrl, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        return await JsonSerializer.DeserializeAsync<List<T>>(stream, JsonOptions, ct) ?? [];
+    }
 
-        var json = await response.Content.ReadAsStringAsync(ct);
-        var streams = JsonSerializer.Deserialize<List<LiveDto>>(json, JsonOptions) ?? [];
+    private static IReadOnlyList<PlaylistItem> BuildLive(string baseUrl, string username, string password, IReadOnlyList<LiveDto> streams, IReadOnlyDictionary<string, string> categories)
+    {
+        var result = new List<PlaylistItem>(streams.Count);
+        foreach (var s in streams)
+        {
+            if (s.StreamId <= 0)
+            {
+                continue;
+            }
 
-        return streams
-            .Where(s => s.StreamId > 0)
-            .Select(s => new PlaylistItem(
+            result.Add(new PlaylistItem(
                 string.IsNullOrWhiteSpace(s.Name) ? $"Kanal {s.StreamId}" : s.Name!,
                 $"{baseUrl}/live/{username}/{password}/{s.StreamId}.ts",
                 PlaylistItemType.Live,
@@ -257,51 +270,50 @@ public static class XtreamClient
                 "ts",
                 s.EpgChannelId,
                 s.CategoryId,
-                ResolveCategoryName(categories, s.CategoryId)))
-            .OrderBy(s => s.Name)
-            .ToList();
+                ResolveCategoryName(categories, s.CategoryId)));
+        }
+
+        result.Sort(ComparePlaylistItemsByName);
+        return result;
     }
 
-    private static async Task<IReadOnlyList<PlaylistItem>> LoadMoviesAsync(HttpClient client, string baseUrl, string username, string password, IReadOnlyDictionary<string, string> categories, CancellationToken ct)
+    private static IReadOnlyList<PlaylistItem> BuildMovies(string baseUrl, string username, string password, IReadOnlyList<MovieDto> streams, IReadOnlyDictionary<string, string> categories)
     {
-        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_vod_streams";
-        using var response = await client.GetAsync(apiUrl, ct);
-        response.EnsureSuccessStatusCode();
-
-        var json = await response.Content.ReadAsStringAsync(ct);
-        var streams = JsonSerializer.Deserialize<List<MovieDto>>(json, JsonOptions) ?? [];
-
-        return streams
-            .Where(s => s.StreamId > 0)
-            .Select(s =>
+        var result = new List<PlaylistItem>(streams.Count);
+        foreach (var s in streams)
+        {
+            if (s.StreamId <= 0)
             {
-                var ext = string.IsNullOrWhiteSpace(s.ContainerExtension) ? "mp4" : s.ContainerExtension!;
-                return new PlaylistItem(
-                    string.IsNullOrWhiteSpace(s.Name) ? $"Film {s.StreamId}" : s.Name!,
-                    $"{baseUrl}/movie/{username}/{password}/{s.StreamId}.{ext}",
-                    PlaylistItemType.Movie,
-                    s.StreamId,
-                    ext,
-                    null,
-                    s.CategoryId,
-                    ResolveCategoryName(categories, s.CategoryId));
-            })
-            .OrderBy(s => s.Name)
-            .ToList();
+                continue;
+            }
+
+            var ext = string.IsNullOrWhiteSpace(s.ContainerExtension) ? "mp4" : s.ContainerExtension!;
+            result.Add(new PlaylistItem(
+                string.IsNullOrWhiteSpace(s.Name) ? $"Film {s.StreamId}" : s.Name!,
+                $"{baseUrl}/movie/{username}/{password}/{s.StreamId}.{ext}",
+                PlaylistItemType.Movie,
+                s.StreamId,
+                ext,
+                null,
+                s.CategoryId,
+                ResolveCategoryName(categories, s.CategoryId)));
+        }
+
+        result.Sort(ComparePlaylistItemsByName);
+        return result;
     }
 
-    private static async Task<IReadOnlyList<PlaylistItem>> LoadSeriesAsync(HttpClient client, string baseUrl, string username, string password, IReadOnlyDictionary<string, string> categories, CancellationToken ct)
+    private static IReadOnlyList<PlaylistItem> BuildSeries(IReadOnlyList<SeriesDto> streams, IReadOnlyDictionary<string, string> categories)
     {
-        var apiUrl = $"{baseUrl}/player_api.php?username={Uri.EscapeDataString(username)}&password={Uri.EscapeDataString(password)}&action=get_series";
-        using var response = await client.GetAsync(apiUrl, ct);
-        response.EnsureSuccessStatusCode();
+        var result = new List<PlaylistItem>(streams.Count);
+        foreach (var s in streams)
+        {
+            if (s.SeriesId <= 0)
+            {
+                continue;
+            }
 
-        var json = await response.Content.ReadAsStringAsync(ct);
-        var streams = JsonSerializer.Deserialize<List<SeriesDto>>(json, JsonOptions) ?? [];
-
-        return streams
-            .Where(s => s.SeriesId > 0)
-            .Select(s => new PlaylistItem(
+            result.Add(new PlaylistItem(
                 string.IsNullOrWhiteSpace(s.Name) ? $"Serie {s.SeriesId}" : s.Name!,
                 string.Empty,
                 PlaylistItemType.Series,
@@ -309,9 +321,16 @@ public static class XtreamClient
                 null,
                 null,
                 s.CategoryId,
-                ResolveCategoryName(categories, s.CategoryId)))
-            .OrderBy(s => s.Name)
-            .ToList();
+                ResolveCategoryName(categories, s.CategoryId)));
+        }
+
+        result.Sort(ComparePlaylistItemsByName);
+        return result;
+    }
+
+    private static int ComparePlaylistItemsByName(PlaylistItem left, PlaylistItem right)
+    {
+        return StringComparer.CurrentCultureIgnoreCase.Compare(left.Name, right.Name);
     }
 
     private static string ResolveCategoryName(IReadOnlyDictionary<string, string> categories, string? categoryId)
