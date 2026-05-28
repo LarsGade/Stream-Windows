@@ -850,7 +850,7 @@ public sealed class MainForm : Form
             {
                 _tabs.SelectedTab = _favoritesTabPage;
             }
-        });
+        }, emphasize: true);
 
         ConfigureTabButtonRow(_favoritesSubTabsRow, 3);
         ConfigureTabButton(_favoriteChannelsSubTabButton, "Kanaler", () => SelectFavoritesSubTab("Kanaler"));
