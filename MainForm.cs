@@ -47,6 +47,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul/vis sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
+    private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
+    private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
+    private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
@@ -251,6 +254,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
+    private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
+    private const string CleanListFrameTag = "clean-list-frame";
 
     private enum BrowserMode
     {
@@ -658,6 +663,8 @@ public sealed class MainForm : Form
         UpdateBufferSizeChecks();
         _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
         _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
+        _importFavoritesButton.Click += (_, _) => ImportFavorites();
+        _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
         _showChannelsTabButton.CheckOnClick = true;
         _showMoviesTabButton.CheckOnClick = true;
@@ -732,6 +739,9 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_toggleSidebarButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
+        _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
+        _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
+        _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(new ToolStripSeparator());
         _hideMenu.DropDownItems.Add(_showChannelsTabButton);
@@ -790,6 +800,7 @@ public sealed class MainForm : Form
         {
             list.Dock = DockStyle.Fill;
             list.Font = new Font(Font.FontFamily, 10);
+            ConfigureCleanListBox(list);
             list.MouseMove += PlaylistListMouseMove;
             list.MouseLeave += PlaylistListMouseLeave;
         }
@@ -858,6 +869,7 @@ public sealed class MainForm : Form
         AttachRightClickMenu(_seriesList, _seriesContextMenu);
 
         _favoritesGrid.Dock = DockStyle.Fill;
+        ConfigureCleanGrid(_favoritesGrid);
         _favoritesGrid.AllowUserToAddRows = false;
         _favoritesGrid.RowHeadersVisible = false;
         _favoritesGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -1451,8 +1463,8 @@ public sealed class MainForm : Form
 
     private TabPage CreateChannelsTab()
     {
-        var page = new TabPage("Kanaler");
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var page = new TabPage("Kanaler") { Padding = Padding.Empty };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _channelsBackButton.Text = "◀ Tilbage";
@@ -1468,22 +1480,22 @@ public sealed class MainForm : Form
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
         header.Controls.Add(_channelsBackButton);
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_channelsList, 0, 1);
+        root.Controls.Add(CreateCleanListFrame(_channelsList), 0, 1);
         page.Controls.Add(root);
         return page;
     }
 
     private TabPage CreateMoviesTab()
     {
-        var page = new TabPage("Film");
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var page = new TabPage("Film") { Padding = Padding.Empty };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = BuildPagedHeader(_moviesPrevPageButton, _moviesNextPageButton, _moviesPageLabel);
         _moviesPrevPageButton.Click += (_, _) => ChangePage("Film", -1);
         _moviesNextPageButton.Click += (_, _) => ChangePage("Film", 1);
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_moviesList, 0, 1);
+        root.Controls.Add(CreateCleanListFrame(_moviesList), 0, 1);
         page.Controls.Add(root);
         return page;
     }
@@ -1543,8 +1555,8 @@ public sealed class MainForm : Form
 
     private TabPage CreateSeriesTab()
     {
-        var page = new TabPage("Serier");
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var page = new TabPage("Serier") { Padding = Padding.Empty };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _seriesBackButton.Text = "◀ Tilbage";
@@ -1560,7 +1572,7 @@ public sealed class MainForm : Form
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
         header.Controls.Add(_seriesBackButton);
         root.Controls.Add(header, 0, 0);
-        root.Controls.Add(_seriesList, 0, 1);
+        root.Controls.Add(CreateCleanListFrame(_seriesList), 0, 1);
         page.Controls.Add(root);
         return page;
     }
@@ -1598,6 +1610,42 @@ public sealed class MainForm : Form
                 Math.Max(4, (header.ClientSize.Height - pagerPanel.Height) / 2));
         };
         return header;
+    }
+
+    private Panel CreateCleanListFrame(Control listControl)
+    {
+        listControl.Dock = DockStyle.Fill;
+        listControl.Margin = Padding.Empty;
+
+        var frame = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            Padding = new Padding(1),
+            Tag = CleanListFrameTag,
+            BackColor = _darkMode ? DarkBorder : Color.Silver
+        };
+        frame.Controls.Add(listControl);
+        return frame;
+    }
+
+    private static void ConfigureCleanListBox(ListBox list)
+    {
+        list.BorderStyle = BorderStyle.None;
+        list.IntegralHeight = false;
+        list.Margin = Padding.Empty;
+        list.HorizontalScrollbar = true;
+    }
+
+    private static void ConfigureCleanGrid(DataGridView grid)
+    {
+        grid.BorderStyle = BorderStyle.None;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
+        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        grid.Margin = Padding.Empty;
+        grid.AdvancedCellBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
+        grid.AdvancedColumnHeadersBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
+        grid.AdvancedRowHeadersBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
     }
 
     private int GetFixedListPanelWidth()
@@ -1644,7 +1692,7 @@ public sealed class MainForm : Form
 
     private TabPage CreateFavoritesTab()
     {
-        var page = new TabPage("Favoritter");
+        var page = new TabPage("Favoritter") { Padding = Padding.Empty };
         _favoritesSubTabs.Dock = DockStyle.Top;
         _favoritesSubTabs.Height = 34;
         _favoritesSubTabs.TabPages.Clear();
@@ -1657,7 +1705,7 @@ public sealed class MainForm : Form
             SaveState();
             await RefreshFavoritesGridAsync();
         };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -1753,6 +1801,7 @@ public sealed class MainForm : Form
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
+        ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
         _favoritesSimpleList.ItemHeight = _favoritesSimpleList.Font.Height + 4;
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
@@ -1792,7 +1841,7 @@ public sealed class MainForm : Form
                 await PlayFavoriteAsync(favorite);
             }
         };
-        _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
+        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList));
 
         page.Controls.Add(_favoritesSimpleHost);
         page.Controls.Add(_favoritesSubTabs);
@@ -3385,6 +3434,123 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
         _ = RefreshFavoritesGridAsync();
         SaveState();
+    }
+
+    private void ExportFavorites()
+    {
+        if (_favorites.Count == 0)
+        {
+            MessageBox.Show("Der er ingen favoritter at eksportere.", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Eksporter favoritter",
+            Filter = "Favoritter JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            FileName = $"IPTV-favoritter-{DateTime.Now:yyyyMMdd-HHmm}.json",
+            AddExtension = true,
+            DefaultExt = "json"
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        var export = new FavoritesExport
+        {
+            ExportedAtUtc = DateTime.UtcNow,
+            Favorites = _favorites.ToList(),
+            FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value)
+        };
+
+        try
+        {
+            var json = JsonSerializer.Serialize(export, JsonWriteOptions);
+            File.WriteAllText(dialog.FileName, json);
+            ShowTemporaryStatus("Favoritter eksporteret.", 5000);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Favoritterne kunne ikke eksporteres.\n\n{ex.Message}", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ImportFavorites()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Importer favoritter",
+            Filter = "Favoritter JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        FavoritesExport? import;
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName);
+            try
+            {
+                import = JsonSerializer.Deserialize<FavoritesExport>(json);
+            }
+            catch (JsonException)
+            {
+                var favorites = JsonSerializer.Deserialize<List<PlaylistItem>>(json);
+                import = new FavoritesExport { Favorites = favorites };
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Filen kunne ikke læses som en favorit-eksport.\n\n{ex.Message}", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        import ??= new FavoritesExport();
+        var importedFavorites = import.Favorites?
+            .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !string.IsNullOrWhiteSpace(item.Url))
+            .ToList() ?? [];
+        if (importedFavorites.Count == 0)
+        {
+            MessageBox.Show("Filen indeholder ingen gyldige favoritter.", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var result = MessageBox.Show(
+            $"Importer {importedFavorites.Count} favoritter?\n\nDette erstatter den nuværende Favoritter-fane.",
+            "Importer favoritter",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+        if (result != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _favorites.Clear();
+        _favorites.AddRange(importedFavorites);
+        _favoriteEpgOverrides.Clear();
+        if (import.FavoriteEpgOverrides is not null)
+        {
+            var importedIds = importedFavorites.Select(x => x.ItemId).ToHashSet();
+            foreach (var pair in import.FavoriteEpgOverrides)
+            {
+                if (importedIds.Contains(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+                {
+                    _favoriteEpgOverrides[pair.Key] = pair.Value;
+                }
+            }
+        }
+
+        _selectedFavoriteTimelineItem = null;
+        SaveState();
+        _ = RefreshFavoritesGridAsync();
+        ShowTemporaryStatus("Favoritter importeret.", 5000);
     }
 
     private PlaylistItem? GetSelectedFavoriteForEditing()
@@ -5749,7 +5915,7 @@ public sealed class MainForm : Form
                         .ToList())
             };
 
-            var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(state, JsonWriteOptions);
             File.WriteAllText(_stateFilePath, json);
         }
         catch
@@ -5812,6 +5978,11 @@ public sealed class MainForm : Form
             {
                 c.BackColor = _darkMode ? DarkInput : Color.White;
                 c.ForeColor = fore;
+            }
+            else if (c is Panel framePanel && Equals(framePanel.Tag, CleanListFrameTag))
+            {
+                framePanel.BackColor = _darkMode ? DarkBorder : Color.Silver;
+                framePanel.ForeColor = fore;
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
@@ -5886,6 +6057,13 @@ public sealed class MainForm : Form
         public string Password { get; } = password;
         public string M3uUrl { get; } = m3uUrl;
         public string EpgUrl { get; } = epgUrl;
+    }
+
+    private sealed class FavoritesExport
+    {
+        public DateTime ExportedAtUtc { get; set; }
+        public List<PlaylistItem>? Favorites { get; set; }
+        public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
     }
 
     private sealed class AppState
