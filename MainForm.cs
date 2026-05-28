@@ -264,6 +264,9 @@ public sealed class MainForm : Form
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
+    private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 128, 84);
+    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(39, 154, 100);
+    private static readonly Color LightFavoriteAccent = Color.FromArgb(26, 150, 88);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -888,6 +891,8 @@ public sealed class MainForm : Form
         BuildTabHost();
 
         _tabs.Dock = DockStyle.Fill;
+        _tabs.Margin = Padding.Empty;
+        _tabs.Padding = Point.Empty;
         _tabs.SizeMode = TabSizeMode.Fixed;
         _tabs.ItemSize = new Size(1, 1);
         _channelsTabPage = CreateChannelsTab();
@@ -1813,7 +1818,7 @@ public sealed class MainForm : Form
 
     private static int GetFixedListPanelWidth()
     {
-        return (MainTabSlotWidth * MainTabSlotCount) + 4;
+        return MainTabSlotWidth * MainTabSlotCount;
     }
 
     private void OnTabsMouseDown(object? sender, MouseEventArgs e)
@@ -2403,16 +2408,16 @@ public sealed class MainForm : Form
 
     private void SelectFavoritesSubTab(string tabName)
     {
+        _favoritesSubTab = tabName;
         foreach (TabPage page in _favoritesSubTabs.TabPages)
         {
             if (page.Text == tabName)
             {
                 _favoritesSubTabs.SelectedTab = page;
-                return;
+                break;
             }
         }
 
-        _favoritesSubTab = tabName;
         UpdateTabButtonStates();
         SaveState();
         _ = RefreshFavoritesGridAsync();
@@ -2431,13 +2436,13 @@ public sealed class MainForm : Form
         StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler");
         StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
         StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
-        StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter");
-        StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler");
-        StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film");
-        StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier");
+        StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
+        StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
+        StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
+        StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
     }
 
-    private void StyleTabButton(Button button, bool selected)
+    private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
     {
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 1;
@@ -2446,13 +2451,19 @@ public sealed class MainForm : Form
         button.MinimumSize = Size.Empty;
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
-        button.BackColor = _darkMode
-            ? (selected ? DarkAccent : DarkPanel)
-            : (selected ? SystemColors.Highlight : SystemColors.Control);
+        var selectedBack = useFavoriteAccent
+            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            : (_darkMode ? DarkAccent : SystemColors.Highlight);
+        var hoverBack = useFavoriteAccent
+            ? (_darkMode ? DarkFavoriteAccentHover : Color.FromArgb(36, 170, 102))
+            : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
+        button.BackColor = selected
+            ? selectedBack
+            : (_darkMode ? DarkPanel : SystemColors.Control);
         button.ForeColor = _darkMode || selected ? Color.White : SystemColors.ControlText;
         button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        button.FlatAppearance.MouseOverBackColor = hoverBack;
+        button.FlatAppearance.MouseDownBackColor = selectedBack;
     }
 
     private void UpdateFavoritesViewMode()
