@@ -28,7 +28,7 @@ public sealed class MainForm : Form
     private readonly ToolStripLabel _activeListLabel = new("Liste: (ingen)");
     private readonly ToolStripMenuItem _settingsMenu = new("Indstillinger");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
-    private readonly ToolStripMenuItem _editPlaylistButton = new("Rediger playliste");
+    private readonly ToolStripMenuItem _editPlaylistButton = new("Tilføj/Redigér playliste");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh nu");
@@ -190,6 +190,9 @@ public sealed class MainForm : Form
     private int _channelsPageIndex;
     private int _moviesPageIndex;
     private int _seriesPageIndex;
+    private int _channelsRootPageBeforeDrilldown;
+    private int _seriesRootPageBeforeDrilldown;
+    private int _seriesSeasonsPageBeforeDrilldown;
     private const int PageSize = 50;
     private bool _epgEnabled = true;
     private readonly Panel _favoritesSimpleHost = new();
@@ -227,7 +230,9 @@ public sealed class MainForm : Form
     private bool _startupFlowCompleted;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
+    private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesGridDragIndex = -1;
+    private int _favoritesGridDragInsertIndex = -1;
     private string? _seriesSearchTermBeforeDrilldown;
 
     private string ActiveFavoritesTab => _tabs.SelectedTab?.Text == "Favoritter" ? _favoritesSubTab : "Kanaler";
@@ -862,11 +867,19 @@ public sealed class MainForm : Form
         _favoritesGrid.Font = new Font(Font.FontFamily, 10);
         _favoritesGrid.DefaultCellStyle.Font = _favoritesGrid.Font;
         _favoritesGrid.ColumnHeadersDefaultCellStyle.Font = _favoritesGrid.Font;
-        _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        _favoritesGrid.CellDoubleClick += async (_, e) =>
+        {
+            if (e.RowIndex >= 0)
+            {
+                await PlaySelectedAsync();
+            }
+        };
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
         _favoritesGrid.MouseMove += FavoritesGridMouseMove;
         _favoritesGrid.DragOver += FavoritesGridDragOver;
         _favoritesGrid.DragDrop += FavoritesGridDragDrop;
+        _favoritesGrid.DragLeave += (_, _) => ClearFavoritesGridDropIndicator();
+        _favoritesGrid.Paint += FavoritesGridPaintDropIndicator;
         _favoritesGrid.AllowDrop = true;
 
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
@@ -938,42 +951,115 @@ public sealed class MainForm : Form
                 _favoritesGridDragIndex = hit.RowIndex;
             }
         }
-
-        if (e.Button != MouseButtons.Right)
-        {
-            return;
-        }
     }
 
     private void FavoritesGridMouseMove(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left || _favoritesGridDragIndex < 0 || _favoritesGridDragIndex >= _favorites.Count)
+        if (e.Button != MouseButtons.Left || _favoritesGridDragIndex < 0 || _favoritesGridDragIndex >= _favoritesGrid.Rows.Count)
         {
             return;
         }
 
-        _favoritesGrid.DoDragDrop(_favoritesGrid.Rows[_favoritesGridDragIndex], DragDropEffects.Move);
+        if (_favoritesGrid.Rows[_favoritesGridDragIndex].Tag is PlaylistItem item)
+        {
+            _favoritesGrid.DoDragDrop(item, DragDropEffects.Move);
+        }
     }
 
     private void FavoritesGridDragOver(object? sender, DragEventArgs e)
     {
-        e.Effect = e.Data?.GetDataPresent(typeof(DataGridViewRow)) == true
-            ? DragDropEffects.Move
-            : DragDropEffects.None;
+        if (e.Data?.GetDataPresent(typeof(PlaylistItem)) != true)
+        {
+            e.Effect = DragDropEffects.None;
+            ClearFavoritesGridDropIndicator();
+            return;
+        }
+
+        e.Effect = DragDropEffects.Move;
+        var client = _favoritesGrid.PointToClient(new Point(e.X, e.Y));
+        var insertIndex = GetFavoritesGridInsertionIndex(client);
+        if (_favoritesGridDragInsertIndex != insertIndex)
+        {
+            _favoritesGridDragInsertIndex = insertIndex;
+            _favoritesGrid.Invalidate();
+        }
     }
 
     private void FavoritesGridDragDrop(object? sender, DragEventArgs e)
     {
-        if (_favoritesGridDragIndex < 0 || _favoritesGridDragIndex >= _favorites.Count)
+        if (e.Data?.GetData(typeof(PlaylistItem)) is not PlaylistItem item)
+        {
+            ClearFavoritesGridDropIndicator();
+            return;
+        }
+
+        var sourceIndex = FindFavoriteIndex(item);
+        if (sourceIndex < 0)
+        {
+            ClearFavoritesGridDropIndicator();
+            return;
+        }
+
+        var scopedFavorites = GetScopedFavorites().ToList();
+        var targetIndex = GetFavoriteGlobalInsertionIndex(scopedFavorites, _favoritesGridDragInsertIndex < 0 ? scopedFavorites.Count : _favoritesGridDragInsertIndex);
+        ClearFavoritesGridDropIndicator();
+        MoveFavoriteToIndex(sourceIndex, targetIndex);
+        _favoritesGridDragIndex = -1;
+    }
+
+    private int GetFavoritesGridInsertionIndex(Point clientPoint)
+    {
+        if (_favoritesGrid.Rows.Count == 0)
+        {
+            return 0;
+        }
+
+        var hit = _favoritesGrid.HitTest(clientPoint.X, clientPoint.Y);
+        if (hit.RowIndex < 0)
+        {
+            return clientPoint.Y < _favoritesGrid.ColumnHeadersHeight ? 0 : _favoritesGrid.Rows.Count;
+        }
+
+        var rowBounds = _favoritesGrid.GetRowDisplayRectangle(hit.RowIndex, false);
+        return clientPoint.Y < rowBounds.Top + (rowBounds.Height / 2)
+            ? hit.RowIndex
+            : hit.RowIndex + 1;
+    }
+
+    private void FavoritesGridPaintDropIndicator(object? sender, PaintEventArgs e)
+    {
+        if (_favoritesGridDragInsertIndex < 0)
         {
             return;
         }
 
-        var client = _favoritesGrid.PointToClient(new Point(e.X, e.Y));
-        var hit = _favoritesGrid.HitTest(client.X, client.Y);
-        var targetIndex = hit.RowIndex < 0 ? _favorites.Count - 1 : hit.RowIndex;
-        MoveFavoriteToIndex(_favoritesGridDragIndex, targetIndex);
-        _favoritesGridDragIndex = -1;
+        var y = _favoritesGrid.ColumnHeadersHeight;
+        if (_favoritesGrid.Rows.Count > 0)
+        {
+            if (_favoritesGridDragInsertIndex >= _favoritesGrid.Rows.Count)
+            {
+                var lastRow = _favoritesGrid.GetRowDisplayRectangle(_favoritesGrid.Rows.Count - 1, false);
+                y = lastRow.Bottom;
+            }
+            else
+            {
+                y = _favoritesGrid.GetRowDisplayRectangle(_favoritesGridDragInsertIndex, false).Top;
+            }
+        }
+
+        using var pen = new Pen(_darkMode ? DarkText : SystemColors.Highlight, 2);
+        e.Graphics.DrawLine(pen, 0, y, _favoritesGrid.ClientSize.Width, y);
+    }
+
+    private void ClearFavoritesGridDropIndicator()
+    {
+        if (_favoritesGridDragInsertIndex < 0)
+        {
+            return;
+        }
+
+        _favoritesGridDragInsertIndex = -1;
+        _favoritesGrid.Invalidate();
     }
 
     private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
@@ -1644,7 +1730,10 @@ public sealed class MainForm : Form
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
-        _favoritesSimpleList.Cursor = Cursors.Hand;
+        _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
+        _favoritesSimpleList.ItemHeight = _favoritesSimpleList.Font.Height + 4;
+        _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
+        _favoritesSimpleList.Cursor = Cursors.Default;
         _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
         _favoritesSimpleList.MouseDown += (_, e) =>
         {
@@ -1670,8 +1759,19 @@ public sealed class MainForm : Form
         _favoritesSimpleList.MouseLeave += PlaylistListMouseLeave;
         _favoritesSimpleList.DragOver += FavoritesSimpleListDragOver;
         _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
+        _favoritesSimpleList.DragLeave += (_, _) => ClearFavoritesSimpleDropIndicator();
+        _favoritesSimpleList.Paint += FavoritesSimpleListPaintDropIndicator;
         _favoritesSimpleList.AllowDrop = true;
-        _favoritesSimpleList.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        _favoritesSimpleList.MouseDoubleClick += async (_, e) =>
+        {
+            var index = _favoritesSimpleList.IndexFromPoint(e.Location);
+            if (index >= 0)
+            {
+                _favoritesSimpleList.SelectedIndex = index;
+                _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
+                await PlaySelectedAsync();
+            }
+        };
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
 
         page.Controls.Add(_favoritesSimpleHost);
@@ -2320,6 +2420,7 @@ public sealed class MainForm : Form
     {
         if (_channelBrowserMode == BrowserMode.Root && _channelsList.SelectedItem is CategoryListItem category)
         {
+            _channelsRootPageBeforeDrilldown = _channelsPageIndex;
             _activeChannelCategoryId = category.Id;
             _channelBrowserMode = BrowserMode.Child;
             _channelsPageIndex = 0;
@@ -2337,6 +2438,7 @@ public sealed class MainForm : Form
     {
         if (_seriesBrowserMode == BrowserMode.Root && _seriesList.SelectedItem is PlaylistItem series)
         {
+            _seriesRootPageBeforeDrilldown = _seriesPageIndex;
             _seriesSearchTermBeforeDrilldown = (_frontSearchBox.Text ?? string.Empty).Trim();
             _activeSeriesItem = series;
             _activeSeriesSeason = null;
@@ -2349,6 +2451,7 @@ public sealed class MainForm : Form
 
         if (_seriesBrowserMode == BrowserMode.Child && _activeSeriesItem is not null && string.IsNullOrWhiteSpace(_activeSeriesSeason) && _seriesList.SelectedItem is string season)
         {
+            _seriesSeasonsPageBeforeDrilldown = _seriesPageIndex;
             _activeSeriesSeason = season;
             _seriesPageIndex = 0;
             RefreshSeriesEpisodes();
@@ -2363,7 +2466,10 @@ public sealed class MainForm : Form
 
     private void NavigateChannelsBack()
     {
-        ResetChannelsToRoot();
+        _channelBrowserMode = BrowserMode.Root;
+        _activeChannelCategoryId = null;
+        _channelsPageIndex = _channelsRootPageBeforeDrilldown;
+        RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
     private void ResetChannelsToRoot()
@@ -2371,6 +2477,7 @@ public sealed class MainForm : Form
         _channelBrowserMode = BrowserMode.Root;
         _activeChannelCategoryId = null;
         _channelsPageIndex = 0;
+        _channelsRootPageBeforeDrilldown = 0;
         RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
@@ -2379,7 +2486,7 @@ public sealed class MainForm : Form
         if (!string.IsNullOrWhiteSpace(_activeSeriesSeason))
         {
             _activeSeriesSeason = null;
-            _seriesPageIndex = 0;
+            _seriesPageIndex = _seriesSeasonsPageBeforeDrilldown;
             RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
             return;
         }
@@ -2387,7 +2494,7 @@ public sealed class MainForm : Form
         _seriesBrowserMode = BrowserMode.Root;
         _activeSeriesItem = null;
         _seriesEpisodesBySeason.Clear();
-        _seriesPageIndex = 0;
+        _seriesPageIndex = _seriesRootPageBeforeDrilldown;
         var restoredSearchTerm = _seriesSearchTermBeforeDrilldown ?? string.Empty;
         _seriesSearchTermBeforeDrilldown = null;
         _searchDebounceTimer.Stop();
@@ -2402,6 +2509,8 @@ public sealed class MainForm : Form
         _activeSeriesSeason = null;
         _seriesEpisodesBySeason.Clear();
         _seriesPageIndex = 0;
+        _seriesRootPageBeforeDrilldown = 0;
+        _seriesSeasonsPageBeforeDrilldown = 0;
         _seriesSearchTermBeforeDrilldown = null;
         RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
@@ -3169,9 +3278,46 @@ public sealed class MainForm : Form
         MoveFavoriteToIndex(index, targetIndex);
     }
 
+    private IEnumerable<PlaylistItem> GetScopedFavorites()
+    {
+        return _favorites.Where(x => ActiveFavoritesTab switch
+        {
+            "Film" => x.ItemType == PlaylistItemType.Movie,
+            "Serier" => x.ItemType == PlaylistItemType.Series,
+            _ => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite
+        });
+    }
+
+    private int FindFavoriteIndex(PlaylistItem item)
+    {
+        return _favorites.FindIndex(x => x.ItemType == item.ItemType && x.ItemId == item.ItemId && x.Name == item.Name);
+    }
+
+    private int GetFavoriteGlobalInsertionIndex(IReadOnlyList<PlaylistItem> scopedFavorites, int scopedInsertIndex)
+    {
+        if (scopedFavorites.Count == 0)
+        {
+            return _favorites.Count;
+        }
+
+        if (scopedInsertIndex <= 0)
+        {
+            return FindFavoriteIndex(scopedFavorites[0]);
+        }
+
+        if (scopedInsertIndex >= scopedFavorites.Count)
+        {
+            var lastScopedIndex = FindFavoriteIndex(scopedFavorites[^1]);
+            return lastScopedIndex < 0 ? _favorites.Count : lastScopedIndex + 1;
+        }
+
+        var targetIndex = FindFavoriteIndex(scopedFavorites[scopedInsertIndex]);
+        return targetIndex < 0 ? _favorites.Count : targetIndex;
+    }
+
     private void MoveFavoriteToIndex(int sourceIndex, int targetIndex)
     {
-        if (sourceIndex < 0 || sourceIndex >= _favorites.Count || targetIndex < 0 || targetIndex >= _favorites.Count || sourceIndex == targetIndex)
+        if (sourceIndex < 0 || sourceIndex >= _favorites.Count || targetIndex < 0 || targetIndex > _favorites.Count || sourceIndex == targetIndex || sourceIndex + 1 == targetIndex)
         {
             return;
         }
@@ -3183,6 +3329,7 @@ public sealed class MainForm : Form
             targetIndex--;
         }
 
+        targetIndex = Math.Max(0, Math.Min(_favorites.Count, targetIndex));
         _favorites.Insert(targetIndex, movingItem);
         _selectedFavoriteTimelineItem = movingItem;
         _ = RefreshFavoritesGridAsync();
@@ -3266,7 +3413,7 @@ public sealed class MainForm : Form
         try
         {
             _favoritesGrid.Rows.Clear();
-            var scopedFavorites = _favorites.Where(x => ActiveFavoritesTab switch { "Film" => x.ItemType == PlaylistItemType.Movie, "Serier" => x.ItemType == PlaylistItemType.Series, _ => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite }).ToList();
+            var scopedFavorites = GetScopedFavorites().ToList();
             BindList(_favoritesSimpleList, scopedFavorites);
 
             foreach (var item in scopedFavorites)
@@ -3455,7 +3602,7 @@ public sealed class MainForm : Form
                 Margin = new Padding(0),
                 Padding = new Padding(0),
                 Tag = favorite,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Default
             };
             rowHost.MouseDoubleClick += async (_, e) =>
             {
@@ -3599,7 +3746,7 @@ public sealed class MainForm : Form
             Height = rowHeight,
             Margin = new Padding(0),
             Padding = new Padding(6, 4, 6, 4),
-            Cursor = Cursors.Hand,
+            Cursor = Cursors.Default,
             ContextMenuStrip = _favoriteTimelineContextMenu,
             TextAlign = ContentAlignment.MiddleLeft,
             Text = favorite.Name,
@@ -3741,6 +3888,34 @@ public sealed class MainForm : Form
         ApplyVerticalScroll();
     }
 
+    private void FavoritesSimpleListDrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _favoritesSimpleList.Items.Count)
+        {
+            return;
+        }
+
+        e.DrawBackground();
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var foreColor = selected ? SystemColors.HighlightText : (_darkMode ? DarkText : SystemColors.ControlText);
+        TextRenderer.DrawText(
+            e.Graphics,
+            _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
+            e.Font ?? _favoritesSimpleList.Font,
+            e.Bounds,
+            foreColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        if (_favoritesSimpleDragInsertIndex == e.Index || (_favoritesSimpleDragInsertIndex == _favoritesSimpleList.Items.Count && e.Index == _favoritesSimpleList.Items.Count - 1))
+        {
+            var y = _favoritesSimpleDragInsertIndex == e.Index ? e.Bounds.Top : e.Bounds.Bottom;
+            using var pen = new Pen(_darkMode ? DarkText : SystemColors.Highlight, 2);
+            e.Graphics.DrawLine(pen, e.Bounds.Left, y, e.Bounds.Right, y);
+        }
+
+        e.DrawFocusRectangle();
+    }
+
     private void FavoritesSimpleListMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left)
@@ -3753,37 +3928,112 @@ public sealed class MainForm : Form
 
     private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favorites.Count)
+        if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favoritesSimpleList.Items.Count)
         {
             return;
         }
 
-        _favoritesSimpleList.DoDragDrop(_favorites[_favoritesSimpleDragIndex], DragDropEffects.Move);
+        if (_favoritesSimpleList.Items[_favoritesSimpleDragIndex] is PlaylistItem item)
+        {
+            _favoritesSimpleList.DoDragDrop(item, DragDropEffects.Move);
+        }
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
     {
-        e.Effect = e.Data?.GetDataPresent(typeof(PlaylistItem)) == true
-            ? DragDropEffects.Move
-            : DragDropEffects.None;
+        if (e.Data?.GetDataPresent(typeof(PlaylistItem)) != true)
+        {
+            e.Effect = DragDropEffects.None;
+            ClearFavoritesSimpleDropIndicator();
+            return;
+        }
+
+        e.Effect = DragDropEffects.Move;
+        var clientPoint = _favoritesSimpleList.PointToClient(new Point(e.X, e.Y));
+        var insertIndex = GetFavoritesSimpleInsertionIndex(clientPoint);
+        if (_favoritesSimpleDragInsertIndex != insertIndex)
+        {
+            _favoritesSimpleDragInsertIndex = insertIndex;
+            _favoritesSimpleList.Invalidate();
+        }
     }
 
     private void FavoritesSimpleListDragDrop(object? sender, DragEventArgs e)
     {
-        if (_favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favorites.Count)
+        if (e.Data?.GetData(typeof(PlaylistItem)) is not PlaylistItem item)
+        {
+            ClearFavoritesSimpleDropIndicator();
+            return;
+        }
+
+        var sourceIndex = FindFavoriteIndex(item);
+        if (sourceIndex < 0)
+        {
+            ClearFavoritesSimpleDropIndicator();
+            return;
+        }
+
+        var scopedFavorites = GetScopedFavorites().ToList();
+        var targetIndex = GetFavoriteGlobalInsertionIndex(scopedFavorites, _favoritesSimpleDragInsertIndex < 0 ? scopedFavorites.Count : _favoritesSimpleDragInsertIndex);
+        ClearFavoritesSimpleDropIndicator();
+        MoveFavoriteToIndex(sourceIndex, targetIndex);
+        _favoritesSimpleDragIndex = -1;
+    }
+
+    private int GetFavoritesSimpleInsertionIndex(Point clientPoint)
+    {
+        var count = _favoritesSimpleList.Items.Count;
+        if (count == 0)
+        {
+            return 0;
+        }
+
+        var itemIndex = _favoritesSimpleList.IndexFromPoint(clientPoint);
+        if (itemIndex < 0)
+        {
+            return clientPoint.Y < 0 ? 0 : count;
+        }
+
+        var itemBounds = _favoritesSimpleList.GetItemRectangle(itemIndex);
+        return clientPoint.Y < itemBounds.Top + (itemBounds.Height / 2)
+            ? itemIndex
+            : itemIndex + 1;
+    }
+
+    private void FavoritesSimpleListPaintDropIndicator(object? sender, PaintEventArgs e)
+    {
+        if (_favoritesSimpleDragInsertIndex < 0)
         {
             return;
         }
 
-        var clientPoint = _favoritesSimpleList.PointToClient(new Point(e.X, e.Y));
-        var targetIndex = _favoritesSimpleList.IndexFromPoint(clientPoint);
-        if (targetIndex < 0)
+        var y = 0;
+        if (_favoritesSimpleList.Items.Count > 0)
         {
-            targetIndex = _favorites.Count - 1;
+            if (_favoritesSimpleDragInsertIndex >= _favoritesSimpleList.Items.Count)
+            {
+                var lastItem = _favoritesSimpleList.GetItemRectangle(_favoritesSimpleList.Items.Count - 1);
+                y = lastItem.Bottom;
+            }
+            else
+            {
+                y = _favoritesSimpleList.GetItemRectangle(_favoritesSimpleDragInsertIndex).Top;
+            }
         }
 
-        MoveFavoriteToIndex(_favoritesSimpleDragIndex, targetIndex);
-        _favoritesSimpleDragIndex = -1;
+        using var pen = new Pen(_darkMode ? DarkText : SystemColors.Highlight, 2);
+        e.Graphics.DrawLine(pen, 0, y, _favoritesSimpleList.ClientSize.Width, y);
+    }
+
+    private void ClearFavoritesSimpleDropIndicator()
+    {
+        if (_favoritesSimpleDragInsertIndex < 0)
+        {
+            return;
+        }
+
+        _favoritesSimpleDragInsertIndex = -1;
+        _favoritesSimpleList.Invalidate();
     }
 
     private async Task DownloadSelectedAsync()
