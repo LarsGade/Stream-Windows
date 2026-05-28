@@ -955,6 +955,49 @@ public sealed class MainForm : Form
         TextRenderer.DrawText(e.Graphics, tabPage.Text, tabFont, e.Bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
+    private void DrawFavoritesSubTabItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _favoritesSubTabs.TabPages.Count)
+        {
+            return;
+        }
+
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var bounds = new Rectangle(
+            e.Index * _favoritesSubTabs.ItemSize.Width,
+            0,
+            _favoritesSubTabs.ItemSize.Width,
+            _favoritesSubTabs.ItemSize.Height);
+        var back = _darkMode
+            ? (selected ? DarkAccent : DarkPanel)
+            : (selected ? SystemColors.Highlight : SystemColors.Control);
+        var fore = _darkMode
+            ? DarkText
+            : (selected ? Color.White : SystemColors.ControlText);
+        var separator = _darkMode ? DarkBorder : Color.Silver;
+
+        using var baseBg = new SolidBrush(_darkMode ? DarkPanel : SystemColors.Control);
+        e.Graphics.FillRectangle(baseBg, e.Bounds);
+
+        using var bg = new SolidBrush(back);
+        e.Graphics.FillRectangle(bg, bounds);
+        TextRenderer.DrawText(
+            e.Graphics,
+            _favoritesSubTabs.TabPages[e.Index].Text,
+            _favoritesSubTabs.Font,
+            bounds,
+            fore,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        using var separatorPen = new Pen(separator);
+        if (e.Index < _favoritesSubTabs.TabPages.Count - 1)
+        {
+            e.Graphics.DrawLine(separatorPen, bounds.Right - 1, bounds.Top + 5, bounds.Right - 1, bounds.Bottom - 5);
+        }
+
+        e.Graphics.DrawLine(separatorPen, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
+    }
+
     private void FavoritesGridMouseDown(object? sender, MouseEventArgs e)
     {
         var hit = _favoritesGrid.HitTest(e.X, e.Y);
@@ -1697,7 +1740,12 @@ public sealed class MainForm : Form
     {
         var page = new TabPage("Favoritter") { Padding = Padding.Empty };
         _favoritesSubTabs.Dock = DockStyle.Top;
-        _favoritesSubTabs.Height = 34;
+        _favoritesSubTabs.Height = 36;
+        _favoritesSubTabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        _favoritesSubTabs.SizeMode = TabSizeMode.Fixed;
+        _favoritesSubTabs.ItemSize = new Size(96, 30);
+        _favoritesSubTabs.Padding = new Point(0, 0);
+        _favoritesSubTabs.DrawItem += DrawFavoritesSubTabItem;
         _favoritesSubTabs.TabPages.Clear();
         _favoritesSubTabs.TabPages.Add("Kanaler", "Kanaler");
         _favoritesSubTabs.TabPages.Add("Film", "Film");
