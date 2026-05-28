@@ -859,8 +859,10 @@ public sealed class MainForm : Form
         _favoritesGrid.Columns.Add("epg", "EPG");
         _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _favoritesGrid.Font = new Font(Font.FontFamily, 10);
+        _favoritesGrid.DefaultCellStyle.Font = _favoritesGrid.Font;
+        _favoritesGrid.ColumnHeadersDefaultCellStyle.Font = _favoritesGrid.Font;
         _favoritesGrid.DoubleClick += async (_, _) => await PlaySelectedAsync();
-        _favoritesGrid.CellClick += async (_, _) => await PlaySelectedAsync();
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
         _favoritesGrid.MouseMove += FavoritesGridMouseMove;
         _favoritesGrid.DragOver += FavoritesGridDragOver;
@@ -1641,7 +1643,7 @@ public sealed class MainForm : Form
 
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
-        _favoritesSimpleList.Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold);
+        _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
         _favoritesSimpleList.Cursor = Cursors.Hand;
         _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
         _favoritesSimpleList.MouseDown += (_, e) =>
@@ -1670,23 +1672,6 @@ public sealed class MainForm : Form
         _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
         _favoritesSimpleList.AllowDrop = true;
         _favoritesSimpleList.DoubleClick += async (_, _) => await PlaySelectedAsync();
-        _favoritesSimpleList.MouseClick += async (_, e) =>
-        {
-            if (e.Button != MouseButtons.Left)
-            {
-                return;
-            }
-
-            var index = _favoritesSimpleList.IndexFromPoint(e.Location);
-            if (index < 0)
-            {
-                return;
-            }
-
-            _favoritesSimpleList.SelectedIndex = index;
-            _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
-            await PlaySelectedAsync();
-        };
         _favoritesSimpleHost.Controls.Add(_favoritesSimpleList);
 
         page.Controls.Add(_favoritesSimpleHost);
@@ -3472,7 +3457,7 @@ public sealed class MainForm : Form
                 Tag = favorite,
                 Cursor = Cursors.Hand
             };
-            rowHost.MouseClick += async (_, e) =>
+            rowHost.MouseDoubleClick += async (_, e) =>
             {
                 if (e.Button != MouseButtons.Left)
                 {
@@ -3618,7 +3603,7 @@ public sealed class MainForm : Form
             ContextMenuStrip = _favoriteTimelineContextMenu,
             TextAlign = ContentAlignment.MiddleLeft,
             Text = favorite.Name,
-            Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold)
+            Font = new Font(Font.FontFamily, 10)
         };
 
         BindFavoriteSelection(labelHost, favorite);
@@ -3627,7 +3612,7 @@ public sealed class MainForm : Form
 
     private void BindFavoriteSelection(Control control, PlaylistItem favorite)
     {
-        control.Click += async (_, _) =>
+        control.DoubleClick += async (_, _) =>
         {
             _selectedFavoriteTimelineItem = favorite;
             await PlaySelectedAsync();
