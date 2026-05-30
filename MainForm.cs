@@ -4412,6 +4412,7 @@ public sealed class MainForm : Form
             Location = playButtonBounds.Location,
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Margin = Padding.Empty,
+            Cursor = Cursors.Hand,
             TabStop = false,
             Visible = false,
             UseVisualStyleBackColor = false,
@@ -6741,6 +6742,7 @@ public sealed class MainForm : Form
     private static void CenterButtonText(Button button)
     {
         button.TextAlign = ContentAlignment.MiddleCenter;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
     }
 
     private void ApplyThemeRecursive(Control parent, Color back, Color fore)
