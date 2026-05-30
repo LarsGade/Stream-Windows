@@ -107,7 +107,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt EPG");
     private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil EPG");
     private readonly ToolStripMenuItem _setFavoriteImageMenuItem = new("Kanalbillede...");
+    private readonly ToolStripMenuItem _removeFavoriteImageMenuItem = new("Fjern kanalbillede");
     private readonly ToolStripMenuItem _setFavoriteTimelineImageMenuItem = new("Kanalbillede...");
+    private readonly ToolStripMenuItem _removeFavoriteTimelineImageMenuItem = new("Fjern kanalbillede");
     private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
@@ -1056,6 +1058,7 @@ public sealed class MainForm : Form
 
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
         _favoritesContextMenu.Items.Add(_setFavoriteImageMenuItem);
+        _favoritesContextMenu.Items.Add(_removeFavoriteImageMenuItem);
         _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
@@ -1069,11 +1072,13 @@ public sealed class MainForm : Form
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
             _setFavoriteImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
+            _removeFavoriteImageMenuItem.Enabled = CanRemoveSelectedFavoriteImage();
         };
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
         _favoriteTimelineContextMenu.Items.Add(_setFavoriteTimelineImageMenuItem);
+        _favoriteTimelineContextMenu.Items.Add(_removeFavoriteTimelineImageMenuItem);
         _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
@@ -1087,13 +1092,16 @@ public sealed class MainForm : Form
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
             _setFavoriteTimelineImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
+            _removeFavoriteTimelineImageMenuItem.Enabled = CanRemoveSelectedFavoriteImage();
         };
         _showFavoriteEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _showFavoriteTimelineEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _insertFavoriteEpgMenuItem.Click += (_, _) => InsertSelectedFavoriteEpg();
         _resetFavoriteEpgMenuItem.Click += (_, _) => ResetSelectedFavoriteEpg();
         _setFavoriteImageMenuItem.Click += (_, _) => SetSelectedFavoriteImage();
+        _removeFavoriteImageMenuItem.Click += (_, _) => RemoveSelectedFavoriteImage();
         _setFavoriteTimelineImageMenuItem.Click += (_, _) => SetSelectedFavoriteImage();
+        _removeFavoriteTimelineImageMenuItem.Click += (_, _) => RemoveSelectedFavoriteImage();
     }
 
     private void DrawTabItem(object? sender, DrawItemEventArgs e)
@@ -2021,7 +2029,7 @@ public sealed class MainForm : Form
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 11f);
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
-        _favoritesSimpleList.ItemHeight = Math.Max(_favoritesSimpleList.Font.Height + 8, 28);
+        UpdateFavoritesSimpleListItemHeight([]);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
         _favoritesSimpleList.Cursor = Cursors.Default;
         _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
@@ -3327,6 +3335,34 @@ public sealed class MainForm : Form
         return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
     }
 
+
+    private bool CanRemoveSelectedFavoriteImage()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        return selected is not null && _favoriteChannelImages.ContainsKey(GetFavoriteImageKey(selected));
+    }
+
+    private void RemoveSelectedFavoriteImage()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        if (selected is null)
+        {
+            return;
+        }
+
+        var key = GetFavoriteImageKey(selected);
+        if (!_favoriteChannelImages.Remove(key))
+        {
+            return;
+        }
+
+        DisposeFavoriteChannelImageCache(key);
+        InvalidateListWidthCache(_favoritesSimpleList);
+        UpdateListHorizontalExtent(_favoritesSimpleList);
+        SaveState();
+        _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+    }
+
     private void SetSelectedFavoriteImage()
     {
         var selected = GetSelectedFavoriteForEditing();
@@ -3363,6 +3399,8 @@ public sealed class MainForm : Form
             {
                 ImagePngBase64 = Convert.ToBase64String(pngBytes)
             };
+            InvalidateListWidthCache(_favoritesSimpleList);
+            UpdateListHorizontalExtent(_favoritesSimpleList);
             SaveState();
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
         }
@@ -4310,6 +4348,20 @@ public sealed class MainForm : Form
         return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
     }
 
+
+    private void UpdateFavoritesSimpleListItemHeight(IReadOnlyList<PlaylistItem> scopedFavorites)
+    {
+        var baseHeight = Math.Max(_favoritesSimpleList.Font.Height + 8, 28);
+        var hasChannelImages = scopedFavorites.Any(HasFavoriteChannelImage);
+        var targetHeight = hasChannelImages
+            ? (int)Math.Ceiling(Math.Max(baseHeight, FavoriteChannelImageSize + 8) * 1.2)
+            : baseHeight;
+        if (_favoritesSimpleList.ItemHeight != targetHeight)
+        {
+            _favoritesSimpleList.ItemHeight = targetHeight;
+        }
+    }
+
     private async Task RefreshFavoritesGridAsync(bool loadEpgDetails = true, bool rebuildTimeline = true)
     {
         _favoritesGrid.SuspendLayout();
@@ -4317,6 +4369,7 @@ public sealed class MainForm : Form
         {
             _favoritesGrid.Rows.Clear();
             var scopedFavorites = GetScopedFavorites().ToList();
+            UpdateFavoritesSimpleListItemHeight(scopedFavorites);
             BindList(_favoritesSimpleList, scopedFavorites);
 
             foreach (var item in scopedFavorites)
