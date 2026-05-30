@@ -4805,7 +4805,7 @@ public sealed class MainForm : Form
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
     {
-        var buttonHeight = Math.Min(24, Math.Max(20, itemBounds.Height - 6));
+        var buttonHeight = Math.Min(32, Math.Max(20, itemBounds.Height - 6));
         return new Rectangle(
             itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonHorizontalMargin,
             itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
@@ -6743,6 +6743,14 @@ public sealed class MainForm : Form
     {
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.AutoEllipsis = false;
+
+        if (button.Dock == DockStyle.None && !button.AutoSize && !string.IsNullOrWhiteSpace(button.Text))
+        {
+            var preferred = button.GetPreferredSize(Size.Empty);
+            button.Width = Math.Max(button.Width, preferred.Width);
+            button.Height = Math.Max(button.Height, preferred.Height);
+        }
     }
 
     private void ApplyThemeRecursive(Control parent, Color back, Color fore)
@@ -6769,10 +6777,9 @@ public sealed class MainForm : Form
                 b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
                 b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
-                CenterButtonText(b);
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
-                b.AutoEllipsis = true;
+                b.AutoEllipsis = false;
                 if (ReferenceEquals(b, _epgBackButton) || ReferenceEquals(b, _epgForwardButton))
                 {
                     b.MinimumSize = new Size(32, 24);
@@ -6788,6 +6795,8 @@ public sealed class MainForm : Form
                     b.Padding = new Padding(8, 2, 8, 2);
                     b.AutoEllipsis = false;
                 }
+
+                CenterButtonText(b);
             }
             else if (c is TextBox textBox)
             {
@@ -7088,7 +7097,7 @@ public sealed class MainForm : Form
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
-            Width = 560;
+            Width = 1000;
             Height = 380;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
