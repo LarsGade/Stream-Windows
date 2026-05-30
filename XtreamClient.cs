@@ -136,11 +136,9 @@ public static class XtreamClient
             {
                 var extension = string.IsNullOrWhiteSpace(x.Episode.ContainerExtension) ? "mp4" : x.Episode.ContainerExtension!;
                 var code = $"S{x.Season}E{x.Index + 1:00}";
-                var title = string.IsNullOrWhiteSpace(x.Episode.Title)
-                    ? code
-                    : $"{code} - {x.Episode.Title!}";
+                var title = FormatEpisodeTitle(code, x.Episode.Title);
                 return new PlaylistItem(
-                    $"{seriesItem.Name} - {title}",
+                    FormatEpisodeDisplayName(seriesItem.Name, title, includeSeriesName: true),
                     $"{baseUrl}/series/{username}/{password}/{x.Episode.Id}.{extension}",
                     PlaylistItemType.Series,
                     x.Episode.Id,
@@ -180,9 +178,9 @@ public static class XtreamClient
                 {
                     var extension = string.IsNullOrWhiteSpace(episode.ContainerExtension) ? "mp4" : episode.ContainerExtension!;
                     var code = $"{seasonKey}E{index + 1:00}";
-                    var title = string.IsNullOrWhiteSpace(episode.Title) ? code : $"{code} - {episode.Title}";
+                    var title = FormatEpisodeTitle(code, episode.Title);
                     return new PlaylistItem(
-                        $"{seriesItem.Name} - {title}",
+                        FormatEpisodeDisplayName(seriesItem.Name, title, includeSeriesName: false),
                         $"{baseUrl}/series/{username}/{password}/{episode.Id}.{extension}",
                         PlaylistItemType.Series,
                         episode.Id,
@@ -193,6 +191,28 @@ public static class XtreamClient
         }
 
         return result;
+    }
+
+    private static string FormatEpisodeTitle(string code, string? episodeTitle)
+    {
+        var trimmedTitle = episodeTitle?.Trim();
+        return string.IsNullOrWhiteSpace(trimmedTitle)
+            ? code
+            : $"{code} - {trimmedTitle}";
+    }
+
+    private static string FormatEpisodeDisplayName(string seriesName, string title, bool includeSeriesName)
+    {
+        var trimmedSeriesName = seriesName.Trim();
+        var trimmedTitle = title.Trim();
+        if (!includeSeriesName || string.IsNullOrWhiteSpace(trimmedSeriesName))
+        {
+            return trimmedTitle;
+        }
+
+        return trimmedTitle.StartsWith(trimmedSeriesName, StringComparison.CurrentCultureIgnoreCase)
+            ? trimmedTitle
+            : $"{trimmedSeriesName} - {trimmedTitle}";
     }
 
     private static async Task<IReadOnlyDictionary<string, string>> LoadCategoryMapAsync(
