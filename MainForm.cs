@@ -289,6 +289,8 @@ public sealed class MainForm : Form
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 32;
     private const int FavoriteChannelImageMargin = 6;
+    private const int FavoriteTimelineMinChannelLabelWidth = 160;
+    private const int FavoriteTimelineChannelTextHorizontalPadding = 12;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
 
@@ -1966,7 +1968,7 @@ public sealed class MainForm : Form
 
         var epgBody = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 2 };
         epgBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
+        epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, FavoriteTimelineMinChannelLabelWidth));
         epgBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _epgChannelsPanel.Dock = DockStyle.Fill;
@@ -4520,7 +4522,6 @@ public sealed class MainForm : Form
         _epgChannelRows.Controls.Clear();
         _epgProgramRows.Controls.Clear();
 
-        const int channelLabelWidth = 280;
         const int rowHeight = 64;
         const int windowMinutes = 24 * 60;
         _epgRowHeight = rowHeight;
@@ -4544,6 +4545,8 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
 
         var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
+        var channelLabelWidth = MeasureFavoriteTimelineChannelLabelWidth(liveFavorites);
+        ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
         _epgVisibleRowCount = liveFavorites.Count;
         foreach (var favorite in liveFavorites)
         {
@@ -4674,8 +4677,7 @@ public sealed class MainForm : Form
             _epgProgramRows.Controls.Add(rowHost);
         }
 
-        _epgChannelsPanel.Width = channelLabelWidth;
-        _epgChannelRows.Width = channelLabelWidth;
+        ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
         _epgProgramRows.Width = axisWidth;
         _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
         _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
@@ -4688,6 +4690,38 @@ public sealed class MainForm : Form
         finally
         {
             _isBuildingEpgTimeline = false;
+        }
+    }
+
+    private int MeasureFavoriteTimelineChannelLabelWidth(IReadOnlyList<PlaylistItem> favorites)
+    {
+        using var channelNameFont = new Font(Font.FontFamily, 10, FontStyle.Bold);
+        var longest = 0;
+        foreach (var favorite in favorites)
+        {
+            var imageWidth = HasFavoriteChannelImage(favorite)
+                ? FavoriteChannelImageSize + (FavoriteChannelImageMargin * 2)
+                : 0;
+            var textWidth = TextRenderer.MeasureText(favorite.Name, channelNameFont).Width;
+            var width = imageWidth
+                + FavoriteTimelineChannelTextHorizontalPadding
+                + textWidth
+                + FavoritePlayButtonWidth
+                + (FavoritePlayButtonHorizontalMargin * 2);
+            longest = Math.Max(longest, width);
+        }
+
+        return Math.Max(FavoriteTimelineMinChannelLabelWidth, longest);
+    }
+
+    private void ApplyFavoriteTimelineChannelLabelWidth(int width)
+    {
+        _epgChannelsPanel.Width = width;
+        _epgChannelRows.Width = width;
+        if (_epgChannelsPanel.Parent is TableLayoutPanel epgBody && epgBody.ColumnStyles.Count > 0)
+        {
+            epgBody.ColumnStyles[0].SizeType = SizeType.Absolute;
+            epgBody.ColumnStyles[0].Width = width;
         }
     }
 
@@ -5035,8 +5069,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        using var fittedNameFont = CreateFontFittingWidth(item.Name, baseFont, bounds.Width);
-        var nameFont = fittedNameFont ?? baseFont;
+        var nameFont = baseFont;
         var nameSize = TextRenderer.MeasureText(item.Name, nameFont);
         var nameWidth = Math.Min(nameSize.Width, bounds.Width);
         var nameBounds = new Rectangle(bounds.Left, bounds.Top, nameWidth, bounds.Height);
@@ -5069,25 +5102,6 @@ public sealed class MainForm : Form
             programBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-    }
-
-    private static Font? CreateFontFittingWidth(string text, Font baseFont, int maxWidth)
-    {
-        if (maxWidth <= 0 || string.IsNullOrEmpty(text))
-        {
-            return null;
-        }
-
-        var measuredWidth = TextRenderer.MeasureText(text, baseFont).Width;
-        if (measuredWidth <= maxWidth)
-        {
-            return null;
-        }
-
-        var fittedSize = Math.Max(1f, baseFont.Size * maxWidth / Math.Max(1, measuredWidth));
-        return fittedSize >= baseFont.Size
-            ? null
-            : new Font(baseFont.FontFamily, fittedSize, baseFont.Style);
     }
 
     private string GetCachedCurrentProgramTitle(PlaylistItem item)
