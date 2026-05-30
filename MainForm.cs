@@ -709,6 +709,8 @@ public sealed class MainForm : Form
             _showCurrentProgramInFavorites = _showCurrentProgramInFavoritesButton.Checked;
             _favoriteCurrentProgramTitleCache.Clear();
             SaveState();
+            InvalidateListWidthCache(_favoritesSimpleList);
+            UpdateListHorizontalExtent(_favoritesSimpleList);
             _favoritesSimpleList.Invalidate();
         };
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
@@ -3083,12 +3085,42 @@ public sealed class MainForm : Form
         var longest = 0;
         foreach (var item in list.Items)
         {
-            var width = TextRenderer.MeasureText(item?.ToString() ?? string.Empty, list.Font).Width;
+            var width = MeasureListItemTextWidth(list, item);
             longest = Math.Max(longest, width);
         }
 
         _listWidthCache[list] = (list.Items.Count, longest);
         return longest;
+    }
+
+
+    private int MeasureListItemTextWidth(ListBox list, object? item)
+    {
+        if (ReferenceEquals(list, _favoritesSimpleList) && item is PlaylistItem favorite)
+        {
+            return MeasureFavoriteListItemTextWidth(favorite, list.Font);
+        }
+
+        return TextRenderer.MeasureText(item?.ToString() ?? string.Empty, list.Font).Width;
+    }
+
+    private int MeasureFavoriteListItemTextWidth(PlaylistItem favorite, Font baseFont)
+    {
+        var nameWidth = TextRenderer.MeasureText(favorite.Name, baseFont).Width;
+        if (!_showCurrentProgramInFavorites)
+        {
+            return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+        }
+
+        var currentProgramTitle = GetCachedCurrentProgramTitle(favorite);
+        if (string.IsNullOrWhiteSpace(currentProgramTitle))
+        {
+            return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+        }
+
+        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style);
+        var programWidth = TextRenderer.MeasureText($" [{currentProgramTitle}]", programFont).Width;
+        return nameWidth + programWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
     }
 
     private void InvalidateListWidthCache(ListBox list)
@@ -4366,11 +4398,14 @@ public sealed class MainForm : Form
             Tag = favorite
         };
 
+        var playButtonBounds = GetFavoritePlayButtonBounds(new Rectangle(0, 0, width, rowHeight));
         var playButton = new Button
         {
             Text = "Afspil",
-            Dock = DockStyle.Right,
-            Width = FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2),
+            Width = playButtonBounds.Width,
+            Height = playButtonBounds.Height,
+            Location = playButtonBounds.Location,
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Margin = Padding.Empty,
             TabStop = false,
             Visible = false,
@@ -4398,8 +4433,9 @@ public sealed class MainForm : Form
             AutoEllipsis = false
         };
 
-        labelHost.Controls.Add(playButton);
         labelHost.Controls.Add(channelName);
+        labelHost.Controls.Add(playButton);
+        playButton.BringToFront();
         BindFavoriteSelection(labelHost, favorite);
         BindFavoriteSelection(channelName, favorite);
         UpdateFavoriteChannelLabelStyle(labelHost);
@@ -4729,6 +4765,8 @@ public sealed class MainForm : Form
             }
 
             _favoriteCurrentProgramTitleCache[key] = currentTitle;
+            InvalidateListWidthCache(_favoritesSimpleList);
+            UpdateListHorizontalExtent(_favoritesSimpleList);
             _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(i));
         }
     }
