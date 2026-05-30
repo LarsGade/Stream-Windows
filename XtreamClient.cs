@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -196,9 +197,30 @@ public static class XtreamClient
     private static string FormatEpisodeTitle(string code, string? episodeTitle)
     {
         var trimmedTitle = episodeTitle?.Trim();
-        return string.IsNullOrWhiteSpace(trimmedTitle)
-            ? code
+        if (string.IsNullOrWhiteSpace(trimmedTitle))
+        {
+            return code;
+        }
+
+        return ContainsEpisodeCode(trimmedTitle, code)
+            ? trimmedTitle
             : $"{code} - {trimmedTitle}";
+    }
+
+    private static bool ContainsEpisodeCode(string title, string code)
+    {
+        var match = Regex.Match(code, @"^S(?<season>\d+)E(?<episode>\d+)$", RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return title.Contains(code, StringComparison.CurrentCultureIgnoreCase);
+        }
+
+        var season = int.Parse(match.Groups["season"].Value, CultureInfo.InvariantCulture);
+        var episode = int.Parse(match.Groups["episode"].Value, CultureInfo.InvariantCulture);
+        return Regex.IsMatch(
+            title,
+            $@"(?<![A-Z0-9])S0*{season}E0*{episode}(?!\d)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private static string FormatEpisodeDisplayName(string seriesName, string title, bool includeSeriesName)
