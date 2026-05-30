@@ -292,7 +292,8 @@ public sealed class MainForm : Form
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
     private const int FavoriteTimelineChannelTextHorizontalPadding = 12;
     private const int FavoriteSimpleListMinWidth = 220;
-    private const int FavoriteListHorizontalPadding = 24;
+    private const int ListHorizontalPadding = 24;
+    private const int FavoriteListHorizontalPadding = 5;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
 
@@ -3113,7 +3114,7 @@ public sealed class MainForm : Form
 
         list.HorizontalScrollbar = true;
         var longest = MeasureListTextWidth(list);
-        list.HorizontalExtent = Math.Max(0, longest + FavoriteListHorizontalPadding);
+        list.HorizontalExtent = Math.Max(0, longest + ListHorizontalPadding);
     }
 
     private void UpdateFavoritesSimpleListWidth()
