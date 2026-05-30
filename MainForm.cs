@@ -3127,7 +3127,9 @@ public sealed class MainForm : Form
             return;
         }
 
-        var desiredWidth = Math.Max(FavoriteSimpleListMinWidth, MeasureListTextWidth(_favoritesSimpleList) + FavoriteListHorizontalPadding);
+        var desiredWidth = _hideTabsShowFavoritesOnly
+            ? Math.Max(FavoriteSimpleListMinWidth, MeasureListTextWidth(_favoritesSimpleList) + FavoriteListHorizontalPadding)
+            : GetFixedListPanelWidth();
         var maxWidth = _layout.Width - _layout.Panel2MinSize - _layout.SplitterWidth;
         if (maxWidth <= 0)
         {
