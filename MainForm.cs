@@ -291,6 +291,8 @@ public sealed class MainForm : Form
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
     private const int FavoriteTimelineChannelTextHorizontalPadding = 12;
+    private const int FavoriteSimpleListMinWidth = 220;
+    private const int FavoriteListHorizontalPadding = 24;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
 
@@ -2030,6 +2032,7 @@ public sealed class MainForm : Form
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 11f);
         ConfigureCleanListBox(_favoritesSimpleList);
+        _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
         UpdateFavoritesSimpleListItemHeight([]);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
@@ -2623,6 +2626,10 @@ public sealed class MainForm : Form
         var showSimpleFavorites = !_epgEnabled;
         _favoritesEpgHost.Visible = !showSimpleFavorites;
         _favoritesSimpleHost.Visible = showSimpleFavorites;
+        if (showSimpleFavorites)
+        {
+            UpdateFavoritesSimpleListWidth();
+        }
         _epgBackButton.Visible = !showSimpleFavorites;
         _epgForwardButton.Visible = !showSimpleFavorites;
         _epgWindowLabel.Text = showSimpleFavorites ? "Favoritter" : _epgWindowLabel.Text;
@@ -3096,9 +3103,39 @@ public sealed class MainForm : Form
 
     private void UpdateListHorizontalExtent(ListBox list)
     {
+        if (ReferenceEquals(list, _favoritesSimpleList))
+        {
+            list.HorizontalScrollbar = false;
+            list.HorizontalExtent = 0;
+            UpdateFavoritesSimpleListWidth();
+            return;
+        }
+
         list.HorizontalScrollbar = true;
         var longest = MeasureListTextWidth(list);
-        list.HorizontalExtent = Math.Max(0, longest + 24);
+        list.HorizontalExtent = Math.Max(0, longest + FavoriteListHorizontalPadding);
+    }
+
+    private void UpdateFavoritesSimpleListWidth()
+    {
+        _favoritesSimpleList.HorizontalScrollbar = false;
+        _favoritesSimpleList.HorizontalExtent = 0;
+
+        if (_tabs.SelectedTab?.Text != "Favoritter" || _epgEnabled || !_favoritesSimpleHost.Visible || _layout.Orientation != Orientation.Vertical)
+        {
+            return;
+        }
+
+        var desiredWidth = Math.Max(FavoriteSimpleListMinWidth, MeasureListTextWidth(_favoritesSimpleList) + FavoriteListHorizontalPadding);
+        var maxWidth = _layout.Width - _layout.Panel2MinSize - _layout.SplitterWidth;
+        if (maxWidth <= 0)
+        {
+            return;
+        }
+
+        var targetWidth = Math.Max(1, Math.Min(desiredWidth, maxWidth));
+        _layout.Panel1MinSize = targetWidth;
+        _layout.SplitterDistance = targetWidth;
     }
 
     private int MeasureListTextWidth(ListBox list)
