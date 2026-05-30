@@ -51,6 +51,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
+    private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
@@ -199,6 +200,7 @@ public sealed class MainForm : Form
     private int _seriesSeasonsPageBeforeDrilldown;
     private const int PageSize = 50;
     private bool _epgEnabled = true;
+    private bool _showCurrentProgramInFavorites;
     private readonly Panel _favoritesSimpleHost = new();
     private readonly HiddenTabControl _favoritesSubTabs = new();
     private readonly TableLayoutPanel _tabHost = new();
@@ -699,6 +701,14 @@ public sealed class MainForm : Form
         _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
+        _showCurrentProgramInFavoritesButton.CheckOnClick = true;
+        _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
+        _showCurrentProgramInFavoritesButton.CheckedChanged += (_, _) =>
+        {
+            _showCurrentProgramInFavorites = _showCurrentProgramInFavoritesButton.Checked;
+            SaveState();
+            _favoritesSimpleList.Invalidate();
+        };
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
         _hideTabsButton.CheckOnClick = true;
         _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
@@ -784,6 +794,8 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
+        _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
+        _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
@@ -2041,6 +2053,10 @@ public sealed class MainForm : Form
         {
             _clockLabel.Text = DateTime.Now.ToString("HH:mm");
             _epgTimelineScroll.Invalidate();
+            if (_showCurrentProgramInFavorites && _favoritesSimpleHost.Visible)
+            {
+                _favoritesSimpleList.Invalidate();
+            }
         };
         _clockTimer.Start();
         UpdateEpgHeader();
@@ -2524,14 +2540,16 @@ public sealed class MainForm : Form
     private void UpdateTabButtonStates()
     {
         var selectedMainTab = _tabs.SelectedTab?.Text;
-        var showFavoritesSubTabs = selectedMainTab == "Favoritter" && !_hideTabsShowFavoritesOnly;
-        _mainTabsRow.Visible = !_hideTabsShowFavoritesOnly;
-        _favoritesTabButton.Visible = !_hideTabsShowFavoritesOnly;
+        var hideTabsForEpgView = selectedMainTab == "Favoritter" && _epgEnabled;
+        var hideTabRows = _hideTabsShowFavoritesOnly || hideTabsForEpgView;
+        var showFavoritesSubTabs = selectedMainTab == "Favoritter" && !hideTabRows;
+        _mainTabsRow.Visible = !hideTabRows;
+        _favoritesTabButton.Visible = !hideTabRows;
         _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
         if (_tabHost.RowStyles.Count > 2)
         {
-            _tabHost.RowStyles[0].Height = _hideTabsShowFavoritesOnly ? 0 : 36;
-            _tabHost.RowStyles[1].Height = _hideTabsShowFavoritesOnly ? 0 : 36;
+            _tabHost.RowStyles[0].Height = hideTabRows ? 0 : 36;
+            _tabHost.RowStyles[1].Height = hideTabRows ? 0 : 36;
             _tabHost.RowStyles[2].Height = showFavoritesSubTabs ? 36 : 0;
         }
 
@@ -3408,6 +3426,7 @@ public sealed class MainForm : Form
         }
 
         _favoriteEpgOverrides[selectedFavorite.ItemId] = picked.EpgChannelId;
+        _epgCache.Clear();
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -3422,6 +3441,7 @@ public sealed class MainForm : Form
 
         if (_favoriteEpgOverrides.Remove(selectedFavorite.ItemId))
         {
+            _epgCache.Clear();
             _ = RefreshFavoritesGridAsync();
             SaveState();
         }
@@ -3757,6 +3777,75 @@ public sealed class MainForm : Form
         SaveState();
     }
 
+
+    private List<FavoriteEpgAssignment> BuildFavoriteEpgAssignments()
+    {
+        var assignments = new List<FavoriteEpgAssignment>();
+        for (var i = 0; i < _favorites.Count; i++)
+        {
+            var favorite = _favorites[i];
+            if (!_favoriteEpgOverrides.TryGetValue(favorite.ItemId, out var epgChannelId) || string.IsNullOrWhiteSpace(epgChannelId))
+            {
+                continue;
+            }
+
+            assignments.Add(new FavoriteEpgAssignment
+            {
+                Index = i,
+                ItemId = favorite.ItemId,
+                Name = favorite.Name,
+                Url = favorite.Url,
+                ItemType = favorite.ItemType,
+                EpgChannelId = epgChannelId
+            });
+        }
+
+        return assignments;
+    }
+
+    private void ApplyFavoriteEpgAssignments(IReadOnlyList<PlaylistItem> importedFavorites, IReadOnlyList<FavoriteEpgAssignment>? assignments)
+    {
+        if (assignments is null || assignments.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var assignment in assignments.Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId)))
+        {
+            var favorite = importedFavorites.FirstOrDefault(item => IsFavoriteEpgAssignmentMatch(item, assignment));
+            if (favorite is null && assignment.Index >= 0 && assignment.Index < importedFavorites.Count)
+            {
+                var indexedFavorite = importedFavorites[assignment.Index];
+                if (indexedFavorite.ItemType == assignment.ItemType)
+                {
+                    favorite = indexedFavorite;
+                }
+            }
+
+            if (favorite is not null)
+            {
+                _favoriteEpgOverrides[favorite.ItemId] = assignment.EpgChannelId!;
+            }
+        }
+    }
+
+    private static bool IsFavoriteEpgAssignmentMatch(PlaylistItem item, FavoriteEpgAssignment assignment)
+    {
+        if (item.ItemType != assignment.ItemType)
+        {
+            return false;
+        }
+
+        if (assignment.ItemId > 0 && item.ItemId == assignment.ItemId)
+        {
+            return true;
+        }
+
+        return string.Equals(item.Url, assignment.Url, StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(item.Name, assignment.Name, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(item.Url, assignment.Url, StringComparison.OrdinalIgnoreCase));
+    }
+
     private void ExportFavorites()
     {
         if (_favorites.Count == 0)
@@ -3783,7 +3872,8 @@ public sealed class MainForm : Form
         {
             ExportedAtUtc = DateTime.UtcNow,
             Favorites = _favorites.ToList(),
-            FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value)
+            FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
+            FavoriteEpgAssignments = BuildFavoriteEpgAssignments()
         };
 
         try
@@ -3868,6 +3958,8 @@ public sealed class MainForm : Form
             }
         }
 
+        ApplyFavoriteEpgAssignments(importedFavorites, import.FavoriteEpgAssignments);
+        _epgCache.Clear();
         _selectedFavoriteTimelineItem = null;
         SaveState();
         _ = RefreshFavoritesGridAsync();
@@ -3939,7 +4031,7 @@ public sealed class MainForm : Form
                 var epg = string.Empty;
                 if (loadEpgDetails && _activeProfile is not null && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
                 {
-                    epg = await GetEpgTextAsync(item.ItemId);
+                    epg = await GetEpgTextAsync(item);
                 }
 
                 var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
@@ -3957,17 +4049,11 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task<string> GetEpgTextAsync(int streamId)
+    private async Task<string> GetEpgTextAsync(PlaylistItem item)
     {
-        if (_activeProfile is null || streamId <= 0)
+        if (_activeProfile is null || item.ItemId <= 0)
         {
             return string.Empty;
-        }
-
-        var cacheKey = $"{streamId}";
-        if (_epgCache.TryGetValue(cacheKey, out var cached))
-        {
-            return cached;
         }
 
         await EnsureEpgLoadedAsync();
@@ -3976,7 +4062,12 @@ public sealed class MainForm : Form
             return "Ingen EPG";
         }
 
-        var channelId = _allChannels.FirstOrDefault(x => x.ItemId == streamId)?.EpgChannelId;
+        var channelId = ResolveEpgChannelId(item);
+        var cacheKey = $"{item.ItemId}:{channelId}:{_epgTimeOffsetHours}";
+        if (_epgCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
         if (string.IsNullOrWhiteSpace(channelId))
         {
             return "Ingen EPG";
@@ -4433,7 +4524,7 @@ public sealed class MainForm : Form
             : e.Bounds;
         TextRenderer.DrawText(
             e.Graphics,
-            _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
+            GetFavoriteListDisplayText(_favoritesSimpleList.Items[e.Index] as PlaylistItem),
             e.Font ?? _favoritesSimpleList.Font,
             textBounds,
             foreColor,
@@ -4452,6 +4543,28 @@ public sealed class MainForm : Form
         }
 
         e.DrawFocusRectangle();
+    }
+
+
+    private string GetFavoriteListDisplayText(PlaylistItem? item)
+    {
+        if (item is null)
+        {
+            return string.Empty;
+        }
+
+        if (!_showCurrentProgramInFavorites || !_favoritesSimpleHost.Visible)
+        {
+            return item.Name;
+        }
+
+        var entry = GetCurrentEpgEntryForItem(item);
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Title))
+        {
+            return item.Name;
+        }
+
+        return $"{item.Name} [{entry.Title.Trim()}]";
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
@@ -5657,6 +5770,7 @@ public sealed class MainForm : Form
     private void AdjustEpgTimezoneHours(int deltaHours)
     {
         _epgTimeOffsetHours += deltaHours;
+        _epgCache.Clear();
         UpdateEpgTimezoneMenuText();
         SaveState();
         _ = RefreshFavoritesGridAsync();
@@ -6167,6 +6281,7 @@ public sealed class MainForm : Form
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = state.EpgTimeOffsetHours ?? (GetCopenhagenUtcOffsetHours() + 1);
             _epgEnabled = state.EpgEnabled;
+            _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
@@ -6213,6 +6328,7 @@ public sealed class MainForm : Form
             _showMoviesTabButton.Checked = _showMoviesTab;
             _showSeriesTabButton.Checked = _showSeriesTab;
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
+            _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
             ApplyTabVisibility();
 
             if (state.ActiveProfile is not null)
@@ -6313,6 +6429,7 @@ public sealed class MainForm : Form
                 FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgEnabled = _epgEnabled,
+                ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
@@ -6518,11 +6635,23 @@ public sealed class MainForm : Form
         public string EpgUrl { get; } = epgUrl;
     }
 
+
+    private sealed class FavoriteEpgAssignment
+    {
+        public int Index { get; set; }
+        public int ItemId { get; set; }
+        public string? Name { get; set; }
+        public string? Url { get; set; }
+        public PlaylistItemType ItemType { get; set; }
+        public string? EpgChannelId { get; set; }
+    }
+
     private sealed class FavoritesExport
     {
         public DateTime ExportedAtUtc { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
+        public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
     }
 
     private sealed class AppState
@@ -6533,6 +6662,7 @@ public sealed class MainForm : Form
         public string? StartupFavoritesSubTab { get; set; }
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
+        public bool ShowCurrentProgramInFavorites { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
