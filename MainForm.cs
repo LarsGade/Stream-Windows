@@ -3123,7 +3123,7 @@ public sealed class MainForm : Form
 
     private async Task PlayFavoriteAsync(PlaylistItem favorite)
     {
-        _selectedFavoriteTimelineItem = favorite;
+        SelectFavoriteTimelineItem(favorite);
         await PlaySelectionAsync(favorite);
     }
 
@@ -4233,7 +4233,7 @@ public sealed class MainForm : Form
             {
                 if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
                 {
-                    _selectedFavoriteTimelineItem = favorite;
+                    SelectFavoriteTimelineItem(favorite);
                 }
             };
             rowHost.ContextMenuStrip = _favoriteTimelineContextMenu;
@@ -4355,20 +4355,54 @@ public sealed class MainForm : Form
     private Control CreateFavoriteChannelLabel(PlaylistItem favorite, int width)
     {
         const int rowHeight = 64;
-        var labelHost = new Label
+        var labelHost = new Panel
         {
             Width = width,
             Height = rowHeight,
             Margin = new Padding(0),
+            Padding = new Padding(0),
+            Cursor = Cursors.Default,
+            ContextMenuStrip = _favoriteTimelineContextMenu,
+            Tag = favorite
+        };
+
+        var playButton = new Button
+        {
+            Text = "Afspil",
+            Dock = DockStyle.Right,
+            Width = FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2),
+            Margin = Padding.Empty,
+            TabStop = false,
+            Visible = false,
+            UseVisualStyleBackColor = false,
+            FlatStyle = FlatStyle.Flat,
+            Font = _favoritesSimpleList.Font
+        };
+        playButton.FlatAppearance.BorderSize = 1;
+        playButton.Click += async (_, _) =>
+        {
+            SelectFavoriteTimelineItem(favorite);
+            await PlayFavoriteAsync(favorite);
+        };
+
+        var channelName = new Label
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
             Padding = new Padding(6, 4, 6, 4),
             Cursor = Cursors.Default,
             ContextMenuStrip = _favoriteTimelineContextMenu,
             TextAlign = ContentAlignment.MiddleLeft,
             Text = favorite.Name,
-            Font = new Font(Font.FontFamily, 10)
+            Font = new Font(Font.FontFamily, 10, FontStyle.Bold),
+            AutoEllipsis = false
         };
 
+        labelHost.Controls.Add(playButton);
+        labelHost.Controls.Add(channelName);
         BindFavoriteSelection(labelHost, favorite);
+        BindFavoriteSelection(channelName, favorite);
+        UpdateFavoriteChannelLabelStyle(labelHost);
         return labelHost;
     }
 
@@ -4378,6 +4412,7 @@ public sealed class MainForm : Form
         {
             if (e.Button == MouseButtons.Left)
             {
+                SelectFavoriteTimelineItem(favorite);
                 await PlayFavoriteAsync(favorite);
             }
         };
@@ -4385,9 +4420,66 @@ public sealed class MainForm : Form
         {
             if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
             {
-                _selectedFavoriteTimelineItem = favorite;
+                SelectFavoriteTimelineItem(favorite);
             }
         };
+    }
+
+    private void SelectFavoriteTimelineItem(PlaylistItem favorite)
+    {
+        _selectedFavoriteTimelineItem = favorite;
+        UpdateFavoriteTimelineChannelSelection();
+    }
+
+    private void UpdateFavoriteTimelineChannelSelection()
+    {
+        foreach (Control control in _epgChannelRows.Controls)
+        {
+            UpdateFavoriteChannelLabelStyle(control);
+        }
+    }
+
+    private void UpdateFavoriteChannelLabelStyle(Control control)
+    {
+        if (control.Tag is not PlaylistItem favorite)
+        {
+            return;
+        }
+
+        var selected = IsSameFavoriteTimelineItem(favorite, _selectedFavoriteTimelineItem);
+        var backColor = selected
+            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            : (_darkMode ? DarkInput : Color.White);
+        var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
+        control.BackColor = backColor;
+        control.ForeColor = foreColor;
+
+        foreach (Control child in control.Controls)
+        {
+            if (child is Button button)
+            {
+                button.BackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+                button.ForeColor = Color.White;
+                button.Visible = selected;
+                button.FlatAppearance.BorderColor = _darkMode ? DarkText : LightFavoriteAccent;
+                button.FlatAppearance.MouseOverBackColor = DarkFavoriteAccentHover;
+                button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+                continue;
+            }
+
+            child.BackColor = backColor;
+            child.ForeColor = foreColor;
+        }
+    }
+
+    private static bool IsSameFavoriteTimelineItem(PlaylistItem? left, PlaylistItem? right)
+    {
+        return left is not null
+            && right is not null
+            && left.ItemType == right.ItemType
+            && left.ItemId == right.ItemId
+            && string.Equals(left.Name, right.Name, StringComparison.Ordinal)
+            && string.Equals(left.Url, right.Url, StringComparison.Ordinal);
     }
 
     private void ConfigureTimelineScrollBar(int contentWidth, bool centerOnNow)
@@ -4569,14 +4661,9 @@ public sealed class MainForm : Form
 
         using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style);
         var programText = $" [{currentProgramTitle}]";
-        var programSize = TextRenderer.MeasureText(graphics, programText, programFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         var nameSize = TextRenderer.MeasureText(graphics, item.Name, baseFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-        var programWidth = Math.Min(programSize.Width, Math.Max(0, bounds.Width / 2));
-        var programX = Math.Min(bounds.Left + nameSize.Width, bounds.Right - programWidth);
-        programX = Math.Max(bounds.Left, programX);
-        var nameBounds = new Rectangle(bounds.Left, bounds.Top, Math.Max(0, programX - bounds.Left), bounds.Height);
-        var programBounds = new Rectangle(programX, bounds.Top, Math.Max(0, bounds.Right - programX), bounds.Height);
-
+        var nameWidth = Math.Min(nameSize.Width, bounds.Width);
+        var nameBounds = new Rectangle(bounds.Left, bounds.Top, nameWidth, bounds.Height);
         TextRenderer.DrawText(
             graphics,
             item.Name,
@@ -4584,6 +4671,14 @@ public sealed class MainForm : Form
             nameBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        var programX = bounds.Left + nameWidth;
+        if (programX >= bounds.Right)
+        {
+            return;
+        }
+
+        var programBounds = new Rectangle(programX, bounds.Top, bounds.Right - programX, bounds.Height);
         TextRenderer.DrawText(
             graphics,
             programText,
