@@ -2174,19 +2174,49 @@ public sealed class MainForm : Form
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
         _epgLoadedFromUrl = false;
+        _favoriteEpgOverrides.Clear();
+        _favoriteChannelImages.Clear();
+        _hiddenCategoryIds.Clear();
+        _hiddenMovieCategories.Clear();
+        _hiddenSeriesCategories.Clear();
+        ClearFavoriteChannelImageCache();
+        ResetDeletedPlaylistViewState();
+        ClearAllPlaylistViews();
+        _ = RefreshFavoritesGridAsync();
+        BuildEpgTimeline();
+        _statusLabel.Text = "Playliste slettet.";
+        SaveState();
+    }
+
+    private void ResetDeletedPlaylistViewState()
+    {
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
         _activeChannelCategoryId = null;
+        _channelBrowserMode = BrowserMode.Root;
+        _seriesBrowserMode = BrowserMode.Root;
+        _seriesSearchTermBeforeDrilldown = null;
         _seriesSeasonsCache.Clear();
         _seriesEpisodesBySeason.Clear();
         _channelsPageIndex = 0;
         _moviesPageIndex = 0;
         _seriesPageIndex = 0;
-        ApplySearchFilter();
-        _ = RefreshFavoritesGridAsync();
-        BuildEpgTimeline();
-        _statusLabel.Text = "Playliste slettet.";
-        SaveState();
+        _channelsRootPageBeforeDrilldown = 0;
+        _seriesRootPageBeforeDrilldown = 0;
+        _seriesSeasonsPageBeforeDrilldown = 0;
+        _frontSearchBox.Clear();
+    }
+
+    private void ClearAllPlaylistViews()
+    {
+        BindObjectPage(_channelsList, Array.Empty<object>(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+        BindPage(_moviesList, Array.Empty<PlaylistItem>(), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
+        BindPage(_seriesList, Array.Empty<PlaylistItem>(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        BindObjectList(_channelCategoriesList, Array.Empty<object>());
+        BindObjectList(_seriesSeasonsList, Array.Empty<object>());
+        BindObjectList(_seriesEpisodesList, Array.Empty<object>());
+        _channelsBackButton.Visible = false;
+        _seriesBackButton.Visible = false;
     }
 
 
