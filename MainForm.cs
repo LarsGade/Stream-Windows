@@ -168,6 +168,7 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
     private readonly Dictionary<int, string> _favoriteEpgOverrides = [];
+    private readonly Dictionary<string, string> _favoriteCurrentProgramTitleCache = [];
     private bool _epgLoadedFromUrl;
 
     private Form? _fullscreenForm;
@@ -706,6 +707,7 @@ public sealed class MainForm : Form
         _showCurrentProgramInFavoritesButton.CheckedChanged += (_, _) =>
         {
             _showCurrentProgramInFavorites = _showCurrentProgramInFavoritesButton.Checked;
+            _favoriteCurrentProgramTitleCache.Clear();
             SaveState();
             _favoritesSimpleList.Invalidate();
         };
@@ -2053,10 +2055,7 @@ public sealed class MainForm : Form
         {
             _clockLabel.Text = DateTime.Now.ToString("HH:mm");
             _epgTimelineScroll.Invalidate();
-            if (_showCurrentProgramInFavorites && _favoritesSimpleHost.Visible)
-            {
-                _favoritesSimpleList.Invalidate();
-            }
+            RefreshCurrentProgramFavoriteTextRows();
         };
         _clockTimer.Start();
         UpdateEpgHeader();
@@ -2099,6 +2098,7 @@ public sealed class MainForm : Form
         _epgLoadedFromUrl = false;
         _epgEntriesByChannel.Clear();
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         await RefreshAsync();
         SaveState();
     }
@@ -2134,6 +2134,7 @@ public sealed class MainForm : Form
         _favorites.Clear();
         _epgEntriesByChannel.Clear();
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         _epgLoadedFromUrl = false;
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
@@ -2214,6 +2215,7 @@ public sealed class MainForm : Form
             _allSeries.AddRange(series);
             _seriesSeasonsCache.Clear();
             _epgCache.Clear();
+            _favoriteCurrentProgramTitleCache.Clear();
 
             ApplySearchFilter();
             await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
@@ -2465,6 +2467,7 @@ public sealed class MainForm : Form
             _activeProfile.M3uUrl,
             input.Trim());
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         _epgEntriesByChannel.Clear();
         _epgLoadedFromUrl = false;
         SaveState();
@@ -2474,6 +2477,7 @@ public sealed class MainForm : Form
     private async Task RefreshEpgAsync()
     {
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         _epgEntriesByChannel.Clear();
         _epgLoadedFromUrl = false;
         await EnsureEpgLoadedAsync();
@@ -2588,7 +2592,7 @@ public sealed class MainForm : Form
 
     private void UpdateFavoritesViewMode()
     {
-        var showSimpleFavorites = !_epgEnabled || _hideTabsShowFavoritesOnly;
+        var showSimpleFavorites = !_epgEnabled;
         _favoritesEpgHost.Visible = !showSimpleFavorites;
         _favoritesSimpleHost.Visible = showSimpleFavorites;
         _epgBackButton.Visible = !showSimpleFavorites;
@@ -2606,7 +2610,7 @@ public sealed class MainForm : Form
             {
                 _searchBar.Visible = true;
             }
-            if (_epgEnabled && !_hideTabsShowFavoritesOnly)
+            if (_epgEnabled)
             {
                 _layout.IsSplitterFixed = false;
                 _layout.FixedPanel = FixedPanel.None;
@@ -3427,6 +3431,7 @@ public sealed class MainForm : Form
 
         _favoriteEpgOverrides[selectedFavorite.ItemId] = picked.EpgChannelId;
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -3442,6 +3447,7 @@ public sealed class MainForm : Form
         if (_favoriteEpgOverrides.Remove(selectedFavorite.ItemId))
         {
             _epgCache.Clear();
+            _favoriteCurrentProgramTitleCache.Clear();
             _ = RefreshFavoritesGridAsync();
             SaveState();
         }
@@ -3960,6 +3966,7 @@ public sealed class MainForm : Form
 
         ApplyFavoriteEpgAssignments(importedFavorites, import.FavoriteEpgAssignments);
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         _selectedFavoriteTimelineItem = null;
         SaveState();
         _ = RefreshFavoritesGridAsync();
@@ -4522,13 +4529,7 @@ public sealed class MainForm : Form
                 Math.Max(0, e.Bounds.Width - FavoritePlayButtonWidth - (FavoritePlayButtonHorizontalMargin * 2)),
                 e.Bounds.Height)
             : e.Bounds;
-        TextRenderer.DrawText(
-            e.Graphics,
-            GetFavoriteListDisplayText(_favoritesSimpleList.Items[e.Index] as PlaylistItem),
-            e.Font ?? _favoritesSimpleList.Font,
-            textBounds,
-            foreColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        DrawFavoriteListText(e.Graphics, _favoritesSimpleList.Items[e.Index] as PlaylistItem, e.Font ?? _favoritesSimpleList.Font, textBounds, foreColor);
 
         if (selected)
         {
@@ -4546,25 +4547,106 @@ public sealed class MainForm : Form
     }
 
 
-    private string GetFavoriteListDisplayText(PlaylistItem? item)
+    private void DrawFavoriteListText(Graphics graphics, PlaylistItem? item, Font baseFont, Rectangle bounds, Color foreColor)
     {
         if (item is null)
+        {
+            return;
+        }
+
+        var currentProgramTitle = GetCachedCurrentProgramTitle(item);
+        if (string.IsNullOrWhiteSpace(currentProgramTitle))
+        {
+            TextRenderer.DrawText(
+                graphics,
+                item.Name,
+                baseFont,
+                bounds,
+                foreColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            return;
+        }
+
+        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style);
+        var programText = $" [{currentProgramTitle}]";
+        var programSize = TextRenderer.MeasureText(graphics, programText, programFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var nameSize = TextRenderer.MeasureText(graphics, item.Name, baseFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var programWidth = Math.Min(programSize.Width, Math.Max(0, bounds.Width / 2));
+        var programX = Math.Min(bounds.Left + nameSize.Width, bounds.Right - programWidth);
+        programX = Math.Max(bounds.Left, programX);
+        var nameBounds = new Rectangle(bounds.Left, bounds.Top, Math.Max(0, programX - bounds.Left), bounds.Height);
+        var programBounds = new Rectangle(programX, bounds.Top, Math.Max(0, bounds.Right - programX), bounds.Height);
+
+        TextRenderer.DrawText(
+            graphics,
+            item.Name,
+            baseFont,
+            nameBounds,
+            foreColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(
+            graphics,
+            programText,
+            programFont,
+            programBounds,
+            foreColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+
+    private string GetCachedCurrentProgramTitle(PlaylistItem item)
+    {
+        if (!_showCurrentProgramInFavorites || !_favoritesSimpleHost.Visible)
         {
             return string.Empty;
         }
 
+        var key = GetFavoriteProgramCacheKey(item);
+        if (_favoriteCurrentProgramTitleCache.TryGetValue(key, out var cachedTitle))
+        {
+            return cachedTitle;
+        }
+
+        var currentTitle = GetCurrentProgramTitle(item);
+        _favoriteCurrentProgramTitleCache[key] = currentTitle;
+        return currentTitle;
+    }
+
+    private void RefreshCurrentProgramFavoriteTextRows()
+    {
         if (!_showCurrentProgramInFavorites || !_favoritesSimpleHost.Visible)
         {
-            return item.Name;
+            return;
         }
 
-        var entry = GetCurrentEpgEntryForItem(item);
-        if (entry is null || string.IsNullOrWhiteSpace(entry.Title))
+        for (var i = 0; i < _favoritesSimpleList.Items.Count; i++)
         {
-            return item.Name;
-        }
+            if (_favoritesSimpleList.Items[i] is not PlaylistItem item)
+            {
+                continue;
+            }
 
-        return $"{item.Name} [{entry.Title.Trim()}]";
+            var key = GetFavoriteProgramCacheKey(item);
+            var currentTitle = GetCurrentProgramTitle(item);
+            if (_favoriteCurrentProgramTitleCache.TryGetValue(key, out var cachedTitle)
+                && string.Equals(cachedTitle, currentTitle, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            _favoriteCurrentProgramTitleCache[key] = currentTitle;
+            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(i));
+        }
+    }
+
+    private static string GetFavoriteProgramCacheKey(PlaylistItem item)
+    {
+        return $"{item.ItemType}:{item.ItemId}:{item.Url}:{item.Name}";
+    }
+
+    private string GetCurrentProgramTitle(PlaylistItem item)
+    {
+        var entry = GetCurrentEpgEntryForItem(item);
+        return entry?.Title?.Trim() ?? string.Empty;
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
@@ -5771,6 +5853,7 @@ public sealed class MainForm : Form
     {
         _epgTimeOffsetHours += deltaHours;
         _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
         UpdateEpgTimezoneMenuText();
         SaveState();
         _ = RefreshFavoritesGridAsync();
