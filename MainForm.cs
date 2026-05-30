@@ -277,7 +277,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
-    private const int FavoritePlayButtonWidth = 68;
+    private const int FavoritePlayButtonWidth = 84;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
@@ -4685,20 +4685,22 @@ public sealed class MainForm : Form
         var currentProgramTitle = GetCachedCurrentProgramTitle(item);
         if (string.IsNullOrWhiteSpace(currentProgramTitle))
         {
+            var fullNameWidth = TextRenderer.MeasureText(graphics, item.Name, baseFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            var fullNameBounds = new Rectangle(bounds.Left, bounds.Top, fullNameWidth, bounds.Height);
             TextRenderer.DrawText(
                 graphics,
                 item.Name,
                 baseFont,
-                bounds,
+                fullNameBounds,
                 foreColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             return;
         }
 
         using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style);
         var programText = $" [{currentProgramTitle}]";
         var nameSize = TextRenderer.MeasureText(graphics, item.Name, baseFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-        var nameWidth = Math.Min(nameSize.Width, bounds.Width);
+        var nameWidth = nameSize.Width;
         var nameBounds = new Rectangle(bounds.Left, bounds.Top, nameWidth, bounds.Height);
         TextRenderer.DrawText(
             graphics,
@@ -4706,7 +4708,7 @@ public sealed class MainForm : Form
             baseFont,
             nameBounds,
             foreColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
         var programX = bounds.Left + nameWidth;
         if (programX >= bounds.Right)
