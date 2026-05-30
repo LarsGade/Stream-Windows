@@ -690,7 +690,7 @@ public sealed class MainForm : Form
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
         _refreshEpgOnStartupButton.CheckOnClick = true;
         _refreshEpgOnStartupButton.Checked = true;
-        _epgLinkButton.Click += (_, _) => EditEpgLink();
+        _epgLinkButton.Click += async (_, _) => await EditEpgLinkAsync();
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_enableEpgButton);
@@ -2483,7 +2483,7 @@ public sealed class MainForm : Form
         return line[index..end].Trim();
     }
 
-    private void EditEpgLink()
+    private async Task EditEpgLinkAsync()
     {
         if (_activeProfile is null)
         {
@@ -2510,7 +2510,16 @@ public sealed class MainForm : Form
         _epgEntriesByChannel.Clear();
         _epgLoadedFromUrl = false;
         SaveState();
-        ShowTemporaryStatus("EPG-link gemt.", 5000);
+
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            await RefreshFavoritesGridAsync();
+            UpdateEpgHeader();
+            ShowTemporaryStatus("EPG-link fjernet.", 5000);
+            return;
+        }
+
+        await RefreshEpgAsync();
     }
 
     private async Task RefreshEpgAsync()
@@ -2522,6 +2531,7 @@ public sealed class MainForm : Form
         await EnsureEpgLoadedAsync();
         await RefreshFavoritesGridAsync();
         UpdateEpgHeader();
+        SaveState();
         ShowTemporaryStatus("EPG opdateret.", 5000);
     }
 
