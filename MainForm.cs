@@ -4417,7 +4417,7 @@ public sealed class MainForm : Form
             Visible = false,
             UseVisualStyleBackColor = false,
             FlatStyle = FlatStyle.Flat,
-            Font = _favoritesSimpleList.Font,
+            Font = CreateFavoritePlayButtonFont(),
             TextAlign = ContentAlignment.MiddleCenter,
             AutoEllipsis = false
         };
@@ -4813,6 +4813,11 @@ public sealed class MainForm : Form
             buttonHeight);
     }
 
+    private Font CreateFavoritePlayButtonFont()
+    {
+        return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
+    }
+
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
     {
         var fill = hovered
@@ -4825,10 +4830,11 @@ public sealed class MainForm : Form
         using var borderPen = new Pen(border);
         graphics.FillRectangle(fillBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        using var playButtonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
             "Afspil",
-            _favoritesSimpleList.Font,
+            playButtonFont,
             bounds,
             text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -7097,7 +7103,7 @@ public sealed class MainForm : Form
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
-            Width = 1000;
+            Width = 560;
             Height = 380;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
