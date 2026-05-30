@@ -3,6 +3,8 @@ using LibVLCSharp.WinForms;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -104,6 +106,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showFavoriteTimelineEpgMenuItem = new("Vis EPG");
     private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt EPG");
     private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil EPG");
+    private readonly ToolStripMenuItem _setFavoriteImageMenuItem = new("Kanalbillede...");
+    private readonly ToolStripMenuItem _setFavoriteTimelineImageMenuItem = new("Kanalbillede...");
     private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
@@ -168,6 +172,8 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
     private readonly Dictionary<int, string> _favoriteEpgOverrides = [];
+    private readonly Dictionary<string, FavoriteChannelImage> _favoriteChannelImages = [];
+    private readonly Dictionary<string, Image> _favoriteChannelImageCache = [];
     private readonly Dictionary<string, string> _favoriteCurrentProgramTitleCache = [];
     private bool _epgLoadedFromUrl;
 
@@ -279,6 +285,8 @@ public sealed class MainForm : Form
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 96;
     private const int FavoritePlayButtonHorizontalMargin = 8;
+    private const int FavoriteChannelImageSize = 32;
+    private const int FavoriteChannelImageMargin = 6;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
 
@@ -1047,6 +1055,7 @@ public sealed class MainForm : Form
         _favoritesGrid.AllowDrop = true;
 
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoritesContextMenu.Items.Add(_setFavoriteImageMenuItem);
         _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
@@ -1059,10 +1068,12 @@ public sealed class MainForm : Form
             _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
+            _setFavoriteImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
         };
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add(_setFavoriteTimelineImageMenuItem);
         _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
         _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
@@ -1075,11 +1086,14 @@ public sealed class MainForm : Form
             _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
+            _setFavoriteTimelineImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
         };
         _showFavoriteEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _showFavoriteTimelineEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _insertFavoriteEpgMenuItem.Click += (_, _) => InsertSelectedFavoriteEpg();
         _resetFavoriteEpgMenuItem.Click += (_, _) => ResetSelectedFavoriteEpg();
+        _setFavoriteImageMenuItem.Click += (_, _) => SetSelectedFavoriteImage();
+        _setFavoriteTimelineImageMenuItem.Click += (_, _) => SetSelectedFavoriteImage();
     }
 
     private void DrawTabItem(object? sender, DrawItemEventArgs e)
@@ -3108,7 +3122,8 @@ public sealed class MainForm : Form
 
     private int MeasureFavoriteListItemTextWidth(PlaylistItem favorite, Font baseFont)
     {
-        var nameWidth = TextRenderer.MeasureText(favorite.Name, baseFont).Width;
+        var imageWidth = HasFavoriteChannelImage(favorite) ? FavoriteChannelImageSize + FavoriteChannelImageMargin : 0;
+        var nameWidth = TextRenderer.MeasureText(favorite.Name, baseFont).Width + imageWidth;
         if (!_showCurrentProgramInFavorites)
         {
             return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
@@ -3303,6 +3318,222 @@ public sealed class MainForm : Form
     {
         var selected = GetSelectedFavoriteForEditing();
         return selected is not null && _favoriteEpgOverrides.ContainsKey(selected.ItemId);
+    }
+
+
+    private bool CanEditSelectedFavoriteImage()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private void SetSelectedFavoriteImage()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        if (selected is null || selected.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        {
+            return;
+        }
+
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Vælg kanalbillede",
+            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Alle filer (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            using var source = LoadBitmapCopy(dialog.FileName);
+            var pngBytes = ShowFavoriteImageEditor(source);
+            if (pngBytes is null)
+            {
+                return;
+            }
+
+            var key = GetFavoriteImageKey(selected);
+            DisposeFavoriteChannelImageCache(key);
+            _favoriteChannelImages[key] = new FavoriteChannelImage
+            {
+                ImagePngBase64 = Convert.ToBase64String(pngBytes)
+            };
+            SaveState();
+            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Kanalbilledet kunne ikke indlæses.\n\n{ex.Message}", "Kanalbillede", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private byte[]? ShowFavoriteImageEditor(Image source)
+    {
+        using var editor = new Form
+        {
+            Text = "Kanalbillede",
+            Width = 360,
+            Height = 430,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false,
+            MaximizeBox = false
+        };
+
+        var preview = new Panel { Dock = DockStyle.Fill, BackColor = _darkMode ? DarkInput : Color.White };
+        var zoom = new TrackBar
+        {
+            Dock = DockStyle.Top,
+            Minimum = 100,
+            Maximum = 300,
+            TickFrequency = 25,
+            Value = 100
+        };
+        var zoomLabel = new Label { Dock = DockStyle.Top, Height = 26, TextAlign = ContentAlignment.MiddleCenter, Text = "Zoom: 100%" };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+        var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, AutoSize = true };
+        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(cancel);
+
+        Image BuildPreviewImage() => CreateCircularFavoriteImage(source, zoom.Value / 100f, 128);
+        preview.Paint += (_, e) =>
+        {
+            using var circular = BuildPreviewImage();
+            var size = Math.Min(preview.ClientSize.Width, preview.ClientSize.Height) - 40;
+            size = Math.Max(64, Math.Min(180, size));
+            var x = (preview.ClientSize.Width - size) / 2;
+            var y = (preview.ClientSize.Height - size) / 2;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            e.Graphics.DrawImage(circular, new Rectangle(x, y, size, size));
+        };
+        zoom.ValueChanged += (_, _) =>
+        {
+            zoomLabel.Text = $"Zoom: {zoom.Value}%";
+            preview.Invalidate();
+        };
+
+        editor.Controls.Add(preview);
+        editor.Controls.Add(zoomLabel);
+        editor.Controls.Add(zoom);
+        editor.Controls.Add(buttons);
+        editor.AcceptButton = ok;
+        editor.CancelButton = cancel;
+        CenterButtonTextRecursive(editor);
+
+        if (editor.ShowDialog(this) != DialogResult.OK)
+        {
+            return null;
+        }
+
+        using var result = BuildPreviewImage();
+        using var stream = new MemoryStream();
+        result.Save(stream, ImageFormat.Png);
+        return stream.ToArray();
+    }
+
+    private static Bitmap LoadBitmapCopy(string path)
+    {
+        using var image = Image.FromFile(path);
+        return new Bitmap(image);
+    }
+
+    private static Bitmap CreateCircularFavoriteImage(Image source, float zoom, int size)
+    {
+        var output = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using var graphics = Graphics.FromImage(output);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.Clear(Color.Transparent);
+
+        using var path = new GraphicsPath();
+        path.AddEllipse(0, 0, size - 1, size - 1);
+        graphics.SetClip(path);
+
+        var scale = Math.Max(size / (float)source.Width, size / (float)source.Height) * Math.Max(1f, zoom);
+        var drawWidth = source.Width * scale;
+        var drawHeight = source.Height * scale;
+        var dest = new RectangleF((size - drawWidth) / 2f, (size - drawHeight) / 2f, drawWidth, drawHeight);
+        graphics.DrawImage(source, dest);
+        graphics.ResetClip();
+        using var border = new Pen(Color.FromArgb(180, Color.White), 1f);
+        graphics.DrawEllipse(border, 0, 0, size - 1, size - 1);
+        return output;
+    }
+
+    private string GetFavoriteImageKey(PlaylistItem item)
+    {
+        return $"{item.ItemType}:{item.ItemId}:{item.Url}";
+    }
+
+    private Image? GetFavoriteChannelImage(PlaylistItem item)
+    {
+        var key = GetFavoriteImageKey(item);
+        if (_favoriteChannelImageCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        if (!_favoriteChannelImages.TryGetValue(key, out var stored) || string.IsNullOrWhiteSpace(stored.ImagePngBase64))
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(stored.ImagePngBase64);
+            using var stream = new MemoryStream(bytes);
+            var image = Image.FromStream(stream);
+            _favoriteChannelImageCache[key] = new Bitmap(image);
+            image.Dispose();
+            return _favoriteChannelImageCache[key];
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private bool HasFavoriteChannelImage(PlaylistItem item)
+    {
+        return _favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item));
+    }
+
+    private void DrawFavoriteChannelImage(Graphics graphics, PlaylistItem item, Rectangle bounds)
+    {
+        var image = GetFavoriteChannelImage(item);
+        if (image is null)
+        {
+            return;
+        }
+
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.DrawImage(image, bounds);
+    }
+
+    private void DisposeFavoriteChannelImageCache(string key)
+    {
+        if (_favoriteChannelImageCache.Remove(key, out var image))
+        {
+            image.Dispose();
+        }
+    }
+
+    private void ClearFavoriteChannelImageCache()
+    {
+        foreach (var image in _favoriteChannelImageCache.Values)
+        {
+            image.Dispose();
+        }
+
+        _favoriteChannelImageCache.Clear();
     }
 
     private bool CanShowSelectedChannelEpg()
@@ -3813,6 +4044,9 @@ public sealed class MainForm : Form
             return;
         }
 
+        var imageKey = GetFavoriteImageKey(selected);
+        _favoriteChannelImages.Remove(imageKey);
+        DisposeFavoriteChannelImageCache(imageKey);
         _favorites.RemoveAt(index);
         _selectedFavoriteTimelineItem = null;
         _ = RefreshFavoritesGridAsync();
@@ -3915,7 +4149,8 @@ public sealed class MainForm : Form
             ExportedAtUtc = DateTime.UtcNow,
             Favorites = _favorites.ToList(),
             FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
-            FavoriteEpgAssignments = BuildFavoriteEpgAssignments()
+            FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
+            FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
         };
 
         try
@@ -4001,6 +4236,20 @@ public sealed class MainForm : Form
         }
 
         ApplyFavoriteEpgAssignments(importedFavorites, import.FavoriteEpgAssignments);
+        _favoriteChannelImages.Clear();
+        ClearFavoriteChannelImageCache();
+        if (import.FavoriteChannelImages is not null)
+        {
+            var importedImageKeys = importedFavorites.Select(GetFavoriteImageKey).ToHashSet(StringComparer.Ordinal);
+            foreach (var pair in import.FavoriteChannelImages)
+            {
+                if (importedImageKeys.Contains(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value?.ImagePngBase64))
+                {
+                    _favoriteChannelImages[pair.Key] = pair.Value;
+                }
+            }
+        }
+
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
         _selectedFavoriteTimelineItem = null;
@@ -4441,11 +4690,41 @@ public sealed class MainForm : Form
             AutoEllipsis = false
         };
 
+        Panel? imagePanel = null;
+        if (HasFavoriteChannelImage(favorite))
+        {
+            imagePanel = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = FavoriteChannelImageSize + (FavoriteChannelImageMargin * 2),
+                Margin = Padding.Empty,
+                Cursor = Cursors.Default,
+                ContextMenuStrip = _favoriteTimelineContextMenu
+            };
+            imagePanel.Paint += (_, e) =>
+            {
+                var imageBounds = new Rectangle(
+                    FavoriteChannelImageMargin,
+                    Math.Max(0, (imagePanel.Height - FavoriteChannelImageSize) / 2),
+                    FavoriteChannelImageSize,
+                    FavoriteChannelImageSize);
+                DrawFavoriteChannelImage(e.Graphics, favorite, imageBounds);
+            };
+        }
+
         labelHost.Controls.Add(channelName);
+        if (imagePanel is not null)
+        {
+            labelHost.Controls.Add(imagePanel);
+        }
         labelHost.Controls.Add(playButton);
         playButton.BringToFront();
         BindFavoriteSelection(labelHost, favorite);
         BindFavoriteSelection(channelName, favorite);
+        if (imagePanel is not null)
+        {
+            BindFavoriteSelection(imagePanel, favorite);
+        }
         UpdateFavoriteChannelLabelStyle(labelHost);
         return labelHost;
     }
@@ -4658,6 +4937,7 @@ public sealed class MainForm : Form
         }
 
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
+        var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
         var textBounds = selected
             ? new Rectangle(
                 e.Bounds.Left,
@@ -4665,7 +4945,19 @@ public sealed class MainForm : Form
                 Math.Max(0, e.Bounds.Width - FavoritePlayButtonWidth - (FavoritePlayButtonHorizontalMargin * 2)),
                 e.Bounds.Height)
             : e.Bounds;
-        DrawFavoriteListText(e.Graphics, _favoritesSimpleList.Items[e.Index] as PlaylistItem, e.Font ?? _favoritesSimpleList.Font, textBounds, foreColor);
+        if (item is not null && HasFavoriteChannelImage(item))
+        {
+            var imageBounds = new Rectangle(
+                textBounds.Left + FavoriteChannelImageMargin,
+                textBounds.Top + Math.Max(0, (textBounds.Height - FavoriteChannelImageSize) / 2),
+                FavoriteChannelImageSize,
+                FavoriteChannelImageSize);
+            DrawFavoriteChannelImage(e.Graphics, item, imageBounds);
+            var offset = FavoriteChannelImageSize + (FavoriteChannelImageMargin * 2);
+            textBounds = new Rectangle(textBounds.Left + offset, textBounds.Top, Math.Max(0, textBounds.Width - offset), textBounds.Height);
+        }
+
+        DrawFavoriteListText(e.Graphics, item, e.Font ?? _favoritesSimpleList.Font, textBounds, foreColor);
 
         if (selected)
         {
@@ -6642,6 +6934,19 @@ public sealed class MainForm : Form
                 }
             }
 
+            _favoriteChannelImages.Clear();
+            ClearFavoriteChannelImageCache();
+            if (state.FavoriteChannelImages is not null)
+            {
+                foreach (var pair in state.FavoriteChannelImages)
+                {
+                    if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value?.ImagePngBase64))
+                    {
+                        _favoriteChannelImages[pair.Key] = pair.Value;
+                    }
+                }
+            }
+
             _isLoadingState = false;
             if (_hideTabsShowFavoritesOnly)
             {
@@ -6710,6 +7015,7 @@ public sealed class MainForm : Form
                 LastPlayedItem = _currentPlayingItem,
                 CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
+                FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value),
                 CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
                     pair => pair.Key,
                     pair => pair.Value
@@ -6877,6 +7183,7 @@ public sealed class MainForm : Form
             _statusResetTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
+            ClearFavoriteChannelImageCache();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -6912,6 +7219,11 @@ public sealed class MainForm : Form
     }
 
 
+    private sealed class FavoriteChannelImage
+    {
+        public string? ImagePngBase64 { get; set; }
+    }
+
     private sealed class FavoriteEpgAssignment
     {
         public int Index { get; set; }
@@ -6928,6 +7240,7 @@ public sealed class MainForm : Form
         public List<PlaylistItem>? Favorites { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
+        public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
     }
 
     private sealed class AppState
@@ -6962,6 +7275,7 @@ public sealed class MainForm : Form
         public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
         public bool CachedEpgLoadedFromUrl { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
+        public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
     }
 
     private sealed class SavedProfile
