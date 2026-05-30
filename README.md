@@ -18,11 +18,11 @@ Windows IPTV app med Xtream credentials og LibVLC.
   - knap til lydspor (viser muligheder ved klik)
 - Højreklik på en kanal for at tilføje til favoritter
 - Højreklik på film/serie for at downloade
-- På Favoritter kan man højreklikke og: Omdøb, Flyt op, Flyt ned
+- På Favoritter kan man højreklikke og: Omdøb, Se originalt navn, Flyt op, Flyt ned
 - På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
 - Favoritter-visning med kanal + EPG, hvor afspilleren vises over kanallisten
 - På Favoritter vises én samlet EPG-liste i fuld bredde (ikke opdelt), med programbokse på tidslinjen
-- Kanalnavnet vises altid i venstre side, hvor man også kan højreklikke (Omdøb, Flyt op/ned, Fjern fra favoritter)
+- Kanalnavnet vises altid i venstre side, hvor man også kan højreklikke (Omdøb, Se originalt navn, Flyt op/ned, Fjern fra favoritter)
 - For hver kanal kan man se programmet nu med tidspunkt + titel
 - Den udsendelse der er i gang markeres med mørkegrøn baggrund i EPG
 - Favoritter-EPG viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)

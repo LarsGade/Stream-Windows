@@ -16,7 +16,8 @@ public sealed record PlaylistItem(
     string? ContainerExtension = null,
     string? EpgChannelId = null,
     string? CategoryId = null,
-    string? CategoryName = null)
+    string? CategoryName = null,
+    string? OriginalName = null)
 {
     public override string ToString() => Name;
 }

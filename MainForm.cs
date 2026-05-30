@@ -106,6 +106,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showFavoriteTimelineEpgMenuItem = new("Vis EPG");
     private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt EPG");
     private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil EPG");
+    private readonly ToolStripMenuItem _showFavoriteOriginalNameMenuItem = new("Se originalt navn");
+    private readonly ToolStripMenuItem _showFavoriteTimelineOriginalNameMenuItem = new("Se originalt navn");
     private readonly ToolStripMenuItem _setFavoriteImageMenuItem = new("Kanalbillede...");
     private readonly ToolStripMenuItem _removeFavoriteImageMenuItem = new("Fjern kanalbillede");
     private readonly ToolStripMenuItem _setFavoriteTimelineImageMenuItem = new("Kanalbillede...");
@@ -1061,6 +1063,7 @@ public sealed class MainForm : Form
         _favoritesGrid.AllowDrop = true;
 
         _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoritesContextMenu.Items.Add(_showFavoriteOriginalNameMenuItem);
         _favoritesContextMenu.Items.Add(_setFavoriteImageMenuItem);
         _favoritesContextMenu.Items.Add(_removeFavoriteImageMenuItem);
         _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
@@ -1072,6 +1075,7 @@ public sealed class MainForm : Form
         _favoritesContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
         _favoritesContextMenu.Opening += (_, _) =>
         {
+            _showFavoriteOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
             _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
@@ -1081,6 +1085,7 @@ public sealed class MainForm : Form
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineOriginalNameMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_setFavoriteTimelineImageMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_removeFavoriteTimelineImageMenuItem);
         _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
@@ -1092,12 +1097,15 @@ public sealed class MainForm : Form
         _favoriteTimelineContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
         _favoriteTimelineContextMenu.Opening += (_, _) =>
         {
+            _showFavoriteTimelineOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
             _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
             _setFavoriteTimelineImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
             _removeFavoriteTimelineImageMenuItem.Enabled = CanRemoveSelectedFavoriteImage();
         };
+        _showFavoriteOriginalNameMenuItem.Click += (_, _) => ShowSelectedFavoriteOriginalName();
+        _showFavoriteTimelineOriginalNameMenuItem.Click += (_, _) => ShowSelectedFavoriteOriginalName();
         _showFavoriteEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _showFavoriteTimelineEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
         _insertFavoriteEpgMenuItem.Click += (_, _) => InsertSelectedFavoriteEpg();
@@ -3306,7 +3314,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        _favorites.Add(selected);
+        _favorites.Add(CreateFavoriteFromSelection(selected));
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -3325,7 +3333,7 @@ public sealed class MainForm : Form
         }
         else
         {
-            _favorites.Add(selected);
+            _favorites.Add(CreateFavoriteFromSelection(selected));
         }
 
         _ = RefreshFavoritesGridAsync();
@@ -3335,6 +3343,56 @@ public sealed class MainForm : Form
     private bool IsFavorite(PlaylistItem item)
     {
         return _favorites.Any(x => x.ItemType == item.ItemType && x.ItemId == item.ItemId);
+    }
+
+    private PlaylistItem CreateFavoriteFromSelection(PlaylistItem selected)
+    {
+        return selected with { OriginalName = GetOriginalFavoriteName(selected) };
+    }
+
+    private void ShowSelectedFavoriteOriginalName()
+    {
+        var selected = GetSelectedFavoriteForEditing();
+        if (selected is null)
+        {
+            return;
+        }
+
+        var originalName = GetOriginalFavoriteName(selected);
+        MessageBox.Show(
+            $"Originalt navn:\n\n{originalName}",
+            "Originalt navn",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
+    }
+
+    private string GetOriginalFavoriteName(PlaylistItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.OriginalName))
+        {
+            return item.OriginalName!;
+        }
+
+        return FindOriginalPlaylistItem(item)?.Name ?? item.Name;
+    }
+
+    private PlaylistItem? FindOriginalPlaylistItem(PlaylistItem item)
+    {
+        var source = item.ItemType switch
+        {
+            PlaylistItemType.Live or PlaylistItemType.Favorite => _allChannels,
+            PlaylistItemType.Movie => _allMovies,
+            PlaylistItemType.Series => _allSeries,
+            _ => null
+        };
+
+        if (source is null)
+        {
+            return null;
+        }
+
+        return source.FirstOrDefault(x => x.ItemId == item.ItemId)
+            ?? source.FirstOrDefault(x => string.Equals(x.Url, item.Url, StringComparison.OrdinalIgnoreCase));
     }
 
     private bool CanDownloadSelectedSeriesItem()
@@ -4007,7 +4065,11 @@ public sealed class MainForm : Form
             return;
         }
 
-        _favorites[index] = selected with { Name = input.Trim() };
+        _favorites[index] = selected with
+        {
+            Name = input.Trim(),
+            OriginalName = GetOriginalFavoriteName(selected)
+        };
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
