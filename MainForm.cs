@@ -493,10 +493,9 @@ public sealed class MainForm : Form
             ShowInTaskbar = false
         };
 
-        var hasCustomSplashImage = !string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath);
-        if (hasCustomSplashImage)
+        if (_startupSplashImagePath is { } splashImagePath && !string.IsNullOrWhiteSpace(splashImagePath) && File.Exists(splashImagePath))
         {
-            splash.BackgroundImage = Image.FromFile(_startupSplashImagePath);
+            splash.BackgroundImage = Image.FromFile(splashImagePath);
             splash.BackgroundImageLayout = ImageLayout.Stretch;
         }
         else
