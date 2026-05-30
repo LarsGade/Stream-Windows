@@ -277,7 +277,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
-    private const int FavoritePlayButtonWidth = 84;
+    private const int FavoritePlayButtonWidth = 96;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
@@ -2083,6 +2083,7 @@ public sealed class MainForm : Form
         }
 
         var dialog = new CredentialsDialog(_activeProfile, playlistExpiry);
+        CenterButtonTextRecursive(dialog);
         if (dialog.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -2324,6 +2325,7 @@ public sealed class MainForm : Form
 
         popup.Controls.Add(layout);
         popup.AcceptButton = okButton;
+        CenterButtonTextRecursive(popup);
         popup.ShowDialog(this);
     }
 
@@ -3434,6 +3436,7 @@ public sealed class MainForm : Form
         }
 
         dialog.Controls.Add(list);
+        CenterButtonTextRecursive(dialog);
         dialog.ShowDialog(this);
     }
 
@@ -3656,6 +3659,7 @@ public sealed class MainForm : Form
         };
 
         RefreshEventMatches();
+        CenterButtonTextRecursive(dialog);
         dialog.ShowDialog(this);
     }
 
@@ -4052,6 +4056,7 @@ public sealed class MainForm : Form
         form.Controls.Add(layout);
         form.AcceptButton = ok;
         form.CancelButton = cancel;
+        CenterButtonTextRecursive(form);
 
         return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
     }
@@ -4411,7 +4416,9 @@ public sealed class MainForm : Form
             Visible = false,
             UseVisualStyleBackColor = false,
             FlatStyle = FlatStyle.Flat,
-            Font = _favoritesSimpleList.Font
+            Font = _favoritesSimpleList.Font,
+            TextAlign = ContentAlignment.MiddleCenter,
+            AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
         playButton.Click += async (_, _) =>
@@ -4677,38 +4684,29 @@ public sealed class MainForm : Form
 
     private void DrawFavoriteListText(Graphics graphics, PlaylistItem? item, Font baseFont, Rectangle bounds, Color foreColor)
     {
-        if (item is null)
+        if (item is null || bounds.Width <= 0)
         {
             return;
         }
 
-        var currentProgramTitle = GetCachedCurrentProgramTitle(item);
-        if (string.IsNullOrWhiteSpace(currentProgramTitle))
-        {
-            var fullNameWidth = TextRenderer.MeasureText(graphics, item.Name, baseFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-            var fullNameBounds = new Rectangle(bounds.Left, bounds.Top, fullNameWidth, bounds.Height);
-            TextRenderer.DrawText(
-                graphics,
-                item.Name,
-                baseFont,
-                fullNameBounds,
-                foreColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-            return;
-        }
-
-        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style);
-        var programText = $" [{currentProgramTitle}]";
-        var nameSize = TextRenderer.MeasureText(graphics, item.Name, baseFont, bounds.Size, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-        var nameWidth = nameSize.Width;
+        using var fittedNameFont = CreateFontFittingWidth(item.Name, baseFont, bounds.Width);
+        var nameFont = fittedNameFont ?? baseFont;
+        var nameSize = TextRenderer.MeasureText(item.Name, nameFont);
+        var nameWidth = Math.Min(nameSize.Width, bounds.Width);
         var nameBounds = new Rectangle(bounds.Left, bounds.Top, nameWidth, bounds.Height);
         TextRenderer.DrawText(
             graphics,
             item.Name,
-            baseFont,
+            nameFont,
             nameBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+        var currentProgramTitle = GetCachedCurrentProgramTitle(item);
+        if (string.IsNullOrWhiteSpace(currentProgramTitle))
+        {
+            return;
+        }
 
         var programX = bounds.Left + nameWidth;
         if (programX >= bounds.Right)
@@ -4716,14 +4714,34 @@ public sealed class MainForm : Form
             return;
         }
 
+        using var programFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, nameFont.Style);
         var programBounds = new Rectangle(programX, bounds.Top, bounds.Right - programX, bounds.Height);
         TextRenderer.DrawText(
             graphics,
-            programText,
+            $" [{currentProgramTitle}]",
             programFont,
             programBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+
+    private static Font? CreateFontFittingWidth(string text, Font baseFont, int maxWidth)
+    {
+        if (maxWidth <= 0 || string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var measuredWidth = TextRenderer.MeasureText(text, baseFont).Width;
+        if (measuredWidth <= maxWidth)
+        {
+            return null;
+        }
+
+        var fittedSize = Math.Max(1f, baseFont.Size * maxWidth / Math.Max(1, measuredWidth));
+        return fittedSize >= baseFont.Size
+            ? null
+            : new Font(baseFont.FontFamily, fittedSize, baseFont.Style);
     }
 
     private string GetCachedCurrentProgramTitle(PlaylistItem item)
@@ -5205,6 +5223,7 @@ public sealed class MainForm : Form
 
         picker.Controls.Add(list);
         picker.Controls.Add(buttonPanel);
+        CenterButtonTextRecursive(picker);
 
         return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
@@ -5237,6 +5256,7 @@ public sealed class MainForm : Form
         picker.CancelButton = cancelButton;
         picker.Controls.Add(list);
         picker.Controls.Add(buttonPanel);
+        CenterButtonTextRecursive(picker);
         return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
 
@@ -5751,6 +5771,7 @@ public sealed class MainForm : Form
         scopeDialog.CancelButton = scopeCancelButton;
         scopeDialog.Controls.Add(optionsPanel);
         scopeDialog.Controls.Add(scopeButtons);
+        CenterButtonTextRecursive(scopeDialog);
 
         if (scopeDialog.ShowDialog(this) != DialogResult.OK)
         {
@@ -5883,6 +5904,7 @@ public sealed class MainForm : Form
         dialog.CancelButton = cancelButton;
         dialog.Controls.Add(checkedList);
         dialog.Controls.Add(buttons);
+        CenterButtonTextRecursive(dialog);
 
         return dialog.ShowDialog(this) == DialogResult.OK;
     }
@@ -6702,6 +6724,25 @@ public sealed class MainForm : Form
         }
     }
 
+
+    private static void CenterButtonTextRecursive(Control parent)
+    {
+        foreach (Control control in parent.Controls)
+        {
+            if (control is Button button)
+            {
+                CenterButtonText(button);
+            }
+
+            CenterButtonTextRecursive(control);
+        }
+    }
+
+    private static void CenterButtonText(Button button)
+    {
+        button.TextAlign = ContentAlignment.MiddleCenter;
+    }
+
     private void ApplyThemeRecursive(Control parent, Color back, Color fore)
     {
         foreach (Control c in parent.Controls)
@@ -6726,7 +6767,7 @@ public sealed class MainForm : Form
                 b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
                 b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
-                b.TextAlign = ContentAlignment.MiddleCenter;
+                CenterButtonText(b);
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = true;
