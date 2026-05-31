@@ -40,6 +40,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Refresh ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("EPG");
+    private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Refresh EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh EPG nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
@@ -768,8 +769,9 @@ public sealed class MainForm : Form
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
         _refreshEpgOnStartupButton.CheckOnClick = true;
         _refreshEpgOnStartupButton.Checked = true;
-        _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
-        _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
+        _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
+        _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
+        _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
         _refreshEpgMenu.DropDownItems.Add(_enableEpgButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
