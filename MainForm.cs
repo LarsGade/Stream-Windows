@@ -374,7 +374,7 @@ public sealed class MainForm : Form
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         root.Controls.Add(_menu, 0, 0);
@@ -400,19 +400,28 @@ public sealed class MainForm : Form
     private Control BuildSearchBar()
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 54));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _searchLabel.Text = "Søg:";
-        _searchLabel.Dock = DockStyle.Fill;
+        _searchLabel.AutoSize = false;
+        _searchLabel.Dock = DockStyle.None;
+        _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _searchLabel.Height = 28;
         _searchLabel.Margin = new Padding(0, 2, 0, 2);
         _searchLabel.TextAlign = ContentAlignment.MiddleLeft;
         _searchLabel.ForeColor = Color.White;
+        _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
         panel.Controls.Add(_searchLabel, 0, 0);
-        _frontSearchBox.Dock = DockStyle.Fill;
+        _searchLabel.BringToFront();
+        _frontSearchBox.AutoSize = false;
+        _frontSearchBox.Dock = DockStyle.None;
+        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _frontSearchBox.Height = 28;
         _frontSearchBox.MinimumSize = new Size(0, 28);
+        _frontSearchBox.MaximumSize = new Size(0, 28);
         _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
@@ -446,8 +455,8 @@ public sealed class MainForm : Form
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 19));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.TopRight;
@@ -7013,7 +7022,9 @@ public sealed class MainForm : Form
         ForeColor = fore;
         ApplyTitleBarTheme();
         ApplyThemeRecursive(this, back, fore);
+        _searchLabel.BackColor = back;
         _searchLabel.ForeColor = Color.White;
+        _searchLabel.BringToFront();
         _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
@@ -7374,6 +7385,11 @@ public sealed class MainForm : Form
             if (ReferenceEquals(c, _volumePercentLabel))
             {
                 c.BackColor = Color.Transparent;
+                c.ForeColor = Color.White;
+            }
+            else if (ReferenceEquals(c, _searchLabel))
+            {
+                c.BackColor = back;
                 c.ForeColor = Color.White;
             }
             else if (c is Button b)
