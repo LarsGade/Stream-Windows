@@ -404,7 +404,14 @@ public sealed class MainForm : Form
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        var searchLabel = new Label
+        {
+            Text = "Søg:",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 2),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        panel.Controls.Add(searchLabel, 0, 0);
         _frontSearchBox.Dock = DockStyle.Fill;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
@@ -422,7 +429,12 @@ public sealed class MainForm : Form
         panel.Controls.Add(_frontSearchBox, 1, 0);
 
         _clearSearchButton.Text = "Ryd";
-        _clearSearchButton.Dock = DockStyle.Fill;
+        _clearSearchButton.AutoSize = false;
+        _clearSearchButton.Dock = DockStyle.None;
+        _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _clearSearchButton.Height = _frontSearchBox.MinimumSize.Height;
+        _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+        _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
         _clearSearchButton.Margin = new Padding(8, 2, 0, 2);
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 2, 0);
@@ -435,8 +447,8 @@ public sealed class MainForm : Form
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 17));
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.TopRight;
@@ -7377,7 +7389,13 @@ public sealed class MainForm : Form
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = false;
-                if (ReferenceEquals(b, _epgBackButton) || ReferenceEquals(b, _epgForwardButton))
+                if (ReferenceEquals(b, _clearSearchButton))
+                {
+                    b.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+                    b.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+                    b.Padding = Padding.Empty;
+                }
+                else if (ReferenceEquals(b, _epgBackButton) || ReferenceEquals(b, _epgForwardButton))
                 {
                     b.MinimumSize = new Size(32, 24);
                     b.Padding = new Padding(0);
