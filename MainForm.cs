@@ -321,8 +321,8 @@ public sealed class MainForm : Form
     private const int FavoriteListHorizontalPadding = 5;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
-    private const string PlayIconText = "▶";
-    private const string PauseIconText = "⏸";
+    private const string PlayIconText = "Afspil";
+    private const string PauseIconText = "Pause";
     private const int PlaybackControlButtonMinWidth = 72;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
