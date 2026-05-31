@@ -284,6 +284,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
+    private static readonly Color DarkFavoriteSelection = Color.FromArgb(88, 88, 88);
+    private static readonly Color LightFavoriteSelection = Color.Gray;
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -4999,7 +5001,7 @@ public sealed class MainForm : Form
 
         var selected = IsSameFavoriteTimelineItem(favorite, _selectedFavoriteTimelineItem);
         var backColor = selected
-            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            ? GetFavoriteSelectionBackColor()
             : (_darkMode ? DarkInput : Color.White);
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         control.BackColor = backColor;
@@ -5022,6 +5024,8 @@ public sealed class MainForm : Form
             child.ForeColor = foreColor;
         }
     }
+
+    private Color GetFavoriteSelectionBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
 
     private static bool IsSameFavoriteTimelineItem(PlaylistItem? left, PlaylistItem? right)
     {
@@ -5157,7 +5161,7 @@ public sealed class MainForm : Form
 
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var backColor = selected
-            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            ? GetFavoriteSelectionBackColor()
             : (_darkMode ? DarkInput : Color.White);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -6954,7 +6958,7 @@ public sealed class MainForm : Form
         _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
         _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkPanel : Color.White;
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+        _favoritesGrid.DefaultCellStyle.SelectionBackColor = GetFavoriteSelectionBackColor();
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
         UpdateTabButtonStates();
     }
