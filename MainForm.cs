@@ -33,7 +33,6 @@ public sealed class MainForm : Form
     }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
-    private readonly ToolStripButton _loginProfileButton = new("Log ind");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Tilføj/Redigér playliste");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
@@ -258,9 +257,6 @@ public sealed class MainForm : Form
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
     private PlaylistItem? _lastPlayedItemFromState;
-    private string? _userDisplayName;
-    private string? _profileImagePngBase64;
-    private Image? _profileMenuImage;
     private string? _appIconIcoBase64;
     private Icon? _appIcon;
     private string? _activeRendererName;
@@ -305,7 +301,6 @@ public sealed class MainForm : Form
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 96;
     private const int FavoritePlayButtonHorizontalMargin = 8;
-    private const int ProfileMenuImageSize = 26;
     private const int FavoriteChannelImageSize = 32;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -745,10 +740,6 @@ public sealed class MainForm : Form
     {
         _menu.Dock = DockStyle.Fill;
         _settingsMenu.ToolTipText = "Indstillinger";
-        _loginProfileButton.Alignment = ToolStripItemAlignment.Right;
-        _loginProfileButton.Click += (_, _) => ShowLoginProfileDialog();
-        UpdateProfileMenuButton();
-
         _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
         _deletePlaylistButton.Click += async (_, _) => await DeletePlaylistAsync();
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
@@ -909,7 +900,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_appIconButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
-        _menu.Items.Add(_loginProfileButton);
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
@@ -3547,200 +3537,6 @@ public sealed class MainForm : Form
     }
 
 
-
-    private void ShowLoginProfileDialog()
-    {
-        using var dialog = new Form
-        {
-            Text = "Log ind",
-            Width = 420,
-            Height = 360,
-            StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MinimizeBox = false,
-            MaximizeBox = false
-        };
-
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            RowCount = 4,
-            ColumnCount = 2,
-            Padding = new Padding(12)
-        };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-
-        var nameLabel = new Label { Text = "Navn:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-        var nameBox = new TextBox { Dock = DockStyle.Fill, Text = _userDisplayName ?? string.Empty, Margin = new Padding(0, 4, 0, 4) };
-        var preview = new PictureBox
-        {
-            Dock = DockStyle.Fill,
-            SizeMode = PictureBoxSizeMode.CenterImage,
-            BackColor = _darkMode ? DarkInput : Color.White
-        };
-        var uploadButton = new Button { Text = "Upload profilbillede...", AutoSize = true, Anchor = AnchorStyles.Left };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
-        var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, AutoSize = true };
-        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
-        buttons.Controls.Add(ok);
-        buttons.Controls.Add(cancel);
-
-        byte[]? selectedImageBytes = TryDecodeBase64(_profileImagePngBase64);
-
-        void SetPreview(byte[]? bytes)
-        {
-            preview.Image?.Dispose();
-            preview.Image = null;
-            if (bytes is null || bytes.Length == 0)
-            {
-                return;
-            }
-
-            using var stream = new MemoryStream(bytes);
-            using var image = Image.FromStream(stream);
-            preview.Image = new Bitmap(image);
-        }
-
-        uploadButton.Click += (_, _) =>
-        {
-            using var openDialog = new OpenFileDialog
-            {
-                Title = "Vælg profilbillede",
-                Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Alle filer (*.*)|*.*",
-                CheckFileExists = true,
-                Multiselect = false
-            };
-
-            if (openDialog.ShowDialog(dialog) != DialogResult.OK)
-            {
-                return;
-            }
-
-            try
-            {
-                using var source = LoadBitmapCopy(openDialog.FileName);
-                var editedBytes = ShowFavoriteImageEditor(source, "Profilbillede", drawBorder: false);
-                if (editedBytes is null)
-                {
-                    return;
-                }
-
-                selectedImageBytes = editedBytes;
-                SetPreview(selectedImageBytes);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(dialog, $"Profilbilledet kunne ikke indlæses.\n\n{ex.Message}", "Profilbillede", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        };
-
-        dialog.FormClosing += (_, e) =>
-        {
-            if (dialog.DialogResult != DialogResult.OK)
-            {
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(nameBox.Text))
-            {
-                MessageBox.Show(dialog, "Skriv dit navn.", "Log ind", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                e.Cancel = true;
-            }
-        };
-
-        root.Controls.Add(nameLabel, 0, 0);
-        root.Controls.Add(nameBox, 1, 0);
-        root.SetColumnSpan(preview, 2);
-        root.Controls.Add(preview, 0, 1);
-        root.SetColumnSpan(uploadButton, 2);
-        root.Controls.Add(uploadButton, 0, 2);
-        root.SetColumnSpan(buttons, 2);
-        root.Controls.Add(buttons, 0, 3);
-        dialog.Controls.Add(root);
-        dialog.AcceptButton = ok;
-        dialog.CancelButton = cancel;
-        CenterButtonTextRecursive(dialog);
-        SetPreview(selectedImageBytes);
-
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-        {
-            preview.Image?.Dispose();
-            return;
-        }
-
-        _userDisplayName = nameBox.Text.Trim();
-        _profileImagePngBase64 = selectedImageBytes is null || selectedImageBytes.Length == 0
-            ? null
-            : Convert.ToBase64String(selectedImageBytes);
-        preview.Image?.Dispose();
-        UpdateProfileMenuButton();
-        SaveState();
-    }
-
-    private void UpdateProfileMenuButton()
-    {
-        DisposeProfileMenuImage();
-        _loginProfileButton.Alignment = ToolStripItemAlignment.Right;
-        _loginProfileButton.Margin = new Padding(0, 0, 8, 0);
-        _loginProfileButton.ToolTipText = string.IsNullOrWhiteSpace(_userDisplayName) ? "Log ind" : _userDisplayName;
-        _loginProfileButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
-
-        var profileImage = CreateProfileMenuImage();
-        if (profileImage is not null)
-        {
-            _profileMenuImage = profileImage;
-            _loginProfileButton.Text = string.Empty;
-            _loginProfileButton.Image = _profileMenuImage;
-            _loginProfileButton.DisplayStyle = ToolStripItemDisplayStyle.Image;
-            _loginProfileButton.ImageScaling = ToolStripItemImageScaling.None;
-            return;
-        }
-
-        _loginProfileButton.Image = null;
-        _loginProfileButton.Text = string.IsNullOrWhiteSpace(_userDisplayName) ? "Log ind" : _userDisplayName;
-        _loginProfileButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
-    }
-
-    private Image? CreateProfileMenuImage()
-    {
-        var bytes = TryDecodeBase64(_profileImagePngBase64);
-        if (bytes is null || bytes.Length == 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            using var stream = new MemoryStream(bytes);
-            using var source = Image.FromStream(stream);
-            return CreateCircularFavoriteImage(source, 1f, ProfileMenuImageSize, drawBorder: false);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private void DisposeProfileMenuImage()
-    {
-        if (_profileMenuImage is null)
-        {
-            return;
-        }
-
-        if (ReferenceEquals(_loginProfileButton.Image, _profileMenuImage))
-        {
-            _loginProfileButton.Image = null;
-        }
-
-        _profileMenuImage.Dispose();
-        _profileMenuImage = null;
-    }
 
     private static byte[]? TryDecodeBase64(string? base64)
     {
@@ -7327,7 +7123,6 @@ public sealed class MainForm : Form
             : new ToolStripProfessionalRenderer();
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
-        UpdateProfileMenuButton();
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? DarkPanel : Color.White;
@@ -7433,10 +7228,7 @@ public sealed class MainForm : Form
                 : state.RecordingsFolderPath;
             _showStartupSplash = state.ShowStartupSplash;
             _startupSplashImagePath = state.StartupSplashImagePath;
-            _userDisplayName = state.UserDisplayName;
-            _profileImagePngBase64 = state.ProfileImagePngBase64;
             _appIconIcoBase64 = state.AppIconIcoBase64;
-            UpdateProfileMenuButton();
             ApplyAppIcon();
             UpdateStartupSplashModeChecks();
             _hiddenCategoryIds.Clear();
@@ -7601,8 +7393,6 @@ public sealed class MainForm : Form
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
                 StartupSplashImagePath = _startupSplashImagePath,
-                UserDisplayName = _userDisplayName,
-                ProfileImagePngBase64 = _profileImagePngBase64,
                 AppIconIcoBase64 = _appIconIcoBase64,
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
                 HiddenMovieCategories = _hiddenMovieCategories.ToList(),
@@ -7806,7 +7596,6 @@ public sealed class MainForm : Form
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             ClearFavoriteChannelImageCache();
-            DisposeProfileMenuImage();
             DisposeAppIcon();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
@@ -7888,8 +7677,6 @@ public sealed class MainForm : Form
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public string? StartupSplashImagePath { get; set; }
-        public string? UserDisplayName { get; set; }
-        public string? ProfileImagePngBase64 { get; set; }
         public string? AppIconIcoBase64 { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
         public List<string>? HiddenMovieCategories { get; set; }
