@@ -67,6 +67,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _enableEpgButton = new("Vis EPG");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
+    private readonly ToolStripMenuItem _appLogoButton = new("App-logo");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -122,6 +123,8 @@ public sealed class MainForm : Form
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
     private readonly Label _dateLabel = new();
+    private readonly Panel _appLogoHost = new();
+    private readonly PictureBox _appLogoBox = new();
     private readonly Panel _epgTimelineScroll = new();
     private readonly Panel _epgChannelsPanel = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
@@ -261,6 +264,8 @@ public sealed class MainForm : Form
     private PlaylistItem? _lastPlayedItemFromState;
     private string? _appIconIcoBase64;
     private Icon? _appIcon;
+    private string? _appLogoPngBase64;
+    private Image? _appLogoImage;
     private string? _activeRendererName;
     private int _statusMessageToken;
     private int _statusResetToken;
@@ -316,6 +321,8 @@ public sealed class MainForm : Form
     private const string PauseIconText = "⏸";
     private const int PlaybackControlButtonMinWidth = 72;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
+    private static readonly Size AppLogoDisplaySize = new(360, 60);
+    private const int AppLogoClockReservedWidth = 180;
 
     private enum BrowserMode
     {
@@ -465,9 +472,22 @@ public sealed class MainForm : Form
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 3, 0);
 
+        _appLogoHost.Dock = DockStyle.Fill;
+        _appLogoHost.Margin = Padding.Empty;
+        _appLogoHost.Padding = Padding.Empty;
+        _appLogoHost.Resize += (_, _) => PositionAppLogo();
+
+        _appLogoBox.SizeMode = PictureBoxSizeMode.Zoom;
+        _appLogoBox.Size = AppLogoDisplaySize;
+        _appLogoBox.Margin = Padding.Empty;
+        _appLogoBox.BackColor = Color.Transparent;
+        _appLogoBox.Visible = false;
+        _appLogoHost.Controls.Add(_appLogoBox);
+
         var clockPanel = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Right,
+            Width = AppLogoClockReservedWidth,
             RowCount = 2,
             ColumnCount = 1,
             Margin = Padding.Empty,
@@ -487,7 +507,9 @@ public sealed class MainForm : Form
         UpdateClockAndDateLabels();
         clockPanel.Controls.Add(_clockLabel, 0, 0);
         clockPanel.Controls.Add(_dateLabel, 0, 1);
-        panel.Controls.Add(clockPanel, 4, 0);
+        _appLogoHost.Controls.Add(clockPanel);
+        panel.Controls.Add(_appLogoHost, 4, 0);
+        PositionAppLogo();
         return panel;
     }
 
@@ -496,6 +518,29 @@ public sealed class MainForm : Form
         var now = DateTime.Now;
         _clockLabel.Text = now.ToString("HH:mm");
         _dateLabel.Text = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+    }
+
+    private void PositionAppLogo()
+    {
+        if (_appLogoHost.ClientSize.Width <= 0 || _appLogoHost.ClientSize.Height <= 0)
+        {
+            return;
+        }
+
+        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth);
+        var logoWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(0, availableWidth - 16));
+        var logoHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height - 4));
+        if (logoWidth <= 0 || logoHeight <= 0)
+        {
+            _appLogoBox.Visible = false;
+            return;
+        }
+
+        _appLogoBox.Size = new Size(logoWidth, logoHeight);
+        _appLogoBox.Location = new Point(
+            Math.Max(0, (availableWidth - logoWidth) / 2),
+            Math.Max(0, (_appLogoHost.ClientSize.Height - logoHeight) / 2));
+        _appLogoBox.Visible = _appLogoBox.Image is not null;
     }
 
     private void ClearSearchAndApplyFilter()
@@ -878,6 +923,7 @@ public sealed class MainForm : Form
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
         _appIconButton.Click += (_, _) => ChooseAppIconImage();
+        _appLogoButton.Click += (_, _) => ChooseAppLogoImage();
         UpdateStartupSplashModeChecks();
 
         _startupTabMenu.DropDownItems.Add(_startupChannels);
@@ -913,6 +959,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_startupSplashMenu);
         _settingsMenu.DropDownItems.Add(_appIconButton);
+        _settingsMenu.DropDownItems.Add(_appLogoButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
 
@@ -6513,6 +6560,82 @@ public sealed class MainForm : Form
         }
     }
 
+    private void ChooseAppLogoImage()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
+            Title = "Vælg app-logo",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        try
+        {
+            using var source = Image.FromFile(dialog.FileName);
+            using var logo = new Bitmap(source);
+            using var stream = new MemoryStream();
+            logo.Save(stream, ImageFormat.Png);
+            _appLogoPngBase64 = Convert.ToBase64String(stream.ToArray());
+            ApplyAppLogo();
+            SaveState();
+            _statusLabel.Text = "App-logo gemt.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"App-logoet kunne ikke indlæses. Vælg en gyldig billedfil.\n\n{ex.Message}", "App-logo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ApplyAppLogo()
+    {
+        DisposeAppLogoImage();
+        var bytes = TryDecodeBase64(_appLogoPngBase64);
+        if (bytes is null || bytes.Length == 0)
+        {
+            _appLogoBox.Image = null;
+            _appLogoBox.Visible = false;
+            return;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            using var image = Image.FromStream(stream);
+            _appLogoImage = new Bitmap(image);
+            _appLogoBox.Image = _appLogoImage;
+            _appLogoBox.Visible = true;
+            PositionAppLogo();
+        }
+        catch
+        {
+            _appLogoPngBase64 = null;
+            _appLogoBox.Image = null;
+            _appLogoBox.Visible = false;
+        }
+    }
+
+    private void DisposeAppLogoImage()
+    {
+        if (_appLogoImage is null)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(_appLogoBox.Image, _appLogoImage))
+        {
+            _appLogoBox.Image = null;
+        }
+
+        _appLogoImage.Dispose();
+        _appLogoImage = null;
+    }
+
     private void ApplyAppIcon()
     {
         DisposeAppIcon();
@@ -7377,6 +7500,8 @@ public sealed class MainForm : Form
             _startupSplashImagePath = state.StartupSplashImagePath;
             _appIconIcoBase64 = state.AppIconIcoBase64;
             ApplyAppIcon();
+            _appLogoPngBase64 = state.AppLogoPngBase64;
+            ApplyAppLogo();
             UpdateStartupSplashModeChecks();
             _hiddenCategoryIds.Clear();
             if (state.HiddenCategoryIds is not null)
@@ -7579,6 +7704,7 @@ public sealed class MainForm : Form
                 ShowStartupSplash = _showStartupSplash,
                 StartupSplashImagePath = _startupSplashImagePath,
                 AppIconIcoBase64 = _appIconIcoBase64,
+                AppLogoPngBase64 = _appLogoPngBase64,
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
                 HiddenMovieCategories = _hiddenMovieCategories.ToList(),
                 HiddenSeriesCategories = _hiddenSeriesCategories.ToList(),
@@ -7782,6 +7908,7 @@ public sealed class MainForm : Form
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             ClearFavoriteChannelImageCache();
+            DisposeAppLogoImage();
             DisposeAppIcon();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
@@ -7884,6 +8011,7 @@ public sealed class MainForm : Form
         public bool ShowStartupSplash { get; set; } = true;
         public string? StartupSplashImagePath { get; set; }
         public string? AppIconIcoBase64 { get; set; }
+        public string? AppLogoPngBase64 { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
         public List<string>? HiddenMovieCategories { get; set; }
         public List<string>? HiddenSeriesCategories { get; set; }
