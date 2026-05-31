@@ -233,6 +233,7 @@ public sealed class MainForm : Form
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
     private bool _hideTabsShowFavoritesOnly;
+    private bool _sidebarHidden;
     private int _epgTimeOffsetHours = GetCopenhagenUtcOffsetHours() + 1;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
@@ -451,6 +452,7 @@ public sealed class MainForm : Form
 
         ConfigureSplitterSafe();
         ApplyStartupTabSelection();
+        ApplySidebarHiddenState();
         if (_searchBar is not null)
         {
             _searchBar.Visible = true;
@@ -716,7 +718,17 @@ public sealed class MainForm : Form
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeMediumButton);
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
         UpdateBufferSizeChecks();
-        _toggleSidebarButton.Click += (_, _) => ToggleSidebar();
+        _toggleSidebarButton.CheckOnClick = true;
+        _toggleSidebarButton.Checked = _sidebarHidden;
+        _toggleSidebarButton.CheckedChanged += (_, _) =>
+        {
+            _sidebarHidden = _toggleSidebarButton.Checked;
+            if (!_isLoadingState)
+            {
+                ApplySidebarHiddenState();
+                SaveState();
+            }
+        };
         _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
@@ -2184,7 +2196,7 @@ public sealed class MainForm : Form
         ClearFavoriteChannelImageCache();
         ResetDeletedPlaylistViewState();
         ClearAllPlaylistViews();
-        _ = RefreshFavoritesGridAsync();
+        await RefreshFavoritesGridAsync(loadEpgDetails: false);
         BuildEpgTimeline();
         _statusLabel.Text = "Playliste slettet.";
         SaveState();
@@ -2760,6 +2772,7 @@ public sealed class MainForm : Form
             }
         }
 
+        ApplySidebarHiddenState();
         ApplySearchFilter();
     }
 
@@ -6195,15 +6208,17 @@ public sealed class MainForm : Form
         return Task.CompletedTask;
     }
 
-    private void ToggleSidebar()
+    private void ApplySidebarHiddenState()
     {
         if (_layout.Orientation == Orientation.Vertical)
         {
-            _layout.Panel1Collapsed = !_layout.Panel1Collapsed;
+            _layout.Panel2Collapsed = false;
+            _layout.Panel1Collapsed = _sidebarHidden;
             return;
         }
 
-        _layout.Panel2Collapsed = !_layout.Panel2Collapsed;
+        _layout.Panel1Collapsed = false;
+        _layout.Panel2Collapsed = _sidebarHidden;
     }
 
     private void ChooseRecordingFolder()
@@ -7043,6 +7058,7 @@ public sealed class MainForm : Form
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
+            _sidebarHidden = state.SidebarHidden;
             _bufferSizePreset = state.BufferSizePreset;
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
                 ? _recordingsFolderPath
@@ -7085,6 +7101,7 @@ public sealed class MainForm : Form
             _showMoviesTabButton.Checked = _showMoviesTab;
             _showSeriesTabButton.Checked = _showSeriesTab;
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
+            _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
             ApplyTabVisibility();
 
@@ -7204,6 +7221,7 @@ public sealed class MainForm : Form
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
+                SidebarHidden = _sidebarHidden,
                 BufferSizePreset = _bufferSizePreset,
                 RefreshPlaylistOnStartup = _refreshPlaylistOnStartupButton.Checked,
                 RefreshPlaylistEvery24Hours = _refreshPlaylistOnStartupButton.Checked,
@@ -7474,6 +7492,7 @@ public sealed class MainForm : Form
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
         public bool HideTabsShowFavoritesOnly { get; set; }
+        public bool SidebarHidden { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
         public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
