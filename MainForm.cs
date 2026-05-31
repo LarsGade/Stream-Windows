@@ -323,6 +323,7 @@ public sealed class MainForm : Form
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 180;
+    private const int AppLogoHorizontalPadding = 16;
 
     private enum BrowserMode
     {
@@ -528,8 +529,8 @@ public sealed class MainForm : Form
         }
 
         var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth);
-        var logoWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(0, availableWidth - 16));
-        var logoHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height - 4));
+        var logoWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(0, availableWidth - AppLogoHorizontalPadding));
+        var logoHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
         if (logoWidth <= 0 || logoHeight <= 0)
         {
             _appLogoBox.Visible = false;
@@ -539,7 +540,7 @@ public sealed class MainForm : Form
         _appLogoBox.Size = new Size(logoWidth, logoHeight);
         _appLogoBox.Location = new Point(
             Math.Max(0, (availableWidth - logoWidth) / 2),
-            Math.Max(0, (_appLogoHost.ClientSize.Height - logoHeight) / 2));
+            0);
         _appLogoBox.Visible = _appLogoBox.Image is not null;
     }
 
