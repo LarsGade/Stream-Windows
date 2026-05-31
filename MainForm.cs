@@ -310,6 +310,9 @@ public sealed class MainForm : Form
     private const int FavoriteListHorizontalPadding = 5;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
+    private const string PlayIconText = "▶";
+    private const string PauseIconText = "⏸";
+    private const string CastIconText = "📺";
 
     private enum BrowserMode
     {
@@ -1549,17 +1552,19 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
         _recordButtonIndicatorLabel.Visible = false;
 
-        _playPauseButton.Text = "Afspil";
+        _playPauseButton.Text = PlayIconText;
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
         _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
 
-        _castButton.Text = "Cast";
+        _castButton.Text = CastIconText;
         _castButton.AutoSize = true;
+        _castButton.AccessibleName = "Cast";
         _castButton.Click += (_, _) => ShowCastMenu();
 
         _playPauseButton.AutoSize = true;
+        _playPauseButton.AccessibleName = "Afspil";
         _fullscreenButton.AutoSize = true;
         _volumeSlider.Width = 140;
         _volumeSlider.AutoSize = false;
@@ -4985,7 +4990,8 @@ public sealed class MainForm : Form
         var playButtonBounds = GetFavoritePlayButtonBounds(new Rectangle(0, 0, width, rowHeight));
         var playButton = new Button
         {
-            Text = "Afspil",
+            Text = PlayIconText,
+            AccessibleName = "Afspil",
             Width = playButtonBounds.Width,
             Height = playButtonBounds.Height,
             Location = playButtonBounds.Location,
@@ -5443,7 +5449,7 @@ public sealed class MainForm : Form
         using var playButtonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
-            "Afspil",
+            PlayIconText,
             playButtonFont,
             bounds,
             text,
@@ -6124,7 +6130,8 @@ public sealed class MainForm : Form
 
     private void UpdatePlayPauseButtonText()
     {
-        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
+        _playPauseButton.Text = _mediaPlayer.IsPlaying ? PauseIconText : PlayIconText;
+        _playPauseButton.AccessibleName = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
     }
 
     private static void SetTrackBarValueFromMousePosition(TrackBar slider, int mouseX)
@@ -6239,7 +6246,8 @@ public sealed class MainForm : Form
                 {
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
-                    _castButton.Text = "Stop cast";
+                    _castButton.Text = CastIconText;
+                    _castButton.AccessibleName = "Stop cast";
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
             }
@@ -6265,7 +6273,8 @@ public sealed class MainForm : Form
         _mediaPlayer.Stop();
 
         _activeRendererName = null;
-        _castButton.Text = "Cast";
+        _castButton.Text = CastIconText;
+        _castButton.AccessibleName = "Cast";
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
         _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
