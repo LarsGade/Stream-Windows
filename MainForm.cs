@@ -2290,7 +2290,8 @@ public sealed class MainForm : Form
             return;
         }
 
-        var dialog = new CredentialsDialog(profileToEdit, null);
+        var playlistExpiry = await GetPlaylistExpiryForDialogAsync(profileToEdit);
+        var dialog = new CredentialsDialog(profileToEdit, playlistExpiry);
         CenterButtonTextRecursive(dialog);
         if (dialog.ShowDialog() != DialogResult.OK)
         {
@@ -2333,6 +2334,23 @@ public sealed class MainForm : Form
             dialog.IncludeChannels,
             dialog.IncludeMovies,
             dialog.IncludeSeries);
+    }
+
+    private static async Task<DateTimeOffset?> GetPlaylistExpiryForDialogAsync(PlaylistProfile profile)
+    {
+        if (profile.SourceType != PlaylistSourceType.Xtream)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await XtreamClient.GetPlaylistExpiryAsync(profile.ServerUrl, profile.Username, profile.Password);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task DeletePlaylistAsync()
@@ -8471,7 +8489,11 @@ public sealed class MainForm : Form
 
             var expiryText = playlistExpiry.HasValue
                 ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
-                : "Ukendt";
+                : existing is null
+                    ? "Hentes efter gem"
+                    : existing.SourceType == PlaylistSourceType.M3U
+                        ? "Ikke relevant"
+                        : "Kunne ikke hentes";
             var expiryLabel = new Label
             {
                 Text = $"Udløber: {expiryText}",
