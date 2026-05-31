@@ -408,9 +408,9 @@ public sealed class MainForm : Form
         _searchLabel.Text = "Søg:";
         _searchLabel.AutoSize = false;
         _searchLabel.Dock = DockStyle.None;
-        _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _searchLabel.Height = 28;
-        _searchLabel.Margin = new Padding(0, 2, 0, 2);
+        _searchLabel.Margin = new Padding(0, 16, 0, 2);
         _searchLabel.TextAlign = ContentAlignment.MiddleLeft;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
@@ -418,11 +418,11 @@ public sealed class MainForm : Form
         _searchLabel.BringToFront();
         _frontSearchBox.AutoSize = false;
         _frontSearchBox.Dock = DockStyle.None;
-        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _frontSearchBox.Height = 28;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.MaximumSize = new Size(0, 28);
-        _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
+        _frontSearchBox.Margin = new Padding(0, 16, 0, 2);
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -439,11 +439,11 @@ public sealed class MainForm : Form
         _clearSearchButton.Text = "Ryd";
         _clearSearchButton.AutoSize = false;
         _clearSearchButton.Dock = DockStyle.None;
-        _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _clearSearchButton.Height = _frontSearchBox.MinimumSize.Height;
         _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
         _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
-        _clearSearchButton.Margin = new Padding(8, 2, 0, 2);
+        _clearSearchButton.Margin = new Padding(8, 16, 0, 2);
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 2, 0);
 
