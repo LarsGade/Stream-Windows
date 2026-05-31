@@ -401,14 +401,14 @@ public sealed class MainForm : Form
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 54));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - 54 - 70));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - 54 - 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _searchLabel.Text = "Søg:";
         _searchLabel.AutoSize = false;
         _searchLabel.Dock = DockStyle.None;
-        _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _searchLabel.Height = 28;
         _searchLabel.Margin = new Padding(0, 2, 0, 2);
         _searchLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -418,7 +418,7 @@ public sealed class MainForm : Form
         _searchLabel.BringToFront();
         _frontSearchBox.AutoSize = false;
         _frontSearchBox.Dock = DockStyle.None;
-        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _frontSearchBox.Height = 28;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.MaximumSize = new Size(0, 28);
@@ -439,7 +439,7 @@ public sealed class MainForm : Form
         _clearSearchButton.Text = "Ryd";
         _clearSearchButton.AutoSize = false;
         _clearSearchButton.Dock = DockStyle.None;
-        _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _clearSearchButton.Height = _frontSearchBox.MinimumSize.Height;
         _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
         _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
