@@ -81,6 +81,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
+    private readonly Label _searchLabel = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
     private Control? _searchBar;
@@ -404,14 +405,12 @@ public sealed class MainForm : Form
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        var searchLabel = new Label
-        {
-            Text = "Søg:",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 2),
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        panel.Controls.Add(searchLabel, 0, 0);
+        _searchLabel.Text = "Søg:";
+        _searchLabel.Dock = DockStyle.Fill;
+        _searchLabel.Margin = new Padding(0, 2, 0, 2);
+        _searchLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _searchLabel.ForeColor = Color.White;
+        panel.Controls.Add(_searchLabel, 0, 0);
         _frontSearchBox.Dock = DockStyle.Fill;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
@@ -447,8 +446,8 @@ public sealed class MainForm : Form
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 29));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 17));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 19));
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.TopRight;
@@ -7014,6 +7013,7 @@ public sealed class MainForm : Form
         ForeColor = fore;
         ApplyTitleBarTheme();
         ApplyThemeRecursive(this, back, fore);
+        _searchLabel.ForeColor = Color.White;
         _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
