@@ -2886,13 +2886,13 @@ public sealed class MainForm : Form
 
     private void RefreshSeriesBrowser(string term)
     {
-        if (_seriesBrowserMode == BrowserMode.Root)
+        if (_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(term))
         {
             var visibleSeries = _allSeries
                 .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
                 .ToList();
             BindPage(_seriesList, Filter(visibleSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
-            _seriesBackButton.Visible = false;
+            _seriesBackButton.Visible = _seriesBrowserMode != BrowserMode.Root;
             return;
         }
 
@@ -2931,10 +2931,13 @@ public sealed class MainForm : Form
 
     private async Task HandleSeriesListActionAsync()
     {
-        if (_seriesBrowserMode == BrowserMode.Root && _seriesList.SelectedItem is PlaylistItem series)
+        var searchTerm = (_frontSearchBox.Text ?? string.Empty).Trim();
+        if ((_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(searchTerm))
+            && _seriesList.SelectedItem is PlaylistItem series
+            && string.IsNullOrWhiteSpace(series.Url))
         {
             _seriesRootPageBeforeDrilldown = _seriesPageIndex;
-            _seriesSearchTermBeforeDrilldown = (_frontSearchBox.Text ?? string.Empty).Trim();
+            _seriesSearchTermBeforeDrilldown = searchTerm;
             _activeSeriesItem = series;
             _activeSeriesSeason = null;
             _seriesBrowserMode = BrowserMode.Child;
@@ -3232,8 +3235,8 @@ public sealed class MainForm : Form
             return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
-        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style);
-        var programWidth = TextRenderer.MeasureText($" [{currentProgramTitle}]", programFont).Width;
+        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style | FontStyle.Italic);
+        var programWidth = TextRenderer.MeasureText($" {currentProgramTitle}", programFont).Width;
         return nameWidth + programWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
     }
 
@@ -3444,8 +3447,9 @@ public sealed class MainForm : Form
 
     private bool CanFavoriteSelectedSeriesItem(PlaylistItem selected)
     {
+        var searchTerm = (_frontSearchBox.Text ?? string.Empty).Trim();
         return selected.ItemType == PlaylistItemType.Series
-            && _seriesBrowserMode == BrowserMode.Root;
+            && (_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(searchTerm));
     }
 
     private bool CanShowSelectedFavoriteEpg()
@@ -5234,14 +5238,14 @@ public sealed class MainForm : Form
             return;
         }
 
-        using var programFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, nameFont.Style);
+        using var programFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, nameFont.Style | FontStyle.Italic);
         var programBounds = new Rectangle(programX, bounds.Top, bounds.Right - programX, bounds.Height);
         TextRenderer.DrawText(
             graphics,
-            $" [{currentProgramTitle}]",
+            $" {currentProgramTitle}",
             programFont,
             programBounds,
-            foreColor,
+            Color.LightGray,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
