@@ -374,16 +374,14 @@ public sealed class MainForm : Form
         _layout.Panel1.Controls.Add(_tabHost);
         _layout.Panel2.Controls.Add(_videoHost);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        root.Controls.Add(_menu, 0, 0);
         _searchBar = BuildSearchBar();
-        root.Controls.Add(_searchBar, 0, 1);
-        root.Controls.Add(_layout, 0, 2);
-        root.Controls.Add(BuildFooter(), 0, 3);
+        root.Controls.Add(_searchBar, 0, 0);
+        root.Controls.Add(_layout, 0, 1);
+        root.Controls.Add(BuildFooter(), 0, 2);
 
         Controls.Add(root);
     }
@@ -401,11 +399,23 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 54));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - 54 - 70));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+        const int menuColumnWidth = 42;
+        const int searchLabelColumnWidth = 54;
+        const int clearButtonColumnWidth = 70;
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, menuColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, searchLabelColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, clearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        _menu.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _menu.AutoSize = false;
+        _menu.Dock = DockStyle.None;
+        _menu.Height = 28;
+        _menu.Width = menuColumnWidth;
+        _menu.Margin = new Padding(0, 16, 0, 2);
+        panel.Controls.Add(_menu, 0, 0);
 
         _searchLabel.Text = "Søg:";
         _searchLabel.AutoSize = false;
@@ -416,7 +426,7 @@ public sealed class MainForm : Form
         _searchLabel.TextAlign = ContentAlignment.MiddleLeft;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
-        panel.Controls.Add(_searchLabel, 0, 0);
+        panel.Controls.Add(_searchLabel, 1, 0);
         _searchLabel.BringToFront();
         _frontSearchBox.AutoSize = false;
         _frontSearchBox.Dock = DockStyle.None;
@@ -436,7 +446,7 @@ public sealed class MainForm : Form
             _searchDebounceTimer.Stop();
             _searchDebounceTimer.Start();
         };
-        panel.Controls.Add(_frontSearchBox, 1, 0);
+        panel.Controls.Add(_frontSearchBox, 2, 0);
 
         _clearSearchButton.Text = "Ryd";
         _clearSearchButton.AutoSize = false;
@@ -447,7 +457,7 @@ public sealed class MainForm : Form
         _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
         _clearSearchButton.Margin = new Padding(8, 16, 0, 2);
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
-        panel.Controls.Add(_clearSearchButton, 2, 0);
+        panel.Controls.Add(_clearSearchButton, 3, 0);
 
         var clockPanel = new TableLayoutPanel
         {
@@ -471,7 +481,7 @@ public sealed class MainForm : Form
         UpdateClockAndDateLabels();
         clockPanel.Controls.Add(_clockLabel, 0, 0);
         clockPanel.Controls.Add(_dateLabel, 0, 1);
-        panel.Controls.Add(clockPanel, 3, 0);
+        panel.Controls.Add(clockPanel, 4, 0);
         return panel;
     }
 
@@ -738,7 +748,8 @@ public sealed class MainForm : Form
 
     private void BuildMenu()
     {
-        _menu.Dock = DockStyle.Fill;
+        _menu.Dock = DockStyle.None;
+        _menu.AutoSize = false;
         _settingsMenu.ToolTipText = "Indstillinger";
         _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
         _deletePlaylistButton.Click += async (_, _) => await DeletePlaylistAsync();
