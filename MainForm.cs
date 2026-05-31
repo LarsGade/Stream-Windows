@@ -7,6 +7,8 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -34,7 +36,8 @@ public sealed class MainForm : Form
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
-    private readonly ToolStripMenuItem _editPlaylistButton = new("Tilføj playliste");
+    private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj playliste");
+    private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér playliste");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh playliste nu");
@@ -187,6 +190,7 @@ public sealed class MainForm : Form
     private readonly List<PlaylistItem> _favorites = [];
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
+    private readonly Dictionary<string, string> _epgChannelAliases = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, string> _favoriteEpgOverrides = [];
     private readonly Dictionary<string, FavoriteChannelImage> _favoriteChannelImages = [];
     private readonly Dictionary<string, Image> _favoriteChannelImageCache = [];
@@ -803,8 +807,10 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.None;
         _menu.AutoSize = false;
         _settingsMenu.ToolTipText = "Indstillinger";
-        _editPlaylistButton.Click += async (_, _) => await EditCredentialsAsync();
+        _addPlaylistButton.Click += async (_, _) => await AddPlaylistAsync();
+        _editPlaylistButton.Click += async (_, _) => await EditPlaylistAsync();
         _deletePlaylistButton.Click += async (_, _) => await DeletePlaylistAsync();
+        _credentialsButton.DropDownItems.Add(_addPlaylistButton);
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
@@ -2253,7 +2259,7 @@ public sealed class MainForm : Form
         _activeProfile = _playlistProfiles.FirstOrDefault();
     }
 
-    private async Task EditCredentialsAsync()
+    private async Task AddPlaylistAsync()
     {
         var dialog = new CredentialsDialog(null, null);
         CenterButtonTextRecursive(dialog);
@@ -2262,7 +2268,61 @@ public sealed class MainForm : Form
             return;
         }
 
-        var profile = new PlaylistProfile(
+        _playlistProfiles.Add(CreatePlaylistProfileFromDialog(dialog));
+        SyncActiveProfile();
+        ClearEpgData();
+        await RefreshAsync();
+        SaveState();
+    }
+
+    private async Task EditPlaylistAsync()
+    {
+        var profiles = GetPlaylistProfiles().ToList();
+        if (profiles.Count == 0)
+        {
+            MessageBox.Show("Der er ingen playliste at redigere endnu.");
+            return;
+        }
+
+        var profileToEdit = profiles.Count == 1 ? profiles[0] : SelectPlaylistProfile(profiles, "Redigér playliste", "Vælg playliste:");
+        if (profileToEdit is null)
+        {
+            return;
+        }
+
+        var dialog = new CredentialsDialog(profileToEdit, null);
+        CenterButtonTextRecursive(dialog);
+        if (dialog.ShowDialog() != DialogResult.OK)
+        {
+            return;
+        }
+
+        if (_playlistProfiles.Count == 0 && _activeProfile is not null)
+        {
+            _playlistProfiles.Add(_activeProfile);
+        }
+
+        var updatedProfile = CreatePlaylistProfileFromDialog(dialog);
+        var index = _playlistProfiles.FindIndex(profile => ReferenceEquals(profile, profileToEdit) || IsSamePlaylistProfile(profile, profileToEdit));
+        if (index >= 0)
+        {
+            _playlistProfiles[index] = updatedProfile;
+        }
+        else
+        {
+            _playlistProfiles.Add(updatedProfile);
+        }
+
+        SyncActiveProfile();
+        ClearEpgData();
+        await RefreshAsync();
+        SaveState();
+        _statusLabel.Text = "Playliste redigeret og opdateret.";
+    }
+
+    private static PlaylistProfile CreatePlaylistProfileFromDialog(CredentialsDialog dialog)
+    {
+        return new PlaylistProfile(
             dialog.ListName,
             dialog.SourceType,
             dialog.ServerUrl,
@@ -2273,12 +2333,6 @@ public sealed class MainForm : Form
             dialog.IncludeChannels,
             dialog.IncludeMovies,
             dialog.IncludeSeries);
-
-        _playlistProfiles.Add(profile);
-        SyncActiveProfile();
-        ClearEpgData();
-        await RefreshAsync();
-        SaveState();
     }
 
     private async Task DeletePlaylistAsync()
@@ -2404,6 +2458,7 @@ public sealed class MainForm : Form
     {
         _epgLoadedFromUrl = false;
         _epgEntriesByChannel.Clear();
+        _epgChannelAliases.Clear();
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
     }
@@ -2752,6 +2807,7 @@ public sealed class MainForm : Form
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
         _epgEntriesByChannel.Clear();
+        _epgChannelAliases.Clear();
         _epgLoadedFromUrl = false;
         await EnsureEpgLoadedAsync();
         await RefreshFavoritesGridAsync();
@@ -4145,14 +4201,108 @@ public sealed class MainForm : Form
     {
         if (_favoriteEpgOverrides.TryGetValue(item.ItemId, out var overrideId) && !string.IsNullOrWhiteSpace(overrideId))
         {
-            return overrideId;
+            return ResolveKnownEpgChannelId(overrideId) ?? overrideId;
         }
 
-        return _allChannels.FirstOrDefault(x =>
+        var original = _allChannels.FirstOrDefault(x =>
                 x.ItemId == item.ItemId
-                && string.Equals(x.SourceKey, item.SourceKey, StringComparison.OrdinalIgnoreCase))?.EpgChannelId
-            ?? _allChannels.FirstOrDefault(x => string.Equals(x.Url, item.Url, StringComparison.OrdinalIgnoreCase))?.EpgChannelId
-            ?? item.EpgChannelId;
+                && string.Equals(x.SourceKey, item.SourceKey, StringComparison.OrdinalIgnoreCase))
+            ?? _allChannels.FirstOrDefault(x => string.Equals(x.Url, item.Url, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var candidate in GetEpgChannelCandidates(item, original))
+        {
+            var resolved = ResolveKnownEpgChannelId(candidate);
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                return resolved;
+            }
+        }
+
+        return original?.EpgChannelId ?? item.EpgChannelId;
+    }
+
+    private IEnumerable<string> GetEpgChannelCandidates(PlaylistItem item, PlaylistItem? original)
+    {
+        if (!string.IsNullOrWhiteSpace(original?.EpgChannelId))
+        {
+            yield return original.EpgChannelId!;
+        }
+        if (!string.IsNullOrWhiteSpace(item.EpgChannelId))
+        {
+            yield return item.EpgChannelId!;
+        }
+        if (!string.IsNullOrWhiteSpace(original?.Name))
+        {
+            yield return original.Name;
+        }
+        if (!string.IsNullOrWhiteSpace(original?.OriginalName))
+        {
+            yield return original.OriginalName!;
+        }
+        if (!string.IsNullOrWhiteSpace(item.Name))
+        {
+            yield return item.Name;
+        }
+        if (!string.IsNullOrWhiteSpace(item.OriginalName))
+        {
+            yield return item.OriginalName!;
+        }
+    }
+
+    private string? ResolveKnownEpgChannelId(string candidate)
+    {
+        var trimmed = candidate.Trim();
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+
+        if (_epgEntriesByChannel.ContainsKey(trimmed))
+        {
+            return trimmed;
+        }
+
+        if (_epgChannelAliases.TryGetValue(trimmed, out var aliased) && _epgEntriesByChannel.ContainsKey(aliased))
+        {
+            return aliased;
+        }
+
+        var normalized = NormalizeEpgLookupKey(trimmed);
+        if (normalized.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var key in _epgEntriesByChannel.Keys)
+        {
+            if (NormalizeEpgLookupKey(key) == normalized)
+            {
+                return key;
+            }
+        }
+
+        foreach (var alias in _epgChannelAliases)
+        {
+            if (NormalizeEpgLookupKey(alias.Key) == normalized && _epgEntriesByChannel.ContainsKey(alias.Value))
+            {
+                return alias.Value;
+            }
+        }
+
+        return null;
+    }
+
+    private static string NormalizeEpgLookupKey(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var ch in value.Trim().ToUpperInvariant())
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                builder.Append(ch);
+            }
+        }
+        return builder.ToString();
     }
 
     private async Task ShowSportsEventSearchDialogAsync()
@@ -4851,58 +5001,102 @@ public sealed class MainForm : Form
             return;
         }
 
-        try
+        _epgEntriesByChannel.Clear();
+        _epgChannelAliases.Clear();
+        var loadedAnyFeed = false;
+        using var client = new HttpClient();
+        foreach (var epgUrl in epgUrls)
         {
-            _epgEntriesByChannel.Clear();
-            using var client = new HttpClient();
-            foreach (var epgUrl in epgUrls)
+            try
             {
-                var xml = await client.GetStringAsync(epgUrl);
+                var xml = await DownloadEpgXmlAsync(client, epgUrl);
                 var doc = XDocument.Parse(xml);
-                foreach (var programme in doc.Descendants("programme"))
+                AddEpgChannelAliases(doc);
+                AddEpgProgrammeEntries(doc);
+                loadedAnyFeed = true;
+            }
+            catch
+            {
+                // Fortsæt med de øvrige EPG-links, så ét ugyldigt feed ikke slår al EPG fra.
+            }
+        }
+
+        foreach (var key in _epgEntriesByChannel.Keys.ToList())
+        {
+            _epgEntriesByChannel[key] = _epgEntriesByChannel[key]
+                .OrderBy(x => x.StartUtc)
+                .ToList();
+        }
+
+        _epgLoadedFromUrl = loadedAnyFeed && _epgEntriesByChannel.Count > 0;
+    }
+
+    private static async Task<string> DownloadEpgXmlAsync(HttpClient client, string epgUrl)
+    {
+        var bytes = await client.GetByteArrayAsync(epgUrl);
+        if (bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
+        {
+            using var compressed = new MemoryStream(bytes);
+            using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+            using var decompressed = new MemoryStream();
+            await gzip.CopyToAsync(decompressed);
+            bytes = decompressed.ToArray();
+        }
+
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private void AddEpgChannelAliases(XDocument doc)
+    {
+        foreach (var channelElement in doc.Descendants().Where(element => element.Name.LocalName == "channel"))
+        {
+            var id = channelElement.Attribute("id")?.Value?.Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            foreach (var displayName in channelElement.Elements().Where(element => element.Name.LocalName == "display-name"))
+            {
+                var alias = displayName.Value.Trim();
+                if (!string.IsNullOrWhiteSpace(alias))
                 {
-                    var channel = programme.Attribute("channel")?.Value?.Trim();
-                    var startRaw = programme.Attribute("start")?.Value;
-                    var stopRaw = programme.Attribute("stop")?.Value;
-                    var title = programme.Element("title")?.Value?.Trim();
-                    if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(startRaw) || string.IsNullOrWhiteSpace(title))
-                    {
-                        continue;
-                    }
-
-                    if (!TryParseXmltvTime(startRaw, out var startUtc))
-                    {
-                        continue;
-                    }
-
-                    var endUtc = startUtc.AddMinutes(30);
-                    if (!string.IsNullOrWhiteSpace(stopRaw) && TryParseXmltvTime(stopRaw, out var parsedStop) && parsedStop > startUtc)
-                    {
-                        endUtc = parsedStop;
-                    }
-
-                    if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
-                    {
-                        list = [];
-                        _epgEntriesByChannel[channel] = list;
-                    }
-                    list.Add(new EpgEntry(startUtc, endUtc, title));
+                    _epgChannelAliases[alias] = id;
                 }
             }
+        }
+    }
 
-            foreach (var key in _epgEntriesByChannel.Keys.ToList())
+    private void AddEpgProgrammeEntries(XDocument doc)
+    {
+        foreach (var programme in doc.Descendants().Where(element => element.Name.LocalName == "programme"))
+        {
+            var channel = programme.Attribute("channel")?.Value?.Trim();
+            var startRaw = programme.Attribute("start")?.Value;
+            var stopRaw = programme.Attribute("stop")?.Value;
+            var title = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "title")?.Value.Trim();
+            if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(startRaw) || string.IsNullOrWhiteSpace(title))
             {
-                _epgEntriesByChannel[key] = _epgEntriesByChannel[key]
-                    .OrderBy(x => x.StartUtc)
-                    .ToList();
+                continue;
             }
 
-            _epgLoadedFromUrl = true;
-        }
-        catch
-        {
-            _epgLoadedFromUrl = false;
-            _epgEntriesByChannel.Clear();
+            if (!TryParseXmltvTime(startRaw, out var startUtc))
+            {
+                continue;
+            }
+
+            var endUtc = startUtc.AddMinutes(30);
+            if (!string.IsNullOrWhiteSpace(stopRaw) && TryParseXmltvTime(stopRaw, out var parsedStop) && parsedStop > startUtc)
+            {
+                endUtc = parsedStop;
+            }
+
+            if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
+            {
+                list = [];
+                _epgEntriesByChannel[channel] = list;
+            }
+            list.Add(new EpgEntry(startUtc, endUtc, title));
         }
     }
 
@@ -7582,6 +7776,18 @@ public sealed class MainForm : Form
             }
 
             _epgEntriesByChannel.Clear();
+            _epgChannelAliases.Clear();
+            if (state.CachedEpgChannelAliases is not null)
+            {
+                foreach (var pair in state.CachedEpgChannelAliases)
+                {
+                    if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+                    {
+                        _epgChannelAliases[pair.Key] = pair.Value;
+                    }
+                }
+            }
+
             if (state.CachedEpgEntriesByChannel is not null)
             {
                 foreach (var pair in state.CachedEpgEntriesByChannel)
@@ -7717,6 +7923,7 @@ public sealed class MainForm : Form
                 CachedSeries = _allSeries.ToList(),
                 LastPlayedItem = _currentPlayingItem,
                 CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
+                CachedEpgChannelAliases = _epgChannelAliases.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value),
                 CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
@@ -8024,6 +8231,7 @@ public sealed class MainForm : Form
         public List<PlaylistItem>? CachedSeries { get; set; }
         public PlaylistItem? LastPlayedItem { get; set; }
         public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
+        public Dictionary<string, string>? CachedEpgChannelAliases { get; set; }
         public bool CachedEpgLoadedFromUrl { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
