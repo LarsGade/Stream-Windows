@@ -26,6 +26,9 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
     private enum PlaylistSourceType
     {
         Xtream,
@@ -67,6 +70,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _enableEpgButton = new("Vis EPG");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
+    private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -260,6 +264,8 @@ public sealed class MainForm : Form
     private string? _userDisplayName;
     private string? _profileImagePngBase64;
     private Image? _profileMenuImage;
+    private string? _appIconPngBase64;
+    private Icon? _appIcon;
     private string? _activeRendererName;
     private int _statusMessageToken;
     private int _statusResetToken;
@@ -302,7 +308,7 @@ public sealed class MainForm : Form
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 96;
     private const int FavoritePlayButtonHorizontalMargin = 8;
-    private const int ProfileMenuImageSize = 24;
+    private const int ProfileMenuImageSize = 26;
     private const int FavoriteChannelImageSize = 32;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -868,6 +874,7 @@ public sealed class MainForm : Form
         };
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
+        _appIconButton.Click += (_, _) => ChooseAppIconImage();
         UpdateStartupSplashModeChecks();
 
         _startupTabMenu.DropDownItems.Add(_startupChannels);
@@ -902,6 +909,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_startupSplashMenu);
+        _settingsMenu.DropDownItems.Add(_appIconButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
         _menu.Items.Add(_loginProfileButton);
@@ -3619,7 +3627,7 @@ public sealed class MainForm : Form
             try
             {
                 using var source = LoadBitmapCopy(openDialog.FileName);
-                var editedBytes = ShowFavoriteImageEditor(source, "Profilbillede");
+                var editedBytes = ShowFavoriteImageEditor(source, "Profilbillede", drawBorder: false);
                 if (editedBytes is null)
                 {
                     return;
@@ -3713,7 +3721,7 @@ public sealed class MainForm : Form
         {
             using var stream = new MemoryStream(bytes);
             using var source = Image.FromStream(stream);
-            return CreateCircularFavoriteImage(source, 1f, ProfileMenuImageSize);
+            return CreateCircularFavoriteImage(source, 1f, ProfileMenuImageSize, drawBorder: false);
         }
         catch
         {
@@ -3835,7 +3843,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private byte[]? ShowFavoriteImageEditor(Image source, string title = "Kanalbillede")
+    private byte[]? ShowFavoriteImageEditor(Image source, string title = "Kanalbillede", bool drawBorder = true)
     {
         using var editor = new Form
         {
@@ -3864,7 +3872,7 @@ public sealed class MainForm : Form
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
 
-        Image BuildPreviewImage() => CreateCircularFavoriteImage(source, zoom.Value / 100f, 128);
+        Image BuildPreviewImage() => CreateCircularFavoriteImage(source, zoom.Value / 100f, 128, drawBorder);
         preview.Paint += (_, e) =>
         {
             using var circular = BuildPreviewImage();
@@ -3907,7 +3915,7 @@ public sealed class MainForm : Form
         return new Bitmap(image);
     }
 
-    private static Bitmap CreateCircularFavoriteImage(Image source, float zoom, int size)
+    private static Bitmap CreateCircularFavoriteImage(Image source, float zoom, int size, bool drawBorder = true)
     {
         var output = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using var graphics = Graphics.FromImage(output);
@@ -3925,8 +3933,12 @@ public sealed class MainForm : Form
         var dest = new RectangleF((size - drawWidth) / 2f, (size - drawHeight) / 2f, drawWidth, drawHeight);
         graphics.DrawImage(source, dest);
         graphics.ResetClip();
-        using var border = new Pen(Color.FromArgb(180, Color.White), 1f);
-        graphics.DrawEllipse(border, 0, 0, size - 1, size - 1);
+        if (drawBorder)
+        {
+            using var border = new Pen(Color.FromArgb(180, Color.White), 1f);
+            graphics.DrawEllipse(border, 0, 0, size - 1, size - 1);
+        }
+
         return output;
     }
 
@@ -6530,6 +6542,111 @@ public sealed class MainForm : Form
         _statusLabel.Text = "Billede til loadingskærm gemt.";
     }
 
+
+    private void ChooseAppIconImage()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Alle filer (*.*)|*.*",
+            Title = "Vælg app-ikon",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        try
+        {
+            using var source = LoadBitmapCopy(dialog.FileName);
+            using var iconImage = CreateSquareIconImage(source, 256);
+            using var stream = new MemoryStream();
+            iconImage.Save(stream, ImageFormat.Png);
+            _appIconPngBase64 = Convert.ToBase64String(stream.ToArray());
+            ApplyAppIcon();
+            SaveState();
+            _statusLabel.Text = "App-ikon gemt.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"App-ikonet kunne ikke indlæses.\n\n{ex.Message}", "App-ikon", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ApplyAppIcon()
+    {
+        DisposeAppIcon();
+        var bytes = TryDecodeBase64(_appIconPngBase64);
+        if (bytes is null || bytes.Length == 0)
+        {
+            ShowIcon = false;
+            return;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            using var image = Image.FromStream(stream);
+            _appIcon = CreateIconFromImage(image, 32);
+            Icon = _appIcon;
+            ShowIcon = true;
+        }
+        catch
+        {
+            _appIconPngBase64 = null;
+            ShowIcon = false;
+        }
+    }
+
+    private static Bitmap CreateSquareIconImage(Image source, int size)
+    {
+        var output = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using var graphics = Graphics.FromImage(output);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.Clear(Color.Transparent);
+
+        var scale = Math.Max(size / (float)source.Width, size / (float)source.Height);
+        var drawWidth = source.Width * scale;
+        var drawHeight = source.Height * scale;
+        var dest = new RectangleF((size - drawWidth) / 2f, (size - drawHeight) / 2f, drawWidth, drawHeight);
+        graphics.DrawImage(source, dest);
+        return output;
+    }
+
+    private static Icon CreateIconFromImage(Image source, int size)
+    {
+        using var bitmap = CreateSquareIconImage(source, size);
+        var hIcon = bitmap.GetHicon();
+        try
+        {
+            using var icon = Icon.FromHandle(hIcon);
+            return (Icon)icon.Clone();
+        }
+        finally
+        {
+            _ = DestroyIcon(hIcon);
+        }
+    }
+
+    private void DisposeAppIcon()
+    {
+        if (_appIcon is null)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(Icon, _appIcon))
+        {
+            Icon = null;
+        }
+
+        _appIcon.Dispose();
+        _appIcon = null;
+    }
+
     private void UseDefaultStartupSplash()
     {
         _startupSplashImagePath = null;
@@ -7354,7 +7471,9 @@ public sealed class MainForm : Form
             _startupSplashImagePath = state.StartupSplashImagePath;
             _userDisplayName = state.UserDisplayName;
             _profileImagePngBase64 = state.ProfileImagePngBase64;
+            _appIconPngBase64 = state.AppIconPngBase64;
             UpdateProfileMenuButton();
+            ApplyAppIcon();
             UpdateStartupSplashModeChecks();
             _hiddenCategoryIds.Clear();
             if (state.HiddenCategoryIds is not null)
@@ -7520,6 +7639,7 @@ public sealed class MainForm : Form
                 StartupSplashImagePath = _startupSplashImagePath,
                 UserDisplayName = _userDisplayName,
                 ProfileImagePngBase64 = _profileImagePngBase64,
+                AppIconPngBase64 = _appIconPngBase64,
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
                 HiddenMovieCategories = _hiddenMovieCategories.ToList(),
                 HiddenSeriesCategories = _hiddenSeriesCategories.ToList(),
@@ -7723,6 +7843,7 @@ public sealed class MainForm : Form
             _playlistItemToolTip.Dispose();
             ClearFavoriteChannelImageCache();
             DisposeProfileMenuImage();
+            DisposeAppIcon();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -7805,6 +7926,7 @@ public sealed class MainForm : Form
         public string? StartupSplashImagePath { get; set; }
         public string? UserDisplayName { get; set; }
         public string? ProfileImagePngBase64 { get; set; }
+        public string? AppIconPngBase64 { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
         public List<string>? HiddenMovieCategories { get; set; }
         public List<string>? HiddenSeriesCategories { get; set; }
