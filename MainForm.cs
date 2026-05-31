@@ -401,7 +401,7 @@ public sealed class MainForm : Form
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 54));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - 54 - 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
@@ -3245,9 +3245,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        var desiredWidth = _hideTabsShowFavoritesOnly
-            ? Math.Max(FavoriteSimpleListMinWidth, MeasureListTextWidth(_favoritesSimpleList) + FavoriteListHorizontalPadding)
-            : GetFixedListPanelWidth();
+        var desiredWidth = GetFixedListPanelWidth();
         var maxWidth = _layout.Width - _layout.Panel2MinSize - _layout.SplitterWidth;
         if (maxWidth <= 0)
         {
