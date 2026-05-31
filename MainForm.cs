@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +21,10 @@ namespace IPTVPlayer;
 public sealed class MainForm : Form
 {
     private static readonly HttpClient SharedHttpClient = new();
+    private const int DwmwaUseImmersiveDarkMode = 20;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 
     private enum PlaylistSourceType
     {
@@ -343,6 +348,12 @@ public sealed class MainForm : Form
         ApplyTheme();
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyTitleBarTheme();
+    }
+
     private void BuildLayout()
     {
         BuildMenu();
@@ -387,7 +398,7 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 0, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
@@ -396,7 +407,7 @@ public sealed class MainForm : Form
         panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         _frontSearchBox.Dock = DockStyle.Fill;
         _frontSearchBox.MinimumSize = new Size(0, 28);
-        _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
+        _frontSearchBox.Margin = new Padding(0, 8, 0, 8);
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -412,7 +423,7 @@ public sealed class MainForm : Form
 
         _clearSearchButton.Text = "Ryd";
         _clearSearchButton.Dock = DockStyle.Fill;
-        _clearSearchButton.Margin = new Padding(8, 2, 0, 2);
+        _clearSearchButton.Margin = new Padding(8, 8, 0, 8);
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 2, 0);
 
@@ -424,11 +435,11 @@ public sealed class MainForm : Form
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
 
         _clockLabel.Dock = DockStyle.Fill;
-        _clockLabel.TextAlign = ContentAlignment.BottomRight;
+        _clockLabel.TextAlign = ContentAlignment.TopRight;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
 
         _dateLabel.Dock = DockStyle.Fill;
@@ -6989,6 +7000,7 @@ public sealed class MainForm : Form
 
         BackColor = back;
         ForeColor = fore;
+        ApplyTitleBarTheme();
         ApplyThemeRecursive(this, back, fore);
         _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
@@ -7008,6 +7020,17 @@ public sealed class MainForm : Form
         _favoritesGrid.DefaultCellStyle.SelectionBackColor = GetFavoriteSelectionBackColor();
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
         UpdateTabButtonStates();
+    }
+
+    private void ApplyTitleBarTheme()
+    {
+        if (!IsHandleCreated)
+        {
+            return;
+        }
+
+        var useDarkTitleBar = _darkMode ? 1 : 0;
+        _ = DwmSetWindowAttribute(Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
     }
 
     private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
