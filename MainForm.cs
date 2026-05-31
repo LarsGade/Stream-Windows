@@ -312,7 +312,6 @@ public sealed class MainForm : Form
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "▶";
     private const string PauseIconText = "⏸";
-    private const string CastIconText = "📺";
 
     private enum BrowserMode
     {
@@ -1558,7 +1557,7 @@ public sealed class MainForm : Form
         _fullscreenButton.Text = "Fuld skærm";
         _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
 
-        _castButton.Text = CastIconText;
+        _castButton.Text = "Cast";
         _castButton.AutoSize = true;
         _castButton.AccessibleName = "Cast";
         _castButton.Click += (_, _) => ShowCastMenu();
@@ -6246,7 +6245,7 @@ public sealed class MainForm : Form
                 {
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
-                    _castButton.Text = CastIconText;
+                    _castButton.Text = "Stop cast";
                     _castButton.AccessibleName = "Stop cast";
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
@@ -6273,7 +6272,7 @@ public sealed class MainForm : Form
         _mediaPlayer.Stop();
 
         _activeRendererName = null;
-        _castButton.Text = CastIconText;
+        _castButton.Text = "Cast";
         _castButton.AccessibleName = "Cast";
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
