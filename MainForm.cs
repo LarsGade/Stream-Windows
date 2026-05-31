@@ -115,6 +115,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new();
+    private readonly Label _dateLabel = new();
     private readonly Panel _epgTimelineScroll = new();
     private readonly Panel _epgChannelsPanel = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
@@ -415,12 +416,37 @@ public sealed class MainForm : Form
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 2, 0);
 
+        var clockPanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            RowCount = 2,
+            ColumnCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
+
         _clockLabel.Dock = DockStyle.Fill;
-        _clockLabel.TextAlign = ContentAlignment.MiddleRight;
+        _clockLabel.TextAlign = ContentAlignment.BottomRight;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
-        _clockLabel.Text = DateTime.Now.ToString("HH:mm");
-        panel.Controls.Add(_clockLabel, 3, 0);
+
+        _dateLabel.Dock = DockStyle.Fill;
+        _dateLabel.TextAlign = ContentAlignment.TopRight;
+        _dateLabel.Font = new Font(_clockLabel.Font.FontFamily, _clockLabel.Font.Size * 0.5f, FontStyle.Regular);
+
+        UpdateClockAndDateLabels();
+        clockPanel.Controls.Add(_clockLabel, 0, 0);
+        clockPanel.Controls.Add(_dateLabel, 0, 1);
+        panel.Controls.Add(clockPanel, 3, 0);
         return panel;
+    }
+
+    private void UpdateClockAndDateLabels()
+    {
+        var now = DateTime.Now;
+        _clockLabel.Text = now.ToString("HH:mm");
+        _dateLabel.Text = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
     }
 
     private void ClearSearchAndApplyFilter()
@@ -2104,7 +2130,7 @@ public sealed class MainForm : Form
         _clockTimer.Interval = 1000;
         _clockTimer.Tick += (_, _) =>
         {
-            _clockLabel.Text = DateTime.Now.ToString("HH:mm");
+            UpdateClockAndDateLabels();
             _epgTimelineScroll.Invalidate();
             RefreshCurrentProgramFavoriteTextRows();
         };
@@ -2582,7 +2608,7 @@ public sealed class MainForm : Form
     private void UpdateEpgHeader()
     {
         _epgWindowLabel.Text = string.Empty;
-        _clockLabel.Text = DateTime.Now.ToString("HH:mm");
+        UpdateClockAndDateLabels();
     }
 
     private void ApplyHideTabsMode()
