@@ -398,7 +398,7 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 0, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
@@ -407,7 +407,7 @@ public sealed class MainForm : Form
         panel.Controls.Add(new Label { Text = "Søg:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         _frontSearchBox.Dock = DockStyle.Fill;
         _frontSearchBox.MinimumSize = new Size(0, 28);
-        _frontSearchBox.Margin = new Padding(0, 8, 0, 8);
+        _frontSearchBox.Margin = new Padding(0, 2, 0, 2);
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -423,7 +423,7 @@ public sealed class MainForm : Form
 
         _clearSearchButton.Text = "Ryd";
         _clearSearchButton.Dock = DockStyle.Fill;
-        _clearSearchButton.Margin = new Padding(8, 8, 0, 8);
+        _clearSearchButton.Margin = new Padding(8, 2, 0, 2);
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 2, 0);
 
