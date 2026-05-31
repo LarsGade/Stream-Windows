@@ -281,9 +281,12 @@ public sealed class MainForm : Form
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
     private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
+    private static readonly Color DarkFavoriteAccent = Color.FromArgb(0, 122, 48);
+    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(0, 148, 58);
+    private static readonly Color LightFavoriteAccent = Color.FromArgb(0, 128, 0);
+    private static readonly Color LightFavoriteAccentHover = Color.FromArgb(0, 150, 0);
+    private static readonly Color DarkListSelection = Color.FromArgb(88, 88, 88);
+    private static readonly Color LightListSelection = Color.Gray;
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -1126,10 +1129,13 @@ public sealed class MainForm : Form
         var tabPage = _tabs.TabPages[e.Index];
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var bounds = GetFilledTabBounds(_tabs, e);
-        var back = _darkMode
-            ? (selected ? DarkAccent : DarkPanel)
-            : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
-        var fore = _darkMode ? DarkText : SystemColors.ControlText;
+        var selectedFavoriteTab = selected && tabPage.Text == "Favoritter";
+        var back = selectedFavoriteTab
+            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            : _darkMode
+                ? (selected ? DarkAccent : DarkPanel)
+                : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
+        var fore = selectedFavoriteTab ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var separator = _darkMode ? DarkBorder : Color.Silver;
 
         using var baseBg = new SolidBrush(_darkMode ? DarkPanel : SystemColors.Control);
@@ -1158,12 +1164,10 @@ public sealed class MainForm : Form
 
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var bounds = GetFilledTabBounds(_favoritesSubTabs, e);
-        var back = _darkMode
-            ? (selected ? DarkAccent : DarkPanel)
-            : (selected ? SystemColors.Highlight : SystemColors.Control);
-        var fore = _darkMode
-            ? DarkText
-            : (selected ? Color.White : SystemColors.ControlText);
+        var back = selected
+            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            : (_darkMode ? DarkPanel : SystemColors.Control);
+        var fore = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var separator = _darkMode ? DarkBorder : Color.Silver;
 
         using var baseBg = new SolidBrush(_darkMode ? DarkPanel : SystemColors.Control);
@@ -1871,13 +1875,45 @@ public sealed class MainForm : Form
         return frame;
     }
 
-    private static void ConfigureCleanListBox(ListBox list)
+    private void ConfigureCleanListBox(ListBox list, bool ownerDrawSelection = true)
     {
         list.BorderStyle = BorderStyle.None;
         list.IntegralHeight = false;
         list.Margin = Padding.Empty;
         list.HorizontalScrollbar = true;
+        if (ownerDrawSelection)
+        {
+            list.DrawMode = DrawMode.OwnerDrawFixed;
+            list.DrawItem += CleanListBoxDrawItem;
+        }
     }
+
+    private void CleanListBoxDrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ListBox list || e.Index < 0 || e.Index >= list.Items.Count)
+        {
+            return;
+        }
+
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var backColor = selected
+            ? GetListSelectionBackColor()
+            : (_darkMode ? DarkInput : Color.White);
+        var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
+
+        using var backBrush = new SolidBrush(backColor);
+        e.Graphics.FillRectangle(backBrush, e.Bounds);
+        TextRenderer.DrawText(
+            e.Graphics,
+            list.Items[e.Index]?.ToString() ?? string.Empty,
+            e.Font ?? list.Font,
+            e.Bounds,
+            foreColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        e.DrawFocusRectangle();
+    }
+
+    private Color GetListSelectionBackColor() => _darkMode ? DarkListSelection : LightListSelection;
 
     private static void ConfigureCleanGrid(DataGridView grid)
     {
@@ -2039,7 +2075,7 @@ public sealed class MainForm : Form
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 11f);
-        ConfigureCleanListBox(_favoritesSimpleList);
+        ConfigureCleanListBox(_favoritesSimpleList, ownerDrawSelection: false);
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
         UpdateFavoritesSimpleListItemHeight([]);
@@ -2658,7 +2694,7 @@ public sealed class MainForm : Form
             ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
         var hoverBack = useFavoriteAccent
-            ? DarkFavoriteAccentHover
+            ? (_darkMode ? DarkFavoriteAccentHover : LightFavoriteAccentHover)
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
         button.BackColor = selected
             ? selectedBack
@@ -2789,19 +2825,19 @@ public sealed class MainForm : Form
         var available = _allChannels
             .Where(x => string.IsNullOrWhiteSpace(x.CategoryId) || !_hiddenCategoryIds.Contains(x.CategoryId))
             .ToList();
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            var filteredChannels = available
+                .Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.Name)
+                .ToList();
+            BindPage(_channelsList, filteredChannels, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+            _channelsBackButton.Visible = _channelBrowserMode != BrowserMode.Root;
+            return;
+        }
+
         if (_channelBrowserMode == BrowserMode.Root)
         {
-            if (!string.IsNullOrWhiteSpace(term))
-            {
-                var filteredChannels = available
-                    .Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(x => x.Name)
-                    .ToList();
-                BindPage(_channelsList, filteredChannels, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
-                _channelsBackButton.Visible = false;
-                return;
-            }
-
             var groups = available
                 .GroupBy(x => new { Id = x.CategoryId ?? string.Empty, Name = string.IsNullOrWhiteSpace(x.CategoryName) ? "Ukendt" : x.CategoryName! })
                 .OrderBy(g => g.Key.Name)
@@ -2813,10 +2849,6 @@ public sealed class MainForm : Form
         }
 
         var items = available.Where(x => (x.CategoryId ?? string.Empty) == (_activeChannelCategoryId ?? string.Empty));
-        if (!string.IsNullOrWhiteSpace(term))
-        {
-            items = items.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
-        }
         BindPage(_channelsList, items.OrderBy(x => x.Name).ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
         _channelsBackButton.Visible = true;
     }
@@ -5003,7 +5035,7 @@ public sealed class MainForm : Form
 
         var selected = IsSameFavoriteTimelineItem(favorite, _selectedFavoriteTimelineItem);
         var backColor = selected
-            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            ? GetListSelectionBackColor()
             : (_darkMode ? DarkInput : Color.White);
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         control.BackColor = backColor;
@@ -5017,7 +5049,7 @@ public sealed class MainForm : Form
                 button.ForeColor = Color.White;
                 button.Visible = selected;
                 button.FlatAppearance.BorderColor = _darkMode ? DarkText : LightFavoriteAccent;
-                button.FlatAppearance.MouseOverBackColor = DarkFavoriteAccentHover;
+                button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkFavoriteAccentHover : LightFavoriteAccentHover;
                 button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
                 continue;
             }
@@ -5161,7 +5193,7 @@ public sealed class MainForm : Form
 
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var backColor = selected
-            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            ? GetListSelectionBackColor()
             : (_darkMode ? DarkInput : Color.White);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -5325,7 +5357,7 @@ public sealed class MainForm : Form
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
     {
         var fill = hovered
-            ? DarkFavoriteAccentHover
+            ? (_darkMode ? DarkFavoriteAccentHover : LightFavoriteAccentHover)
             : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
         var border = _darkMode ? DarkText : LightFavoriteAccent;
         var text = _darkMode ? Color.White : SystemColors.ControlText;
@@ -6958,7 +6990,7 @@ public sealed class MainForm : Form
         _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
         _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkPanel : Color.White;
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+        _favoritesGrid.DefaultCellStyle.SelectionBackColor = GetListSelectionBackColor();
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
         UpdateTabButtonStates();
     }
