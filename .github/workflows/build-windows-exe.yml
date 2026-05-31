@@ -27,13 +27,13 @@ jobs:
       - name: Verify EXE exists
         shell: pwsh
         run: |
-          if (!(Test-Path "dist/win-x64/IPTVPlayer.exe")) {
-            throw "IPTVPlayer.exe was not generated."
+          if (!(Test-Path "dist/win-x64/STREAM.exe")) {
+            throw "STREAM.exe was not generated."
           }
 
       - name: Upload EXE artifact
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: IPTVPlayer-win-x64
+          name: STREAM-win-x64
           path: dist/win-x64/
