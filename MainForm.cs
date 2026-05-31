@@ -313,7 +313,8 @@ public sealed class MainForm : Form
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "▶";
     private const string PauseIconText = "⏸";
-    private static readonly Size PlaybackIconButtonSize = new(40, 32);
+    private const int PlaybackControlButtonMinWidth = 72;
+    private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
 
     private enum BrowserMode
     {
@@ -6232,7 +6233,7 @@ public sealed class MainForm : Form
     {
         button.AutoSize = false;
         button.Height = PlaybackIconButtonSize.Height;
-        button.MinimumSize = new Size(72, PlaybackIconButtonSize.Height);
+        button.MinimumSize = new Size(PlaybackControlButtonMinWidth, PlaybackIconButtonSize.Height);
         button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         button.Padding = new Padding(8, 4, 8, 4);
         CenterButtonText(button);
