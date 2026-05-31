@@ -34,7 +34,7 @@ public sealed class MainForm : Form
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
     private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
-    private readonly ToolStripMenuItem _editPlaylistButton = new("Tilføj/Redigér playliste");
+    private readonly ToolStripMenuItem _editPlaylistButton = new("Tilføj playliste");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh playliste nu");
@@ -42,7 +42,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshEpgMenu = new("EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh EPG nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
-    private readonly ToolStripMenuItem _epgLinkButton = new("EPG-link");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
@@ -176,6 +175,8 @@ public sealed class MainForm : Form
     private readonly MediaPlayer _mediaPlayer;
 
     private PlaylistProfile? _activeProfile;
+    private readonly List<PlaylistProfile> _playlistProfiles = [];
+    private readonly Dictionary<string, PlaylistProfile> _seriesProfileByUrl = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<PlaylistItem> _allChannels = [];
     private readonly List<PlaylistItem> _allMovies = [];
     private readonly List<PlaylistItem> _allSeries = [];
@@ -532,10 +533,10 @@ public sealed class MainForm : Form
 
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
-        if (_activeProfile is not null)
+        if (HasPlaylistProfiles())
         {
             _statusLabel.Text = "Klar.";
-            _ = CheckAndShowExpiryWarningAsync();
+            _ = CheckAndShowExpiryWarningsAsync();
             if (_refreshPlaylistOnStartupButton.Checked)
             {
                 _ = RefreshAsync(silent: true);
@@ -766,12 +767,9 @@ public sealed class MainForm : Form
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
         _refreshEpgOnStartupButton.CheckOnClick = true;
         _refreshEpgOnStartupButton.Checked = true;
-        _epgLinkButton.Click += async (_, _) => await EditEpgLinkAsync();
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_enableEpgButton);
-        _refreshEpgMenu.DropDownItems.Add(new ToolStripSeparator());
-        _refreshEpgMenu.DropDownItems.Add(_epgLinkButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
@@ -1534,16 +1532,16 @@ public sealed class MainForm : Form
         _progressRow.VisibleChanged += (_, _) => CenterPlayerControls();
 
         _subtitleButton.Text = "Undertekster";
-        _subtitleButton.AutoSize = true;
+        ConfigurePlaybackControlButton(_subtitleButton);
         _subtitleButton.Click += (_, _) => ShowSubtitleMenu();
 
         _audioButton.Text = "Lydspor";
-        _audioButton.AutoSize = true;
+        ConfigurePlaybackControlButton(_audioButton);
         _audioButton.Visible = false;
         _audioButton.Click += (_, _) => ShowAudioMenu();
 
         _recordButton.Text = "Optag";
-        _recordButton.AutoSize = true;
+        ConfigurePlaybackControlButton(_recordButton);
         _recordButton.Enabled = false;
         _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
         _recordButtonIndicatorLabel.AutoSize = true;
@@ -1557,15 +1555,15 @@ public sealed class MainForm : Form
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
+        ConfigurePlaybackControlButton(_fullscreenButton);
         _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
 
         _castButton.Text = "Cast";
-        _castButton.AutoSize = true;
+        ConfigurePlaybackControlButton(_castButton);
         _castButton.AccessibleName = "Cast";
         _castButton.Click += (_, _) => ShowCastMenu();
 
         _playPauseButton.AccessibleName = "Afspil";
-        _fullscreenButton.AutoSize = true;
         _volumeSlider.Width = 140;
         _volumeSlider.AutoSize = false;
         _volumeSlider.Height = 24;
@@ -2187,57 +2185,68 @@ public sealed class MainForm : Form
         return page;
     }
 
-    private async Task EditCredentialsAsync()
+    private bool HasPlaylistProfiles() => GetPlaylistProfiles().Count > 0;
+
+    private IReadOnlyList<PlaylistProfile> GetPlaylistProfiles()
     {
-        DateTimeOffset? playlistExpiry = null;
-        if (_activeProfile is not null)
+        if (_playlistProfiles.Count > 0)
         {
-            try
-            {
-                if (_activeProfile.SourceType == PlaylistSourceType.Xtream)
-                {
-                    playlistExpiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
-                }
-            }
-            catch
-            {
-                playlistExpiry = null;
-            }
+            return _playlistProfiles;
         }
 
-        var dialog = new CredentialsDialog(_activeProfile, playlistExpiry);
+        return _activeProfile is null ? Array.Empty<PlaylistProfile>() : [_activeProfile];
+    }
+
+    private void SyncActiveProfile()
+    {
+        _activeProfile = _playlistProfiles.FirstOrDefault();
+    }
+
+    private async Task EditCredentialsAsync()
+    {
+        var dialog = new CredentialsDialog(null, null);
         CenterButtonTextRecursive(dialog);
         if (dialog.ShowDialog() != DialogResult.OK)
         {
             return;
         }
 
-        _activeProfile = new PlaylistProfile(
+        var profile = new PlaylistProfile(
             dialog.ListName,
             dialog.SourceType,
             dialog.ServerUrl,
             dialog.Username,
             dialog.Password,
             dialog.M3uUrl,
-            _activeProfile?.EpgUrl ?? string.Empty);
-        _epgLoadedFromUrl = false;
-        _epgEntriesByChannel.Clear();
-        _epgCache.Clear();
-        _favoriteCurrentProgramTitleCache.Clear();
+            dialog.EpgUrls,
+            dialog.IncludeChannels,
+            dialog.IncludeMovies,
+            dialog.IncludeSeries);
+
+        _playlistProfiles.Add(profile);
+        SyncActiveProfile();
+        ClearEpgData();
         await RefreshAsync();
         SaveState();
     }
 
     private async Task DeletePlaylistAsync()
     {
-        if (_activeProfile is null)
+        var profiles = GetPlaylistProfiles().ToList();
+        if (profiles.Count == 0)
         {
             MessageBox.Show("Der er ingen playliste at slette endnu.");
             return;
         }
 
-        var confirmationText = $"Vil du slette playlisten '{_activeProfile.Name}'?"
-            + "\n\nDette fjerner også cachede kanaler, film, serier og EPG-data.";
+        var profileToDelete = profiles.Count == 1 ? profiles[0] : SelectPlaylistProfile(profiles, "Slet playliste", "Vælg playliste:");
+        if (profileToDelete is null)
+        {
+            return;
+        }
+
+        var confirmationText = $"Vil du slette playlisten '{profileToDelete.Name}'?"
+            + "\n\nDette fjerner også cachede kanaler, film, serier og EPG-data for alle viste lister, og de resterende playlister hentes igen.";
         var result = MessageBox.Show(
             confirmationText,
             "Slet playliste",
@@ -2251,15 +2260,14 @@ public sealed class MainForm : Form
 
         await StopPlaybackForDeletedPlaylistAsync();
 
-        _activeProfile = null;
-        _allChannels.Clear();
-        _allMovies.Clear();
-        _allSeries.Clear();
+        if (_playlistProfiles.Count == 0 && _activeProfile is not null)
+        {
+            _playlistProfiles.Add(_activeProfile);
+        }
+        _playlistProfiles.RemoveAll(profile => ReferenceEquals(profile, profileToDelete) || IsSamePlaylistProfile(profile, profileToDelete));
+        SyncActiveProfile();
+
         _favorites.Clear();
-        _epgEntriesByChannel.Clear();
-        _epgCache.Clear();
-        _favoriteCurrentProgramTitleCache.Clear();
-        _epgLoadedFromUrl = false;
         _favoriteEpgOverrides.Clear();
         _favoriteChannelImages.Clear();
         _hiddenCategoryIds.Clear();
@@ -2267,11 +2275,86 @@ public sealed class MainForm : Form
         _hiddenSeriesCategories.Clear();
         ClearFavoriteChannelImageCache();
         ResetDeletedPlaylistViewState();
-        ClearAllPlaylistViews();
-        await RefreshFavoritesGridAsync(loadEpgDetails: false);
-        BuildEpgTimeline();
-        _statusLabel.Text = "Playliste slettet.";
+
+        if (_playlistProfiles.Count == 0)
+        {
+            _allChannels.Clear();
+            _allMovies.Clear();
+            _allSeries.Clear();
+            _seriesProfileByUrl.Clear();
+            ClearEpgData();
+            ClearAllPlaylistViews();
+            await RefreshFavoritesGridAsync(loadEpgDetails: false);
+            BuildEpgTimeline();
+            _statusLabel.Text = "Playliste slettet.";
+        }
+        else
+        {
+            await RefreshAsync();
+            _statusLabel.Text = "Playliste slettet. Resterende playlister er opdateret.";
+        }
+
         SaveState();
+    }
+
+    private static bool IsSamePlaylistProfile(PlaylistProfile left, PlaylistProfile right)
+    {
+        return string.Equals(left.Name, right.Name, StringComparison.Ordinal)
+            && left.SourceType == right.SourceType
+            && string.Equals(left.ServerUrl, right.ServerUrl, StringComparison.Ordinal)
+            && string.Equals(left.Username, right.Username, StringComparison.Ordinal)
+            && string.Equals(left.Password, right.Password, StringComparison.Ordinal)
+            && string.Equals(left.M3uUrl, right.M3uUrl, StringComparison.Ordinal)
+            && left.IncludeChannels == right.IncludeChannels
+            && left.IncludeMovies == right.IncludeMovies
+            && left.IncludeSeries == right.IncludeSeries
+            && left.EpgUrls.SequenceEqual(right.EpgUrls, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private PlaylistProfile? SelectPlaylistProfile(IReadOnlyList<PlaylistProfile> profiles, string title, string prompt)
+    {
+        using var dialog = new Form
+        {
+            Text = title,
+            Width = 460,
+            Height = 180,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            StartPosition = FormStartPosition.CenterParent
+        };
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(10) };
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        var label = new Label { Text = prompt, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var combo = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (var profile in profiles)
+        {
+            combo.Items.Add(profile);
+        }
+        combo.SelectedIndex = 0;
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 90 };
+        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(cancel);
+        grid.Controls.Add(label, 0, 0);
+        grid.Controls.Add(combo, 0, 1);
+        grid.Controls.Add(buttons, 0, 2);
+        dialog.Controls.Add(grid);
+        dialog.AcceptButton = ok;
+        dialog.CancelButton = cancel;
+        CenterButtonTextRecursive(dialog);
+        return dialog.ShowDialog(this) == DialogResult.OK ? combo.SelectedItem as PlaylistProfile : null;
+    }
+
+    private void ClearEpgData()
+    {
+        _epgLoadedFromUrl = false;
+        _epgEntriesByChannel.Clear();
+        _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
     }
 
     private void ResetDeletedPlaylistViewState()
@@ -2326,7 +2409,8 @@ public sealed class MainForm : Form
     }
     private async Task RefreshAsync(bool silent = false)
     {
-        if (_activeProfile is null)
+        var profiles = GetPlaylistProfiles();
+        if (profiles.Count == 0)
         {
             if (!silent)
             {
@@ -2340,33 +2424,35 @@ public sealed class MainForm : Form
             if (!silent)
             {
                 ToggleLoading(true);
-                _statusLabel.Text = "Henter kanaler, film og serier...";
+                _statusLabel.Text = "Henter kanaler, film og serier fra alle playlister...";
             }
 
-            IReadOnlyList<PlaylistItem> channels;
-            IReadOnlyList<PlaylistItem> movies;
-            IReadOnlyList<PlaylistItem> series;
-            if (_activeProfile.SourceType == PlaylistSourceType.Xtream)
+            var allChannels = new List<PlaylistItem>();
+            var allMovies = new List<PlaylistItem>();
+            var allSeries = new List<PlaylistItem>();
+            _seriesProfileByUrl.Clear();
+
+            foreach (var profile in profiles)
             {
-                var catalog = await XtreamClient.LoadCatalogAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
-                channels = catalog.LiveChannels;
-                movies = catalog.Movies;
-                series = catalog.Series;
-            }
-            else
-            {
-                var catalog = await LoadM3uCatalogAsync(_activeProfile.M3uUrl);
-                channels = catalog.Channels;
-                movies = catalog.Movies;
-                series = catalog.Series;
+                var catalog = await LoadPlaylistCatalogAsync(profile);
+                allChannels.AddRange(catalog.Channels.Select(item => item with { SourceKey = profile.SourceKey }));
+                allMovies.AddRange(catalog.Movies.Select(item => item with { SourceKey = profile.SourceKey }));
+                allSeries.AddRange(catalog.Series.Select(item => item with { SourceKey = profile.SourceKey }));
+                foreach (var series in catalog.Series)
+                {
+                    if (!string.IsNullOrWhiteSpace(series.Url))
+                    {
+                        _seriesProfileByUrl[series.Url] = profile;
+                    }
+                }
             }
 
             _allChannels.Clear();
-            _allChannels.AddRange(channels);
+            _allChannels.AddRange(allChannels);
             _allMovies.Clear();
-            _allMovies.AddRange(movies);
+            _allMovies.AddRange(allMovies);
             _allSeries.Clear();
-            _allSeries.AddRange(series);
+            _allSeries.AddRange(allSeries);
             _seriesSeasonsCache.Clear();
             _epgCache.Clear();
             _favoriteCurrentProgramTitleCache.Clear();
@@ -2376,10 +2462,10 @@ public sealed class MainForm : Form
 
             if (!silent)
             {
-                _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier.";
+                _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier fra {profiles.Count} playliste(r).";
             }
 
-            _ = CheckAndShowExpiryWarningAsync();
+            _ = CheckAndShowExpiryWarningsAsync();
         }
         catch (Exception ex)
         {
@@ -2398,30 +2484,41 @@ public sealed class MainForm : Form
         }
     }
 
-
-    private async Task CheckAndShowExpiryWarningAsync()
+    private async Task<M3uCatalog> LoadPlaylistCatalogAsync(PlaylistProfile profile)
     {
-        if (_activeProfile is null)
+        if (profile.SourceType == PlaylistSourceType.Xtream)
         {
-            return;
+            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password);
+            return FilterCatalogForProfile(new M3uCatalog(catalog.LiveChannels, catalog.Movies, catalog.Series), profile);
         }
 
-        try
-        {
-            if (_activeProfile.SourceType != PlaylistSourceType.Xtream)
-            {
-                return;
-            }
+        return FilterCatalogForProfile(await LoadM3uCatalogAsync(profile.M3uUrl), profile);
+    }
 
-            var expiry = await XtreamClient.GetPlaylistExpiryAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password);
-            if (expiry.HasValue)
-            {
-                ShowSubscriptionExpiryPopup(expiry.Value);
-            }
-        }
-        catch
+
+    private static M3uCatalog FilterCatalogForProfile(M3uCatalog catalog, PlaylistProfile profile)
+    {
+        return new M3uCatalog(
+            profile.IncludeChannels ? catalog.Channels : Array.Empty<PlaylistItem>(),
+            profile.IncludeMovies ? catalog.Movies : Array.Empty<PlaylistItem>(),
+            profile.IncludeSeries ? catalog.Series : Array.Empty<PlaylistItem>());
+    }
+    private async Task CheckAndShowExpiryWarningsAsync()
+    {
+        foreach (var profile in GetPlaylistProfiles().Where(x => x.SourceType == PlaylistSourceType.Xtream))
         {
-            // Ignorer fejl ved opslag af udløbsdato.
+            try
+            {
+                var expiry = await XtreamClient.GetPlaylistExpiryAsync(profile.ServerUrl, profile.Username, profile.Password);
+                if (expiry.HasValue)
+                {
+                    ShowSubscriptionExpiryPopup(expiry.Value);
+                }
+            }
+            catch
+            {
+                // Ignorer fejl ved opslag af udløbsdato.
+            }
         }
     }
 
@@ -2597,45 +2694,6 @@ public sealed class MainForm : Form
         }
 
         return line[index..end].Trim();
-    }
-
-    private async Task EditEpgLinkAsync()
-    {
-        if (_activeProfile is null)
-        {
-            MessageBox.Show("Vælg eller opret en playliste først.", "EPG-link", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
-        var input = PromptForText("EPG-link", "EPG-link:", _activeProfile.EpgUrl ?? string.Empty);
-        if (input is null)
-        {
-            return;
-        }
-
-        _activeProfile = new PlaylistProfile(
-            _activeProfile.Name,
-            _activeProfile.SourceType,
-            _activeProfile.ServerUrl,
-            _activeProfile.Username,
-            _activeProfile.Password,
-            _activeProfile.M3uUrl,
-            input.Trim());
-        _epgCache.Clear();
-        _favoriteCurrentProgramTitleCache.Clear();
-        _epgEntriesByChannel.Clear();
-        _epgLoadedFromUrl = false;
-        SaveState();
-
-        if (string.IsNullOrWhiteSpace(input))
-        {
-            await RefreshFavoritesGridAsync();
-            UpdateEpgHeader();
-            ShowTemporaryStatus("EPG-link fjernet.", 5000);
-            return;
-        }
-
-        await RefreshEpgAsync();
     }
 
     private async Task RefreshEpgAsync()
@@ -2912,12 +2970,36 @@ public sealed class MainForm : Form
         BindPage(_moviesList, Filter(visibleMovies, term), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
     }
 
+
+    private PlaylistProfile? FindProfileForItem(PlaylistItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.Url) && _seriesProfileByUrl.TryGetValue(item.Url, out var profileByUrl))
+        {
+            return profileByUrl;
+        }
+
+        return GetPlaylistProfiles().FirstOrDefault(profile =>
+            profile.SourceType == PlaylistSourceType.Xtream
+            && string.Equals(item.SourceKey, profile.SourceKey, StringComparison.OrdinalIgnoreCase))
+            ?? GetPlaylistProfiles().FirstOrDefault(profile =>
+                profile.SourceType == PlaylistSourceType.Xtream
+                && !string.IsNullOrWhiteSpace(item.Url)
+                && item.Url.StartsWith(profile.ServerUrl.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            ?? GetPlaylistProfiles().FirstOrDefault(profile => profile.SourceType == PlaylistSourceType.Xtream);
+    }
+
     private async Task LoadSelectedSeriesSeasonsAsync()
     {
         _seriesEpisodesBySeason.Clear();
         _activeSeriesSeason = null;
 
-        if (_activeSeriesItem is null || _activeProfile is null)
+        if (_activeSeriesItem is null)
+        {
+            return;
+        }
+
+        var seriesProfile = FindProfileForItem(_activeSeriesItem);
+        if (seriesProfile is null)
         {
             return;
         }
@@ -2934,7 +3016,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        var seasons = await XtreamClient.ResolveSeriesSeasonsAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, _activeSeriesItem);
+        var seasons = await XtreamClient.ResolveSeriesSeasonsAsync(seriesProfile.ServerUrl, seriesProfile.Username, seriesProfile.Password, _activeSeriesItem);
         var seasonsCopy = new Dictionary<string, List<PlaylistItem>>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in seasons.OrderBy(x => x.Key))
         {
@@ -2947,9 +3029,13 @@ public sealed class MainForm : Form
 
     private static string GetSeriesCacheKey(PlaylistItem series)
     {
-        return series.ItemId > 0
-            ? series.ItemId.ToString(CultureInfo.InvariantCulture)
-            : (series.Name ?? string.Empty);
+        var sourcePrefix = series.SourceKey ?? string.Empty;
+        var itemKey = !string.IsNullOrWhiteSpace(series.Url)
+            ? series.Url
+            : series.ItemId > 0
+                ? series.ItemId.ToString(CultureInfo.InvariantCulture)
+                : (series.Name ?? string.Empty);
+        return $"{sourcePrefix}|{itemKey}";
     }
 
     private void RefreshSeriesEpisodes()
@@ -3359,7 +3445,8 @@ public sealed class MainForm : Form
 
     private async Task PlaySelectionAsync(PlaylistItem selected)
     {
-        if (_activeProfile is null)
+        var profile = FindProfileForItem(selected);
+        if (profile is null && selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
             return;
         }
@@ -3367,7 +3454,7 @@ public sealed class MainForm : Form
         var playable = selected;
         if (selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
+            var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(profile!.ServerUrl, profile.Username, profile.Password, selected);
             if (episodes.Count == 0)
             {
                 MessageBox.Show("Kunne ikke finde episode til serien.");
@@ -4010,7 +4097,11 @@ public sealed class MainForm : Form
             return overrideId;
         }
 
-        return _allChannels.FirstOrDefault(x => x.ItemId == item.ItemId)?.EpgChannelId ?? item.EpgChannelId;
+        return _allChannels.FirstOrDefault(x =>
+                x.ItemId == item.ItemId
+                && string.Equals(x.SourceKey, item.SourceKey, StringComparison.OrdinalIgnoreCase))?.EpgChannelId
+            ?? _allChannels.FirstOrDefault(x => string.Equals(x.Url, item.Url, StringComparison.OrdinalIgnoreCase))?.EpgChannelId
+            ?? item.EpgChannelId;
     }
 
     private async Task ShowSportsEventSearchDialogAsync()
@@ -4625,7 +4716,7 @@ public sealed class MainForm : Form
             foreach (var item in scopedFavorites)
             {
                 var epg = string.Empty;
-                if (loadEpgDetails && _activeProfile is not null && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
+                if (loadEpgDetails && HasPlaylistProfiles() && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
                 {
                     epg = await GetEpgTextAsync(item);
                 }
@@ -4647,7 +4738,7 @@ public sealed class MainForm : Form
 
     private async Task<string> GetEpgTextAsync(PlaylistItem item)
     {
-        if (_activeProfile is null || item.ItemId <= 0)
+        if (!HasPlaylistProfiles())
         {
             return string.Empty;
         }
@@ -4659,7 +4750,7 @@ public sealed class MainForm : Form
         }
 
         var channelId = ResolveEpgChannelId(item);
-        var cacheKey = $"{item.ItemId}:{channelId}:{_epgTimeOffsetHours}";
+        var cacheKey = $"{item.SourceKey}:{item.ItemId}:{item.Name}:{channelId}:{_epgTimeOffsetHours}";
         if (_epgCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -4693,52 +4784,59 @@ public sealed class MainForm : Form
 
     private async Task EnsureEpgLoadedAsync()
     {
-        if (_activeProfile is null || _epgLoadedFromUrl)
+        if (_epgLoadedFromUrl)
         {
             return;
         }
 
-        var epgUrl = _activeProfile.EpgUrl?.Trim();
-        if (string.IsNullOrWhiteSpace(epgUrl))
+        var epgUrls = GetPlaylistProfiles()
+            .SelectMany(profile => profile.EpgUrls)
+            .Select(url => url.Trim())
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (epgUrls.Count == 0)
         {
             return;
         }
 
         try
         {
-            using var client = new HttpClient();
-            var xml = await client.GetStringAsync(epgUrl);
-            var doc = XDocument.Parse(xml);
-
             _epgEntriesByChannel.Clear();
-            foreach (var programme in doc.Descendants("programme"))
+            using var client = new HttpClient();
+            foreach (var epgUrl in epgUrls)
             {
-                var channel = programme.Attribute("channel")?.Value?.Trim();
-                var startRaw = programme.Attribute("start")?.Value;
-                var stopRaw = programme.Attribute("stop")?.Value;
-                var title = programme.Element("title")?.Value?.Trim();
-                if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(startRaw) || string.IsNullOrWhiteSpace(title))
+                var xml = await client.GetStringAsync(epgUrl);
+                var doc = XDocument.Parse(xml);
+                foreach (var programme in doc.Descendants("programme"))
                 {
-                    continue;
-                }
+                    var channel = programme.Attribute("channel")?.Value?.Trim();
+                    var startRaw = programme.Attribute("start")?.Value;
+                    var stopRaw = programme.Attribute("stop")?.Value;
+                    var title = programme.Element("title")?.Value?.Trim();
+                    if (string.IsNullOrWhiteSpace(channel) || string.IsNullOrWhiteSpace(startRaw) || string.IsNullOrWhiteSpace(title))
+                    {
+                        continue;
+                    }
 
-                if (!TryParseXmltvTime(startRaw, out var startUtc))
-                {
-                    continue;
-                }
+                    if (!TryParseXmltvTime(startRaw, out var startUtc))
+                    {
+                        continue;
+                    }
 
-                var endUtc = startUtc.AddMinutes(30);
-                if (!string.IsNullOrWhiteSpace(stopRaw) && TryParseXmltvTime(stopRaw, out var parsedStop) && parsedStop > startUtc)
-                {
-                    endUtc = parsedStop;
-                }
+                    var endUtc = startUtc.AddMinutes(30);
+                    if (!string.IsNullOrWhiteSpace(stopRaw) && TryParseXmltvTime(stopRaw, out var parsedStop) && parsedStop > startUtc)
+                    {
+                        endUtc = parsedStop;
+                    }
 
-                if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
-                {
-                    list = [];
-                    _epgEntriesByChannel[channel] = list;
+                    if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
+                    {
+                        list = [];
+                        _epgEntriesByChannel[channel] = list;
+                    }
+                    list.Add(new EpgEntry(startUtc, endUtc, title));
                 }
-                list.Add(new EpgEntry(startUtc, endUtc, title));
             }
 
             foreach (var key in _epgEntriesByChannel.Keys.ToList())
@@ -5653,7 +5751,8 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_activeProfile is null)
+        var profile = FindProfileForItem(selected);
+        if (profile is null && selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
             MessageBox.Show("Vælg credentials først.");
             return;
@@ -5668,7 +5767,7 @@ public sealed class MainForm : Form
 
         if (selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(_activeProfile.ServerUrl, _activeProfile.Username, _activeProfile.Password, selected);
+            var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(profile!.ServerUrl, profile.Username, profile.Password, selected);
             if (episodes.Count == 0)
             {
                 MessageBox.Show("Kunne ikke finde episode til serien.");
@@ -6126,6 +6225,17 @@ public sealed class MainForm : Form
 
         _mediaPlayer.SetPause(false);
         UpdatePlayPauseButtonText();
+    }
+
+
+    private static void ConfigurePlaybackControlButton(Button button)
+    {
+        button.AutoSize = false;
+        button.Height = PlaybackIconButtonSize.Height;
+        button.MinimumSize = new Size(72, PlaybackIconButtonSize.Height);
+        button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
+        button.Padding = new Padding(8, 4, 8, 4);
+        CenterButtonText(button);
     }
 
     private void ConfigurePlaybackIconButton()
@@ -7008,6 +7118,7 @@ public sealed class MainForm : Form
             && _activeLiveRecording is null;
 
         _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
+        ConfigurePlaybackControlButton(_recordButton);
         _recordButton.Enabled = isRecording || canStartRecording;
         _recordButtonIndicatorLabel.Visible = isRecording;
     }
@@ -7303,17 +7414,19 @@ public sealed class MainForm : Form
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
             ApplyTabVisibility();
 
-            if (state.ActiveProfile is not null)
+            _playlistProfiles.Clear();
+            if (state.Profiles is { Count: > 0 }
             {
-                _activeProfile = new PlaylistProfile(
-                    state.ActiveProfile.Name ?? "Liste",
-                    state.ActiveProfile.SourceType ?? PlaylistSourceType.Xtream,
-                    state.ActiveProfile.ServerUrl ?? string.Empty,
-                    state.ActiveProfile.Username ?? string.Empty,
-                    state.ActiveProfile.Password ?? string.Empty,
-                    state.ActiveProfile.M3uUrl ?? string.Empty,
-                    state.ActiveProfile.EpgUrl ?? string.Empty);
+                foreach (var profile in state.Profiles)
+                {
+                    _playlistProfiles.Add(CreatePlaylistProfile(profile));
                 }
+            }
+            else if (state.ActiveProfile is not null)
+            {
+                _playlistProfiles.Add(CreatePlaylistProfile(state.ActiveProfile));
+            }
+            SyncActiveProfile();
 
             _favorites.Clear();
             if (state.Favorites is not null)
@@ -7395,6 +7508,42 @@ public sealed class MainForm : Form
         }
     }
 
+
+    private static PlaylistProfile CreatePlaylistProfile(SavedProfile profile)
+    {
+        IReadOnlyList<string> epgUrls = profile.EpgUrls is { Count: > 0 }
+            ? profile.EpgUrls
+            : string.IsNullOrWhiteSpace(profile.EpgUrl) ? Array.Empty<string>() : new[] { profile.EpgUrl! };
+        return new PlaylistProfile(
+            profile.Name ?? "Liste",
+            profile.SourceType ?? PlaylistSourceType.Xtream,
+            profile.ServerUrl ?? string.Empty,
+            profile.Username ?? string.Empty,
+            profile.Password ?? string.Empty,
+            profile.M3uUrl ?? string.Empty,
+            epgUrls,
+            profile.IncludeChannels ?? true,
+            profile.IncludeMovies ?? true,
+            profile.IncludeSeries ?? true);
+    }
+
+    private static SavedProfile CreateSavedProfile(PlaylistProfile profile)
+    {
+        return new SavedProfile
+        {
+            Name = profile.Name,
+            SourceType = profile.SourceType,
+            ServerUrl = profile.ServerUrl,
+            Username = profile.Username,
+            Password = profile.Password,
+            M3uUrl = profile.M3uUrl,
+            EpgUrl = profile.EpgUrls.FirstOrDefault(),
+            EpgUrls = profile.EpgUrls.ToList(),
+            IncludeChannels = profile.IncludeChannels,
+            IncludeMovies = profile.IncludeMovies,
+            IncludeSeries = profile.IncludeSeries
+        };
+    }
     private void SaveState()
     {
         try
@@ -7430,18 +7579,8 @@ public sealed class MainForm : Form
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
                 HiddenMovieCategories = _hiddenMovieCategories.ToList(),
                 HiddenSeriesCategories = _hiddenSeriesCategories.ToList(),
-                ActiveProfile = _activeProfile is null
-                    ? null
-                    : new SavedProfile
-                    {
-                        Name = _activeProfile.Name,
-                        SourceType = _activeProfile.SourceType,
-                        ServerUrl = _activeProfile.ServerUrl,
-                        Username = _activeProfile.Username,
-                        Password = _activeProfile.Password,
-                        M3uUrl = _activeProfile.M3uUrl,
-                        EpgUrl = _activeProfile.EpgUrl
-                    },
+                Profiles = GetPlaylistProfiles().Select(CreateSavedProfile).ToList(),
+                ActiveProfile = GetPlaylistProfiles().FirstOrDefault() is { } firstProfile ? CreateSavedProfile(firstProfile) : null,
                 Favorites = _favorites,
                 CachedChannels = _allChannels.ToList(),
                 CachedMovies = _allMovies.ToList(),
@@ -7534,6 +7673,10 @@ public sealed class MainForm : Form
                 if (ReferenceEquals(b, _playPauseButton))
                 {
                     ConfigurePlaybackIconButton();
+                }
+                else if (ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton) || ReferenceEquals(b, _recordButton))
+                {
+                    ConfigurePlaybackControlButton(b);
                 }
                 else if (ReferenceEquals(b, _clearSearchButton))
                 {
@@ -7660,7 +7803,17 @@ public sealed class MainForm : Form
         }
     }
 
-    private sealed class PlaylistProfile(string name, PlaylistSourceType sourceType, string serverUrl, string username, string password, string m3uUrl, string epgUrl)
+    private sealed class PlaylistProfile(
+        string name,
+        PlaylistSourceType sourceType,
+        string serverUrl,
+        string username,
+        string password,
+        string m3uUrl,
+        IReadOnlyList<string> epgUrls,
+        bool includeChannels,
+        bool includeMovies,
+        bool includeSeries)
     {
         public string Name { get; } = name;
         public PlaylistSourceType SourceType { get; } = sourceType;
@@ -7668,7 +7821,17 @@ public sealed class MainForm : Form
         public string Username { get; } = username;
         public string Password { get; } = password;
         public string M3uUrl { get; } = m3uUrl;
-        public string EpgUrl { get; } = epgUrl;
+        public IReadOnlyList<string> EpgUrls { get; } = epgUrls
+            .Select(x => x.Trim())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        public bool IncludeChannels { get; } = includeChannels;
+        public bool IncludeMovies { get; } = includeMovies;
+        public bool IncludeSeries { get; } = includeSeries;
+        public string SourceKey { get; } = $"{sourceType}|{serverUrl}|{username}|{m3uUrl}";
+
+        public override string ToString() => Name;
     }
 
 
@@ -7722,6 +7885,7 @@ public sealed class MainForm : Form
         public List<string>? HiddenMovieCategories { get; set; }
         public List<string>? HiddenSeriesCategories { get; set; }
         public SavedProfile? ActiveProfile { get; set; }
+        public List<SavedProfile>? Profiles { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
         public List<PlaylistItem>? CachedChannels { get; set; }
         public List<PlaylistItem>? CachedMovies { get; set; }
@@ -7742,6 +7906,10 @@ public sealed class MainForm : Form
         public string? Password { get; set; }
         public string? M3uUrl { get; set; }
         public string? EpgUrl { get; set; }
+        public List<string>? EpgUrls { get; set; }
+        public bool? IncludeChannels { get; set; }
+        public bool? IncludeMovies { get; set; }
+        public bool? IncludeSeries { get; set; }
     }
 
     private sealed class EpgEntry(DateTime startUtc, DateTime endUtc, string title)
@@ -7857,10 +8025,15 @@ public sealed class MainForm : Form
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
         private readonly TextBox _m3u = new();
+        private readonly TextBox _epgUrls = new();
+        private readonly CheckBox _includeChannels = new() { Text = "Kanaler", Checked = true, AutoSize = true };
+        private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true };
+        private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true };
         private readonly Label _serverLabel = new();
         private readonly Label _userLabel = new();
         private readonly Label _passLabel = new();
         private readonly Label _m3uLabel = new();
+        private readonly Label _epgUrlsLabel = new();
 
         public string ListName => _name.Text.Trim();
         public PlaylistSourceType SourceType => _sourceType.SelectedIndex == 1 ? PlaylistSourceType.M3U : PlaylistSourceType.Xtream;
@@ -7868,18 +8041,22 @@ public sealed class MainForm : Form
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
         public string M3uUrl => _m3u.Text.Trim();
+        public IReadOnlyList<string> EpgUrls => _epgUrls.Lines.Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        public bool IncludeChannels => _includeChannels.Checked;
+        public bool IncludeMovies => _includeMovies.Checked;
+        public bool IncludeSeries => _includeSeries.Checked;
 
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
         {
             Text = "Playliste";
             Width = 560;
-            Height = 380;
+            Height = 480;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8, Padding = new Padding(10) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 10, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -7888,7 +8065,9 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
             grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
@@ -7899,35 +8078,56 @@ public sealed class MainForm : Form
             _sourceType.Items.Add("M3U link");
             _sourceType.SelectedIndex = 0;
             grid.Controls.Add(_sourceType, 1, 1);
+            grid.Controls.Add(new Label { Text = "Indhold", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
+            var contentPanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Margin = Padding.Empty,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+            contentPanel.Controls.Add(_includeChannels);
+            contentPanel.Controls.Add(_includeMovies);
+            contentPanel.Controls.Add(_includeSeries);
+            grid.Controls.Add(contentPanel, 1, 2);
             _serverLabel.Text = "Server URL";
             _serverLabel.Dock = DockStyle.Fill;
             _serverLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_serverLabel, 0, 2);
-            grid.Controls.Add(_server, 1, 1);
-            grid.SetRow(_server, 2);
+            grid.Controls.Add(_serverLabel, 0, 3);
+            grid.Controls.Add(_server, 1, 3);
             _userLabel.Text = "Username";
             _userLabel.Dock = DockStyle.Fill;
             _userLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_userLabel, 0, 3);
-            grid.Controls.Add(_user, 1, 3);
+            grid.Controls.Add(_userLabel, 0, 4);
+            grid.Controls.Add(_user, 1, 4);
             _passLabel.Text = "Password";
             _passLabel.Dock = DockStyle.Fill;
             _passLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_passLabel, 0, 4);
+            grid.Controls.Add(_passLabel, 0, 5);
             _pass.UseSystemPasswordChar = true;
-            grid.Controls.Add(_pass, 1, 4);
+            grid.Controls.Add(_pass, 1, 5);
             _m3uLabel.Text = "M3U URL";
             _m3uLabel.Dock = DockStyle.Fill;
             _m3uLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_m3uLabel, 0, 5);
-            grid.Controls.Add(_m3u, 1, 5);
+            grid.Controls.Add(_m3uLabel, 0, 6);
+            grid.Controls.Add(_m3u, 1, 6);
+
+            _epgUrlsLabel.Text = "EPG-links";
+            _epgUrlsLabel.Dock = DockStyle.Fill;
+            _epgUrlsLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_epgUrlsLabel, 0, 7);
+            _epgUrls.Multiline = true;
+            _epgUrls.ScrollBars = ScrollBars.Vertical;
+            _epgUrls.Dock = DockStyle.Fill;
+            grid.Controls.Add(_epgUrls, 1, 7);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
             var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
-            grid.Controls.Add(buttons, 1, 6);
+            grid.Controls.Add(buttons, 1, 8);
 
             var expiryText = playlistExpiry.HasValue
                 ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
@@ -7938,11 +8138,19 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            grid.Controls.Add(expiryLabel, 1, 7);
+            grid.Controls.Add(expiryLabel, 1, 9);
 
             Controls.Add(grid);
             AcceptButton = ok;
             CancelButton = cancel;
+            FormClosing += (_, e) =>
+            {
+                if (DialogResult == DialogResult.OK && !IncludeChannels && !IncludeMovies && !IncludeSeries)
+                {
+                    MessageBox.Show("Vælg mindst én indholdstype: Kanaler, Film eller Serier.", "Playliste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    e.Cancel = true;
+                }
+            };
             _sourceType.SelectedIndexChanged += (_, _) => UpdateSourceFields();
 
             if (existing is not null)
@@ -7953,6 +8161,10 @@ public sealed class MainForm : Form
                 _user.Text = existing.Username;
                 _pass.Text = existing.Password;
                 _m3u.Text = existing.M3uUrl;
+                _epgUrls.Lines = existing.EpgUrls.ToArray();
+                _includeChannels.Checked = existing.IncludeChannels;
+                _includeMovies.Checked = existing.IncludeMovies;
+                _includeSeries.Checked = existing.IncludeSeries;
             }
 
             UpdateSourceFields();
