@@ -4252,19 +4252,84 @@ public sealed class MainForm : Form
         if (!string.IsNullOrWhiteSpace(original?.Name))
         {
             yield return original.Name;
+            foreach (var candidate in GetDerivedEpgChannelCandidates(original.Name))
+            {
+                yield return candidate;
+            }
         }
         if (!string.IsNullOrWhiteSpace(original?.OriginalName))
         {
             yield return original.OriginalName!;
+            foreach (var candidate in GetDerivedEpgChannelCandidates(original.OriginalName))
+            {
+                yield return candidate;
+            }
         }
         if (!string.IsNullOrWhiteSpace(item.Name))
         {
             yield return item.Name;
+            foreach (var candidate in GetDerivedEpgChannelCandidates(item.Name))
+            {
+                yield return candidate;
+            }
         }
         if (!string.IsNullOrWhiteSpace(item.OriginalName))
         {
             yield return item.OriginalName!;
+            foreach (var candidate in GetDerivedEpgChannelCandidates(item.OriginalName))
+            {
+                yield return candidate;
+            }
         }
+    }
+
+    private static IEnumerable<string> GetDerivedEpgChannelCandidates(string? name)
+    {
+        var cleaned = CleanChannelNameForEpgLookup(name);
+        if (string.IsNullOrWhiteSpace(cleaned))
+        {
+            yield break;
+        }
+
+        yield return cleaned;
+        var normalized = NormalizeEpgLookupKey(cleaned);
+        if (normalized == "TV2")
+        {
+            yield return "tv2ude.dk";
+            yield return "tv2.dk";
+            yield return "TV 2";
+        }
+    }
+
+    private static string CleanChannelNameForEpgLookup(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = name.Trim();
+        var colonIndex = cleaned.IndexOf(':');
+        if (colonIndex >= 0 && colonIndex <= 5 && colonIndex + 1 < cleaned.Length)
+        {
+            cleaned = cleaned[(colonIndex + 1)..].Trim();
+        }
+
+        cleaned = cleaned
+            .Replace("|", " ", StringComparison.Ordinal)
+            .Replace("_", " ", StringComparison.Ordinal)
+            .Replace("-", " ", StringComparison.Ordinal);
+        var parts = cleaned
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(part => !IsIgnoredEpgChannelNameToken(part))
+            .ToList();
+        return string.Join(' ', parts);
+    }
+
+    private static bool IsIgnoredEpgChannelNameToken(string token)
+    {
+        var normalized = NormalizeEpgLookupKey(token);
+        return normalized is "HD" or "FHD" or "UHD" or "SD" or "4K" or "H265" or "HEVC";
     }
 
     private string? ResolveKnownEpgChannelId(string candidate)
