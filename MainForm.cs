@@ -1468,7 +1468,7 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
         _recordButtonIndicatorLabel.Visible = false;
 
-        _playPauseButton.Text = "Play";
+        _playPauseButton.Text = "Afspil";
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
@@ -6024,7 +6024,7 @@ public sealed class MainForm : Form
 
     private void UpdatePlayPauseButtonText()
     {
-        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Play";
+        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
     }
 
     private static void SetTrackBarValueFromMousePosition(TrackBar slider, int mouseX)
