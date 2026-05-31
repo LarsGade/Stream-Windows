@@ -7415,7 +7415,7 @@ public sealed class MainForm : Form
             ApplyTabVisibility();
 
             _playlistProfiles.Clear();
-            if (state.Profiles is { Count: > 0 }
+            if (state.Profiles is { Count: > 0 })
             {
                 foreach (var profile in state.Profiles)
                 {
