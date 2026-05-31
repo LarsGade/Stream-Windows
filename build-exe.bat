@@ -5,7 +5,7 @@ set "PROJECT=IPTVPlayer.csproj"
 set "SCRIPT_DIR=%~dp0"
 set "PROJECT_PATH=%SCRIPT_DIR%%PROJECT%"
 set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
-set "EXE_PATH=%OUT_DIR%\IPTVPlayer.exe"
+set "EXE_PATH=%OUT_DIR%\STREAM.exe"
 set "LOG_PATH=%SCRIPT_DIR%build.log"
 
 pushd "%SCRIPT_DIR%"

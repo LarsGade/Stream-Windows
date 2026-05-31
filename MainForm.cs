@@ -340,7 +340,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "IPTV Player";
+        Text = "STREAM";
         ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
@@ -358,7 +358,7 @@ public sealed class MainForm : Form
             "appstate.json");
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "IPTV Optagelser");
+            "STREAM Optagelser");
 
         BuildLayout();
         LoadState();
@@ -629,7 +629,7 @@ public sealed class MainForm : Form
             var title = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "IPTV Player",
+                Text = "STREAM",
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
                 ForeColor = Color.White,

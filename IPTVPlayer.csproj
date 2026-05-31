@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>IPTVPlayer</AssemblyName>
+    <AssemblyName>STREAM</AssemblyName>
     <RootNamespace>IPTVPlayer</RootNamespace>
 
     <!-- Reliable publish defaults for LibVLC (folder publish, not single-file) -->
