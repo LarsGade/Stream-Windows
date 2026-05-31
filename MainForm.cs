@@ -57,6 +57,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
+    private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
+    private readonly ToolStripMenuItem _expiryNotificationButton = new("3,2,1 dag(e) inden udløb");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
@@ -275,6 +277,7 @@ public sealed class MainForm : Form
     private int _statusResetToken;
     private string _recordingsFolderPath;
     private bool _showStartupSplash = true;
+    private bool _showExpiryNotifications = true;
     private string? _startupSplashImagePath;
     private bool _startupFlowCompleted;
     private PlaylistItem? _selectedFavoriteTimelineItem;
@@ -855,6 +858,13 @@ public sealed class MainForm : Form
             }
         };
         _recordingFolderButton.Click += (_, _) => ChooseRecordingFolder();
+        _expiryNotificationButton.CheckOnClick = true;
+        _expiryNotificationButton.Checked = _showExpiryNotifications;
+        _expiryNotificationButton.CheckedChanged += (_, _) =>
+        {
+            _showExpiryNotifications = _expiryNotificationButton.Checked;
+            SaveState();
+        };
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _showCurrentProgramInFavoritesButton.CheckOnClick = true;
@@ -951,6 +961,8 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
+        _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
+        _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -2629,6 +2641,11 @@ public sealed class MainForm : Form
     }
     private async Task CheckAndShowExpiryWarningsAsync()
     {
+        if (!_showExpiryNotifications)
+        {
+            return;
+        }
+
         foreach (var profile in GetPlaylistProfiles().Where(x => x.SourceType == PlaylistSourceType.Xtream))
         {
             try
@@ -2649,7 +2666,7 @@ public sealed class MainForm : Form
     private void ShowSubscriptionExpiryPopup(DateTimeOffset expiryDate)
     {
         var daysLeft = (int)Math.Ceiling((expiryDate.ToLocalTime().Date - DateTime.Now.Date).TotalDays);
-        if (daysLeft < 0 || daysLeft > 7)
+        if (daysLeft < 0 || daysLeft > 3)
         {
             return;
         }
@@ -2822,6 +2839,7 @@ public sealed class MainForm : Form
 
     private async Task RefreshEpgAsync()
     {
+        _statusLabel.Text = "EPG opdateres";
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
         _epgEntriesByChannel.Clear();
@@ -2831,7 +2849,7 @@ public sealed class MainForm : Form
         await RefreshFavoritesGridAsync();
         UpdateEpgHeader();
         SaveState();
-        ShowTemporaryStatus("EPG opdateret.", 5000);
+        ShowTemporaryStatus("EPG er opdateret", 5000);
     }
 
     private void UpdateEpgHeader()
@@ -7807,6 +7825,7 @@ public sealed class MainForm : Form
             }
             _refreshPlaylistOnStartupButton.Checked = state.RefreshPlaylistOnStartup ?? state.RefreshPlaylistEvery24Hours;
             _refreshEpgOnStartupButton.Checked = state.RefreshEpgOnStartup;
+            _showExpiryNotifications = state.ShowExpiryNotifications;
             UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
             UpdateRecordingFolderMenuText();
@@ -7818,6 +7837,7 @@ public sealed class MainForm : Form
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
+            _expiryNotificationButton.Checked = _showExpiryNotifications;
             ApplyTabVisibility();
 
             _playlistProfiles.Clear();
@@ -7990,6 +8010,7 @@ public sealed class MainForm : Form
                 RefreshPlaylistOnStartup = _refreshPlaylistOnStartupButton.Checked,
                 RefreshPlaylistEvery24Hours = _refreshPlaylistOnStartupButton.Checked,
                 RefreshEpgOnStartup = _refreshEpgOnStartupButton.Checked,
+                ShowExpiryNotifications = _showExpiryNotifications,
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
                 StartupSplashImagePath = _startupSplashImagePath,
@@ -8298,6 +8319,7 @@ public sealed class MainForm : Form
         public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
         public bool RefreshEpgOnStartup { get; set; } = true;
+        public bool ShowExpiryNotifications { get; set; } = true;
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public string? StartupSplashImagePath { get; set; }
