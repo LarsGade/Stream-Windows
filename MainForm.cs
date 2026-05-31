@@ -5011,12 +5011,12 @@ public sealed class MainForm : Form
         {
             if (child is Button button)
             {
-                button.BackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+                button.BackColor = GetFavoritePlayButtonBackColor();
                 button.ForeColor = Color.White;
                 button.Visible = selected;
-                button.FlatAppearance.BorderColor = _darkMode ? DarkText : LightFavoriteAccent;
-                button.FlatAppearance.MouseOverBackColor = DarkFavoriteAccentHover;
-                button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+                button.FlatAppearance.BorderColor = GetFavoritePlayButtonBorderColor();
+                button.FlatAppearance.MouseOverBackColor = GetFavoritePlayButtonHoverColor();
+                button.FlatAppearance.MouseDownBackColor = GetFavoritePlayButtonBackColor();
                 continue;
             }
 
@@ -5026,6 +5026,12 @@ public sealed class MainForm : Form
     }
 
     private Color GetFavoriteSelectionBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
+
+    private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+
+    private Color GetFavoritePlayButtonHoverColor() => DarkFavoriteAccentHover;
+
+    private Color GetFavoritePlayButtonBorderColor() => _darkMode ? DarkText : LightFavoriteAccent;
 
     private static bool IsSameFavoriteTimelineItem(PlaylistItem? left, PlaylistItem? right)
     {
@@ -5325,9 +5331,9 @@ public sealed class MainForm : Form
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds, bool hovered)
     {
         var fill = hovered
-            ? DarkFavoriteAccentHover
-            : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
-        var border = _darkMode ? DarkText : LightFavoriteAccent;
+            ? GetFavoritePlayButtonHoverColor()
+            : GetFavoritePlayButtonBackColor();
+        var border = GetFavoritePlayButtonBorderColor();
         var text = _darkMode ? Color.White : SystemColors.ControlText;
 
         using var fillBrush = new SolidBrush(fill);
