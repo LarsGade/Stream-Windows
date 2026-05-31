@@ -42,7 +42,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshEpgMenu = new("EPG");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh EPG nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
-    private readonly ToolStripMenuItem _epgLinkButton = new("EPG-link");
+    private readonly ToolStripMenuItem _epgLinkButton = new("Tilføj EPG");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
@@ -314,7 +314,7 @@ public sealed class MainForm : Form
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "▶";
     private const string PauseIconText = "⏸";
-    private static readonly Size PlaybackIconButtonSize = new(72, 32);
+    private static readonly Size PlaybackIconButtonSize = new(76, 34);
 
     private enum BrowserMode
     {
@@ -769,11 +769,11 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupButton.CheckOnClick = true;
         _refreshEpgOnStartupButton.Checked = true;
         _epgLinkButton.Click += async (_, _) => await EditEpgLinkAsync();
+        _refreshEpgMenu.DropDownItems.Add(_epgLinkButton);
+        _refreshEpgMenu.DropDownItems.Add(new ToolStripSeparator());
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_enableEpgButton);
-        _refreshEpgMenu.DropDownItems.Add(new ToolStripSeparator());
-        _refreshEpgMenu.DropDownItems.Add(_epgLinkButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
@@ -1562,7 +1562,7 @@ public sealed class MainForm : Form
         _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
 
         _castButton.Text = "Cast";
-        _castButton.AutoSize = true;
+        ConfigureCastButton();
         _castButton.AccessibleName = "Cast";
         _castButton.Click += (_, _) => ShowCastMenu();
 
@@ -2685,11 +2685,11 @@ public sealed class MainForm : Form
     {
         if (!HasAnyPlaylist())
         {
-            MessageBox.Show("Vælg eller opret en playliste først.", "EPG-link", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("Vælg eller opret en playliste først.", "Tilføj EPG", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        var input = PromptForMultilineText("EPG-links", "EPG-link(s) - én pr. linje:", string.Join(Environment.NewLine, _epgUrls));
+        var input = PromptForMultilineText("Tilføj EPG", "EPG-link(s) - én pr. linje:", string.Join(Environment.NewLine, _epgUrls));
         if (input is null)
         {
             return;
@@ -6280,6 +6280,20 @@ public sealed class MainForm : Form
         _playPauseButton.AutoEllipsis = false;
     }
 
+    private void ConfigureCastButton()
+    {
+        _castButton.AutoSize = false;
+        var preferred = _castButton.GetPreferredSize(Size.Empty);
+        var width = string.Equals(_castButton.Text, "Cast", StringComparison.Ordinal)
+            ? PlaybackIconButtonSize.Width
+            : Math.Max(PlaybackIconButtonSize.Width, preferred.Width);
+        _castButton.Size = new Size(width, PlaybackIconButtonSize.Height);
+        _castButton.MinimumSize = PlaybackIconButtonSize;
+        _castButton.MaximumSize = Size.Empty;
+        _castButton.TextAlign = ContentAlignment.MiddleCenter;
+        _castButton.AutoEllipsis = false;
+    }
+
     private void UpdatePlayPauseButtonText()
     {
         _playPauseButton.Text = _mediaPlayer.IsPlaying ? PauseIconText : PlayIconText;
@@ -6399,6 +6413,7 @@ public sealed class MainForm : Form
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
                     _castButton.Text = "Stop cast";
+                    ConfigureCastButton();
                     _castButton.AccessibleName = "Stop cast";
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
@@ -6426,6 +6441,7 @@ public sealed class MainForm : Form
 
         _activeRendererName = null;
         _castButton.Text = "Cast";
+        ConfigureCastButton();
         _castButton.AccessibleName = "Cast";
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
@@ -7726,6 +7742,10 @@ public sealed class MainForm : Form
                 {
                     ConfigurePlaybackIconButton();
                 }
+                else if (ReferenceEquals(b, _castButton))
+                {
+                    ConfigureCastButton();
+                }
                 else if (ReferenceEquals(b, _clearSearchButton))
                 {
                     b.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
@@ -7748,7 +7768,7 @@ public sealed class MainForm : Form
                     b.AutoEllipsis = false;
                 }
 
-                if (!ReferenceEquals(b, _playPauseButton))
+                if (!ReferenceEquals(b, _playPauseButton) && !ReferenceEquals(b, _castButton))
                 {
                     CenterButtonText(b);
                 }
@@ -8114,8 +8134,7 @@ public sealed class MainForm : Form
             _serverLabel.Dock = DockStyle.Fill;
             _serverLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_serverLabel, 0, 2);
-            grid.Controls.Add(_server, 1, 1);
-            grid.SetRow(_server, 2);
+            grid.Controls.Add(_server, 1, 2);
             _userLabel.Text = "Username";
             _userLabel.Dock = DockStyle.Fill;
             _userLabel.TextAlign = ContentAlignment.MiddleLeft;
