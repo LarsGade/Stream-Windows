@@ -312,6 +312,7 @@ public sealed class MainForm : Form
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "▶";
     private const string PauseIconText = "⏸";
+    private static readonly Size PlaybackIconButtonSize = new(40, 32);
 
     private enum BrowserMode
     {
@@ -1552,6 +1553,7 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Visible = false;
 
         _playPauseButton.Text = PlayIconText;
+        ConfigurePlaybackIconButton();
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
@@ -1562,7 +1564,6 @@ public sealed class MainForm : Form
         _castButton.AccessibleName = "Cast";
         _castButton.Click += (_, _) => ShowCastMenu();
 
-        _playPauseButton.AutoSize = true;
         _playPauseButton.AccessibleName = "Afspil";
         _fullscreenButton.AutoSize = true;
         _volumeSlider.Width = 140;
@@ -6127,6 +6128,19 @@ public sealed class MainForm : Form
         UpdatePlayPauseButtonText();
     }
 
+    private void ConfigurePlaybackIconButton()
+    {
+        _playPauseButton.AutoSize = false;
+        _playPauseButton.Size = PlaybackIconButtonSize;
+        _playPauseButton.MinimumSize = PlaybackIconButtonSize;
+        _playPauseButton.MaximumSize = PlaybackIconButtonSize;
+        _playPauseButton.Padding = Padding.Empty;
+        _playPauseButton.TextAlign = ContentAlignment.MiddleCenter;
+        _playPauseButton.ImageAlign = ContentAlignment.MiddleCenter;
+        _playPauseButton.TextImageRelation = TextImageRelation.Overlay;
+        _playPauseButton.AutoEllipsis = false;
+    }
+
     private void UpdatePlayPauseButtonText()
     {
         _playPauseButton.Text = _mediaPlayer.IsPlaying ? PauseIconText : PlayIconText;
@@ -7517,7 +7531,11 @@ public sealed class MainForm : Form
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = false;
-                if (ReferenceEquals(b, _clearSearchButton))
+                if (ReferenceEquals(b, _playPauseButton))
+                {
+                    ConfigurePlaybackIconButton();
+                }
+                else if (ReferenceEquals(b, _clearSearchButton))
                 {
                     b.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
                     b.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
@@ -7539,7 +7557,10 @@ public sealed class MainForm : Form
                     b.AutoEllipsis = false;
                 }
 
-                CenterButtonText(b);
+                if (!ReferenceEquals(b, _playPauseButton))
+                {
+                    CenterButtonText(b);
+                }
             }
             else if (c is TextBox textBox)
             {
