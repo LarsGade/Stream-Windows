@@ -26,9 +26,6 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool DestroyIcon(IntPtr hIcon);
-
     private enum PlaylistSourceType
     {
         Xtream,
@@ -264,7 +261,7 @@ public sealed class MainForm : Form
     private string? _userDisplayName;
     private string? _profileImagePngBase64;
     private Image? _profileMenuImage;
-    private string? _appIconPngBase64;
+    private string? _appIconIcoBase64;
     private Icon? _appIcon;
     private string? _activeRendererName;
     private int _statusMessageToken;
@@ -6547,8 +6544,8 @@ public sealed class MainForm : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Alle filer (*.*)|*.*",
-            Title = "Vælg app-ikon",
+            Filter = "Ikonfiler|*.ico",
+            Title = "Vælg app-ikon (.ico)",
             CheckFileExists = true,
             Multiselect = false
         };
@@ -6560,25 +6557,24 @@ public sealed class MainForm : Form
 
         try
         {
-            using var source = LoadBitmapCopy(dialog.FileName);
-            using var iconImage = CreateSquareIconImage(source, 256);
-            using var stream = new MemoryStream();
-            iconImage.Save(stream, ImageFormat.Png);
-            _appIconPngBase64 = Convert.ToBase64String(stream.ToArray());
+            var iconBytes = File.ReadAllBytes(dialog.FileName);
+            using var stream = new MemoryStream(iconBytes);
+            using var _ = new Icon(stream);
+            _appIconIcoBase64 = Convert.ToBase64String(iconBytes);
             ApplyAppIcon();
             SaveState();
             _statusLabel.Text = "App-ikon gemt.";
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"App-ikonet kunne ikke indlæses.\n\n{ex.Message}", "App-ikon", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"App-ikonet kunne ikke indlæses. Vælg en gyldig .ico-fil.\n\n{ex.Message}", "App-ikon", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
     private void ApplyAppIcon()
     {
         DisposeAppIcon();
-        var bytes = TryDecodeBase64(_appIconPngBase64);
+        var bytes = TryDecodeBase64(_appIconIcoBase64);
         if (bytes is null || bytes.Length == 0)
         {
             ShowIcon = false;
@@ -6588,46 +6584,14 @@ public sealed class MainForm : Form
         try
         {
             using var stream = new MemoryStream(bytes);
-            using var image = Image.FromStream(stream);
-            _appIcon = CreateIconFromImage(image, 32);
+            _appIcon = new Icon(stream);
             Icon = _appIcon;
             ShowIcon = true;
         }
         catch
         {
-            _appIconPngBase64 = null;
+            _appIconIcoBase64 = null;
             ShowIcon = false;
-        }
-    }
-
-    private static Bitmap CreateSquareIconImage(Image source, int size)
-    {
-        var output = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-        using var graphics = Graphics.FromImage(output);
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        graphics.Clear(Color.Transparent);
-
-        var scale = Math.Max(size / (float)source.Width, size / (float)source.Height);
-        var drawWidth = source.Width * scale;
-        var drawHeight = source.Height * scale;
-        var dest = new RectangleF((size - drawWidth) / 2f, (size - drawHeight) / 2f, drawWidth, drawHeight);
-        graphics.DrawImage(source, dest);
-        return output;
-    }
-
-    private static Icon CreateIconFromImage(Image source, int size)
-    {
-        using var bitmap = CreateSquareIconImage(source, size);
-        var hIcon = bitmap.GetHicon();
-        try
-        {
-            using var icon = Icon.FromHandle(hIcon);
-            return (Icon)icon.Clone();
-        }
-        finally
-        {
-            _ = DestroyIcon(hIcon);
         }
     }
 
@@ -7471,7 +7435,7 @@ public sealed class MainForm : Form
             _startupSplashImagePath = state.StartupSplashImagePath;
             _userDisplayName = state.UserDisplayName;
             _profileImagePngBase64 = state.ProfileImagePngBase64;
-            _appIconPngBase64 = state.AppIconPngBase64;
+            _appIconIcoBase64 = state.AppIconIcoBase64;
             UpdateProfileMenuButton();
             ApplyAppIcon();
             UpdateStartupSplashModeChecks();
@@ -7639,7 +7603,7 @@ public sealed class MainForm : Form
                 StartupSplashImagePath = _startupSplashImagePath,
                 UserDisplayName = _userDisplayName,
                 ProfileImagePngBase64 = _profileImagePngBase64,
-                AppIconPngBase64 = _appIconPngBase64,
+                AppIconIcoBase64 = _appIconIcoBase64,
                 HiddenCategoryIds = _hiddenCategoryIds.ToList(),
                 HiddenMovieCategories = _hiddenMovieCategories.ToList(),
                 HiddenSeriesCategories = _hiddenSeriesCategories.ToList(),
@@ -7926,7 +7890,7 @@ public sealed class MainForm : Form
         public string? StartupSplashImagePath { get; set; }
         public string? UserDisplayName { get; set; }
         public string? ProfileImagePngBase64 { get; set; }
-        public string? AppIconPngBase64 { get; set; }
+        public string? AppIconIcoBase64 { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
         public List<string>? HiddenMovieCategories { get; set; }
         public List<string>? HiddenSeriesCategories { get; set; }
