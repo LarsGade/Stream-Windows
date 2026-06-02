@@ -7685,8 +7685,8 @@ public sealed class MainForm : Form
         _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
-            ? new DarkMenuRenderer()
-            : new ToolStripProfessionalRenderer();
+            ? new AppMenuRenderer(_settingsMenu, darkMode: true)
+            : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
 
@@ -8449,15 +8449,37 @@ public sealed class MainForm : Form
         public override Color ImageMarginGradientEnd => DarkPanel;
     }
 
-    private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+    private sealed class AppMenuRenderer : ToolStripProfessionalRenderer
     {
-        public DarkMenuRenderer() : base(new DarkColorTable())
+        private readonly ToolStripItem _plainTopLevelItem;
+        private readonly bool _darkMode;
+
+        public AppMenuRenderer(ToolStripItem plainTopLevelItem, bool darkMode)
+            : base(darkMode ? new DarkColorTable() : new ProfessionalColorTable())
         {
+            _plainTopLevelItem = plainTopLevelItem;
+            _darkMode = darkMode;
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (ReferenceEquals(e.Item, _plainTopLevelItem) && e.Item.Owner is MenuStrip)
+            {
+                using var brush = new SolidBrush(e.ToolStrip.BackColor);
+                e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+                return;
+            }
+
+            base.OnRenderMenuItemBackground(e);
         }
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            e.ArrowColor = DarkText;
+            if (_darkMode)
+            {
+                e.ArrowColor = DarkText;
+            }
+
             base.OnRenderArrow(e);
         }
     }
