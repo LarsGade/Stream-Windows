@@ -7682,7 +7682,7 @@ public sealed class MainForm : Form
         _searchLabel.BackColor = back;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BringToFront();
-        _menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
+        _menu.BackColor = back;
         _menu.ForeColor = fore;
         _menu.Renderer = _darkMode
             ? new AppMenuRenderer(_settingsMenu, darkMode: true)
@@ -8461,11 +8461,26 @@ public sealed class MainForm : Form
             _darkMode = darkMode;
         }
 
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            if (e.ToolStrip is MenuStrip)
+            {
+                return;
+            }
+
+            base.OnRenderToolStripBorder(e);
+        }
+
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
             if (ReferenceEquals(e.Item, _plainTopLevelItem) && e.Item.Owner is MenuStrip)
             {
-                using var brush = new SolidBrush(e.ToolStrip.BackColor);
+                var isHighlighted = e.Item.Selected || (e.Item is ToolStripMenuItem menuItem && menuItem.Pressed);
+                var backgroundColor = isHighlighted
+                    ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
+                    : e.ToolStrip.BackColor;
+
+                using var brush = new SolidBrush(backgroundColor);
                 e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
                 return;
             }
