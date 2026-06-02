@@ -50,13 +50,13 @@ Scriptet gør nu følgende:
 1. Finder projektmappen automatisk
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
-4. Verificerer at `dist/win-x64/STREAMY.exe` findes
+4. Verificerer at `dist/win-x64/STREAM.exe` findes
 5. Gemmer build-output i `build.log`
 
 Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
 
 Output:
 
-`dist/win-x64/STREAMY.exe`
+`dist/win-x64/STREAM.exe`
 
-> Kør `STREAMY.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.
+> Kør `STREAM.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.

@@ -365,7 +365,7 @@ public sealed class MainForm : Form
             "appstate.json");
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "STREAMY Optagelser");
+            "STREAM Optagelser");
 
         BuildLayout();
         LoadState();
