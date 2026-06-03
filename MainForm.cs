@@ -66,6 +66,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
+    private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
@@ -196,6 +197,9 @@ public sealed class MainForm : Form
     private readonly Dictionary<int, string> _favoriteEpgOverrides = [];
     private readonly Dictionary<string, FavoriteChannelImage> _favoriteChannelImages = [];
     private readonly Dictionary<string, Image> _favoriteChannelImageCache = [];
+    private readonly Dictionary<string, Image> _playlistChannelLogoCache = [];
+    private readonly HashSet<string> _playlistChannelLogoLoadsInProgress = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _playlistChannelLogoLock = new();
     private readonly Dictionary<string, string> _favoriteCurrentProgramTitleCache = [];
     private bool _epgLoadedFromUrl;
 
@@ -230,6 +234,7 @@ public sealed class MainForm : Form
     private const int PageSize = 50;
     private bool _epgEnabled = true;
     private bool _showCurrentProgramInFavorites;
+    private bool _hideChannelLogos;
     private readonly Panel _favoritesSimpleHost = new();
     private readonly HiddenTabControl _favoritesSubTabs = new();
     private readonly TableLayoutPanel _tabHost = new();
@@ -916,6 +921,16 @@ public sealed class MainForm : Form
                 ApplyHideTabsMode();
             }
         };
+        _hideChannelLogosButton.CheckOnClick = true;
+        _hideChannelLogosButton.Checked = _hideChannelLogos;
+        _hideChannelLogosButton.CheckedChanged += (_, _) =>
+        {
+            _hideChannelLogos = _hideChannelLogosButton.Checked;
+            InvalidateListWidthCache(_favoritesSimpleList);
+            UpdateListHorizontalExtent(_favoritesSimpleList);
+            SaveState();
+            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        };
         _showChannelsTabButton.CheckOnClick = true;
         _showMoviesTabButton.CheckOnClick = true;
         _showSeriesTabButton.CheckOnClick = true;
@@ -997,6 +1012,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
+        _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _sportsEventSearchButton.Click += async (_, _) => await ShowSportsEventSearchDialogAsync();
@@ -2768,6 +2784,7 @@ public sealed class MainForm : Form
         string? pendingName = null;
         string? pendingTvgId = null;
         string? pendingGroupTitle = null;
+        string? pendingLogoUrl = null;
         while (await reader.ReadLineAsync() is { } rawLine)
         {
             var line = rawLine.Trim();
@@ -2781,6 +2798,7 @@ public sealed class MainForm : Form
                 pendingName = ParseExtinfDisplayName(line);
                 pendingTvgId = ParseExtinfAttribute(line, "tvg-id");
                 pendingGroupTitle = ParseExtinfAttribute(line, "group-title");
+                pendingLogoUrl = ParseExtinfAttribute(line, "tvg-logo");
                 continue;
             }
 
@@ -2795,9 +2813,11 @@ public sealed class MainForm : Form
                 name,
                 line,
                 itemType,
+                CreateStableM3uItemId(line, itemType),
                 EpgChannelId: pendingTvgId,
                 CategoryId: pendingGroupTitle,
-                CategoryName: pendingGroupTitle);
+                CategoryName: pendingGroupTitle,
+                LogoUrl: pendingLogoUrl);
             switch (itemType)
             {
                 case PlaylistItemType.Movie:
@@ -2813,9 +2833,26 @@ public sealed class MainForm : Form
             pendingName = null;
             pendingTvgId = null;
             pendingGroupTitle = null;
+            pendingLogoUrl = null;
         }
 
         return new M3uCatalog(channels, movies, series);
+    }
+
+    private static int CreateStableM3uItemId(string url, PlaylistItemType itemType)
+    {
+        unchecked
+        {
+            var hash = 2166136261u;
+            foreach (var ch in $"{itemType}:{url}".ToUpperInvariant())
+            {
+                hash ^= ch;
+                hash *= 16777619u;
+            }
+
+            var id = (int)(hash & 0x7FFFFFFF);
+            return id == 0 ? 1 : id;
+        }
     }
 
     private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name)
@@ -3690,7 +3727,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_favorites.Any(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId))
+        if (_favorites.Any(x => IsSamePlaylistItem(x, selected)))
         {
             return;
         }
@@ -3710,7 +3747,7 @@ public sealed class MainForm : Form
 
         if (IsFavorite(selected))
         {
-            _favorites.RemoveAll(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId);
+            _favorites.RemoveAll(x => IsSamePlaylistItem(x, selected));
         }
         else
         {
@@ -3723,12 +3760,30 @@ public sealed class MainForm : Form
 
     private bool IsFavorite(PlaylistItem item)
     {
-        return _favorites.Any(x => x.ItemType == item.ItemType && x.ItemId == item.ItemId);
+        return _favorites.Any(x => IsSamePlaylistItem(x, item));
     }
 
     private PlaylistItem CreateFavoriteFromSelection(PlaylistItem selected)
     {
         return selected with { OriginalName = GetOriginalFavoriteName(selected) };
+    }
+
+    private static bool IsSamePlaylistItem(PlaylistItem left, PlaylistItem right)
+    {
+        if (left.ItemType != right.ItemType)
+        {
+            return false;
+        }
+
+        var sameUrl = string.Equals(left.Url, right.Url, StringComparison.OrdinalIgnoreCase);
+        var sameSource = string.Equals(left.SourceKey, right.SourceKey, StringComparison.OrdinalIgnoreCase);
+        var missingSource = string.IsNullOrWhiteSpace(left.SourceKey) || string.IsNullOrWhiteSpace(right.SourceKey);
+        if (left.ItemId > 0 && right.ItemId > 0)
+        {
+            return left.ItemId == right.ItemId && (sameSource || sameUrl);
+        }
+
+        return sameUrl && (sameSource || missingSource);
     }
 
     private void ShowSelectedFavoriteOriginalName()
@@ -3772,7 +3827,7 @@ public sealed class MainForm : Form
             return null;
         }
 
-        return source.FirstOrDefault(x => x.ItemId == item.ItemId)
+        return source.FirstOrDefault(x => IsSamePlaylistItem(x, item))
             ?? source.FirstOrDefault(x => string.Equals(x.Url, item.Url, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -4015,35 +4070,107 @@ public sealed class MainForm : Form
 
     private Image? GetFavoriteChannelImage(PlaylistItem item)
     {
+        if (_hideChannelLogos)
+        {
+            return null;
+        }
+
         var key = GetFavoriteImageKey(item);
         if (_favoriteChannelImageCache.TryGetValue(key, out var cached))
         {
             return cached;
         }
 
-        if (!_favoriteChannelImages.TryGetValue(key, out var stored) || string.IsNullOrWhiteSpace(stored.ImagePngBase64))
+        if (_favoriteChannelImages.TryGetValue(key, out var stored) && !string.IsNullOrWhiteSpace(stored.ImagePngBase64))
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(stored.ImagePngBase64);
+                using var stream = new MemoryStream(bytes);
+                using var image = Image.FromStream(stream);
+                _favoriteChannelImageCache[key] = new Bitmap(image);
+                return _favoriteChannelImageCache[key];
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        var logoUrl = GetPlaylistChannelLogoUrl(item);
+        if (string.IsNullOrWhiteSpace(logoUrl))
         {
             return null;
         }
 
-        try
+        lock (_playlistChannelLogoLock)
         {
-            var bytes = Convert.FromBase64String(stored.ImagePngBase64);
-            using var stream = new MemoryStream(bytes);
-            var image = Image.FromStream(stream);
-            _favoriteChannelImageCache[key] = new Bitmap(image);
-            image.Dispose();
-            return _favoriteChannelImageCache[key];
+            if (_playlistChannelLogoCache.TryGetValue(logoUrl, out var playlistLogo))
+            {
+                return playlistLogo;
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        StartLoadingPlaylistChannelLogo(logoUrl);
+        return null;
     }
 
     private bool HasFavoriteChannelImage(PlaylistItem item)
     {
-        return _favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item));
+        return !_hideChannelLogos
+            && (_favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item))
+                || !string.IsNullOrWhiteSpace(GetPlaylistChannelLogoUrl(item)));
+    }
+
+    private string? GetPlaylistChannelLogoUrl(PlaylistItem item)
+    {
+        return FindOriginalPlaylistItem(item)?.LogoUrl ?? item.LogoUrl;
+    }
+
+    private void StartLoadingPlaylistChannelLogo(string logoUrl)
+    {
+        lock (_playlistChannelLogoLock)
+        {
+            if (_playlistChannelLogoCache.ContainsKey(logoUrl) || !_playlistChannelLogoLoadsInProgress.Add(logoUrl))
+            {
+                return;
+            }
+        }
+
+        _ = LoadPlaylistChannelLogoAsync(logoUrl);
+    }
+
+    private async Task LoadPlaylistChannelLogoAsync(string logoUrl)
+    {
+        try
+        {
+            var bytes = await SharedHttpClient.GetByteArrayAsync(logoUrl);
+            using var stream = new MemoryStream(bytes);
+            using var image = Image.FromStream(stream);
+            var bitmap = new Bitmap(image);
+            lock (_playlistChannelLogoLock)
+            {
+                _playlistChannelLogoCache[logoUrl] = bitmap;
+            }
+
+            BeginInvokeIfReady(() =>
+            {
+                InvalidateListWidthCache(_favoritesSimpleList);
+                UpdateListHorizontalExtent(_favoritesSimpleList);
+                _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            });
+        }
+        catch
+        {
+            // Ignore broken playlist logos; channels remain visible without images.
+        }
+        finally
+        {
+            lock (_playlistChannelLogoLock)
+            {
+                _playlistChannelLogoLoadsInProgress.Remove(logoUrl);
+            }
+        }
     }
 
     private void DrawFavoriteChannelImage(Graphics graphics, PlaylistItem item, Rectangle bounds)
@@ -4075,6 +4202,16 @@ public sealed class MainForm : Form
         }
 
         _favoriteChannelImageCache.Clear();
+        lock (_playlistChannelLogoLock)
+        {
+            foreach (var image in _playlistChannelLogoCache.Values)
+            {
+                image.Dispose();
+            }
+
+            _playlistChannelLogoCache.Clear();
+            _playlistChannelLogoLoadsInProgress.Clear();
+        }
     }
 
     private bool CanShowSelectedChannelEpg()
@@ -4626,7 +4763,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        var index = _favorites.FindIndex(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId && x.Name == selected.Name);
+        var index = _favorites.FindIndex(x => IsSamePlaylistItem(x, selected) && x.Name == selected.Name);
         if (index < 0)
         {
             return;
@@ -4649,7 +4786,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        var index = _favorites.FindIndex(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId && x.Name == selected.Name);
+        var index = _favorites.FindIndex(x => IsSamePlaylistItem(x, selected) && x.Name == selected.Name);
         if (index < 0)
         {
             return;
@@ -4692,7 +4829,7 @@ public sealed class MainForm : Form
 
     private int FindFavoriteIndex(PlaylistItem item)
     {
-        return _favorites.FindIndex(x => x.ItemType == item.ItemType && x.ItemId == item.ItemId && x.Name == item.Name);
+        return _favorites.FindIndex(x => IsSamePlaylistItem(x, item) && x.Name == item.Name);
     }
 
     private int GetFavoriteGlobalInsertionIndex(IReadOnlyList<PlaylistItem> scopedFavorites, int scopedInsertIndex)
@@ -4746,7 +4883,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        var index = _favorites.FindIndex(x => x.ItemType == selected.ItemType && x.ItemId == selected.ItemId && x.Name == selected.Name);
+        var index = _favorites.FindIndex(x => IsSamePlaylistItem(x, selected) && x.Name == selected.Name);
         if (index < 0)
         {
             return;
@@ -7814,6 +7951,8 @@ public sealed class MainForm : Form
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
+            _hideChannelLogos = state.HideChannelLogos;
+            _hideChannelLogosButton.Checked = _hideChannelLogos;
             _sidebarHidden = state.SidebarHidden;
             _bufferSizePreset = state.BufferSizePreset;
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
@@ -8032,6 +8171,7 @@ public sealed class MainForm : Form
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
+                HideChannelLogos = _hideChannelLogos,
                 SidebarHidden = _sidebarHidden,
                 BufferSizePreset = _bufferSizePreset,
                 RefreshPlaylistOnStartup = _refreshPlaylistOnStartupButton.Checked,
@@ -8341,6 +8481,7 @@ public sealed class MainForm : Form
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
         public bool HideTabsShowFavoritesOnly { get; set; }
+        public bool HideChannelLogos { get; set; }
         public bool SidebarHidden { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
         public bool? RefreshPlaylistOnStartup { get; set; }
