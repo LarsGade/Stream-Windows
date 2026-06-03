@@ -1,4 +1,4 @@
-# STREAMY (Windows)
+# Streamy (Windows)
 
 Windows streaming-app med Xtream credentials og LibVLC.
 
@@ -50,13 +50,13 @@ Scriptet gør nu følgende:
 1. Finder projektmappen automatisk
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
-4. Verificerer at `dist/win-x64/STREAM.exe` findes
+4. Verificerer at `dist/win-x64/Streamy.exe` findes
 5. Gemmer build-output i `build.log`
 
 Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
 
 Output:
 
-`dist/win-x64/STREAM.exe`
+`dist/win-x64/Streamy.exe`
 
-> Kør `STREAM.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.
+> Kør `Streamy.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.

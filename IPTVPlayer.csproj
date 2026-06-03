@@ -5,8 +5,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>STREAM</AssemblyName>
+    <AssemblyName>Streamy</AssemblyName>
     <RootNamespace>IPTVPlayer</RootNamespace>
+    <Title>Streamy</Title>
+    <Product>Streamy</Product>
 
     <!-- Reliable publish defaults for LibVLC (folder publish, not single-file) -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

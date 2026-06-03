@@ -347,7 +347,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "STREAMY";
+        Text = "Streamy";
         ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
@@ -359,17 +359,44 @@ public sealed class MainForm : Form
         Core.Initialize();
         _libVlc = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVlc);
+        var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         _stateFilePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "IPTVPlayer",
+            appDataFolder,
+            "Streamy",
             "appstate.json");
+        MigrateLegacyStateFile(
+            Path.Combine(appDataFolder, "IPTVPlayer", "appstate.json"),
+            _stateFilePath);
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "STREAM Optagelser");
+            "Streamy Optagelser");
 
         BuildLayout();
         LoadState();
         ApplyTheme();
+    }
+
+    private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
+    {
+        if (File.Exists(stateFilePath) || !File.Exists(legacyStateFilePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var stateDirectory = Path.GetDirectoryName(stateFilePath);
+            if (!string.IsNullOrWhiteSpace(stateDirectory))
+            {
+                Directory.CreateDirectory(stateDirectory);
+            }
+
+            File.Copy(legacyStateFilePath, stateFilePath);
+        }
+        catch
+        {
+            // Keep startup working even if legacy settings cannot be migrated.
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -636,7 +663,7 @@ public sealed class MainForm : Form
             var title = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "STREAMY",
+                Text = "Streamy",
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
                 ForeColor = Color.White,
