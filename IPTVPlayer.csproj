@@ -21,4 +21,10 @@
     <PackageReference Include="LibVLCSharp.WinForms" Version="3.8.5" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
   </ItemGroup>
+
+  <Target Name="CreateLegacyStreamExecutableCopy" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe') And '$(AssemblyName)' != 'STREAM'">
+    <!-- Keep CI/deployment checks that still look for STREAM.exe working while Streamy.exe is the primary app executable. -->
+    <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)STREAM.exe" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>
