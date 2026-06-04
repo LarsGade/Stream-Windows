@@ -75,6 +75,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-logo");
+    private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -1056,6 +1057,9 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_startupSplashMenu);
         _settingsMenu.DropDownItems.Add(_appIconButton);
         _settingsMenu.DropDownItems.Add(_appLogoButton);
+        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
+        _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
 
@@ -9303,6 +9307,62 @@ public sealed class MainForm : Form
             profile.IncludeChannels ?? true,
             profile.IncludeMovies ?? true,
             profile.IncludeSeries ?? true);
+    }
+
+    private void ClearAppCacheAndRestart()
+    {
+        var result = MessageBox.Show(
+            "Vil du rydde appens cache og genstarte Streamy?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, EPG-data og hentede logoer indlæses igen efter genstart.",
+            "Ryd cache",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+        if (result != DialogResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            _mediaPlayer.Pause();
+            _mediaPlayer.Stop();
+            _mediaPlayer.SetRenderer(null);
+            _activeRendererName = null;
+            _playbackTimer.Stop();
+            _currentPlayingItem = null;
+            UpdatePlayPauseButtonText();
+            _progressSlider.Value = 0;
+        }
+        catch
+        {
+            // Cache-rydning må ikke blokeres af playback-state.
+        }
+
+        ClearRuntimeCache();
+        SaveState();
+        Application.Restart();
+    }
+
+    private void ClearRuntimeCache()
+    {
+        _allChannels.Clear();
+        _allMovies.Clear();
+        _allSeries.Clear();
+        _seriesProfileByUrl.Clear();
+        _seriesSeasonsCache.Clear();
+        _seriesEpisodesBySeason.Clear();
+        _listWidthCache.Clear();
+        _epgEntriesByChannel.Clear();
+        _epgChannelAliases.Clear();
+        _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
+        _epgLoadedFromUrl = false;
+        _selectedFavoriteTimelineItem = null;
+        ClearFavoriteChannelImageCache();
+        ClearAllPlaylistViews();
+        _favoritesGrid.Rows.Clear();
+        _favoritesSimpleList.Items.Clear();
+        _epgChannelRows.Controls.Clear();
+        _epgProgramRows.Controls.Clear();
     }
 
     private static SavedProfile CreateSavedProfile(PlaylistProfile profile)
