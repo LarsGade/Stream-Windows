@@ -243,6 +243,7 @@ public sealed class MainForm : Form
     private int _seriesSeasonsPageBeforeDrilldown;
     private const int PageSize = 50;
     private bool _epgEnabled = true;
+    private bool _suppressEpgToggleChanged;
     private bool _showCurrentProgramInFavorites;
     private bool _hideChannelLogos;
     private readonly Panel _favoritesSimpleHost = new();
@@ -986,16 +987,25 @@ public sealed class MainForm : Form
         _enableEpgButton.Checked = _epgEnabled;
         _enableEpgButton.CheckedChanged += async (_, _) =>
         {
-            _epgEnabled = _enableEpgButton.Checked;
-            SaveState();
-            UpdateFavoritesViewMode();
+            if (_suppressEpgToggleChanged)
+            {
+                return;
+            }
+
+            var previousEpgEnabled = _epgEnabled;
             try
             {
+                _epgEnabled = _enableEpgButton.Checked;
+                SaveState();
+                UpdateFavoritesViewMode();
                 await RefreshFavoritesGridAsync();
             }
-            catch (Exception ex)
+            catch
             {
-                MessageBox.Show($"EPG-visningen kunne ikke vises.\n\n{ex.Message}", "EPG-visning", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _epgEnabled = previousEpgEnabled;
+                SetEpgMenuCheckedSilently(_epgEnabled);
+                UpdateFavoritesViewMode();
+                ShowTemporaryStatus("EPG-visningen kunne ikke vises, så den almindelige favoritliste bruges.", 5000);
             }
         };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
@@ -3155,7 +3165,25 @@ public sealed class MainForm : Form
         _epgBackButton.Visible = !showSimpleFavorites;
         _epgForwardButton.Visible = !showSimpleFavorites;
         _epgWindowLabel.Text = showSimpleFavorites ? "Favoritter" : _epgWindowLabel.Text;
-        _enableEpgButton.Checked = _epgEnabled;
+        SetEpgMenuCheckedSilently(_epgEnabled);
+    }
+
+    private void SetEpgMenuCheckedSilently(bool isChecked)
+    {
+        if (_enableEpgButton.Checked == isChecked)
+        {
+            return;
+        }
+
+        _suppressEpgToggleChanged = true;
+        try
+        {
+            _enableEpgButton.Checked = isChecked;
+        }
+        finally
+        {
+            _suppressEpgToggleChanged = false;
+        }
     }
 
     private async Task HandleTabChangedAsync()
@@ -4529,126 +4557,90 @@ public sealed class MainForm : Form
 
         void ShowAllChannelsSchedule()
         {
-            const int rowHeight = 58;
-            const int minutes = 48 * 60;
-            const int pixelsPerMinute = 2;
-            const int channelColumnWidth = 220;
-            var axisWidth = minutes * pixelsPerMinute;
-            var nowEpgTime = GetCurrentEpgTime();
-            var windowStart = new DateTime(
-                nowEpgTime.Year,
-                nowEpgTime.Month,
-                nowEpgTime.Day,
-                nowEpgTime.Hour,
-                nowEpgTime.Minute < 30 ? 0 : 30,
-                0,
-                DateTimeKind.Unspecified);
-            var windowEnd = windowStart.AddMinutes(minutes);
-
-            var scroll = new Panel
+            var grid = new DataGridView
             {
                 Dock = DockStyle.Fill,
-                AutoScroll = true,
-                BackColor = _darkMode ? DarkPanel : Color.White
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AllowUserToResizeRows = false,
+                AutoGenerateColumns = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = _darkMode ? DarkPanel : SystemColors.Window,
+                BorderStyle = BorderStyle.FixedSingle,
+                CellBorderStyle = DataGridViewCellBorderStyle.Single,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+                ContextMenuStrip = recordingMenu,
+                MultiSelect = false,
+                RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect
             };
-            var schedule = new TableLayoutPanel
+            grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = favoriteChannels.Count,
-                Margin = Padding.Empty,
-                Padding = Padding.Empty
-            };
-            schedule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelColumnWidth));
-            schedule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, axisWidth));
-
-            for (var row = 0; row < favoriteChannels.Count; row++)
+                HeaderText = "Kanal",
+                FillWeight = 24,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
+            grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                var channel = favoriteChannels[row];
-                schedule.RowStyles.Add(new RowStyle(SizeType.Absolute, rowHeight));
-                schedule.Controls.Add(CreateTvGuideChannelLabel(channel, channelColumnWidth, rowHeight), 0, row);
+                HeaderText = "Dato",
+                FillWeight = 12,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Tid",
+                FillWeight = 16,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Udsendelse",
+                FillWeight = 48,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
+            ApplyTvGuideGridTheme(grid);
 
-                var rowHost = new FlowLayoutPanel
+            foreach (var channel in favoriteChannels)
+            {
+                var entries = GetUpcomingEpgEntries(channel, 48);
+                if (entries.Count == 0)
                 {
-                    FlowDirection = FlowDirection.LeftToRight,
-                    WrapContents = false,
-                    AutoSize = false,
-                    Width = axisWidth,
-                    Height = rowHeight,
-                    Margin = Padding.Empty,
-                    Padding = Padding.Empty,
-                    BackColor = _darkMode ? DarkSurface : Color.White
-                };
+                    grid.Rows.Add(channel.Name, string.Empty, string.Empty, "Ingen EPG de næste 48 timer");
+                    continue;
+                }
 
-                var entries = GetUpcomingEpgEntries(channel, 48)
-                    .Where(entry => GetEpgDisplayTime(entry.EndUtc) > windowStart && GetEpgDisplayTime(entry.StartUtc) < windowEnd)
-                    .OrderBy(entry => entry.StartUtc)
-                    .ToList();
-                var currentX = 0;
                 foreach (var entry in entries)
                 {
                     var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
                     var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
-                    var clippedStart = adjustedStart < windowStart ? windowStart : adjustedStart;
-                    var clippedEnd = adjustedEnd > windowEnd ? windowEnd : adjustedEnd;
-                    var startMinutes = Math.Max(0, (int)Math.Round((clippedStart - windowStart).TotalMinutes));
-                    var endMinutes = Math.Min(minutes, (int)Math.Round((clippedEnd - windowStart).TotalMinutes));
-                    var gap = Math.Max(0, (startMinutes * pixelsPerMinute) - currentX);
-                    if (gap > 0)
-                    {
-                        rowHost.Controls.Add(new Panel { Width = gap, Height = rowHeight, Margin = Padding.Empty });
-                        currentX += gap;
-                    }
-
-                    var width = Math.Max(24, Math.Max(1, endMinutes - startMinutes) * pixelsPerMinute);
-                    var item = CreateTvGuideListItem(channel, entry, showChannelName: false);
-                    var program = new Label
-                    {
-                        Width = width,
-                        Height = rowHeight,
-                        Margin = Padding.Empty,
-                        Padding = new Padding(4, 3, 4, 3),
-                        BorderStyle = BorderStyle.FixedSingle,
-                        BackColor = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow
-                            ? Color.FromArgb(19, 76, 34)
-                            : (_darkMode ? DarkInput : Color.WhiteSmoke),
-                        ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
-                        TextAlign = ContentAlignment.MiddleLeft,
-                        AutoEllipsis = true,
-                        Text = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
-                        Tag = item,
-                        ContextMenuStrip = recordingMenu
-                    };
-                    program.MouseDown += (_, e) =>
-                    {
-                        if (e.Button == MouseButtons.Right)
-                        {
-                            selectedRecordingItem = program.Tag as TvGuideEpgListItem;
-                        }
-                    };
-                    rowHost.Controls.Add(program);
-                    currentX += width;
+                    var rowIndex = grid.Rows.Add(
+                        channel.Name,
+                        FormatEpgDate(adjustedStart),
+                        $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm}",
+                        entry.Title);
+                    grid.Rows[rowIndex].Tag = CreateTvGuideListItem(channel, entry, showChannelName: false);
                 }
-
-                if (entries.Count == 0)
-                {
-                    rowHost.Controls.Add(new Label
-                    {
-                        Text = "Ingen EPG de næste 48 timer",
-                        Width = axisWidth,
-                        Height = rowHeight,
-                        TextAlign = ContentAlignment.MiddleLeft,
-                        Padding = new Padding(8, 0, 0, 0),
-                        ForeColor = _darkMode ? DarkText : SystemColors.ControlText
-                    });
-                }
-
-                schedule.Controls.Add(rowHost, 1, row);
             }
 
-            scroll.Controls.Add(schedule);
-            contentHost.Controls.Add(scroll);
+            grid.SelectionChanged += (_, _) =>
+            {
+                selectedRecordingItem = grid.CurrentRow?.Tag as TvGuideEpgListItem;
+            };
+            grid.CellMouseDown += (_, e) =>
+            {
+                if (e.RowIndex < 0)
+                {
+                    selectedRecordingItem = null;
+                    return;
+                }
+
+                grid.CurrentCell = grid.Rows[e.RowIndex].Cells[Math.Max(0, e.ColumnIndex)];
+                grid.Rows[e.RowIndex].Selected = true;
+                selectedRecordingItem = grid.Rows[e.RowIndex].Tag as TvGuideEpgListItem;
+            };
+
+            contentHost.Controls.Add(grid);
         }
 
         void PopulateGuide()
@@ -4673,6 +4665,23 @@ public sealed class MainForm : Form
         dialog.Controls.Add(root);
         CenterButtonTextRecursive(dialog);
         dialog.ShowDialog(this);
+    }
+
+    private void ApplyTvGuideGridTheme(DataGridView grid)
+    {
+        var backColor = _darkMode ? DarkInput : SystemColors.Window;
+        var foreColor = _darkMode ? DarkText : SystemColors.ControlText;
+        var headerBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+        grid.EnableHeadersVisualStyles = false;
+        grid.DefaultCellStyle.BackColor = backColor;
+        grid.DefaultCellStyle.ForeColor = foreColor;
+        grid.DefaultCellStyle.SelectionBackColor = _darkMode ? DarkAccent : SystemColors.Highlight;
+        grid.DefaultCellStyle.SelectionForeColor = Color.White;
+        grid.AlternatingRowsDefaultCellStyle.BackColor = backColor;
+        grid.AlternatingRowsDefaultCellStyle.ForeColor = foreColor;
+        grid.ColumnHeadersDefaultCellStyle.BackColor = headerBackColor;
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = foreColor;
+        grid.GridColor = _darkMode ? DarkBorder : SystemColors.ControlLight;
     }
 
     private PlaylistItem? GetCurrentTvGuideChannel()
@@ -6113,10 +6122,48 @@ public sealed class MainForm : Form
         ConfigureVerticalScroll();
         _epgTimelineScroll.Invalidate();
         }
+        catch
+        {
+            ResetEpgTimelineWithMessage("EPG-visningen kunne ikke bygges.");
+        }
         finally
         {
             _isBuildingEpgTimeline = false;
         }
+    }
+
+    private void ResetEpgTimelineWithMessage(string message)
+    {
+        _epgChannelRows.Controls.Clear();
+        _epgProgramRows.Controls.Clear();
+        _epgVisibleRowCount = 1;
+        _epgRowHeight = 64;
+        _epgTimelineStartUtc = GetCurrentEpgTime();
+        _epgTimelineContent.Width = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+        _epgTimelineContent.Height = _epgRowHeight;
+        _epgChannelRows.Width = FavoriteTimelineMinChannelLabelWidth;
+        _epgChannelRows.Height = _epgRowHeight;
+        _epgProgramRows.Width = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+        _epgProgramRows.Height = _epgRowHeight;
+        _epgChannelRows.Controls.Add(new Label
+        {
+            Text = "EPG",
+            Width = FavoriteTimelineMinChannelLabelWidth,
+            Height = _epgRowHeight,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(6, 0, 0, 0)
+        });
+        _epgProgramRows.Controls.Add(new Label
+        {
+            Text = message,
+            Width = Math.Max(1, _epgTimelineScroll.ClientSize.Width),
+            Height = _epgRowHeight,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 0, 0)
+        });
+        ConfigureTimelineScrollBar(_epgTimelineContent.Width, centerOnNow: false);
+        ConfigureVerticalScroll();
+        _epgTimelineScroll.Invalidate();
     }
 
     private int MeasureFavoriteTimelineChannelLabelWidth(IReadOnlyList<PlaylistItem> favorites)
