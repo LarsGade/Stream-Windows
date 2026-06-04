@@ -171,15 +171,16 @@ public sealed class MainForm : Form
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
-    private readonly TrackBar _volumeSlider = new();
+    private readonly DotSlider _volumeSlider = new();
     private readonly Label _volumePercentLabel = new();
     private readonly CheckBox _muteCheckBox = new();
-    private readonly TrackBar _progressSlider = new NoFocusTrackBar();
+    private readonly DotSlider _progressSlider = new() { ShowFilledTrack = true };
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
     private readonly System.Windows.Forms.Timer _fullscreenControlsHideTimer = new();
     private readonly System.Windows.Forms.Timer _fullscreenPointerPollTimer = new();
+    private readonly System.Windows.Forms.Timer _playbackPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly ToolTip _playlistItemToolTip = new();
 
@@ -273,6 +274,9 @@ public sealed class MainForm : Form
     private int _epgVisibleRowCount;
     private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
     private Point _lastFullscreenPointerPosition = Point.Empty;
+    private DateTime _lastPlaybackClickUtc = DateTime.MinValue;
+    private Point _lastPlaybackClickPosition = Point.Empty;
+    private bool _lastPlaybackLeftButtonDown;
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
@@ -1714,11 +1718,6 @@ public sealed class MainForm : Form
             {
                 return;
             }
-            if (!IsTrackLineClick(_volumeSlider, e.Y))
-            {
-                return;
-            }
-
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
             UpdateVolumePercentLabel();
             ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
@@ -1912,6 +1911,9 @@ public sealed class MainForm : Form
         _fullscreenControlsHideTimer.Tick += (_, _) => HideFullscreenControlsAfterInactivity();
         _fullscreenPointerPollTimer.Interval = 200;
         _fullscreenPointerPollTimer.Tick += (_, _) => DetectFullscreenPointerMovement();
+        _playbackPointerPollTimer.Interval = 50;
+        _playbackPointerPollTimer.Tick += (_, _) => DetectPlaybackMouseClicks();
+        _playbackPointerPollTimer.Start();
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
@@ -6840,6 +6842,37 @@ public sealed class MainForm : Form
         }
     }
 
+    private void DetectPlaybackMouseClicks()
+    {
+        var isLeftButtonDown = (Control.MouseButtons & MouseButtons.Left) == MouseButtons.Left;
+        if (!_lastPlaybackLeftButtonDown && isLeftButtonDown && IsCursorOverPlaybackWindow())
+        {
+            HandlePlaybackPointerClick();
+        }
+
+        _lastPlaybackLeftButtonDown = isLeftButtonDown;
+    }
+
+    private void HandlePlaybackPointerClick()
+    {
+        var now = DateTime.UtcNow;
+        var point = Cursor.Position;
+        var doubleClickSize = SystemInformation.DoubleClickSize;
+        var isDoubleClick = (now - _lastPlaybackClickUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime
+            && Math.Abs(point.X - _lastPlaybackClickPosition.X) <= doubleClickSize.Width
+            && Math.Abs(point.Y - _lastPlaybackClickPosition.Y) <= doubleClickSize.Height;
+
+        _lastPlaybackClickUtc = now;
+        _lastPlaybackClickPosition = point;
+        if (!isDoubleClick)
+        {
+            return;
+        }
+
+        _lastPlaybackClickUtc = DateTime.MinValue;
+        ToggleVideoFullscreenSafe();
+    }
+
     private void DetectFullscreenPointerMovement()
     {
         if (_fullscreenForm is null)
@@ -7080,21 +7113,9 @@ public sealed class MainForm : Form
         _playPauseButton.AccessibleName = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
     }
 
-    private static void SetTrackBarValueFromMousePosition(TrackBar slider, int mouseX)
+    private static void SetTrackBarValueFromMousePosition(DotSlider slider, int mouseX)
     {
-        var width = Math.Max(2, slider.ClientSize.Width);
-        var maxX = width - 1;
-        var clampedX = Math.Max(0, Math.Min(maxX, mouseX));
-        var ratio = clampedX / (double)maxX;
-        var value = slider.Minimum + (int)Math.Round((slider.Maximum - slider.Minimum) * ratio);
-        slider.Value = Math.Max(slider.Minimum, Math.Min(slider.Maximum, value));
-    }
-
-    private static bool IsTrackLineClick(TrackBar slider, int mouseY)
-    {
-        var centerY = slider.ClientSize.Height / 2;
-        const int tolerance = 6;
-        return Math.Abs(mouseY - centerY) <= tolerance;
+        slider.SetValueFromX(mouseX);
     }
 
     private void UpdateVolumePercentLabel()
@@ -8710,6 +8731,8 @@ public sealed class MainForm : Form
             _fullscreenControlsHideTimer.Dispose();
             _fullscreenPointerPollTimer.Stop();
             _fullscreenPointerPollTimer.Dispose();
+            _playbackPointerPollTimer.Stop();
+            _playbackPointerPollTimer.Dispose();
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
             _epgProgramToolTip.Dispose();
@@ -8750,10 +8773,178 @@ public sealed class MainForm : Form
         }
     }
 
-    private sealed class NoFocusTrackBar : TrackBar
+    private sealed class DotSlider : Control
     {
-        protected override bool ShowFocusCues => false;
+        private const int ThumbDiameter = 14;
+        private const int TrackHeight = 4;
+        private int _minimum;
+        private int _maximum = 100;
+        private int _value;
+
+        public DotSlider()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.UserPaint,
+                true);
+            TabStop = false;
+            Cursor = Cursors.Hand;
+            Height = 24;
+            MinimumSize = new Size(24, 18);
+        }
+
+        public event EventHandler? ValueChanged;
+        public new event EventHandler? Scroll;
+
+        public int Minimum
+        {
+            get => _minimum;
+            set
+            {
+                _minimum = value;
+                if (_maximum < _minimum)
+                {
+                    _maximum = _minimum;
+                }
+
+                Value = _value;
+                Invalidate();
+            }
+        }
+
+        public int Maximum
+        {
+            get => _maximum;
+            set
+            {
+                _maximum = Math.Max(_minimum, value);
+                Value = _value;
+                Invalidate();
+            }
+        }
+
+        public int Value
+        {
+            get => _value;
+            set
+            {
+                var clamped = Math.Max(_minimum, Math.Min(_maximum, value));
+                if (_value == clamped)
+                {
+                    return;
+                }
+
+                _value = clamped;
+                Invalidate();
+                ValueChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        public TickStyle TickStyle { get; set; } = TickStyle.None;
+        public bool ShowFilledTrack { get; set; }
+        public Color FilledTrackColor { get; set; } = Color.DodgerBlue;
+
+        public void SetValueFromX(int x)
+        {
+            var track = GetTrackBounds();
+            var clampedX = Math.Max(track.Left, Math.Min(track.Right, x));
+            var ratio = track.Width <= 0 ? 0d : (clampedX - track.Left) / (double)track.Width;
+            Value = _minimum + (int)Math.Round((_maximum - _minimum) * ratio);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                Capture = true;
+                SetValueFromX(e.X);
+                Scroll?.Invoke(this, EventArgs.Empty);
+            }
+
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (Capture && (e.Button & MouseButtons.Left) == MouseButtons.Left)
+            {
+                SetValueFromX(e.X);
+                Scroll?.Invoke(this, EventArgs.Empty);
+            }
+
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                SetValueFromX(e.X);
+                Capture = false;
+                Scroll?.Invoke(this, EventArgs.Empty);
+            }
+
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var track = GetTrackBounds();
+            var thumbCenterX = GetThumbCenterX(track);
+            var centerY = track.Top + track.Height / 2;
+            using var trackPen = new Pen(Enabled ? Color.FromArgb(120, 160, 160, 160) : Color.FromArgb(80, 160, 160, 160), TrackHeight)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+            e.Graphics.DrawLine(trackPen, track.Left, centerY, track.Right, centerY);
+
+            if (ShowFilledTrack && thumbCenterX > track.Left)
+            {
+                using var filledPen = new Pen(Enabled ? FilledTrackColor : Color.Gray, TrackHeight)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round
+                };
+                e.Graphics.DrawLine(filledPen, track.Left, centerY, thumbCenterX, centerY);
+            }
+
+            var thumbBounds = new Rectangle(
+                thumbCenterX - ThumbDiameter / 2,
+                centerY - ThumbDiameter / 2,
+                ThumbDiameter,
+                ThumbDiameter);
+            using var thumbBrush = new SolidBrush(Enabled ? FilledTrackColor : Color.Gray);
+            using var thumbBorder = new Pen(Color.White, 2f);
+            e.Graphics.FillEllipse(thumbBrush, thumbBounds);
+            e.Graphics.DrawEllipse(thumbBorder, thumbBounds);
+        }
+
+        private Rectangle GetTrackBounds()
+        {
+            var horizontalPadding = ThumbDiameter / 2 + 2;
+            var width = Math.Max(1, ClientSize.Width - horizontalPadding * 2);
+            var centerY = ClientSize.Height / 2;
+            return new Rectangle(horizontalPadding, centerY - TrackHeight / 2, width, TrackHeight);
+        }
+
+        private int GetThumbCenterX(Rectangle track)
+        {
+            if (_maximum <= _minimum)
+            {
+                return track.Left;
+            }
+
+            var ratio = (_value - _minimum) / (double)(_maximum - _minimum);
+            return track.Left + (int)Math.Round(track.Width * ratio);
+        }
     }
+
 
     private sealed class HiddenTabControl : TabControl
     {
