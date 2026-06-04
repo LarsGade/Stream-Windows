@@ -1929,7 +1929,8 @@ public sealed class MainForm : Form
         _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
             HandlePlaybackShortcut,
             HandleFullscreenPointerActivity,
-            HandleGlobalPlaybackDoubleClick);
+            HandleGlobalPlaybackDoubleClick,
+            IsCursorOverVideoSurface);
         Application.AddMessageFilter(_fullscreenShortcutMessageFilter);
         CenterPlayerControls();
 
@@ -6874,7 +6875,7 @@ public sealed class MainForm : Form
     private void DetectPlaybackMouseClicks()
     {
         var isLeftButtonDown = (Control.MouseButtons & MouseButtons.Left) == MouseButtons.Left;
-        if (!_lastPlaybackLeftButtonDown && isLeftButtonDown && IsCursorOverPlaybackWindow())
+        if (!_lastPlaybackLeftButtonDown && isLeftButtonDown && IsCursorOverVideoSurface())
         {
             FocusPlaybackWindowForShortcuts();
             HandlePlaybackPointerClick();
@@ -6967,7 +6968,7 @@ public sealed class MainForm : Form
 
     private bool HandleGlobalPlaybackDoubleClick()
     {
-        if (!IsCursorOverPlaybackWindow())
+        if (!IsCursorOverVideoSurface())
         {
             return false;
         }
@@ -6976,17 +6977,29 @@ public sealed class MainForm : Form
         return true;
     }
 
-    private bool IsCursorOverPlaybackWindow()
+    private bool IsCursorOverVideoSurface()
     {
         var cursor = Cursor.Position;
-        if (_fullscreenForm is not null)
+        if (IsCursorOverVisibleControl(_playerControls, cursor)
+            || IsCursorOverVisibleControl(_downloadProgressRow, cursor)
+            || IsCursorOverVisibleControl(_statusLabel, cursor))
         {
-            return _videoView.RectangleToScreen(_videoView.ClientRectangle).Contains(cursor)
-                || _fullscreenForm.RectangleToScreen(_fullscreenForm.ClientRectangle).Contains(cursor);
+            return false;
         }
 
-        return _videoView.RectangleToScreen(_videoView.ClientRectangle).Contains(cursor)
-            || _videoHost.RectangleToScreen(_videoHost.ClientRectangle).Contains(cursor);
+        if (_fullscreenForm is not null)
+        {
+            return IsCursorOverVisibleControl(_fullscreenForm, cursor);
+        }
+
+        return IsCursorOverVisibleControl(_videoHost, cursor);
+    }
+
+    private static bool IsCursorOverVisibleControl(Control control, Point cursor)
+    {
+        return control.Visible
+            && !control.IsDisposed
+            && control.RectangleToScreen(control.ClientRectangle).Contains(cursor);
     }
 
     private void HandleVideoDoubleClickForFullscreen(MouseButtons button)
@@ -9017,17 +9030,20 @@ public sealed class MainForm : Form
         private readonly Func<Keys, bool> _handleShortcut;
         private readonly Action _handlePointerActivity;
         private readonly Func<bool> _handleDoubleClick;
+        private readonly Func<bool> _isDoubleClickTarget;
         private DateTime _lastLeftClickUtc = DateTime.MinValue;
         private Point _lastLeftClickPoint = Point.Empty;
 
         public FullscreenShortcutMessageFilter(
             Func<Keys, bool> handleShortcut,
             Action handlePointerActivity,
-            Func<bool> handleDoubleClick)
+            Func<bool> handleDoubleClick,
+            Func<bool> isDoubleClickTarget)
         {
             _handleShortcut = handleShortcut;
             _handlePointerActivity = handlePointerActivity;
             _handleDoubleClick = handleDoubleClick;
+            _isDoubleClickTarget = isDoubleClickTarget;
         }
 
         public bool PreFilterMessage(ref Message m)
@@ -9047,6 +9063,12 @@ public sealed class MainForm : Form
             if (m.Msg == WmLButtonUp)
             {
                 _handlePointerActivity();
+                if (!_isDoubleClickTarget())
+                {
+                    _lastLeftClickUtc = DateTime.MinValue;
+                    return false;
+                }
+
                 return HandleLeftButtonUp();
             }
 
@@ -9054,7 +9076,7 @@ public sealed class MainForm : Form
             {
                 _handlePointerActivity();
                 _lastLeftClickUtc = DateTime.MinValue;
-                return _handleDoubleClick();
+                return _isDoubleClickTarget() && _handleDoubleClick();
             }
 
             return false;
