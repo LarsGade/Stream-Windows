@@ -178,6 +178,7 @@ public sealed class MainForm : Form
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
+    private readonly System.Windows.Forms.Timer _fullscreenControlsHideTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly ToolTip _playlistItemToolTip = new();
 
@@ -205,6 +206,10 @@ public sealed class MainForm : Form
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
+    private Control? _playerControlsOriginalParent;
+    private FullscreenShortcutMessageFilter? _fullscreenShortcutMessageFilter;
+    private int _videoOriginalChildIndex = -1;
+    private int _playerControlsOriginalChildIndex = -1;
     private bool _darkMode = true;
     private bool _splitConfigured;
     private const int MinimumVideoPanelWidth = 620;
@@ -1891,11 +1896,14 @@ public sealed class MainForm : Form
         });
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
+        _fullscreenControlsHideTimer.Interval = 5000;
+        _fullscreenControlsHideTimer.Tick += (_, _) => HideFullscreenControlsAfterInactivity();
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
+        RegisterFullscreenActivityHandlers(_videoHost);
         CenterPlayerControls();
 
         SetupRendererDiscovery();
@@ -6553,41 +6561,189 @@ public sealed class MainForm : Form
     {
         if (_fullscreenForm is null)
         {
-            _videoOriginalParent = _videoView.Parent;
-            _videoView.Parent?.Controls.Remove(_videoView);
-
-            _fullscreenForm = new Form
-            {
-                FormBorderStyle = FormBorderStyle.None,
-                WindowState = FormWindowState.Maximized,
-                BackColor = Color.Black,
-                TopMost = true,
-                KeyPreview = true
-            };
-            _fullscreenForm.Controls.Add(_videoView);
-            _videoView.Dock = DockStyle.Fill;
-            _fullscreenForm.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) ToggleVideoFullscreen(); };
-            _fullscreenForm.MouseDoubleClick += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Left)
-                {
-                    ToggleVideoFullscreenSafe();
-                }
-            };
-            _fullscreenForm.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
-            _fullscreenForm.Show();
+            EnterVideoFullscreen();
         }
         else
         {
-            _fullscreenForm.Controls.Remove(_videoView);
-            if (_videoOriginalParent is not null)
+            ExitVideoFullscreen();
+        }
+    }
+
+    private void EnterVideoFullscreen()
+    {
+        _videoOriginalParent = _videoView.Parent;
+        _playerControlsOriginalParent = _playerControls.Parent;
+        _videoOriginalChildIndex = _videoOriginalParent?.Controls.GetChildIndex(_videoView) ?? -1;
+        _playerControlsOriginalChildIndex = _playerControlsOriginalParent?.Controls.GetChildIndex(_playerControls) ?? -1;
+        _videoView.Parent?.Controls.Remove(_videoView);
+        _playerControls.Parent?.Controls.Remove(_playerControls);
+
+        var fullscreenForm = new FullscreenVideoForm
+        {
+            FormBorderStyle = FormBorderStyle.None,
+            WindowState = FormWindowState.Maximized,
+            BackColor = Color.Black,
+            TopMost = true,
+            KeyPreview = true,
+            HandleShortcut = HandleFullscreenShortcut
+        };
+        _fullscreenForm = fullscreenForm;
+        _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(HandleFullscreenShortcut);
+        Application.AddMessageFilter(_fullscreenShortcutMessageFilter);
+        RegisterFullscreenActivityHandlers(fullscreenForm);
+        fullscreenForm.Controls.Add(_videoView);
+        fullscreenForm.Controls.Add(_playerControls);
+        _videoView.Dock = DockStyle.Fill;
+        _playerControls.Dock = DockStyle.Bottom;
+        _playerControls.Visible = true;
+        _playerControls.BringToFront();
+        fullscreenForm.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
             {
-                _videoOriginalParent.Controls.Add(_videoView);
-                _videoView.Dock = DockStyle.Fill;
+                ToggleVideoFullscreenSafe();
             }
-            _fullscreenForm.Close();
-            _fullscreenForm.Dispose();
-            _fullscreenForm = null;
+        };
+        fullscreenForm.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
+        fullscreenForm.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_fullscreenForm, fullscreenForm))
+            {
+                ExitVideoFullscreen(closeForm: false);
+            }
+        };
+        fullscreenForm.Show();
+        ShowFullscreenControlsTemporarily();
+        fullscreenForm.Focus();
+    }
+
+    private void ExitVideoFullscreen(bool closeForm = true)
+    {
+        _fullscreenControlsHideTimer.Stop();
+        if (_fullscreenShortcutMessageFilter is not null)
+        {
+            Application.RemoveMessageFilter(_fullscreenShortcutMessageFilter);
+            _fullscreenShortcutMessageFilter = null;
+        }
+
+        var fullscreenForm = _fullscreenForm;
+        _fullscreenForm = null;
+
+        fullscreenForm?.Controls.Remove(_playerControls);
+        fullscreenForm?.Controls.Remove(_videoView);
+        RestoreControlToOriginalParent(_videoView, _videoOriginalParent, _videoOriginalChildIndex);
+        RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
+        _videoView.Dock = DockStyle.Fill;
+        _playerControls.Dock = DockStyle.Bottom;
+        _playerControls.Visible = true;
+        _playerControls.BringToFront();
+        _videoOriginalParent = null;
+        _playerControlsOriginalParent = null;
+        _videoOriginalChildIndex = -1;
+        _playerControlsOriginalChildIndex = -1;
+
+        if (fullscreenForm is not null && !fullscreenForm.IsDisposed)
+        {
+            if (closeForm)
+            {
+                fullscreenForm.Close();
+            }
+
+            fullscreenForm.Dispose();
+        }
+    }
+
+    private static void RestoreControlToOriginalParent(Control control, Control? parent, int childIndex)
+    {
+        if (parent is null || parent.IsDisposed)
+        {
+            return;
+        }
+
+        parent.Controls.Add(control);
+        if (childIndex >= 0 && childIndex < parent.Controls.Count)
+        {
+            parent.Controls.SetChildIndex(control, childIndex);
+        }
+    }
+
+    private bool HandleFullscreenShortcut(Keys keyCode)
+    {
+        switch (keyCode)
+        {
+            case Keys.Escape:
+                ToggleVideoFullscreen();
+                return true;
+            case Keys.Space:
+                TogglePlayPause();
+                ShowFullscreenControlsTemporarily();
+                return true;
+            case Keys.Left:
+                SeekPlaybackBy(TimeSpan.FromSeconds(-5));
+                ShowFullscreenControlsTemporarily();
+                return true;
+            case Keys.Right:
+                SeekPlaybackBy(TimeSpan.FromSeconds(5));
+                ShowFullscreenControlsTemporarily();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void SeekPlaybackBy(TimeSpan delta)
+    {
+        var length = _mediaPlayer.Length;
+        if (length <= 0)
+        {
+            return;
+        }
+
+        var target = Math.Max(0, Math.Min(length, _mediaPlayer.Time + (long)delta.TotalMilliseconds));
+        _mediaPlayer.Time = target;
+        UpdatePlaybackProgress();
+    }
+
+    private void RegisterFullscreenActivityHandlers(Control control)
+    {
+        control.MouseMove += (_, _) => HandleFullscreenPointerActivity();
+        control.MouseDown += (_, _) => HandleFullscreenPointerActivity();
+        control.MouseWheel += (_, _) => HandleFullscreenPointerActivity();
+        foreach (Control child in control.Controls)
+        {
+            RegisterFullscreenActivityHandlers(child);
+        }
+    }
+
+    private void HandleFullscreenPointerActivity()
+    {
+        if (_fullscreenForm is null)
+        {
+            return;
+        }
+
+        ShowFullscreenControlsTemporarily();
+    }
+
+    private void ShowFullscreenControlsTemporarily()
+    {
+        if (_fullscreenForm is null)
+        {
+            return;
+        }
+
+        _playerControls.Visible = true;
+        _playerControls.BringToFront();
+        _fullscreenControlsHideTimer.Stop();
+        _fullscreenControlsHideTimer.Start();
+    }
+
+    private void HideFullscreenControlsAfterInactivity()
+    {
+        _fullscreenControlsHideTimer.Stop();
+        if (_fullscreenForm is not null)
+        {
+            _playerControls.Visible = false;
         }
     }
 
@@ -8380,8 +8536,15 @@ public sealed class MainForm : Form
             _activeLiveRecording?.Cancellation.Cancel();
             _activeLiveRecording?.Cancellation.Dispose();
             _activeLiveRecording = null;
+            if (_fullscreenForm is not null)
+            {
+                ExitVideoFullscreen();
+            }
+
             _playbackTimer.Stop();
             _playbackTimer.Dispose();
+            _fullscreenControlsHideTimer.Stop();
+            _fullscreenControlsHideTimer.Dispose();
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
             _epgProgramToolTip.Dispose();
@@ -8409,6 +8572,45 @@ public sealed class MainForm : Form
             }
 
             base.WndProc(ref m);
+        }
+    }
+
+    private sealed class FullscreenShortcutMessageFilter : IMessageFilter
+    {
+        private const int WmKeyDown = 0x0100;
+        private const int WmSysKeyDown = 0x0104;
+        private readonly Func<Keys, bool> _handleShortcut;
+
+        public FullscreenShortcutMessageFilter(Func<Keys, bool> handleShortcut)
+        {
+            _handleShortcut = handleShortcut;
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg is not WmKeyDown and not WmSysKeyDown)
+            {
+                return false;
+            }
+
+            var keyCode = (Keys)((int)m.WParam & (int)Keys.KeyCode);
+            return _handleShortcut(keyCode);
+        }
+    }
+
+    private sealed class FullscreenVideoForm : Form
+    {
+        public Func<Keys, bool>? HandleShortcut { get; set; }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            var keyCode = keyData & Keys.KeyCode;
+            if (HandleShortcut?.Invoke(keyCode) == true)
+            {
+                return true;
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
         }
     }
 
