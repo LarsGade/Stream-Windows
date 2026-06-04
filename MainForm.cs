@@ -171,7 +171,7 @@ public sealed class MainForm : Form
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
-    private readonly DotSlider _volumeSlider = new();
+    private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
     private readonly CheckBox _muteCheckBox = new();
     private readonly DotSlider _progressSlider = new() { ShowFilledTrack = true };
@@ -277,6 +277,8 @@ public sealed class MainForm : Form
     private DateTime _lastPlaybackClickUtc = DateTime.MinValue;
     private Point _lastPlaybackClickPosition = Point.Empty;
     private bool _lastPlaybackLeftButtonDown;
+    private bool _playbackWindowHasShortcutFocus;
+    private bool _isClosing;
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
@@ -1623,6 +1625,7 @@ public sealed class MainForm : Form
     {
         _videoHost.Dock = DockStyle.Fill;
         _videoHost.BackColor = Color.Black;
+        _videoHost.TabStop = true;
 
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Height = 96;
@@ -1842,6 +1845,8 @@ public sealed class MainForm : Form
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
+        _videoView.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _videoHost.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _videoView.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
         _videoHost.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
@@ -5929,12 +5934,19 @@ public sealed class MainForm : Form
 
     private void BeginInvokeIfReady(Action action)
     {
-        if (IsDisposed || !IsHandleCreated)
+        if (_isClosing || IsDisposed || !IsHandleCreated)
         {
             return;
         }
 
-        BeginInvoke(action);
+        try
+        {
+            BeginInvoke(action);
+        }
+        catch (InvalidOperationException)
+        {
+            // Formen er ved at lukke, så vent ikke på UI-opdateringer.
+        }
     }
 
     private void HandleFavoritesMouseWheel(object? sender, MouseEventArgs e)
@@ -6773,7 +6785,13 @@ public sealed class MainForm : Form
             }
         }
 
-        if (!ContainsFocus || IsTextInputFocused())
+        if (IsTextInputFocused())
+        {
+            _playbackWindowHasShortcutFocus = false;
+            return false;
+        }
+
+        if (!ContainsFocus && !_playbackWindowHasShortcutFocus)
         {
             return false;
         }
@@ -6791,6 +6809,16 @@ public sealed class MainForm : Form
                 return true;
             default:
                 return false;
+        }
+    }
+
+    private void FocusPlaybackWindowForShortcuts()
+    {
+        _playbackWindowHasShortcutFocus = true;
+        if (!IsDisposed && IsHandleCreated)
+        {
+            Activate();
+            _videoHost.Focus();
         }
     }
 
@@ -6848,6 +6876,7 @@ public sealed class MainForm : Form
         var isLeftButtonDown = (Control.MouseButtons & MouseButtons.Left) == MouseButtons.Left;
         if (!_lastPlaybackLeftButtonDown && isLeftButtonDown && IsCursorOverPlaybackWindow())
         {
+            FocusPlaybackWindowForShortcuts();
             HandlePlaybackPointerClick();
         }
 
@@ -8694,7 +8723,18 @@ public sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        SaveState();
+        _isClosing = true;
+        _playbackTimer.Stop();
+        _fullscreenControlsHideTimer.Stop();
+        _fullscreenPointerPollTimer.Stop();
+        _playbackPointerPollTimer.Stop();
+        _statusResetTimer.Stop();
+        if (_fullscreenShortcutMessageFilter is not null)
+        {
+            Application.RemoveMessageFilter(_fullscreenShortcutMessageFilter);
+            _fullscreenShortcutMessageFilter = null;
+        }
+
         base.OnFormClosing(e);
     }
 
