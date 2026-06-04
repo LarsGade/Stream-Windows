@@ -1744,6 +1744,7 @@ public sealed class MainForm : Form
 
         _muteCheckBox.Text = "Mute";
         _muteCheckBox.AutoSize = true;
+        _muteCheckBox.Cursor = Cursors.Hand;
         _muteCheckBox.CheckedChanged += (_, _) => ApplyVolumeState();
         ApplyVolumeState();
 
@@ -7091,6 +7092,7 @@ public sealed class MainForm : Form
         button.MinimumSize = new Size(PlaybackControlButtonMinWidth, PlaybackIconButtonSize.Height);
         button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         button.Padding = new Padding(8, 4, 8, 4);
+        button.Cursor = Cursors.Hand;
         CenterButtonText(button);
     }
 
@@ -7101,6 +7103,7 @@ public sealed class MainForm : Form
         _playPauseButton.MinimumSize = PlaybackIconButtonSize;
         _playPauseButton.MaximumSize = PlaybackIconButtonSize;
         _playPauseButton.Padding = Padding.Empty;
+        _playPauseButton.Cursor = Cursors.Hand;
         _playPauseButton.TextAlign = ContentAlignment.MiddleCenter;
         _playPauseButton.ImageAlign = ContentAlignment.MiddleCenter;
         _playPauseButton.TextImageRelation = TextImageRelation.Overlay;
