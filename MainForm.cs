@@ -648,7 +648,7 @@ public sealed class MainForm : Form
         }
 
         ApplySearchFilter();
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         if (HasPlaylistProfiles())
         {
             _statusLabel.Text = "Klar.";
@@ -957,7 +957,7 @@ public sealed class MainForm : Form
             InvalidateListWidthCache(_favoritesSimpleList);
             UpdateListHorizontalExtent(_favoritesSimpleList);
             SaveState();
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            _ = RefreshFavoritesGridSafelyAsync(loadEpgDetails: false);
         };
         _showChannelsTabButton.CheckOnClick = true;
         _showMoviesTabButton.CheckOnClick = true;
@@ -3034,12 +3034,19 @@ public sealed class MainForm : Form
             var result = await LoadConfiguredEpgDataInBackgroundAsync();
             BeginInvokeIfReady(async () =>
             {
-                _epgCache.Clear();
-                _favoriteCurrentProgramTitleCache.Clear();
-                ApplyEpgLoadResult(result);
-                await RefreshFavoritesGridAsync();
-                UpdateEpgHeader();
-                SaveState();
+                try
+                {
+                    _epgCache.Clear();
+                    _favoriteCurrentProgramTitleCache.Clear();
+                    ApplyEpgLoadResult(result);
+                    await RefreshFavoritesGridAsync();
+                    UpdateEpgHeader();
+                    SaveState();
+                }
+                catch
+                {
+                    // Ignorer sene EPG-visningsfejl ved opstart, så appen ikke crasher.
+                }
             });
         }
         catch
@@ -3071,7 +3078,7 @@ public sealed class MainForm : Form
         _ = HandleTabChangedAsync();
         if (_hideTabsShowFavoritesOnly)
         {
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            _ = RefreshFavoritesGridSafelyAsync(loadEpgDetails: false);
         }
     }
 
@@ -3100,7 +3107,7 @@ public sealed class MainForm : Form
         SaveState();
         if (refresh)
         {
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            _ = RefreshFavoritesGridSafelyAsync(loadEpgDetails: false);
         }
     }
 
@@ -3889,7 +3896,7 @@ public sealed class MainForm : Form
         }
 
         _favorites.Add(CreateFavoriteFromSelection(selected));
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         SaveState();
     }
 
@@ -3910,7 +3917,7 @@ public sealed class MainForm : Form
             _favorites.Add(CreateFavoriteFromSelection(selected));
         }
 
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         SaveState();
     }
 
@@ -4070,7 +4077,7 @@ public sealed class MainForm : Form
         InvalidateListWidthCache(_favoritesSimpleList);
         UpdateListHorizontalExtent(_favoritesSimpleList);
         SaveState();
-        _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        _ = RefreshFavoritesGridSafelyAsync(loadEpgDetails: false);
     }
 
     private void SetSelectedFavoriteImage()
@@ -4112,7 +4119,7 @@ public sealed class MainForm : Form
             InvalidateListWidthCache(_favoritesSimpleList);
             UpdateListHorizontalExtent(_favoritesSimpleList);
             SaveState();
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            _ = RefreshFavoritesGridSafelyAsync(loadEpgDetails: false);
         }
         catch (Exception ex)
         {
@@ -4313,7 +4320,7 @@ public sealed class MainForm : Form
             {
                 InvalidateListWidthCache(_favoritesSimpleList);
                 UpdateListHorizontalExtent(_favoritesSimpleList);
-                _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+                _ = RefreshFavoritesGridSafelyAsync(loadEpgDetails: false);
             });
         }
         catch
@@ -4922,7 +4929,7 @@ public sealed class MainForm : Form
         _favoriteEpgOverrides[selectedFavorite.ItemId] = picked.EpgChannelId;
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         SaveState();
     }
 
@@ -4938,7 +4945,7 @@ public sealed class MainForm : Form
         {
             _epgCache.Clear();
             _favoriteCurrentProgramTitleCache.Clear();
-            _ = RefreshFavoritesGridAsync();
+            _ = RefreshFavoritesGridSafelyAsync();
             SaveState();
         }
     }
@@ -5320,7 +5327,7 @@ public sealed class MainForm : Form
             Name = input.Trim(),
             OriginalName = GetOriginalFavoriteName(selected)
         };
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         SaveState();
     }
 
@@ -5417,7 +5424,7 @@ public sealed class MainForm : Form
         targetIndex = Math.Max(0, Math.Min(_favorites.Count, targetIndex));
         _favorites.Insert(targetIndex, movingItem);
         _selectedFavoriteTimelineItem = movingItem;
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         SaveState();
     }
 
@@ -5440,7 +5447,7 @@ public sealed class MainForm : Form
         DisposeFavoriteChannelImageCache(imageKey);
         _favorites.RemoveAt(index);
         _selectedFavoriteTimelineItem = null;
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         SaveState();
     }
 
@@ -5645,7 +5652,7 @@ public sealed class MainForm : Form
         _favoriteCurrentProgramTitleCache.Clear();
         _selectedFavoriteTimelineItem = null;
         SaveState();
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
         ShowTemporaryStatus("Favoritter importeret.", 5000);
     }
 
@@ -5745,6 +5752,25 @@ public sealed class MainForm : Form
         if (rebuildTimeline && _epgEnabled)
         {
             BuildEpgTimeline();
+        }
+    }
+
+    private async Task RefreshFavoritesGridSafelyAsync(bool loadEpgDetails = true, bool rebuildTimeline = true)
+    {
+        try
+        {
+            await RefreshFavoritesGridAsync(loadEpgDetails, rebuildTimeline);
+        }
+        catch
+        {
+            if (_epgEnabled)
+            {
+                _epgEnabled = false;
+                SetEpgMenuCheckedSilently(false);
+                UpdateFavoritesViewMode();
+            }
+
+            ShowTemporaryStatus("EPG-visningen kunne ikke vises, så den almindelige favoritliste bruges.", 5000);
         }
     }
 
@@ -5954,182 +5980,164 @@ public sealed class MainForm : Form
         _isBuildingEpgTimeline = true;
         try
         {
-        _epgChannelRows.Controls.Clear();
-        _epgProgramRows.Controls.Clear();
-
-        const int rowHeight = 64;
-        const int windowMinutes = 48 * 60;
-        _epgRowHeight = rowHeight;
-        _epgPixelsPerMinute = 4;
-        var axisWidth = windowMinutes * _epgPixelsPerMinute;
-
-        var nowEpgTime = GetCurrentEpgTime();
-        var alignedNowEpgTime = new DateTime(
-            nowEpgTime.Year,
-            nowEpgTime.Month,
-            nowEpgTime.Day,
-            nowEpgTime.Hour,
-            nowEpgTime.Minute < 30 ? 0 : 30,
-            0,
-            DateTimeKind.Utc);
-        var windowStartUtc = alignedNowEpgTime;
-        var windowEndUtc = windowStartUtc.AddMinutes(windowMinutes);
-        _epgTimelineStartUtc = windowStartUtc;
-        _epgNowLineX = 0;
-
-        _selectedFavoriteTimelineItem = null;
-
-        var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
-        var channelLabelWidth = MeasureFavoriteTimelineChannelLabelWidth(liveFavorites);
-        ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
-        _epgVisibleRowCount = liveFavorites.Count;
-        foreach (var favorite in liveFavorites)
-        {
-            var rowHost = new FlowLayoutPanel
-            {
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                AutoSize = false,
-                Width = axisWidth,
-                Height = rowHeight,
-                Margin = new Padding(0),
-                Padding = new Padding(0),
-                Tag = favorite,
-                Cursor = Cursors.Default
-            };
-            rowHost.MouseDoubleClick += async (_, e) =>
-            {
-                if (e.Button != MouseButtons.Left)
-                {
-                    return;
-                }
-
-                await PlayFavoriteAsync(favorite);
-            };
-            rowHost.MouseDown += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
-                {
-                    SelectFavoriteTimelineItem(favorite);
-                }
-            };
-            rowHost.ContextMenuStrip = _favoriteTimelineContextMenu;
-
-            var channelId = ResolveEpgChannelId(favorite);
-            if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
-            {
-                var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
-                _epgChannelRows.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
-                _epgProgramRows.Controls.Add(rowHost);
-                continue;
-            }
-
-            var channelLabel = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
-            _epgChannelRows.Controls.Add(channelLabel);
-
-            var dayEntries = entries
-                .Where(x => GetEpgDisplayTime(x.EndUtc) > windowStartUtc && GetEpgDisplayTime(x.StartUtc) < windowEndUtc)
-                .OrderBy(x => x.StartUtc)
-                .ToList();
-
-            if (dayEntries.Count == 0)
-            {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
-                _epgProgramRows.Controls.Add(rowHost);
-                continue;
-            }
-
-            var currentX = 0;
-            foreach (var entry in dayEntries)
-            {
-                var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
-                var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
-                var clippedStart = adjustedStart < windowStartUtc ? windowStartUtc : adjustedStart;
-                var clippedEnd = adjustedEnd > windowEndUtc ? windowEndUtc : adjustedEnd;
-                var startMinutes = Math.Max(0, (int)Math.Round((clippedStart - windowStartUtc).TotalMinutes));
-                var endMinutes = Math.Min(windowMinutes, (int)Math.Round((clippedEnd - windowStartUtc).TotalMinutes));
-                var gap = Math.Max(0, (startMinutes * _epgPixelsPerMinute) - currentX);
-                if (gap > 0)
-                {
-                    rowHost.Controls.Add(new Panel { Width = gap, Height = rowHeight, Margin = new Padding(0) });
-                    currentX += gap;
-                }
-
-                var minutes = Math.Max(1, (int)Math.Round((clippedEnd - clippedStart).TotalMinutes));
-                var width = Math.Max(1, minutes * _epgPixelsPerMinute);
-                var isCurrentProgram = adjustedStart <= nowEpgTime && adjustedEnd > nowEpgTime;
-                var box = new Panel
-                {
-                    Width = width,
-                    Height = rowHeight,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    Margin = new Padding(0),
-                    BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : Color.Transparent
-                };
-                var text = new Label
-                {
-                    Dock = DockStyle.Fill,
-                    Text = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Padding = new Padding(4)
-                };
-                var recordingKey = CreateRecordingKey(favorite, entry, entry.StartUtc, entry.EndUtc);
-                var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, entry.StartUtc, entry.EndUtc, recordingKey);
-                box.ContextMenuStrip = recordingMenu;
-                text.ContextMenuStrip = recordingMenu;
-                var tooltipText = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
-                _epgProgramToolTip.SetToolTip(box, tooltipText);
-                _epgProgramToolTip.SetToolTip(text, tooltipText);
-                box.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
-                text.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, text, text.Width / 2, text.Height / 2, 6000);
-                box.MouseLeave += (_, _) => _epgProgramToolTip.Hide(box);
-                text.MouseLeave += (_, _) => _epgProgramToolTip.Hide(text);
-                box.Controls.Add(text);
-                if (_scheduledRecordings.ContainsKey(recordingKey))
-                {
-                    var recordingDot = new Panel
-                    {
-                        Width = 10,
-                        Height = 10,
-                        BackColor = Color.Red,
-                        BorderStyle = BorderStyle.FixedSingle,
-                        Location = new Point(Math.Max(0, width - 14), 2),
-                        Anchor = AnchorStyles.Top | AnchorStyles.Right
-                    };
-                    box.Controls.Add(recordingDot);
-                    recordingDot.BringToFront();
-                }
-                rowHost.Controls.Add(box);
-                currentX += width;
-            }
-
-            if (currentX < axisWidth)
-            {
-                rowHost.Controls.Add(new Panel { Width = axisWidth - currentX, Height = rowHeight, Margin = new Padding(0) });
-            }
-
-            _epgProgramRows.Controls.Add(rowHost);
-        }
-
-        ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
-        _epgProgramRows.Width = axisWidth;
-        _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
-        _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
-        _epgTimelineContent.Height = _epgVisibleRowCount * rowHeight;
-        _epgTimelineContent.Width = axisWidth + 20;
-        ConfigureTimelineScrollBar(axisWidth, true);
-        ConfigureVerticalScroll();
-        _epgTimelineScroll.Invalidate();
+            BuildCompactEpgTimeline();
         }
         catch
         {
-            ResetEpgTimelineWithMessage("EPG-visningen kunne ikke bygges.");
+            try
+            {
+                ResetEpgTimelineWithMessage("EPG-visningen kunne ikke bygges.");
+            }
+            catch
+            {
+                _epgEnabled = false;
+                SetEpgMenuCheckedSilently(false);
+                UpdateFavoritesViewMode();
+            }
         }
         finally
         {
             _isBuildingEpgTimeline = false;
         }
+    }
+
+    private void BuildCompactEpgTimeline()
+    {
+        _epgChannelRows.Controls.Clear();
+        _epgProgramRows.Controls.Clear();
+
+        const int rowHeight = 72;
+        _epgRowHeight = rowHeight;
+        _epgPixelsPerMinute = 1;
+        _epgTimelineStartUtc = GetCurrentEpgTime();
+        _epgNowLineX = 0;
+        _selectedFavoriteTimelineItem = null;
+
+        var liveFavorites = _favorites
+            .Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite)
+            .ToList();
+        var channelLabelWidth = MeasureFavoriteTimelineChannelLabelWidth(liveFavorites);
+        ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
+        _epgVisibleRowCount = Math.Max(1, liveFavorites.Count);
+        var rowWidth = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+
+        if (liveFavorites.Count == 0)
+        {
+            _epgChannelRows.Controls.Add(new Label
+            {
+                Text = "EPG",
+                Width = channelLabelWidth,
+                Height = rowHeight,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(6, 0, 0, 0)
+            });
+            _epgProgramRows.Controls.Add(new Label
+            {
+                Text = "Ingen favoritkanaler",
+                Width = rowWidth,
+                Height = rowHeight,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(8, 0, 0, 0)
+            });
+        }
+        else
+        {
+            foreach (var favorite in liveFavorites)
+            {
+                var channelLabel = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
+                _epgChannelRows.Controls.Add(channelLabel);
+
+                var rowHost = new Panel
+                {
+                    Width = rowWidth,
+                    Height = rowHeight,
+                    Margin = Padding.Empty,
+                    Padding = Padding.Empty,
+                    Tag = favorite,
+                    Cursor = Cursors.Default,
+                    ContextMenuStrip = _favoriteTimelineContextMenu,
+                    BackColor = _darkMode ? DarkSurface : Color.White
+                };
+                rowHost.MouseDoubleClick += async (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left)
+                    {
+                        await PlayFavoriteAsync(favorite);
+                    }
+                };
+                rowHost.MouseDown += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+                    {
+                        SelectFavoriteTimelineItem(favorite);
+                    }
+                };
+
+                var text = new Label
+                {
+                    Dock = DockStyle.Fill,
+                    Text = BuildCompactFavoriteEpgText(favorite),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    AutoEllipsis = true,
+                    Padding = new Padding(8, 4, 8, 4),
+                    ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+                    BackColor = Color.Transparent,
+                    ContextMenuStrip = _favoriteTimelineContextMenu
+                };
+                text.MouseDown += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Right || e.Button == MouseButtons.Left)
+                    {
+                        SelectFavoriteTimelineItem(favorite);
+                    }
+                };
+                text.MouseDoubleClick += async (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left)
+                    {
+                        await PlayFavoriteAsync(favorite);
+                    }
+                };
+
+                rowHost.Controls.Add(text);
+                _epgProgramRows.Controls.Add(rowHost);
+            }
+        }
+
+        _epgProgramRows.Width = rowWidth;
+        _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
+        _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
+        _epgTimelineContent.Height = _epgVisibleRowCount * rowHeight;
+        _epgTimelineContent.Width = rowWidth;
+        ConfigureTimelineScrollBar(rowWidth, centerOnNow: false);
+        ConfigureVerticalScroll();
+        _epgTimelineScroll.Invalidate();
+    }
+
+    private string BuildCompactFavoriteEpgText(PlaylistItem favorite)
+    {
+        var entries = GetUpcomingEpgEntries(favorite, 48);
+        if (entries.Count == 0)
+        {
+            return "Ingen EPG de næste 48 timer";
+        }
+
+        var parts = entries
+            .Take(6)
+            .Select(entry =>
+            {
+                var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
+                var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
+                return $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
+            })
+            .ToList();
+
+        if (entries.Count > parts.Count)
+        {
+            parts.Add("…");
+        }
+
+        return string.Join("  |  ", parts);
     }
 
     private void ResetEpgTimelineWithMessage(string message)
@@ -6161,9 +6169,16 @@ public sealed class MainForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(8, 0, 0, 0)
         });
-        ConfigureTimelineScrollBar(_epgTimelineContent.Width, centerOnNow: false);
-        ConfigureVerticalScroll();
-        _epgTimelineScroll.Invalidate();
+        try
+        {
+            ConfigureTimelineScrollBar(_epgTimelineContent.Width, centerOnNow: false);
+            ConfigureVerticalScroll();
+            _epgTimelineScroll.Invalidate();
+        }
+        catch
+        {
+            // Fallback-visningen er kun en sikkerhedsbesked; ignorer scrollbar-fejl.
+        }
     }
 
     private int MeasureFavoriteTimelineChannelLabelWidth(IReadOnlyList<PlaylistItem> favorites)
@@ -6376,25 +6391,35 @@ public sealed class MainForm : Form
 
     private void ConfigureTimelineScrollBar(int contentWidth, bool centerOnNow)
     {
-        var viewport = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
-        var maxOffset = Math.Max(0, contentWidth - viewport);
-
-        var previous = Math.Max(0, Math.Min(maxOffset, _epgHorizontalScroll.Value));
-        _epgHorizontalScroll.Minimum = 0;
-        _epgHorizontalScroll.LargeChange = viewport;
-        _epgHorizontalScroll.SmallChange = 40;
-        _epgHorizontalScroll.Maximum = maxOffset + _epgHorizontalScroll.LargeChange - 1;
-
-        if (centerOnNow)
+        try
         {
-            var nowX = _epgNowLineX + (int)Math.Round((GetCurrentEpgTime() - _epgTimelineStartUtc).TotalMinutes * _epgPixelsPerMinute);
-            previous = Math.Max(0, Math.Min(maxOffset, nowX - (viewport / 2)));
-        }
+            var viewport = Math.Max(1, _epgTimelineScroll.ClientSize.Width);
+            var maxOffset = Math.Max(0, contentWidth - viewport);
+            var largeChange = Math.Max(1, viewport);
+            var maximum = Math.Max(largeChange, maxOffset + largeChange - 1);
 
-        _epgHorizontalScroll.Value = previous;
-        ApplyTimelineScroll();
-        _epgBackButton.Enabled = previous > 0;
-        _epgForwardButton.Enabled = previous < maxOffset;
+            var previous = Math.Max(0, Math.Min(maxOffset, _epgHorizontalScroll.Value));
+            if (centerOnNow)
+            {
+                var nowX = _epgNowLineX + (int)Math.Round((GetCurrentEpgTime() - _epgTimelineStartUtc).TotalMinutes * _epgPixelsPerMinute);
+                previous = Math.Max(0, Math.Min(maxOffset, nowX - (viewport / 2)));
+            }
+
+            _epgHorizontalScroll.Minimum = 0;
+            _epgHorizontalScroll.Value = 0;
+            _epgHorizontalScroll.Maximum = maximum;
+            _epgHorizontalScroll.LargeChange = largeChange;
+            _epgHorizontalScroll.SmallChange = 40;
+            _epgHorizontalScroll.Value = Math.Max(_epgHorizontalScroll.Minimum, Math.Min(maxOffset, previous));
+            ApplyTimelineScroll();
+            _epgBackButton.Enabled = previous > 0;
+            _epgForwardButton.Enabled = previous < maxOffset;
+        }
+        catch
+        {
+            _epgBackButton.Enabled = false;
+            _epgForwardButton.Enabled = false;
+        }
     }
 
     private void ApplyTimelineScroll()
@@ -6424,18 +6449,27 @@ public sealed class MainForm : Form
 
     private void ConfigureVerticalScroll()
     {
-        var contentHeight = Math.Max(_epgRowHeight, _epgVisibleRowCount * _epgRowHeight);
-        var viewportHeight = Math.Max(1, _epgTimelineScroll.ClientSize.Height);
-        var maxOffset = Math.Max(0, contentHeight - viewportHeight);
+        try
+        {
+            var contentHeight = Math.Max(_epgRowHeight, _epgVisibleRowCount * _epgRowHeight);
+            var viewportHeight = Math.Max(1, _epgTimelineScroll.ClientSize.Height);
+            var maxOffset = Math.Max(0, contentHeight - viewportHeight);
+            var largeChange = Math.Max(1, viewportHeight);
 
-        _epgVerticalScroll.Visible = false;
-        _epgVerticalScroll.LargeChange = viewportHeight;
-        _epgVerticalScroll.SmallChange = 24;
-        _epgVerticalScroll.Maximum = maxOffset + _epgVerticalScroll.LargeChange - 1;
-        var safeValue = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value));
-        _epgVerticalScroll.Value = safeValue;
-        _epgSmoothScrollTarget = safeValue;
-        ApplyVerticalScroll();
+            _epgVerticalScroll.Visible = false;
+            _epgVerticalScroll.Value = 0;
+            _epgVerticalScroll.Maximum = Math.Max(largeChange, maxOffset + largeChange - 1);
+            _epgVerticalScroll.LargeChange = largeChange;
+            _epgVerticalScroll.SmallChange = 24;
+            var safeValue = Math.Max(0, Math.Min(maxOffset, _epgVerticalScroll.Value));
+            _epgVerticalScroll.Value = safeValue;
+            _epgSmoothScrollTarget = safeValue;
+            ApplyVerticalScroll();
+        }
+        catch
+        {
+            _epgSmoothScrollTarget = 0;
+        }
     }
 
     private void ApplyVerticalScroll()
@@ -8513,7 +8547,7 @@ public sealed class MainForm : Form
         _favoriteCurrentProgramTitleCache.Clear();
         UpdateEpgTimezoneMenuText();
         SaveState();
-        _ = RefreshFavoritesGridAsync();
+        _ = RefreshFavoritesGridSafelyAsync();
     }
 
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
