@@ -1632,7 +1632,7 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
         _videoHost.TabStop = true;
 
-        _videoSurfacePanel.Dock = DockStyle.Fill;
+        _videoSurfacePanel.Dock = DockStyle.None;
         _videoSurfacePanel.BackColor = Color.Black;
         _videoSurfacePanel.TabStop = true;
 
@@ -1670,10 +1670,17 @@ public sealed class MainForm : Form
             {
                 _playerControls.Height = targetHeight;
             }
+
+            UpdateNormalVideoSurfaceBounds();
         }
         controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
         controlsContainer.Resize += (_, _) => CenterPlayerControls();
         _progressRow.VisibleChanged += (_, _) => CenterPlayerControls();
+        _videoHost.Resize += (_, _) => UpdateNormalVideoSurfaceBounds();
+        _playerControls.SizeChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
+        _playerControls.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
+        _downloadProgressRow.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
+        _statusLabel.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
 
         _subtitleButton.Text = "Undertekster";
         ConfigurePlaybackControlButton(_subtitleButton);
@@ -1948,6 +1955,7 @@ public sealed class MainForm : Form
         _statusLabel.BringToFront();
         _downloadProgressRow.BringToFront();
         _playerControls.BringToFront();
+        UpdateNormalVideoSurfaceBounds();
         RegisterFullscreenActivityHandlers(_videoHost);
         _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
             HandlePlaybackShortcut,
@@ -6687,6 +6695,26 @@ public sealed class MainForm : Form
             : $"{ts.Minutes:00}:{ts.Seconds:00}";
     }
 
+    private void UpdateNormalVideoSurfaceBounds()
+    {
+        if (_fullscreenForm is not null || !ReferenceEquals(_videoSurfacePanel.Parent, _videoHost))
+        {
+            return;
+        }
+
+        var reservedHeight = GetVisibleBottomControlHeight(_playerControls)
+            + GetVisibleBottomControlHeight(_downloadProgressRow)
+            + GetVisibleBottomControlHeight(_statusLabel);
+        var videoHeight = Math.Max(0, _videoHost.ClientSize.Height - reservedHeight);
+        _videoSurfacePanel.Bounds = new Rectangle(0, 0, _videoHost.ClientSize.Width, videoHeight);
+        _videoSurfacePanel.SendToBack();
+    }
+
+    private int GetVisibleBottomControlHeight(Control control)
+    {
+        return ReferenceEquals(control.Parent, _videoHost) && control.Visible ? control.Height : 0;
+    }
+
     private void ToggleVideoFullscreen()
     {
         if (_fullscreenForm is null)
@@ -6755,6 +6783,7 @@ public sealed class MainForm : Form
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Visible = true;
         _playerControls.BringToFront();
+        UpdateNormalVideoSurfaceBounds();
         _videoOriginalParent = null;
         _playerControlsOriginalParent = null;
         _videoOriginalChildIndex = -1;
