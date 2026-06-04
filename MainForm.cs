@@ -1961,6 +1961,7 @@ public sealed class MainForm : Form
         _mediaPlayer.Paused += (_, _) => BeginInvokeIfReady(() =>
         {
             UpdatePlayPauseButtonText();
+            EnsurePlaybackControlsVisible();
         });
         _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(() =>
         {
@@ -7912,12 +7913,14 @@ public sealed class MainForm : Form
         {
             PausePlaybackImmediately();
             UpdatePlayPauseButtonText();
+            EnsurePlaybackControlsVisible();
             return;
         }
 
         _mediaPlayer.SetPause(false);
         RestoreMuteAfterInstantPause();
         UpdatePlayPauseButtonText();
+        EnsurePlaybackControlsVisible();
     }
 
     private void PausePlaybackImmediately()
@@ -8022,6 +8025,19 @@ public sealed class MainForm : Form
         UpdateSeeLiveButtonVisibility();
     }
 
+    private void EnsurePlaybackControlsVisible()
+    {
+        _playerControls.Visible = true;
+        _playerControls.BringToFront();
+        if (_fullscreenForm is not null)
+        {
+            ShowFullscreenControlsTemporarily();
+            return;
+        }
+
+        UpdateNormalVideoSurfaceBounds();
+    }
+
     private void UpdateTvGuideButtonVisibility()
     {
         _tvGuideButton.Visible = _tabs.SelectedTab?.Text == "Favoritter" && ActiveFavoritesTab == "Kanaler";
@@ -8055,6 +8071,12 @@ public sealed class MainForm : Form
 
     private void ApplyVolumeState(bool unmuteWhenVolumeAboveZero = false)
     {
+        if (_volumeSlider.Value == 0 && !_muteCheckBox.Checked)
+        {
+            _muteCheckBox.Checked = true;
+            return;
+        }
+
         if (unmuteWhenVolumeAboveZero && _volumeSlider.Value > 0 && _muteCheckBox.Checked)
         {
             _muteCheckBox.Checked = false;
