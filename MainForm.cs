@@ -1041,7 +1041,6 @@ public sealed class MainForm : Form
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
-        _favoritesTransferMenu.DropDownItems.Add(_enableEpgButton);
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
@@ -4614,7 +4613,7 @@ public sealed class MainForm : Form
                             ? Color.FromArgb(19, 76, 34)
                             : (_darkMode ? DarkInput : Color.WhiteSmoke),
                         ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
-                        TextAlign = ContentAlignment.MiddleLeft,
+                        TextAlign = ContentAlignment.TopLeft,
                         AutoEllipsis = true,
                         Text = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
                         Tag = item,
@@ -5840,9 +5839,7 @@ public sealed class MainForm : Form
 
         foreach (var key in entriesByChannel.Keys.ToList())
         {
-            entriesByChannel[key] = entriesByChannel[key]
-                .OrderBy(x => x.StartUtc)
-                .ToList();
+            entriesByChannel[key] = DeduplicateEpgEntries(entriesByChannel[key]);
         }
 
         return new EpgLoadResult(entriesByChannel, aliases, loadedAnyFeed && entriesByChannel.Count > 0);
@@ -5853,7 +5850,7 @@ public sealed class MainForm : Form
         _epgEntriesByChannel.Clear();
         foreach (var pair in result.EntriesByChannel)
         {
-            _epgEntriesByChannel[pair.Key] = pair.Value;
+            _epgEntriesByChannel[pair.Key] = DeduplicateEpgEntries(pair.Value);
         }
 
         _epgChannelAliases.Clear();
@@ -5900,6 +5897,30 @@ public sealed class MainForm : Form
                 }
             }
         }
+    }
+
+    private static List<EpgEntry> DeduplicateEpgEntries(IEnumerable<EpgEntry> entries)
+    {
+        return entries
+            .GroupBy(
+                entry => new
+                {
+                    entry.StartUtc,
+                    entry.EndUtc,
+                    Title = NormalizeEpgEntryTitle(entry.Title)
+                })
+            .Select(group => group.First())
+            .OrderBy(entry => entry.StartUtc)
+            .ThenBy(entry => entry.EndUtc)
+            .ThenBy(entry => entry.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static string NormalizeEpgEntryTitle(string title)
+    {
+        return string.Join(' ', title.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            .Trim()
+            .ToUpperInvariant();
     }
 
     private static void AddEpgProgrammeEntries(XDocument doc, Dictionary<string, List<EpgEntry>> entriesByChannel)
@@ -9110,11 +9131,9 @@ public sealed class MainForm : Form
             {
                 foreach (var pair in state.CachedEpgEntriesByChannel)
                 {
-                    _epgEntriesByChannel[pair.Key] = pair.Value
+                    _epgEntriesByChannel[pair.Key] = DeduplicateEpgEntries(pair.Value
                         .Where(x => !string.IsNullOrWhiteSpace(x.Title))
-                        .Select(x => new EpgEntry(x.StartUtc, x.EndUtc, x.Title!))
-                        .OrderBy(x => x.StartUtc)
-                        .ToList();
+                        .Select(x => new EpgEntry(x.StartUtc, x.EndUtc, x.Title!)));
                 }
             }
 
