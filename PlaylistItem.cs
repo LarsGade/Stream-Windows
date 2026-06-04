@@ -18,7 +18,8 @@ public sealed record PlaylistItem(
     string? CategoryId = null,
     string? CategoryName = null,
     string? OriginalName = null,
-    string? SourceKey = null)
+    string? SourceKey = null,
+    string? LogoUrl = null)
 {
     public override string ToString() => Name;
 }
