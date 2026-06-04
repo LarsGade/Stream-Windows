@@ -8459,13 +8459,14 @@ public sealed class MainForm : Form
 
     private static int GetCopenhagenUtcOffsetHours(DateTime utc)
     {
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         var copenhagenTimeZone = GetCopenhagenTimeZone();
         if (copenhagenTimeZone is null)
         {
-            return 1;
+            return IsCopenhagenDaylightSavingTimeFallback(utc) ? 2 : 1;
         }
 
-        return (int)Math.Round(copenhagenTimeZone.GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).TotalHours);
+        return (int)Math.Round(copenhagenTimeZone.GetUtcOffset(utc).TotalHours);
     }
 
     private static int GetCopenhagenUtcOffsetHours()
@@ -8478,8 +8479,27 @@ public sealed class MainForm : Form
         utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         var copenhagenTimeZone = GetCopenhagenTimeZone();
         return copenhagenTimeZone is null
-            ? utc.AddHours(1)
+            ? utc.AddHours(GetCopenhagenUtcOffsetHours(utc))
             : TimeZoneInfo.ConvertTimeFromUtc(utc, copenhagenTimeZone);
+    }
+
+    private static bool IsCopenhagenDaylightSavingTimeFallback(DateTime utc)
+    {
+        var year = utc.Year;
+        var dstStartUtc = GetLastSundayOfMonthUtc(year, 3, 1);
+        var dstEndUtc = GetLastSundayOfMonthUtc(year, 10, 1);
+        return utc >= dstStartUtc && utc < dstEndUtc;
+    }
+
+    private static DateTime GetLastSundayOfMonthUtc(int year, int month, int hour)
+    {
+        var date = new DateTime(year, month, DateTime.DaysInMonth(year, month), hour, 0, 0, DateTimeKind.Utc);
+        while (date.DayOfWeek != DayOfWeek.Sunday)
+        {
+            date = date.AddDays(-1);
+        }
+
+        return date;
     }
 
     private static int NormalizeSavedEpgTimeOffsetHours(int? savedOffsetHours, bool savedOffsetIsManual)
@@ -8489,18 +8509,17 @@ public sealed class MainForm : Form
             return 0;
         }
 
-        if (savedOffsetIsManual)
-        {
-            return savedOffsetHours.Value;
-        }
-
-        // Older versions stored a full UTC offset and defaulted to one hour too much.
-        // Legacy Danish offsets could therefore be UTC+1, UTC+2 or UTC+3 depending on
-        // season and whether the user had already corrected the extra hour manually.
-        // Migrate all of those to normal automatic Copenhagen time.
+        // Older versions could save the full Danish UTC offset (or the old extra-hour
+        // offset) as if it were a manual adjustment. Those values must be migrated back
+        // to automatic Copenhagen time: UTC+2 in summer time and UTC+1 in winter time.
         if (savedOffsetHours.Value is >= 1 and <= 3)
         {
             return 0;
+        }
+
+        if (savedOffsetIsManual)
+        {
+            return savedOffsetHours.Value;
         }
 
         var automaticOffset = GetCopenhagenUtcOffsetHours();
@@ -8537,7 +8556,7 @@ public sealed class MainForm : Form
         var automaticOffset = GetCopenhagenUtcOffsetHours();
         var activeOffset = automaticOffset + _epgTimeOffsetHours;
         _epgTimezoneCurrentLabel.Text = _epgTimeOffsetHours == 0
-            ? $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk sommer/vinter)"
+            ? $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk: sommertid UTC+2, vintertid UTC+1)"
             : $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk {FormatUtcOffset(automaticOffset)}, justering {FormatUtcOffset(_epgTimeOffsetHours)})";
     }
 
@@ -9399,7 +9418,7 @@ public sealed class MainForm : Form
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
-                EpgTimeOffsetIsManual = true,
+                EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 ShowChannelsTab = _showChannelsTab,
