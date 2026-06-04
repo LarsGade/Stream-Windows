@@ -70,7 +70,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
-    private readonly ToolStripMenuItem _enableEpgButton = new("Vis EPG");
+    private readonly ToolStripMenuItem _enableEpgButton = new("EPG-visning");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-logo");
@@ -887,7 +887,6 @@ public sealed class MainForm : Form
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
-        _refreshEpgMenu.DropDownItems.Add(_enableEpgButton);
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
@@ -1036,6 +1035,7 @@ public sealed class MainForm : Form
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
+        _favoritesTransferMenu.DropDownItems.Add(_enableEpgButton);
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
