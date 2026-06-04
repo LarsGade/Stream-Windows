@@ -353,7 +353,7 @@ public sealed class MainForm : Form
     private const int PlaybackControlButtonMinWidth = 72;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
-    private const int AppLogoClockReservedWidth = 180;
+    private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
 
     private enum BrowserMode
@@ -557,11 +557,11 @@ public sealed class MainForm : Form
         clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
 
         _clockLabel.Dock = DockStyle.Fill;
-        _clockLabel.TextAlign = ContentAlignment.TopRight;
+        _clockLabel.TextAlign = ContentAlignment.TopCenter;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
 
         _dateLabel.Dock = DockStyle.Fill;
-        _dateLabel.TextAlign = ContentAlignment.TopRight;
+        _dateLabel.TextAlign = ContentAlignment.TopCenter;
         _dateLabel.Font = new Font(_clockLabel.Font.FontFamily, _clockLabel.Font.Size * 0.5f, FontStyle.Regular);
 
         UpdateClockAndDateLabels();
