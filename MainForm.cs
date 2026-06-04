@@ -39,13 +39,13 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj playliste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér playliste");
     private readonly ToolStripMenuItem _deletePlaylistButton = new("Slet playliste");
-    private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Refresh playliste");
-    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Refresh playliste nu");
-    private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Refresh ved opstart");
+    private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Opdatér playliste");
+    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
+    private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("EPG");
-    private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Refresh EPG");
-    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Refresh EPG nu");
-    private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Refresh ved opstart");
+    private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér EPG");
+    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér EPG nu");
+    private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
@@ -179,6 +179,7 @@ public sealed class MainForm : Form
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
     private readonly System.Windows.Forms.Timer _fullscreenControlsHideTimer = new();
+    private readonly System.Windows.Forms.Timer _fullscreenPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly ToolTip _playlistItemToolTip = new();
 
@@ -271,6 +272,7 @@ public sealed class MainForm : Form
     private int _epgRowHeight = 64;
     private int _epgVisibleRowCount;
     private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
+    private Point _lastFullscreenPointerPosition = Point.Empty;
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
@@ -634,7 +636,7 @@ public sealed class MainForm : Form
             }
             if (_refreshEpgOnStartupButton.Checked)
             {
-                _ = RefreshEpgAsync();
+                _ = RefreshEpgAtStartupInBackgroundAsync();
             }
         }
 
@@ -1897,12 +1899,19 @@ public sealed class MainForm : Form
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
         _fullscreenControlsHideTimer.Interval = 5000;
         _fullscreenControlsHideTimer.Tick += (_, _) => HideFullscreenControlsAfterInactivity();
+        _fullscreenPointerPollTimer.Interval = 200;
+        _fullscreenPointerPollTimer.Tick += (_, _) => DetectFullscreenPointerMovement();
 
         _videoHost.Controls.Add(_videoView);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
         RegisterFullscreenActivityHandlers(_videoHost);
+        _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
+            HandlePlaybackShortcut,
+            HandleFullscreenPointerActivity,
+            HandleGlobalPlaybackDoubleClick);
+        Application.AddMessageFilter(_fullscreenShortcutMessageFilter);
         CenterPlayerControls();
 
         SetupRendererDiscovery();
@@ -2658,7 +2667,7 @@ public sealed class MainForm : Form
             if (!silent)
             {
                 MessageBox.Show($"Kunne ikke hente data fra playliste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                _statusLabel.Text = "Refresh fejlede.";
+                _statusLabel.Text = "Opdatering fejlede.";
             }
         }
         finally
@@ -2908,19 +2917,55 @@ public sealed class MainForm : Form
         return line[index..end].Trim();
     }
 
-    private async Task RefreshEpgAsync()
+    private async Task RefreshEpgAsync(bool silent = false)
     {
-        _statusLabel.Text = "EPG opdateres";
-        _epgCache.Clear();
-        _favoriteCurrentProgramTitleCache.Clear();
-        _epgEntriesByChannel.Clear();
-        _epgChannelAliases.Clear();
-        _epgLoadedFromUrl = false;
-        await EnsureEpgLoadedAsync();
-        await RefreshFavoritesGridAsync();
-        UpdateEpgHeader();
-        SaveState();
-        ShowTemporaryStatus("EPG er opdateret", 5000);
+        if (!silent)
+        {
+            _statusLabel.Text = "EPG opdateres";
+        }
+
+        try
+        {
+            _epgCache.Clear();
+            _favoriteCurrentProgramTitleCache.Clear();
+            var result = await LoadConfiguredEpgDataInBackgroundAsync();
+            ApplyEpgLoadResult(result);
+            await RefreshFavoritesGridAsync();
+            UpdateEpgHeader();
+            SaveState();
+            if (!silent)
+            {
+                ShowTemporaryStatus("EPG er opdateret", 5000);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!silent)
+            {
+                MessageBox.Show($"EPG kunne ikke opdateres.\n\n{ex.Message}", "EPG", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
+
+    private async Task RefreshEpgAtStartupInBackgroundAsync()
+    {
+        try
+        {
+            var result = await LoadConfiguredEpgDataInBackgroundAsync();
+            BeginInvokeIfReady(async () =>
+            {
+                _epgCache.Clear();
+                _favoriteCurrentProgramTitleCache.Clear();
+                ApplyEpgLoadResult(result);
+                await RefreshFavoritesGridAsync();
+                UpdateEpgHeader();
+                SaveState();
+            });
+        }
+        catch
+        {
+            // Ignorer EPG-fejl ved opstart, så resten af appen kan bruges med det samme.
+        }
     }
 
     private void UpdateEpgHeader()
@@ -5262,19 +5307,34 @@ public sealed class MainForm : Form
             return;
         }
 
-        var epgUrls = GetPlaylistProfiles()
+        ApplyEpgLoadResult(await LoadConfiguredEpgDataInBackgroundAsync());
+    }
+
+    private Task<EpgLoadResult> LoadConfiguredEpgDataInBackgroundAsync()
+    {
+        var epgUrls = GetConfiguredEpgUrls();
+        return Task.Run(async () => await LoadEpgDataAsync(epgUrls));
+    }
+
+    private List<string> GetConfiguredEpgUrls()
+    {
+        return GetPlaylistProfiles()
             .SelectMany(profile => profile.EpgUrls)
             .Select(url => url.Trim())
             .Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static async Task<EpgLoadResult> LoadEpgDataAsync(IReadOnlyList<string> epgUrls)
+    {
+        var entriesByChannel = new Dictionary<string, List<EpgEntry>>();
+        var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (epgUrls.Count == 0)
         {
-            return;
+            return new EpgLoadResult(entriesByChannel, aliases, false);
         }
 
-        _epgEntriesByChannel.Clear();
-        _epgChannelAliases.Clear();
         var loadedAnyFeed = false;
         using var client = new HttpClient();
         foreach (var epgUrl in epgUrls)
@@ -5283,8 +5343,8 @@ public sealed class MainForm : Form
             {
                 var xml = await DownloadEpgXmlAsync(client, epgUrl);
                 var doc = XDocument.Parse(xml);
-                AddEpgChannelAliases(doc);
-                AddEpgProgrammeEntries(doc);
+                AddEpgChannelAliases(doc, aliases);
+                AddEpgProgrammeEntries(doc, entriesByChannel);
                 loadedAnyFeed = true;
             }
             catch
@@ -5293,14 +5353,31 @@ public sealed class MainForm : Form
             }
         }
 
-        foreach (var key in _epgEntriesByChannel.Keys.ToList())
+        foreach (var key in entriesByChannel.Keys.ToList())
         {
-            _epgEntriesByChannel[key] = _epgEntriesByChannel[key]
+            entriesByChannel[key] = entriesByChannel[key]
                 .OrderBy(x => x.StartUtc)
                 .ToList();
         }
 
-        _epgLoadedFromUrl = loadedAnyFeed && _epgEntriesByChannel.Count > 0;
+        return new EpgLoadResult(entriesByChannel, aliases, loadedAnyFeed && entriesByChannel.Count > 0);
+    }
+
+    private void ApplyEpgLoadResult(EpgLoadResult result)
+    {
+        _epgEntriesByChannel.Clear();
+        foreach (var pair in result.EntriesByChannel)
+        {
+            _epgEntriesByChannel[pair.Key] = pair.Value;
+        }
+
+        _epgChannelAliases.Clear();
+        foreach (var pair in result.ChannelAliases)
+        {
+            _epgChannelAliases[pair.Key] = pair.Value;
+        }
+
+        _epgLoadedFromUrl = result.LoadedFromUrl;
     }
 
     private static async Task<string> DownloadEpgXmlAsync(HttpClient client, string epgUrl)
@@ -5318,7 +5395,7 @@ public sealed class MainForm : Form
         return Encoding.UTF8.GetString(bytes);
     }
 
-    private void AddEpgChannelAliases(XDocument doc)
+    private static void AddEpgChannelAliases(XDocument doc, Dictionary<string, string> aliases)
     {
         foreach (var channelElement in doc.Descendants().Where(element => element.Name.LocalName == "channel"))
         {
@@ -5328,18 +5405,19 @@ public sealed class MainForm : Form
                 continue;
             }
 
+            aliases[id] = id;
             foreach (var displayName in channelElement.Elements().Where(element => element.Name.LocalName == "display-name"))
             {
                 var alias = displayName.Value.Trim();
                 if (!string.IsNullOrWhiteSpace(alias))
                 {
-                    _epgChannelAliases[alias] = id;
+                    aliases[alias] = id;
                 }
             }
         }
     }
 
-    private void AddEpgProgrammeEntries(XDocument doc)
+    private static void AddEpgProgrammeEntries(XDocument doc, Dictionary<string, List<EpgEntry>> entriesByChannel)
     {
         foreach (var programme in doc.Descendants().Where(element => element.Name.LocalName == "programme"))
         {
@@ -5363,10 +5441,10 @@ public sealed class MainForm : Form
                 endUtc = parsedStop;
             }
 
-            if (!_epgEntriesByChannel.TryGetValue(channel, out var list))
+            if (!entriesByChannel.TryGetValue(channel, out var list))
             {
                 list = [];
-                _epgEntriesByChannel[channel] = list;
+                entriesByChannel[channel] = list;
             }
             list.Add(new EpgEntry(startUtc, endUtc, title));
         }
@@ -6584,14 +6662,9 @@ public sealed class MainForm : Form
             BackColor = Color.Black,
             TopMost = true,
             KeyPreview = true,
-            HandleShortcut = HandleFullscreenShortcut
+            HandleShortcut = HandlePlaybackShortcut
         };
         _fullscreenForm = fullscreenForm;
-        _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
-            HandleFullscreenShortcut,
-            HandleFullscreenPointerActivity,
-            ToggleVideoFullscreenSafe);
-        Application.AddMessageFilter(_fullscreenShortcutMessageFilter);
         RegisterFullscreenActivityHandlers(fullscreenForm);
         fullscreenForm.Controls.Add(_videoView);
         fullscreenForm.Controls.Add(_playerControls);
@@ -6608,6 +6681,8 @@ public sealed class MainForm : Form
             }
         };
         fullscreenForm.Show();
+        _lastFullscreenPointerPosition = Cursor.Position;
+        _fullscreenPointerPollTimer.Start();
         ShowFullscreenControlsTemporarily();
         fullscreenForm.Focus();
     }
@@ -6615,12 +6690,7 @@ public sealed class MainForm : Form
     private void ExitVideoFullscreen(bool closeForm = true)
     {
         _fullscreenControlsHideTimer.Stop();
-        if (_fullscreenShortcutMessageFilter is not null)
-        {
-            Application.RemoveMessageFilter(_fullscreenShortcutMessageFilter);
-            _fullscreenShortcutMessageFilter = null;
-        }
-
+        _fullscreenPointerPollTimer.Stop();
         var fullscreenForm = _fullscreenForm;
         _fullscreenForm = null;
 
@@ -6662,28 +6732,40 @@ public sealed class MainForm : Form
         }
     }
 
-    private bool HandleFullscreenShortcut(Keys keyCode)
+    private bool HandlePlaybackShortcut(Keys keyCode)
     {
-        switch (keyCode)
+        if (_fullscreenForm is not null)
         {
-            case Keys.Escape:
-                ToggleVideoFullscreen();
-                return true;
-            case Keys.Space:
-                TogglePlayPause();
-                ShowFullscreenControlsTemporarily();
-                return true;
-            case Keys.Left:
-                SeekPlaybackBy(TimeSpan.FromSeconds(-5));
-                ShowFullscreenControlsTemporarily();
-                return true;
-            case Keys.Right:
-                SeekPlaybackBy(TimeSpan.FromSeconds(5));
-                ShowFullscreenControlsTemporarily();
-                return true;
-            default:
-                return false;
+            switch (keyCode)
+            {
+                case Keys.Escape:
+                case Keys.F:
+                    ToggleVideoFullscreen();
+                    return true;
+                case Keys.Space:
+                    TogglePlayPause();
+                    ShowFullscreenControlsTemporarily();
+                    return true;
+                case Keys.Left:
+                    SeekPlaybackBy(TimeSpan.FromSeconds(-5));
+                    ShowFullscreenControlsTemporarily();
+                    return true;
+                case Keys.Right:
+                    SeekPlaybackBy(TimeSpan.FromSeconds(5));
+                    ShowFullscreenControlsTemporarily();
+                    return true;
+                default:
+                    return false;
+            }
         }
+
+        if (keyCode == Keys.F && !_frontSearchBox.Focused)
+        {
+            ToggleVideoFullscreenSafe();
+            return true;
+        }
+
+        return false;
     }
 
     private void SeekPlaybackBy(TimeSpan delta)
@@ -6708,6 +6790,24 @@ public sealed class MainForm : Form
         {
             RegisterFullscreenActivityHandlers(child);
         }
+    }
+
+    private void DetectFullscreenPointerMovement()
+    {
+        if (_fullscreenForm is null)
+        {
+            _fullscreenPointerPollTimer.Stop();
+            return;
+        }
+
+        var currentPosition = Cursor.Position;
+        if (currentPosition == _lastFullscreenPointerPosition)
+        {
+            return;
+        }
+
+        _lastFullscreenPointerPosition = currentPosition;
+        ShowFullscreenControlsTemporarily();
     }
 
     private void HandleFullscreenPointerActivity()
@@ -6752,6 +6852,30 @@ public sealed class MainForm : Form
 
         _lastFullscreenToggleUtc = now;
         ToggleVideoFullscreen();
+    }
+
+    private bool HandleGlobalPlaybackDoubleClick()
+    {
+        if (!IsCursorOverPlaybackWindow())
+        {
+            return false;
+        }
+
+        ToggleVideoFullscreenSafe();
+        return true;
+    }
+
+    private bool IsCursorOverPlaybackWindow()
+    {
+        var cursor = Cursor.Position;
+        if (_fullscreenForm is not null)
+        {
+            return _videoView.RectangleToScreen(_videoView.ClientRectangle).Contains(cursor)
+                || _fullscreenForm.RectangleToScreen(_fullscreenForm.ClientRectangle).Contains(cursor);
+        }
+
+        return _videoView.RectangleToScreen(_videoView.ClientRectangle).Contains(cursor)
+            || _videoHost.RectangleToScreen(_videoHost.ClientRectangle).Contains(cursor);
     }
 
     private void HandleVideoDoubleClickForFullscreen(MouseButtons button)
@@ -8526,10 +8650,18 @@ public sealed class MainForm : Form
                 ExitVideoFullscreen();
             }
 
+            if (_fullscreenShortcutMessageFilter is not null)
+            {
+                Application.RemoveMessageFilter(_fullscreenShortcutMessageFilter);
+                _fullscreenShortcutMessageFilter = null;
+            }
+
             _playbackTimer.Stop();
             _playbackTimer.Dispose();
             _fullscreenControlsHideTimer.Stop();
             _fullscreenControlsHideTimer.Dispose();
+            _fullscreenPointerPollTimer.Stop();
+            _fullscreenPointerPollTimer.Dispose();
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
             _epgProgramToolTip.Dispose();
@@ -8566,17 +8698,20 @@ public sealed class MainForm : Form
         private const int WmSysKeyDown = 0x0104;
         private const int WmMouseMove = 0x0200;
         private const int WmLButtonDown = 0x0201;
+        private const int WmLButtonUp = 0x0202;
         private const int WmLButtonDblClk = 0x0203;
         private const int WmRButtonDown = 0x0204;
         private const int WmMouseWheel = 0x020A;
         private readonly Func<Keys, bool> _handleShortcut;
         private readonly Action _handlePointerActivity;
-        private readonly Action _handleDoubleClick;
+        private readonly Func<bool> _handleDoubleClick;
+        private DateTime _lastLeftClickUtc = DateTime.MinValue;
+        private Point _lastLeftClickPoint = Point.Empty;
 
         public FullscreenShortcutMessageFilter(
             Func<Keys, bool> handleShortcut,
             Action handlePointerActivity,
-            Action handleDoubleClick)
+            Func<bool> handleDoubleClick)
         {
             _handleShortcut = handleShortcut;
             _handlePointerActivity = handlePointerActivity;
@@ -8597,14 +8732,40 @@ public sealed class MainForm : Form
                 return false;
             }
 
+            if (m.Msg == WmLButtonUp)
+            {
+                _handlePointerActivity();
+                return HandleLeftButtonUp();
+            }
+
             if (m.Msg == WmLButtonDblClk)
             {
                 _handlePointerActivity();
-                _handleDoubleClick();
-                return true;
+                _lastLeftClickUtc = DateTime.MinValue;
+                return _handleDoubleClick();
             }
 
             return false;
+        }
+
+        private bool HandleLeftButtonUp()
+        {
+            var now = DateTime.UtcNow;
+            var point = Cursor.Position;
+            var doubleClickSize = SystemInformation.DoubleClickSize;
+            var isDoubleClick = (now - _lastLeftClickUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime
+                && Math.Abs(point.X - _lastLeftClickPoint.X) <= doubleClickSize.Width
+                && Math.Abs(point.Y - _lastLeftClickPoint.Y) <= doubleClickSize.Height;
+
+            _lastLeftClickUtc = now;
+            _lastLeftClickPoint = point;
+            if (!isDoubleClick)
+            {
+                return false;
+            }
+
+            _lastLeftClickUtc = DateTime.MinValue;
+            return _handleDoubleClick();
         }
     }
 
@@ -8736,6 +8897,11 @@ public sealed class MainForm : Form
         public bool? IncludeMovies { get; set; }
         public bool? IncludeSeries { get; set; }
     }
+
+    private sealed record EpgLoadResult(
+        Dictionary<string, List<EpgEntry>> EntriesByChannel,
+        Dictionary<string, string> ChannelAliases,
+        bool LoadedFromUrl);
 
     private sealed class EpgEntry(DateTime startUtc, DateTime endUtc, string title)
     {
