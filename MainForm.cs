@@ -168,6 +168,7 @@ public sealed class MainForm : Form
     private readonly Button _audioButton = new();
     private readonly Button _recordButton = new();
     private readonly Label _recordButtonIndicatorLabel = new();
+    private readonly Button _seeLiveButton = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
@@ -278,6 +279,8 @@ public sealed class MainForm : Form
     private Point _lastPlaybackClickPosition = Point.Empty;
     private bool _lastPlaybackLeftButtonDown;
     private bool _playbackWindowHasShortcutFocus;
+    private bool _livePlaybackBehindLiveEdge;
+    private bool _mutedForInstantPause;
     private bool _isClosing;
     private bool _isScrubbing;
     private bool _isSeekableContent;
@@ -376,6 +379,7 @@ public sealed class MainForm : Form
         Core.Initialize();
         _libVlc = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVlc);
+        ConfigureVideoFitMode();
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         _stateFilePath = Path.Combine(
             appDataFolder,
@@ -1685,6 +1689,12 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
         _recordButtonIndicatorLabel.Visible = false;
 
+        _seeLiveButton.Text = "Se LIVE";
+        _seeLiveButton.AccessibleName = "Se live";
+        _seeLiveButton.Visible = false;
+        ConfigureSeeLiveButton();
+        _seeLiveButton.Click += (_, _) => ReturnToLivePlayback();
+
         _playPauseButton.Text = PlayIconText;
         ConfigurePlaybackIconButton();
         _playPauseButton.Click += (_, _) => TogglePlayPause();
@@ -1806,6 +1816,7 @@ public sealed class MainForm : Form
         _progressRow.Controls.Add(_progressSlider, 0, 0);
         _progressRow.Controls.Add(_progressLabel, 1, 0);
 
+        controlsLayout.Controls.Add(_seeLiveButton);
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
@@ -1925,6 +1936,10 @@ public sealed class MainForm : Form
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
+        _videoView.SendToBack();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        _playerControls.BringToFront();
         RegisterFullscreenActivityHandlers(_videoHost);
         _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
             HandlePlaybackShortcut,
@@ -3765,6 +3780,9 @@ public sealed class MainForm : Form
         }
 
         using var media = CreatePlaybackMedia(playable.Url);
+        ConfigureVideoFitMode();
+        _livePlaybackBehindLiveEdge = false;
+        _mutedForInstantPause = false;
         _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
         _progressSlider.Visible = _isSeekableContent;
         _progressLabel.Visible = _isSeekableContent;
@@ -7117,13 +7135,48 @@ public sealed class MainForm : Form
     {
         if (_mediaPlayer.IsPlaying)
         {
-            _mediaPlayer.Pause();
+            PausePlaybackImmediately();
             UpdatePlayPauseButtonText();
             return;
         }
 
         _mediaPlayer.SetPause(false);
+        RestoreMuteAfterInstantPause();
         UpdatePlayPauseButtonText();
+    }
+
+    private void PausePlaybackImmediately()
+    {
+        if (IsCurrentLiveChannel())
+        {
+            _livePlaybackBehindLiveEdge = true;
+        }
+
+        _mediaPlayer.Mute = true;
+        _mutedForInstantPause = true;
+        _mediaPlayer.SetPause(true);
+    }
+
+    private void RestoreMuteAfterInstantPause()
+    {
+        if (!_mutedForInstantPause)
+        {
+            return;
+        }
+
+        _mutedForInstantPause = false;
+        ApplyVolumeState();
+    }
+
+    private void ReturnToLivePlayback()
+    {
+        if (!IsCurrentLiveChannel())
+        {
+            return;
+        }
+
+        RestartCurrentLivePlayback();
+        ShowTemporaryStatus("Tilbage på LIVE", 3000);
     }
 
     private static void ConfigurePlaybackControlButton(Button button)
@@ -7135,6 +7188,24 @@ public sealed class MainForm : Form
         button.Padding = new Padding(8, 4, 8, 4);
         button.Cursor = Cursors.Hand;
         CenterButtonText(button);
+    }
+
+    private void ConfigureSeeLiveButton()
+    {
+        _seeLiveButton.AutoSize = false;
+        _seeLiveButton.Height = PlaybackIconButtonSize.Height;
+        _seeLiveButton.MinimumSize = new Size(86, PlaybackIconButtonSize.Height);
+        _seeLiveButton.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
+        _seeLiveButton.Padding = new Padding(8, 4, 8, 4);
+        _seeLiveButton.Cursor = Cursors.Hand;
+        _seeLiveButton.UseVisualStyleBackColor = false;
+        _seeLiveButton.FlatStyle = FlatStyle.Flat;
+        _seeLiveButton.FlatAppearance.BorderColor = Color.DarkRed;
+        _seeLiveButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
+        _seeLiveButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
+        _seeLiveButton.BackColor = Color.Red;
+        _seeLiveButton.ForeColor = Color.White;
+        CenterButtonText(_seeLiveButton);
     }
 
     private void ConfigurePlaybackIconButton()
@@ -7153,8 +7224,26 @@ public sealed class MainForm : Form
 
     private void UpdatePlayPauseButtonText()
     {
-        _playPauseButton.Text = _mediaPlayer.IsPlaying ? PauseIconText : PlayIconText;
-        _playPauseButton.AccessibleName = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
+        var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
+        _playPauseButton.Text = isPlaying ? PauseIconText : PlayIconText;
+        _playPauseButton.AccessibleName = isPlaying ? "Pause" : "Afspil";
+        UpdateSeeLiveButtonVisibility();
+    }
+
+    private void UpdateSeeLiveButtonVisibility()
+    {
+        _seeLiveButton.Visible = IsCurrentLiveChannel() && _livePlaybackBehindLiveEdge;
+    }
+
+    private bool IsCurrentLiveChannel()
+    {
+        return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private void ConfigureVideoFitMode()
+    {
+        _mediaPlayer.AspectRatio = null;
+        _mediaPlayer.Scale = 0;
     }
 
     private static void SetTrackBarValueFromMousePosition(DotSlider slider, int mouseX)
@@ -8203,7 +8292,12 @@ public sealed class MainForm : Form
         try
         {
             using var media = CreatePlaybackMedia(_currentPlayingItem.Url);
+            ConfigureVideoFitMode();
+            _livePlaybackBehindLiveEdge = false;
+            _mutedForInstantPause = false;
             _mediaPlayer.Play(media);
+            ApplyVolumeState();
+            UpdateSeeLiveButtonVisibility();
             RestorePlaybackStatus();
         }
         catch
@@ -8656,7 +8750,11 @@ public sealed class MainForm : Form
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = false;
-                if (ReferenceEquals(b, _playPauseButton))
+                if (ReferenceEquals(b, _seeLiveButton))
+                {
+                    ConfigureSeeLiveButton();
+                }
+                else if (ReferenceEquals(b, _playPauseButton))
                 {
                     ConfigurePlaybackIconButton();
                 }
@@ -8686,7 +8784,7 @@ public sealed class MainForm : Form
                     b.AutoEllipsis = false;
                 }
 
-                if (!ReferenceEquals(b, _playPauseButton))
+                if (!ReferenceEquals(b, _playPauseButton) && !ReferenceEquals(b, _seeLiveButton))
                 {
                     CenterButtonText(b);
                 }
