@@ -5270,7 +5270,7 @@ public sealed class MainForm : Form
         var searchRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         var searchLabel = new Label { Text = "Søg:", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
         var searchBox = new TextBox { Width = 360 };
-        var dkUkOnlyCheckBox = new CheckBox { Text = "Kun DK/UK", Checked = true, AutoSize = true, Margin = new Padding(12, 6, 0, 0) };
+        var dkUkOnlyCheckBox = new CheckBox { Text = "Kun Denmark/UK", Checked = true, AutoSize = true, Margin = new Padding(12, 6, 0, 0) };
         var todayOnlyCheckBox = new CheckBox { Text = "Kun i dag", Checked = true, AutoSize = true, Margin = new Padding(12, 6, 0, 0) };
         var eventsList = new ListBox { Dock = DockStyle.Fill };
         var channelsList = new ListBox { Dock = DockStyle.Fill };
@@ -5291,7 +5291,7 @@ public sealed class MainForm : Form
             var now = DateTime.UtcNow;
             var allowedEpgIds = dkUkOnlyCheckBox.Checked
                 ? channelByEpgId
-                    .Where(pair => IsDkOrUkChannel(pair.Value))
+                    .Where(pair => IsDenmarkOrUkCategory(pair.Value))
                     .Select(pair => pair.Key)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
                 : null;
@@ -5355,7 +5355,7 @@ public sealed class MainForm : Form
                     && entry.EndUtc == selectedEvent.EndUtc))
                 .Select(pair => channelByEpgId.TryGetValue(pair.Key, out var item) ? item : null)
                 .Where(item => item is not null)
-                .Where(item => !dkUkOnlyCheckBox.Checked || IsDkOrUkChannel(item!))
+                .Where(item => !dkUkOnlyCheckBox.Checked || IsDenmarkOrUkCategory(item!))
                 .DistinctBy(item => item!.ItemId)
                 .Cast<PlaylistItem>()
                 .OrderBy(item => item.Name)
@@ -5399,18 +5399,12 @@ public sealed class MainForm : Form
         dialog.ShowDialog(this);
     }
 
-    private static bool IsDkOrUkChannel(PlaylistItem item)
+    private static bool IsDenmarkOrUkCategory(PlaylistItem item)
     {
-        var text = $"{item.Name} {item.CategoryName}".ToLowerInvariant();
-        return text.Contains(" dk")
-            || text.Contains("danmark")
-            || text.Contains("denmark")
-            || text.Contains(" uk")
-            || text.Contains("united kingdom")
-            || text.Contains("england")
-            || text.Contains("brit")
-            || text.StartsWith("dk ")
-            || text.StartsWith("uk ");
+        var categoryName = item.CategoryName?.TrimStart();
+        return !string.IsNullOrWhiteSpace(categoryName)
+            && (categoryName.StartsWith("Denmark", StringComparison.OrdinalIgnoreCase)
+                || categoryName.StartsWith("UK", StringComparison.OrdinalIgnoreCase));
     }
 
     private void RenameSelectedFavorite()
