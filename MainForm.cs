@@ -168,7 +168,6 @@ public sealed class MainForm : Form
     private readonly Button _audioButton = new();
     private readonly Button _recordButton = new();
     private readonly Label _recordButtonIndicatorLabel = new();
-    private readonly Button _liveButton = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
@@ -1686,12 +1685,6 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
         _recordButtonIndicatorLabel.Visible = false;
 
-        _liveButton.Text = "LIVE";
-        _liveButton.AccessibleName = "Gå til live";
-        _liveButton.Visible = false;
-        ConfigureLiveButton();
-        _liveButton.Click += (_, _) => ReturnToLivePlayback();
-
         _playPauseButton.Text = PlayIconText;
         ConfigurePlaybackIconButton();
         _playPauseButton.Click += (_, _) => TogglePlayPause();
@@ -1813,7 +1806,6 @@ public sealed class MainForm : Form
         _progressRow.Controls.Add(_progressSlider, 0, 0);
         _progressRow.Controls.Add(_progressLabel, 1, 0);
 
-        controlsLayout.Controls.Add(_liveButton);
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
@@ -7121,19 +7113,6 @@ public sealed class MainForm : Form
         UpdatePlayPauseButtonText();
     }
 
-    private void ReturnToLivePlayback()
-    {
-        if (!IsCurrentLiveChannel())
-        {
-            return;
-        }
-
-        RestartCurrentLivePlayback();
-        UpdatePlayPauseButtonText();
-        ShowTemporaryStatus("Tilbage på LIVE", 3000);
-    }
-
-
     private static void ConfigurePlaybackControlButton(Button button)
     {
         button.AutoSize = false;
@@ -7143,24 +7122,6 @@ public sealed class MainForm : Form
         button.Padding = new Padding(8, 4, 8, 4);
         button.Cursor = Cursors.Hand;
         CenterButtonText(button);
-    }
-
-    private void ConfigureLiveButton()
-    {
-        _liveButton.AutoSize = false;
-        _liveButton.Height = PlaybackIconButtonSize.Height;
-        _liveButton.MinimumSize = new Size(64, PlaybackIconButtonSize.Height);
-        _liveButton.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
-        _liveButton.Padding = new Padding(8, 4, 8, 4);
-        _liveButton.Cursor = Cursors.Hand;
-        _liveButton.UseVisualStyleBackColor = false;
-        _liveButton.FlatStyle = FlatStyle.Flat;
-        _liveButton.FlatAppearance.BorderColor = Color.DarkRed;
-        _liveButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
-        _liveButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
-        _liveButton.BackColor = Color.Red;
-        _liveButton.ForeColor = Color.White;
-        CenterButtonText(_liveButton);
     }
 
     private void ConfigurePlaybackIconButton()
@@ -7181,17 +7142,6 @@ public sealed class MainForm : Form
     {
         _playPauseButton.Text = _mediaPlayer.IsPlaying ? PauseIconText : PlayIconText;
         _playPauseButton.AccessibleName = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
-        UpdateLiveButtonVisibility();
-    }
-
-    private void UpdateLiveButtonVisibility()
-    {
-        _liveButton.Visible = IsCurrentLiveChannel() && _mediaPlayer.State == VLCState.Paused;
-    }
-
-    private bool IsCurrentLiveChannel()
-    {
-        return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
     }
 
     private static void SetTrackBarValueFromMousePosition(DotSlider slider, int mouseX)
@@ -8693,11 +8643,7 @@ public sealed class MainForm : Form
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = false;
-                if (ReferenceEquals(b, _liveButton))
-                {
-                    ConfigureLiveButton();
-                }
-                else if (ReferenceEquals(b, _playPauseButton))
+                if (ReferenceEquals(b, _playPauseButton))
                 {
                     ConfigurePlaybackIconButton();
                 }
@@ -8727,7 +8673,7 @@ public sealed class MainForm : Form
                     b.AutoEllipsis = false;
                 }
 
-                if (!ReferenceEquals(b, _playPauseButton) && !ReferenceEquals(b, _liveButton))
+                if (!ReferenceEquals(b, _playPauseButton))
                 {
                     CenterButtonText(b);
                 }
