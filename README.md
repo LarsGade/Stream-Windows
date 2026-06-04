@@ -1,11 +1,11 @@
-# STREAMY (Windows)
+# Streamy (Windows)
 
 Windows streaming-app med Xtream credentials og LibVLC.
 
 ## Funktioner
 
 - Menulinjen i toppen har én samlet fane: **Indstillinger**
-- Under **Indstillinger** findes: Credentials, **Refresh playliste** (Refresh nu / Refresh hver 24 timer), **Refresh EPG** (Refresh nu / Refresh hver 24 timer), valg af startfane, Dark mode og Skjul/vis sidebjælke
+- Under **Indstillinger** findes: Credentials, **Opdatér playliste** (Opdatér nu / Opdatér hver 24 timer), **Opdatér EPG** (Opdatér nu / Opdatér hver 24 timer), valg af startfane, Dark mode og Skjul/vis sidebjælke
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
 - Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
@@ -27,7 +27,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Den udsendelse der er i gang markeres med mørkegrøn baggrund i EPG
 - Favoritter-EPG viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)
 - Vandret scrolling sker via scrollbaren i bunden af EPG-området og påvirker ikke kanalisten til venstre
-- Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og refreshes fra denne URL
+- Credentials-dialogen har nu også **EPG URL (valgfri)**; EPG indlæses og opdateres fra denne URL
 - Nederst til højre vises teksten: **Udviklet af Lars Gade**
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
@@ -50,13 +50,13 @@ Scriptet gør nu følgende:
 1. Finder projektmappen automatisk
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
-4. Verificerer at `dist/win-x64/STREAM.exe` findes
+4. Verificerer at `dist/win-x64/Streamy.exe` findes
 5. Gemmer build-output i `build.log`
 
 Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
 
 Output:
 
-`dist/win-x64/STREAM.exe`
+`dist/win-x64/Streamy.exe`
 
-> Kør `STREAM.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.
+> Kør `Streamy.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen.
