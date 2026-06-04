@@ -29,6 +29,12 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+
     private enum PlaylistSourceType
     {
         Xtream,
@@ -7760,14 +7766,38 @@ public sealed class MainForm : Form
         }
 
         var activeForm = Form.ActiveForm;
-        return activeForm is not null
+        if (activeForm is not null
             && !ReferenceEquals(activeForm, this)
-            && !ReferenceEquals(activeForm, _fullscreenForm);
+            && !ReferenceEquals(activeForm, _fullscreenForm))
+        {
+            return true;
+        }
+
+        var foregroundWindow = GetForegroundWindow();
+        return foregroundWindow != IntPtr.Zero && !IsPlaybackWindowHandle(foregroundWindow);
+    }
+
+    private bool IsPlaybackWindowHandle(IntPtr handle)
+    {
+        if (handle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (IsHandleCreated && (handle == Handle || IsChild(Handle, handle)))
+        {
+            return true;
+        }
+
+        return _fullscreenForm is not null
+            && !_fullscreenForm.IsDisposed
+            && _fullscreenForm.IsHandleCreated
+            && (handle == _fullscreenForm.Handle || IsChild(_fullscreenForm.Handle, handle));
     }
 
     private void HandleVideoDoubleClickForFullscreen(MouseButtons button)
     {
-        if (button == MouseButtons.Left)
+        if (button == MouseButtons.Left && !IsPlaybackInputSuppressedByModalWindow())
         {
             ToggleVideoFullscreenSafe();
         }
