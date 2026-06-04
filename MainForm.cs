@@ -174,7 +174,7 @@ public sealed class MainForm : Form
     private readonly TrackBar _volumeSlider = new();
     private readonly Label _volumePercentLabel = new();
     private readonly CheckBox _muteCheckBox = new();
-    private readonly TrackBar _progressSlider = new();
+    private readonly TrackBar _progressSlider = new NoFocusTrackBar();
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
@@ -1743,6 +1743,7 @@ public sealed class MainForm : Form
         _progressSlider.Maximum = 1000;
         _progressSlider.TickStyle = TickStyle.None;
         _progressSlider.Visible = false;
+        _progressSlider.TabStop = false;
         _progressSlider.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
@@ -6759,13 +6760,50 @@ public sealed class MainForm : Form
             }
         }
 
-        if (keyCode == Keys.F && !_frontSearchBox.Focused)
+        if (!ContainsFocus || IsTextInputFocused())
         {
-            ToggleVideoFullscreenSafe();
-            return true;
+            return false;
         }
 
-        return false;
+        switch (keyCode)
+        {
+            case Keys.F:
+                ToggleVideoFullscreenSafe();
+                return true;
+            case Keys.Left when _currentPlayingItem is not null:
+                SeekPlaybackBy(TimeSpan.FromSeconds(-5));
+                return true;
+            case Keys.Right when _currentPlayingItem is not null:
+                SeekPlaybackBy(TimeSpan.FromSeconds(5));
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private bool IsTextInputFocused()
+    {
+        var focused = FindFocusedControl(this);
+        return focused is TextBoxBase or ComboBox;
+    }
+
+    private static Control? FindFocusedControl(Control parent)
+    {
+        if (parent.Focused)
+        {
+            return parent;
+        }
+
+        foreach (Control child in parent.Controls)
+        {
+            var focused = FindFocusedControl(child);
+            if (focused is not null)
+            {
+                return focused;
+            }
+        }
+
+        return null;
     }
 
     private void SeekPlaybackBy(TimeSpan delta)
@@ -8674,6 +8712,11 @@ public sealed class MainForm : Form
         }
 
         base.Dispose(disposing);
+    }
+
+    private sealed class NoFocusTrackBar : TrackBar
+    {
+        protected override bool ShowFocusCues => false;
     }
 
     private sealed class HiddenTabControl : TabControl
