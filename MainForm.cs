@@ -271,7 +271,6 @@ public sealed class MainForm : Form
     private int _epgRowHeight = 64;
     private int _epgVisibleRowCount;
     private DateTime _lastFullscreenToggleUtc = DateTime.MinValue;
-    private DateTime _lastVideoClickUtc = DateTime.MinValue;
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
@@ -1830,8 +1829,8 @@ public sealed class MainForm : Form
         _videoView.Dock = DockStyle.Fill;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
-        _videoView.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
-        _videoHost.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
+        _videoView.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+        _videoHost.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
         _statusLabel.Dock = DockStyle.Bottom;
         _statusLabel.Height = 24;
@@ -6588,7 +6587,10 @@ public sealed class MainForm : Form
             HandleShortcut = HandleFullscreenShortcut
         };
         _fullscreenForm = fullscreenForm;
-        _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(HandleFullscreenShortcut);
+        _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
+            HandleFullscreenShortcut,
+            HandleFullscreenPointerActivity,
+            ToggleVideoFullscreenSafe);
         Application.AddMessageFilter(_fullscreenShortcutMessageFilter);
         RegisterFullscreenActivityHandlers(fullscreenForm);
         fullscreenForm.Controls.Add(_videoView);
@@ -6597,14 +6599,7 @@ public sealed class MainForm : Form
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Visible = true;
         _playerControls.BringToFront();
-        fullscreenForm.MouseDoubleClick += (_, e) =>
-        {
-            if (e.Button == MouseButtons.Left)
-            {
-                ToggleVideoFullscreenSafe();
-            }
-        };
-        fullscreenForm.MouseUp += (_, e) => HandleVideoClickForFullscreen(e.Button);
+        fullscreenForm.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
         fullscreenForm.FormClosed += (_, _) =>
         {
             if (ReferenceEquals(_fullscreenForm, fullscreenForm))
@@ -6759,22 +6754,12 @@ public sealed class MainForm : Form
         ToggleVideoFullscreen();
     }
 
-    private void HandleVideoClickForFullscreen(MouseButtons button)
+    private void HandleVideoDoubleClickForFullscreen(MouseButtons button)
     {
-        if (button != MouseButtons.Left)
-        {
-            return;
-        }
-
-        var now = DateTime.UtcNow;
-        if ((now - _lastVideoClickUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime)
+        if (button == MouseButtons.Left)
         {
             ToggleVideoFullscreenSafe();
-            _lastVideoClickUtc = DateTime.MinValue;
-            return;
         }
-
-        _lastVideoClickUtc = now;
     }
 
     private async Task RefreshPlayerTracksAsync()
@@ -8579,22 +8564,47 @@ public sealed class MainForm : Form
     {
         private const int WmKeyDown = 0x0100;
         private const int WmSysKeyDown = 0x0104;
+        private const int WmMouseMove = 0x0200;
+        private const int WmLButtonDown = 0x0201;
+        private const int WmLButtonDblClk = 0x0203;
+        private const int WmRButtonDown = 0x0204;
+        private const int WmMouseWheel = 0x020A;
         private readonly Func<Keys, bool> _handleShortcut;
+        private readonly Action _handlePointerActivity;
+        private readonly Action _handleDoubleClick;
 
-        public FullscreenShortcutMessageFilter(Func<Keys, bool> handleShortcut)
+        public FullscreenShortcutMessageFilter(
+            Func<Keys, bool> handleShortcut,
+            Action handlePointerActivity,
+            Action handleDoubleClick)
         {
             _handleShortcut = handleShortcut;
+            _handlePointerActivity = handlePointerActivity;
+            _handleDoubleClick = handleDoubleClick;
         }
 
         public bool PreFilterMessage(ref Message m)
         {
-            if (m.Msg is not WmKeyDown and not WmSysKeyDown)
+            if (m.Msg is WmKeyDown or WmSysKeyDown)
             {
+                var keyCode = (Keys)((int)m.WParam & (int)Keys.KeyCode);
+                return _handleShortcut(keyCode);
+            }
+
+            if (m.Msg is WmMouseMove or WmLButtonDown or WmRButtonDown or WmMouseWheel)
+            {
+                _handlePointerActivity();
                 return false;
             }
 
-            var keyCode = (Keys)((int)m.WParam & (int)Keys.KeyCode);
-            return _handleShortcut(keyCode);
+            if (m.Msg == WmLButtonDblClk)
+            {
+                _handlePointerActivity();
+                _handleDoubleClick();
+                return true;
+            }
+
+            return false;
         }
     }
 
