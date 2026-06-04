@@ -557,11 +557,11 @@ public sealed class MainForm : Form
         clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
 
         _clockLabel.Dock = DockStyle.Fill;
-        _clockLabel.TextAlign = ContentAlignment.TopCenter;
+        _clockLabel.TextAlign = ContentAlignment.TopRight;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
 
         _dateLabel.Dock = DockStyle.Fill;
-        _dateLabel.TextAlign = ContentAlignment.TopCenter;
+        _dateLabel.TextAlign = ContentAlignment.TopRight;
         _dateLabel.Font = new Font(_clockLabel.Font.FontFamily, _clockLabel.Font.Size * 0.5f, FontStyle.Regular);
 
         UpdateClockAndDateLabels();
@@ -575,7 +575,7 @@ public sealed class MainForm : Form
 
     private void UpdateClockAndDateLabels()
     {
-        var now = DateTime.Now;
+        var now = ConvertUtcToCopenhagenTime(DateTime.UtcNow);
         var clockText = now.ToString("HH:mm");
         var dateText = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
 
@@ -889,12 +889,7 @@ public sealed class MainForm : Form
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
-        _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
-        _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
-        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
-        _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
-        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneCurrentLabel);
         UpdateEpgTimezoneMenuText();
         _bufferSizeSmallButton.CheckOnClick = true;
@@ -8644,26 +8639,10 @@ public sealed class MainForm : Form
 
     private static int NormalizeSavedEpgTimeOffsetHours(int? savedOffsetHours, bool savedOffsetIsManual)
     {
-        if (savedOffsetHours is null)
-        {
-            return 0;
-        }
-
-        // Older versions could save the full Danish UTC offset (or the old extra-hour
-        // offset) as if it were a manual adjustment. Those values must be migrated back
-        // to automatic Copenhagen time: UTC+2 in summer time and UTC+1 in winter time.
-        if (savedOffsetHours.Value is >= 1 and <= 3)
-        {
-            return 0;
-        }
-
-        if (savedOffsetIsManual)
-        {
-            return savedOffsetHours.Value;
-        }
-
-        var automaticOffset = GetCopenhagenUtcOffsetHours();
-        return savedOffsetHours.Value - automaticOffset - 1;
+        // EPG time is fixed to automatic Copenhagen time. Older versions could save
+        // manual offsets or full UTC offsets; ignore them so summer time is UTC+2
+        // and winter time is UTC+1 without user intervention.
+        return 0;
     }
 
     private static string FormatUtcOffset(int hours)
@@ -8694,10 +8673,8 @@ public sealed class MainForm : Form
     private void UpdateEpgTimezoneMenuText()
     {
         var automaticOffset = GetCopenhagenUtcOffsetHours();
-        var activeOffset = automaticOffset + _epgTimeOffsetHours;
-        _epgTimezoneCurrentLabel.Text = _epgTimeOffsetHours == 0
-            ? $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk: sommertid UTC+2, vintertid UTC+1)"
-            : $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk {FormatUtcOffset(automaticOffset)}, justering {FormatUtcOffset(_epgTimeOffsetHours)})";
+        _epgTimeOffsetHours = 0;
+        _epgTimezoneCurrentLabel.Text = $"Aktuel: {FormatUtcOffset(automaticOffset)} (automatisk: sommertid UTC+2, vintertid UTC+1)";
     }
 
     private void AdjustEpgTimezoneHours(int deltaHours)
@@ -9600,8 +9577,8 @@ public sealed class MainForm : Form
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
-                EpgTimeOffsetHours = _epgTimeOffsetHours,
-                EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
+                EpgTimeOffsetHours = 0,
+                EpgTimeOffsetIsManual = false,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 ShowChannelsTab = _showChannelsTab,
