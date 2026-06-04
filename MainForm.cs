@@ -127,8 +127,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _removeFavoriteTimelineImageMenuItem = new("Fjern kanalbillede");
     private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
     private readonly Label _epgWindowLabel = new();
-    private readonly Label _clockLabel = new();
-    private readonly Label _dateLabel = new();
+    private readonly Label _clockLabel = new FlickerFreeLabel();
+    private readonly Label _dateLabel = new FlickerFreeLabel();
     private readonly Panel _appLogoHost = new();
     private readonly PictureBox _appLogoBox = new();
     private readonly Panel _epgTimelineScroll = new();
@@ -530,7 +530,7 @@ public sealed class MainForm : Form
         _appLogoBox.Visible = false;
         _appLogoHost.Controls.Add(_appLogoBox);
 
-        var clockPanel = new TableLayoutPanel
+        var clockPanel = new FlickerFreeTableLayoutPanel
         {
             Dock = DockStyle.Right,
             Width = AppLogoClockReservedWidth,
@@ -562,8 +562,18 @@ public sealed class MainForm : Form
     private void UpdateClockAndDateLabels()
     {
         var now = DateTime.Now;
-        _clockLabel.Text = now.ToString("HH:mm");
-        _dateLabel.Text = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+        var clockText = now.ToString("HH:mm");
+        var dateText = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+
+        if (!string.Equals(_clockLabel.Text, clockText, StringComparison.Ordinal))
+        {
+            _clockLabel.Text = clockText;
+        }
+
+        if (!string.Equals(_dateLabel.Text, dateText, StringComparison.Ordinal))
+        {
+            _dateLabel.Text = dateText;
+        }
     }
 
     private void PositionAppLogo()
@@ -8712,6 +8722,32 @@ public sealed class MainForm : Form
         }
 
         base.Dispose(disposing);
+    }
+
+    private sealed class FlickerFreeLabel : Label
+    {
+        public FlickerFreeLabel()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.UserPaint,
+                true);
+        }
+    }
+
+    private sealed class FlickerFreeTableLayoutPanel : TableLayoutPanel
+    {
+        public FlickerFreeTableLayoutPanel()
+        {
+            DoubleBuffered = true;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw,
+                true);
+        }
     }
 
     private sealed class NoFocusTrackBar : TrackBar
