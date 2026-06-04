@@ -23,6 +23,7 @@ namespace IPTVPlayer;
 public sealed class MainForm : Form
 {
     private static readonly HttpClient SharedHttpClient = new();
+    private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
 
     [DllImport("dwmapi.dll")]
@@ -4894,7 +4895,9 @@ public sealed class MainForm : Form
         }
 
         var source = _allChannels
+            .Where(x => string.Equals(x.SourceKey, selectedFavorite.SourceKey, StringComparison.OrdinalIgnoreCase))
             .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
+            .Where(x => ResolveKnownEpgChannelId(x.EpgChannelId!, selectedFavorite.SourceKey) is not null)
             .OrderBy(x => x.Name)
             .ToList();
         if (source.Count == 0)
@@ -4937,7 +4940,7 @@ public sealed class MainForm : Form
     {
         if (_favoriteEpgOverrides.TryGetValue(item.ItemId, out var overrideId) && !string.IsNullOrWhiteSpace(overrideId))
         {
-            return ResolveKnownEpgChannelId(overrideId) ?? overrideId;
+            return ResolveKnownEpgChannelId(overrideId, item.SourceKey);
         }
 
         var original = _allChannels.FirstOrDefault(x =>
@@ -4947,14 +4950,15 @@ public sealed class MainForm : Form
 
         foreach (var candidate in GetEpgChannelCandidates(item, original))
         {
-            var resolved = ResolveKnownEpgChannelId(candidate);
+            var resolved = ResolveKnownEpgChannelId(candidate, item.SourceKey);
             if (!string.IsNullOrWhiteSpace(resolved))
             {
                 return resolved;
             }
         }
 
-        return original?.EpgChannelId ?? item.EpgChannelId;
+        var fallback = original?.EpgChannelId ?? item.EpgChannelId;
+        return string.IsNullOrWhiteSpace(fallback) ? null : ResolveKnownEpgChannelId(fallback, item.SourceKey);
     }
 
     private IEnumerable<string> GetEpgChannelCandidates(PlaylistItem item, PlaylistItem? original)
@@ -5050,7 +5054,7 @@ public sealed class MainForm : Form
         return normalized is "HD" or "FHD" or "UHD" or "SD" or "4K" or "H265" or "HEVC";
     }
 
-    private string? ResolveKnownEpgChannelId(string candidate)
+    private string? ResolveKnownEpgChannelId(string candidate, string? sourceKey)
     {
         var trimmed = candidate.Trim();
         if (trimmed.Length == 0)
@@ -5058,14 +5062,15 @@ public sealed class MainForm : Form
             return null;
         }
 
-        if (_epgEntriesByChannel.ContainsKey(trimmed))
+        var scopedCandidate = CreateScopedEpgKey(sourceKey, trimmed);
+        if (_epgEntriesByChannel.ContainsKey(scopedCandidate))
         {
-            return trimmed;
+            return scopedCandidate;
         }
 
-        if (_epgChannelAliases.TryGetValue(trimmed, out var aliased) && _epgEntriesByChannel.ContainsKey(aliased))
+        if (_epgChannelAliases.TryGetValue(scopedCandidate, out var scopedAlias) && _epgEntriesByChannel.ContainsKey(scopedAlias))
         {
-            return aliased;
+            return scopedAlias;
         }
 
         var normalized = NormalizeEpgLookupKey(trimmed);
@@ -5074,17 +5079,17 @@ public sealed class MainForm : Form
             return null;
         }
 
-        foreach (var key in _epgEntriesByChannel.Keys)
+        foreach (var key in _epgEntriesByChannel.Keys.Where(key => IsEpgKeyForSource(key, sourceKey)))
         {
-            if (NormalizeEpgLookupKey(key) == normalized)
+            if (NormalizeEpgLookupKey(GetEpgChannelIdFromKey(key)) == normalized)
             {
                 return key;
             }
         }
 
-        foreach (var alias in _epgChannelAliases)
+        foreach (var alias in _epgChannelAliases.Where(alias => IsEpgKeyForSource(alias.Key, sourceKey)))
         {
-            if (NormalizeEpgLookupKey(alias.Key) == normalized && _epgEntriesByChannel.ContainsKey(alias.Value))
+            if (NormalizeEpgLookupKey(GetEpgChannelIdFromKey(alias.Key)) == normalized && _epgEntriesByChannel.ContainsKey(alias.Value))
             {
                 return alias.Value;
             }
@@ -5121,8 +5126,10 @@ public sealed class MainForm : Form
 
         var channelByEpgId = _allChannels
             .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
-            .GroupBy(x => x.EpgChannelId!.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+            .Select(x => new { Key = ResolveKnownEpgChannelId(x.EpgChannelId!, x.SourceKey), Channel = x })
+            .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+            .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First().Channel, StringComparer.OrdinalIgnoreCase);
 
         using var dialog = new Form
         {
@@ -5796,50 +5803,60 @@ public sealed class MainForm : Form
 
     private Task<EpgLoadResult> LoadConfiguredEpgDataInBackgroundAsync()
     {
-        var epgUrls = GetConfiguredEpgUrls();
-        return Task.Run(async () => await LoadEpgDataAsync(epgUrls));
-    }
-
-    private List<string> GetConfiguredEpgUrls()
-    {
-        return GetPlaylistProfiles()
-            .SelectMany(profile => profile.EpgUrls)
-            .Select(url => url.Trim())
-            .Where(url => !string.IsNullOrWhiteSpace(url))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        var epgProfiles = GetPlaylistProfiles()
+            .Where(profile => profile.EpgUrls.Count > 0)
+            .Select(profile => new EpgLoadProfile(profile.SourceKey, profile.EpgUrls))
             .ToList();
+        return Task.Run(async () => await LoadEpgDataAsync(epgProfiles));
     }
 
-    private static async Task<EpgLoadResult> LoadEpgDataAsync(IReadOnlyList<string> epgUrls)
+    private static async Task<EpgLoadResult> LoadEpgDataAsync(IReadOnlyList<EpgLoadProfile> profiles)
     {
-        var entriesByChannel = new Dictionary<string, List<EpgEntry>>();
+        var entriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
         var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (epgUrls.Count == 0)
+        if (profiles.Count == 0)
         {
             return new EpgLoadResult(entriesByChannel, aliases, false);
         }
 
         var loadedAnyFeed = false;
         using var client = new HttpClient();
-        foreach (var epgUrl in epgUrls)
+        foreach (var profile in profiles)
         {
-            try
+            var profileEntriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
+            var profileAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var loadedProfileFeed = false;
+            foreach (var epgUrl in profile.EpgUrls)
             {
-                var xml = await DownloadEpgXmlAsync(client, epgUrl);
-                var doc = XDocument.Parse(xml);
-                AddEpgChannelAliases(doc, aliases);
-                AddEpgProgrammeEntries(doc, entriesByChannel);
-                loadedAnyFeed = true;
+                try
+                {
+                    var xml = await DownloadEpgXmlAsync(client, epgUrl);
+                    var doc = XDocument.Parse(xml);
+                    AddEpgChannelAliases(doc, profileAliases);
+                    AddEpgProgrammeEntries(doc, profileEntriesByChannel);
+                    loadedAnyFeed = true;
+                    loadedProfileFeed = true;
+                }
+                catch
+                {
+                    // Fortsæt med de øvrige EPG-links, så ét ugyldigt feed ikke slår al EPG fra.
+                }
             }
-            catch
-            {
-                // Fortsæt med de øvrige EPG-links, så ét ugyldigt feed ikke slår al EPG fra.
-            }
-        }
 
-        foreach (var key in entriesByChannel.Keys.ToList())
-        {
-            entriesByChannel[key] = DeduplicateEpgEntries(entriesByChannel[key]);
+            if (!loadedProfileFeed)
+            {
+                continue;
+            }
+
+            foreach (var key in profileEntriesByChannel.Keys.ToList())
+            {
+                entriesByChannel[CreateScopedEpgKey(profile.SourceKey, key)] = DeduplicateEpgEntries(profileEntriesByChannel[key]);
+            }
+
+            foreach (var alias in profileAliases)
+            {
+                aliases[CreateScopedEpgKey(profile.SourceKey, alias.Key)] = CreateScopedEpgKey(profile.SourceKey, alias.Value);
+            }
         }
 
         return new EpgLoadResult(entriesByChannel, aliases, loadedAnyFeed && entriesByChannel.Count > 0);
@@ -5897,6 +5914,46 @@ public sealed class MainForm : Form
                 }
             }
         }
+    }
+
+    private static string CreateScopedEpgKey(string? sourceKey, string channelId)
+    {
+        var trimmedChannelId = channelId.Trim();
+        return string.IsNullOrWhiteSpace(sourceKey)
+            ? trimmedChannelId
+            : $"{sourceKey}{EpgSourceKeySeparator}{trimmedChannelId}";
+    }
+
+    private static bool TrySplitScopedEpgKey(string key, out string? sourceKey, out string channelId)
+    {
+        var separatorIndex = key.IndexOf(EpgSourceKeySeparator, StringComparison.Ordinal);
+        if (separatorIndex < 0)
+        {
+            sourceKey = null;
+            channelId = key;
+            return false;
+        }
+
+        sourceKey = key[..separatorIndex];
+        channelId = key[(separatorIndex + EpgSourceKeySeparator.Length)..];
+        return true;
+    }
+
+    private static bool IsEpgKeyForSource(string key, string? sourceKey)
+    {
+        if (string.IsNullOrWhiteSpace(sourceKey))
+        {
+            return !TrySplitScopedEpgKey(key, out _, out _);
+        }
+
+        return TrySplitScopedEpgKey(key, out var keySource, out _)
+            && string.Equals(keySource, sourceKey, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetEpgChannelIdFromKey(string key)
+    {
+        TrySplitScopedEpgKey(key, out _, out var channelId);
+        return channelId;
     }
 
     private static List<EpgEntry> DeduplicateEpgEntries(IEnumerable<EpgEntry> entries)
@@ -8993,6 +9050,47 @@ public sealed class MainForm : Form
         }
     }
 
+    private string? NormalizeCachedEpgKeyForCurrentProfiles(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return null;
+        }
+
+        if (TrySplitScopedEpgKey(key, out _, out _))
+        {
+            return key;
+        }
+
+        var profiles = GetPlaylistProfiles();
+        return profiles.Count == 1
+            ? CreateScopedEpgKey(profiles[0].SourceKey, key)
+            : null;
+    }
+
+    private string? NormalizeCachedEpgAliasValueForCurrentProfiles(string aliasKey, string aliasValue)
+    {
+        if (string.IsNullOrWhiteSpace(aliasValue))
+        {
+            return null;
+        }
+
+        if (TrySplitScopedEpgKey(aliasValue, out _, out _))
+        {
+            return aliasValue;
+        }
+
+        if (TrySplitScopedEpgKey(aliasKey, out var sourceKey, out _))
+        {
+            return CreateScopedEpgKey(sourceKey, aliasValue);
+        }
+
+        var profiles = GetPlaylistProfiles();
+        return profiles.Count == 1
+            ? CreateScopedEpgKey(profiles[0].SourceKey, aliasValue)
+            : null;
+    }
+
     private void LoadState()
     {
         _isLoadingState = true;
@@ -9120,9 +9218,11 @@ public sealed class MainForm : Form
             {
                 foreach (var pair in state.CachedEpgChannelAliases)
                 {
-                    if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+                    var aliasKey = NormalizeCachedEpgKeyForCurrentProfiles(pair.Key);
+                    var aliasValue = aliasKey is null ? null : NormalizeCachedEpgAliasValueForCurrentProfiles(aliasKey, pair.Value);
+                    if (!string.IsNullOrWhiteSpace(aliasKey) && !string.IsNullOrWhiteSpace(aliasValue))
                     {
-                        _epgChannelAliases[pair.Key] = pair.Value;
+                        _epgChannelAliases[aliasKey] = aliasValue;
                     }
                 }
             }
@@ -9131,7 +9231,13 @@ public sealed class MainForm : Form
             {
                 foreach (var pair in state.CachedEpgEntriesByChannel)
                 {
-                    _epgEntriesByChannel[pair.Key] = DeduplicateEpgEntries(pair.Value
+                    var scopedKey = NormalizeCachedEpgKeyForCurrentProfiles(pair.Key);
+                    if (string.IsNullOrWhiteSpace(scopedKey))
+                    {
+                        continue;
+                    }
+
+                    _epgEntriesByChannel[scopedKey] = DeduplicateEpgEntries(pair.Value
                         .Where(x => !string.IsNullOrWhiteSpace(x.Title))
                         .Select(x => new EpgEntry(x.StartUtc, x.EndUtc, x.Title!)));
                 }
@@ -9927,6 +10033,8 @@ public sealed class MainForm : Form
         public bool? IncludeMovies { get; set; }
         public bool? IncludeSeries { get; set; }
     }
+
+    private sealed record EpgLoadProfile(string SourceKey, IReadOnlyList<string> EpgUrls);
 
     private sealed record EpgLoadResult(
         Dictionary<string, List<EpgEntry>> EntriesByChannel,
