@@ -8186,27 +8186,34 @@ public sealed class MainForm : Form
 
     private void ChooseRecordingFolder()
     {
-        var selectedPath = Directory.Exists(_recordingsFolderPath)
-            ? _recordingsFolderPath
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-
-        using var dialog = new FolderBrowserDialog
+        try
         {
-            Description = "Vælg mappe til optagelser",
-            SelectedPath = selectedPath,
-            ShowNewFolderButton = true,
-            UseDescriptionForTitle = true
-        };
+            var selectedPath = Directory.Exists(_recordingsFolderPath)
+                ? _recordingsFolderPath
+                : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
 
-        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
-        {
-            return;
+            using var dialog = new FolderBrowserDialog
+            {
+                Description = "Vælg mappe til optagelser",
+                SelectedPath = selectedPath,
+                ShowNewFolderButton = true,
+                AutoUpgradeEnabled = false
+            };
+
+            if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+            {
+                return;
+            }
+
+            _recordingsFolderPath = dialog.SelectedPath;
+            UpdateRecordingFolderMenuText();
+            SaveState();
+            _statusLabel.Text = $"Optagelsesmappe: {_recordingsFolderPath}";
         }
-
-        _recordingsFolderPath = dialog.SelectedPath;
-        UpdateRecordingFolderMenuText();
-        SaveState();
-        _statusLabel.Text = $"Optagelsesmappe: {_recordingsFolderPath}";
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Optagelsesmappen kunne ikke vælges.\n\n{ex.Message}", "Optagelsesmappe", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void ChooseStartupSplashImage()
