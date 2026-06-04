@@ -984,13 +984,19 @@ public sealed class MainForm : Form
         };
         _enableEpgButton.CheckOnClick = true;
         _enableEpgButton.Checked = _epgEnabled;
-        _enableEpgButton.CheckedChanged += (_, _) =>
+        _enableEpgButton.CheckedChanged += async (_, _) =>
         {
             _epgEnabled = _enableEpgButton.Checked;
             SaveState();
             UpdateFavoritesViewMode();
-            _ = RefreshFavoritesGridAsync();
-            _ = HandleTabChangedAsync();
+            try
+            {
+                await RefreshFavoritesGridAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"EPG-visningen kunne ikke vises.\n\n{ex.Message}", "EPG-visning", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
@@ -4402,7 +4408,9 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Left,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Width = 340
+            Width = 340,
+            IntegralHeight = false,
+            MaxDropDownItems = 16
         };
         channelSelector.Items.Add(TvGuideSelectorItem.AllChannels);
         foreach (var channel in favoriteChannels)
@@ -4608,7 +4616,7 @@ public sealed class MainForm : Form
                         ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
                         TextAlign = ContentAlignment.MiddleLeft,
                         AutoEllipsis = true,
-                        Text = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
+                        Text = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
                         Tag = item,
                         ContextMenuStrip = recordingMenu
                     };
@@ -5772,7 +5780,7 @@ public sealed class MainForm : Form
 
         var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
         var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
-        var epg = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
+        var epg = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
         _epgCache[cacheKey] = epg;
         return epg;
     }
@@ -6053,7 +6061,7 @@ public sealed class MainForm : Form
                 var text = new Label
                 {
                     Dock = DockStyle.Fill,
-                    Text = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
+                    Text = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}\n{entry.Title}",
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(4)
                 };
@@ -6061,7 +6069,7 @@ public sealed class MainForm : Form
                 var recordingMenu = CreateEpgRecordingContextMenu(favorite, entry, entry.StartUtc, entry.EndUtc, recordingKey);
                 box.ContextMenuStrip = recordingMenu;
                 text.ContextMenuStrip = recordingMenu;
-                var tooltipText = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
+                var tooltipText = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
                 _epgProgramToolTip.SetToolTip(box, tooltipText);
                 _epgProgramToolTip.SetToolTip(text, tooltipText);
                 box.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
@@ -7239,6 +7247,11 @@ public sealed class MainForm : Form
 
     private bool HandlePlaybackShortcut(Keys keyCode)
     {
+        if (IsPlaybackInputSuppressedByModalWindow())
+        {
+            return false;
+        }
+
         if (_fullscreenForm is not null)
         {
             switch (keyCode)
@@ -7352,6 +7365,12 @@ public sealed class MainForm : Form
 
     private void DetectPlaybackMouseClicks()
     {
+        if (IsPlaybackInputSuppressedByModalWindow())
+        {
+            _lastPlaybackLeftButtonDown = (Control.MouseButtons & MouseButtons.Left) == MouseButtons.Left;
+            return;
+        }
+
         var isLeftButtonDown = (Control.MouseButtons & MouseButtons.Left) == MouseButtons.Left;
         if (!_lastPlaybackLeftButtonDown && isLeftButtonDown && IsCursorOverVideoSurface())
         {
@@ -7457,6 +7476,11 @@ public sealed class MainForm : Form
 
     private bool IsCursorOverVideoSurface()
     {
+        if (IsPlaybackInputSuppressedByModalWindow())
+        {
+            return false;
+        }
+
         var cursor = Cursor.Position;
         if (IsCursorOverVisibleControl(_playerControls, cursor)
             || IsCursorOverVisibleControl(_downloadProgressRow, cursor)
@@ -7478,6 +7502,24 @@ public sealed class MainForm : Form
         return control.Visible
             && !control.IsDisposed
             && control.RectangleToScreen(control.ClientRectangle).Contains(cursor);
+    }
+
+    private bool IsPlaybackInputSuppressedByModalWindow()
+    {
+        foreach (Form form in Application.OpenForms)
+        {
+            if (!form.Visible || ReferenceEquals(form, this) || ReferenceEquals(form, _fullscreenForm))
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        var activeForm = Form.ActiveForm;
+        return activeForm is not null
+            && !ReferenceEquals(activeForm, this)
+            && !ReferenceEquals(activeForm, _fullscreenForm);
     }
 
     private void HandleVideoDoubleClickForFullscreen(MouseButtons button)
@@ -8386,6 +8428,16 @@ public sealed class MainForm : Form
     private static string FormatUtcOffset(int hours)
     {
         return hours >= 0 ? $"UTC+{hours}" : $"UTC{hours}";
+    }
+
+    private static string FormatEpgDate(DateTime dateTime)
+    {
+        var month = CultureInfo.GetCultureInfo("da-DK")
+            .DateTimeFormat
+            .GetAbbreviatedMonthName(dateTime.Month)
+            .TrimEnd('.')
+            .ToLowerInvariant();
+        return $"{dateTime.Day}. {month}.";
     }
 
     private DateTime GetEpgDisplayTime(DateTime utc)
@@ -9899,7 +9951,7 @@ public sealed class MainForm : Form
         public override string ToString()
         {
             var prefix = showChannelName ? $"{Channel.Name}  |  " : string.Empty;
-            return $"{prefix}{adjustedStartUtc:dd-MM HH:mm} - {adjustedEndUtc:HH:mm}  {Entry.Title}";
+            return $"{prefix}{FormatEpgDate(adjustedStartUtc)} {adjustedStartUtc:HH:mm} - {adjustedEndUtc:HH:mm}  {Entry.Title}";
         }
     }
 
@@ -9910,7 +9962,7 @@ public sealed class MainForm : Form
         public DateTime AdjustedEndUtc { get; } = adjustedEndUtc;
         public DateTime StartUtc { get; } = startUtc;
         public DateTime EndUtc { get; } = endUtc;
-        public override string ToString() => $"{AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
+        public override string ToString() => $"{FormatEpgDate(AdjustedStartUtc)} {AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
     private sealed class SportsEventSearchItem(string title, DateTime startUtc, DateTime endUtc, DateTime adjustedStart, DateTime adjustedEnd)
@@ -9923,9 +9975,7 @@ public sealed class MainForm : Form
 
         public override string ToString()
         {
-            var da = new System.Globalization.CultureInfo("da-DK");
-            var monthShort = da.DateTimeFormat.GetAbbreviatedMonthName(AdjustedStart.Month).ToLowerInvariant();
-            return $"{AdjustedStart.Day}. {monthShort} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm}:  {Title}";
+            return $"{FormatEpgDate(AdjustedStart)} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm}:  {Title}";
         }
     }
 
