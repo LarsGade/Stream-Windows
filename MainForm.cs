@@ -293,6 +293,7 @@ public sealed class MainForm : Form
     private bool _livePlaybackBehindLiveEdge;
     private bool _mutedForInstantPause;
     private bool _isMuted;
+    private int _lastNonZeroVolume = 50;
     private bool _isClosing;
     private bool _isScrubbing;
     private bool _isSeekableContent;
@@ -1772,6 +1773,10 @@ public sealed class MainForm : Form
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.TabStop = false;
         _volumeSlider.Value = Math.Max(0, Math.Min(100, _mediaPlayer.Volume));
+        if (_volumeSlider.Value > 0)
+        {
+            _lastNonZeroVolume = _volumeSlider.Value;
+        }
         _volumePercentLabel.AutoSize = false;
         _volumePercentLabel.Width = _volumeSlider.Width;
         _volumePercentLabel.Height = 18;
@@ -1811,11 +1816,7 @@ public sealed class MainForm : Form
         };
 
         ConfigureMuteButton();
-        _muteButton.Click += (_, _) =>
-        {
-            _isMuted = !_isMuted;
-            ApplyVolumeState();
-        };
+        _muteButton.Click += (_, _) => ToggleMuteFromButton();
         ApplyVolumeState();
 
         _progressSlider.Width = 260;
@@ -8051,20 +8052,8 @@ public sealed class MainForm : Form
 
     private void ConfigureMuteButton()
     {
-        var muteButtonSize = new Size(40, PlaybackIconButtonSize.Height);
-        _muteButton.AutoSize = false;
-        _muteButton.Size = muteButtonSize;
-        _muteButton.MinimumSize = muteButtonSize;
-        _muteButton.MaximumSize = muteButtonSize;
-        _muteButton.Padding = Padding.Empty;
-        _muteButton.Cursor = Cursors.Hand;
-        _muteButton.UseVisualStyleBackColor = false;
-        _muteButton.FlatStyle = FlatStyle.Flat;
-        _muteButton.FlatAppearance.BorderSize = 0;
-        _muteButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        _muteButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-        _muteButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        _muteButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        ConfigurePlaybackControlButton(_muteButton);
+        _muteButton.Font = new Font(Font.FontFamily, Font.Size * 1.25f, FontStyle.Regular);
         _muteButton.AccessibleName = "Mute";
         _muteButton.TextAlign = ContentAlignment.MiddleCenter;
         _muteButton.ImageAlign = ContentAlignment.MiddleCenter;
@@ -8077,6 +8066,36 @@ public sealed class MainForm : Form
     {
         _muteButton.Text = _isMuted ? VolumeMutedIconText : VolumeOnIconText;
         _muteButton.AccessibleName = _isMuted ? "Slå lyd til" : "Mute";
+    }
+
+    private void ToggleMuteFromButton()
+    {
+        if (!_isMuted)
+        {
+            if (_volumeSlider.Value > 0)
+            {
+                _lastNonZeroVolume = _volumeSlider.Value;
+            }
+
+            _isMuted = true;
+            if (_volumeSlider.Value != 0)
+            {
+                _volumeSlider.Value = 0;
+                UpdateVolumePercentLabel();
+            }
+
+            ApplyVolumeState();
+            return;
+        }
+
+        _isMuted = false;
+        if (_volumeSlider.Value == 0)
+        {
+            _volumeSlider.Value = Math.Max(1, Math.Min(100, _lastNonZeroVolume));
+            UpdateVolumePercentLabel();
+        }
+
+        ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
     }
 
     private void ConfigureSeeLiveButton()
@@ -8169,9 +8188,13 @@ public sealed class MainForm : Form
         {
             _isMuted = true;
         }
-        else if (unmuteWhenVolumeAboveZero)
+        else
         {
-            _isMuted = false;
+            _lastNonZeroVolume = _volumeSlider.Value;
+            if (unmuteWhenVolumeAboveZero)
+            {
+                _isMuted = false;
+            }
         }
 
         _mediaPlayer.Volume = _volumeSlider.Value;
