@@ -1872,7 +1872,7 @@ public sealed class MainForm : Form
         controlsLayout.Controls.Add(_playPauseButton);
         controlsLayout.Controls.Add(_fullscreenButton);
         controlsLayout.Controls.Add(_castButton);
-        controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 4, 0, 0) });
+        controlsLayout.Controls.Add(new Label { Text = "Lydstyrke", AutoSize = true, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0) });
         var volumePanel = new TableLayoutPanel
         {
             ColumnCount = 1,
@@ -3759,7 +3759,7 @@ public sealed class MainForm : Form
             return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
-        using var labelFont = new Font(baseFont, FontStyle.Bold);
+        using var labelFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, FontStyle.Bold);
         using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style | FontStyle.Italic);
         var nowWidth = MeasureFavoriteProgramLineWidth("Nu:", programInfo.CurrentTitle, labelFont, programFont);
         var nextWidth = MeasureFavoriteProgramLineWidth("Næste:", programInfo.NextTitle, labelFont, programFont);
@@ -6799,7 +6799,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        using var labelFont = new Font(nameFont, FontStyle.Bold);
+        using var labelFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, FontStyle.Bold);
         using var programFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, nameFont.Style | FontStyle.Italic);
         var lineHeight = Math.Max(labelFont.Height, programFont.Height);
         var totalHeight = lineHeight * 2;
