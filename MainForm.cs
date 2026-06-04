@@ -557,11 +557,11 @@ public sealed class MainForm : Form
         clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
 
         _clockLabel.Dock = DockStyle.Fill;
-        _clockLabel.TextAlign = ContentAlignment.TopRight;
+        _clockLabel.TextAlign = ContentAlignment.TopCenter;
         _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
 
         _dateLabel.Dock = DockStyle.Fill;
-        _dateLabel.TextAlign = ContentAlignment.TopRight;
+        _dateLabel.TextAlign = ContentAlignment.TopCenter;
         _dateLabel.Font = new Font(_clockLabel.Font.FontFamily, _clockLabel.Font.Size * 0.5f, FontStyle.Regular);
 
         UpdateClockAndDateLabels();
@@ -2410,7 +2410,8 @@ public sealed class MainForm : Form
     {
         var dialog = new CredentialsDialog(null, null);
         CenterButtonTextRecursive(dialog);
-        if (dialog.ShowDialog() != DialogResult.OK)
+        ApplyDialogTheme(dialog);
+        if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
         }
@@ -2440,7 +2441,8 @@ public sealed class MainForm : Form
         var playlistExpiry = await GetPlaylistExpiryForDialogAsync(profileToEdit);
         var dialog = new CredentialsDialog(profileToEdit, playlistExpiry);
         CenterButtonTextRecursive(dialog);
-        if (dialog.ShowDialog() != DialogResult.OK)
+        ApplyDialogTheme(dialog);
+        if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
         }
@@ -2616,6 +2618,7 @@ public sealed class MainForm : Form
         dialog.AcceptButton = ok;
         dialog.CancelButton = cancel;
         CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
         return dialog.ShowDialog(this) == DialogResult.OK ? combo.SelectedItem as PlaylistProfile : null;
     }
 
@@ -2850,6 +2853,7 @@ public sealed class MainForm : Form
         popup.Controls.Add(layout);
         popup.AcceptButton = okButton;
         CenterButtonTextRecursive(popup);
+        ApplyDialogTheme(popup);
         popup.ShowDialog(this);
     }
 
@@ -4152,6 +4156,7 @@ public sealed class MainForm : Form
         editor.AcceptButton = ok;
         editor.CancelButton = cancel;
         CenterButtonTextRecursive(editor);
+        ApplyDialogTheme(editor);
 
         if (editor.ShowDialog(this) != DialogResult.OK)
         {
@@ -4446,6 +4451,7 @@ public sealed class MainForm : Form
 
         TvGuideEpgListItem? selectedRecordingItem = null;
         var recordingMenu = new ContextMenuStrip();
+        ApplyContextMenuTheme(recordingMenu);
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
             if (selectedRecordingItem is null)
@@ -4495,6 +4501,8 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular),
                 HorizontalScrollbar = true,
+                BackColor = _darkMode ? DarkInput : Color.White,
+                ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
                 ContextMenuStrip = recordingMenu
             };
             list.MouseDown += (_, e) =>
@@ -4540,6 +4548,7 @@ public sealed class MainForm : Form
             const int pixelsPerMinute = 4;
             const int channelColumnWidth = 220;
             var axisWidth = minutes * pixelsPerMinute;
+            var totalHeight = Math.Max(rowHeight, favoriteChannels.Count * rowHeight);
             var nowEpgTime = GetCurrentEpgTime();
             var windowStart = new DateTime(
                 nowEpgTime.Year,
@@ -4551,29 +4560,96 @@ public sealed class MainForm : Form
                 DateTimeKind.Unspecified);
             var windowEnd = windowStart.AddMinutes(minutes);
 
-            var scroll = new Panel
+            var scheduleHost = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
+                BackColor = _darkMode ? DarkPanel : Color.White
+            };
+            scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelColumnWidth));
+            scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            scheduleHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            var frozenChannelPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
+                BackColor = _darkMode ? DarkPanel : Color.White
+            };
+            var channelStack = new Panel
+            {
+                Width = channelColumnWidth,
+                Height = totalHeight,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
+                BackColor = _darkMode ? DarkPanel : Color.White
+            };
+            frozenChannelPanel.Controls.Add(channelStack);
+
+            var timelineScroll = new HorizontalTouchScrollPanel
             {
                 Dock = DockStyle.Fill,
                 AutoScroll = true,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
                 BackColor = _darkMode ? DarkPanel : Color.White
             };
-            var schedule = new TableLayoutPanel
+            var timelineCanvas = new Panel
             {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = favoriteChannels.Count,
+                Width = axisWidth,
+                Height = totalHeight,
                 Margin = Padding.Empty,
-                Padding = Padding.Empty
+                Padding = Padding.Empty,
+                BackColor = _darkMode ? DarkSurface : Color.White
             };
-            schedule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelColumnWidth));
-            schedule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, axisWidth));
+            timelineScroll.Controls.Add(timelineCanvas);
+
+            void SyncFrozenChannels()
+            {
+                channelStack.Location = new Point(0, -timelineScroll.VerticalScroll.Value);
+            }
+
+            void RelayFrozenChannelMouseWheel(object? sender, MouseEventArgs e)
+            {
+                if (!timelineScroll.VerticalScroll.Visible)
+                {
+                    return;
+                }
+
+                var target = timelineScroll.VerticalScroll.Value - e.Delta;
+                target = Math.Max(timelineScroll.VerticalScroll.Minimum, Math.Min(timelineScroll.VerticalScroll.Maximum - timelineScroll.VerticalScroll.LargeChange + 1, target));
+                timelineScroll.VerticalScroll.Value = target;
+                timelineScroll.PerformLayout();
+                SyncFrozenChannels();
+            }
+
+            void AttachFrozenChannelMouseWheelRelay(Control control)
+            {
+                control.MouseWheel += RelayFrozenChannelMouseWheel;
+                foreach (Control child in control.Controls)
+                {
+                    AttachFrozenChannelMouseWheelRelay(child);
+                }
+            }
+
+            timelineScroll.Scroll += (_, _) => SyncFrozenChannels();
+            timelineScroll.MouseWheel += (_, _) => SyncFrozenChannels();
+            timelineScroll.Resize += (_, _) => SyncFrozenChannels();
+            frozenChannelPanel.MouseWheel += RelayFrozenChannelMouseWheel;
+            channelStack.MouseWheel += RelayFrozenChannelMouseWheel;
 
             for (var row = 0; row < favoriteChannels.Count; row++)
             {
                 var channel = favoriteChannels[row];
-                schedule.RowStyles.Add(new RowStyle(SizeType.Absolute, rowHeight));
-                schedule.Controls.Add(CreateTvGuideChannelLabel(channel, channelColumnWidth, rowHeight), 0, row);
+                var rowTop = row * rowHeight;
+                var channelLabel = CreateTvGuideChannelLabel(channel, channelColumnWidth, rowHeight);
+                channelLabel.Location = new Point(0, rowTop);
+                AttachFrozenChannelMouseWheelRelay(channelLabel);
+                channelStack.Controls.Add(channelLabel);
 
                 var rowHost = new FlowLayoutPanel
                 {
@@ -4582,6 +4658,7 @@ public sealed class MainForm : Form
                     AutoSize = false,
                     Width = axisWidth,
                     Height = rowHeight,
+                    Location = new Point(0, rowTop),
                     Margin = Padding.Empty,
                     Padding = Padding.Empty,
                     BackColor = _darkMode ? DarkSurface : Color.White
@@ -4688,11 +4765,12 @@ public sealed class MainForm : Form
                     });
                 }
 
-                schedule.Controls.Add(rowHost, 1, row);
+                timelineCanvas.Controls.Add(rowHost);
             }
 
-            scroll.Controls.Add(schedule);
-            contentHost.Controls.Add(scroll);
+            scheduleHost.Controls.Add(frozenChannelPanel, 0, 0);
+            scheduleHost.Controls.Add(timelineScroll, 1, 0);
+            contentHost.Controls.Add(scheduleHost);
         }
 
         void PopulateGuide()
@@ -4709,13 +4787,14 @@ public sealed class MainForm : Form
             }
         }
 
-        channelSelector.SelectedIndexChanged += (_, _) => PopulateGuide();
-        PopulateGuide();
-
         root.Controls.Add(channelSelector, 0, 0);
         root.Controls.Add(contentHost, 0, 1);
         dialog.Controls.Add(root);
         CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
+
+        channelSelector.SelectedIndexChanged += (_, _) => PopulateGuide();
+        PopulateGuide();
         dialog.ShowDialog(this);
     }
 
@@ -4927,6 +5006,7 @@ public sealed class MainForm : Form
 
         dialog.Controls.Add(list);
         CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
         dialog.ShowDialog(this);
     }
 
@@ -5319,6 +5399,7 @@ public sealed class MainForm : Form
 
         RefreshEventMatches();
         CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
         dialog.ShowDialog(this);
     }
 
@@ -5705,7 +5786,7 @@ public sealed class MainForm : Form
         return _favoritesGrid.CurrentRow?.Tag as PlaylistItem;
     }
 
-    private static string? PromptForText(string title, string label, string initial)
+    private string? PromptForText(string title, string label, string initial)
     {
         using var form = new Form
         {
@@ -5738,8 +5819,9 @@ public sealed class MainForm : Form
         form.AcceptButton = ok;
         form.CancelButton = cancel;
         CenterButtonTextRecursive(form);
+        ApplyDialogTheme(form);
 
-        return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
+        return form.ShowDialog(this) == DialogResult.OK ? txt.Text : null;
     }
 
 
@@ -7155,6 +7237,7 @@ public sealed class MainForm : Form
         picker.Controls.Add(list);
         picker.Controls.Add(buttonPanel);
         CenterButtonTextRecursive(picker);
+        ApplyDialogTheme(picker);
 
         return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
@@ -7188,6 +7271,7 @@ public sealed class MainForm : Form
         picker.Controls.Add(list);
         picker.Controls.Add(buttonPanel);
         CenterButtonTextRecursive(picker);
+        ApplyDialogTheme(picker);
         return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
 
@@ -8294,6 +8378,7 @@ public sealed class MainForm : Form
         scopeDialog.Controls.Add(optionsPanel);
         scopeDialog.Controls.Add(scopeButtons);
         CenterButtonTextRecursive(scopeDialog);
+        ApplyDialogTheme(scopeDialog);
 
         if (scopeDialog.ShowDialog(this) != DialogResult.OK)
         {
@@ -8427,6 +8512,7 @@ public sealed class MainForm : Form
         dialog.Controls.Add(checkedList);
         dialog.Controls.Add(buttons);
         CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
 
         return dialog.ShowDialog(this) == DialogResult.OK;
     }
@@ -9072,13 +9158,56 @@ public sealed class MainForm : Form
 
     private void ApplyTitleBarTheme()
     {
-        if (!IsHandleCreated)
+        ApplyTitleBarTheme(this);
+    }
+
+    private void ApplyTitleBarTheme(Form form)
+    {
+        if (!form.IsHandleCreated)
         {
             return;
         }
 
         var useDarkTitleBar = _darkMode ? 1 : 0;
-        _ = DwmSetWindowAttribute(Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
+        _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
+    }
+
+    private void ApplyDialogTheme(Form dialog)
+    {
+        var back = _darkMode ? DarkSurface : SystemColors.Control;
+        var fore = _darkMode ? DarkText : SystemColors.ControlText;
+
+        dialog.BackColor = back;
+        dialog.ForeColor = fore;
+        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog);
+        ApplyTitleBarTheme(dialog);
+        ApplyThemeRecursive(dialog, back, fore);
+        ApplyContextMenuThemesRecursive(dialog);
+    }
+
+    private void ApplyContextMenuThemesRecursive(Control parent)
+    {
+        if (parent.ContextMenuStrip is not null)
+        {
+            ApplyContextMenuTheme(parent.ContextMenuStrip);
+        }
+
+        foreach (Control child in parent.Controls)
+        {
+            ApplyContextMenuThemesRecursive(child);
+        }
+    }
+
+    private void ApplyContextMenuTheme(ContextMenuStrip menu)
+    {
+        var fore = _darkMode ? DarkText : SystemColors.ControlText;
+        menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
+        menu.ForeColor = fore;
+        menu.Renderer = _darkMode
+            ? new ToolStripProfessionalRenderer(new DarkColorTable())
+            : new ToolStripProfessionalRenderer(new ProfessionalColorTable());
+        StyleMenuItems(menu.Items, fore, _darkMode);
+        ConfigureMenuHoverColors(menu.Items);
     }
 
     private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
@@ -10274,6 +10403,26 @@ public sealed class MainForm : Form
         public int Id { get; } = id;
         public string Name { get; } = string.IsNullOrWhiteSpace(name) ? $"Spor {id}" : name;
         public override string ToString() => Name;
+    }
+
+    private sealed class HorizontalTouchScrollPanel : Panel
+    {
+        private const int WmMouseHWheel = 0x020E;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmMouseHWheel && HorizontalScroll.Visible)
+            {
+                var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
+                var target = HorizontalScroll.Value - delta;
+                target = Math.Max(HorizontalScroll.Minimum, Math.Min(HorizontalScroll.Maximum - HorizontalScroll.LargeChange + 1, target));
+                HorizontalScroll.Value = target;
+                PerformLayout();
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
     }
 
     private sealed class DarkColorTable : ProfessionalColorTable
