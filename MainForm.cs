@@ -266,7 +266,7 @@ public sealed class MainForm : Form
     private bool _showSeriesTab = true;
     private bool _hideTabsShowFavoritesOnly;
     private bool _sidebarHidden;
-    private int _epgTimeOffsetHours = GetCopenhagenUtcOffsetHours() + 1;
+    private int _epgTimeOffsetHours;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
@@ -4445,8 +4445,8 @@ public sealed class MainForm : Form
 
         foreach (var entry in upcoming)
         {
-            var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
-            var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
+            var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
+            var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
             list.Items.Add(new EpgDialogListItem(entry, adjustedStart, adjustedEnd, entry.StartUtc, entry.EndUtc));
         }
 
@@ -4742,7 +4742,7 @@ public sealed class MainForm : Form
             var selectedDate = epgNow.Date;
             var endOfSelectedWeekExclusive = selectedDate.AddDays(8);
             return _epgEntriesByChannel
-                .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry, AdjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours) }))
+                .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry, AdjustedStart = GetEpgDisplayTime(entry.StartUtc) }))
                 .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
                 .Where(x => x.Entry.EndUtc >= now.AddHours(-2))
@@ -4754,7 +4754,7 @@ public sealed class MainForm : Form
                 .Select(g =>
                 {
                     var first = g.First().Entry;
-                    return new SportsEventSearchItem(first.Title.Trim(), first.StartUtc, first.EndUtc, first.StartUtc.AddHours(_epgTimeOffsetHours), first.EndUtc.AddHours(_epgTimeOffsetHours));
+                    return new SportsEventSearchItem(first.Title.Trim(), first.StartUtc, first.EndUtc, GetEpgDisplayTime(first.StartUtc), GetEpgDisplayTime(first.EndUtc));
                 })
                 .OrderBy(x => x.StartUtc)
                 .Take(500)
@@ -5339,16 +5339,16 @@ public sealed class MainForm : Form
 
         var targetDate = GetCurrentEpgTime().Date;
         var entry = entries
-            .FirstOrDefault(x => x.StartUtc.AddHours(_epgTimeOffsetHours).Date == targetDate)
-            ?? entries.FirstOrDefault(x => x.StartUtc.AddHours(_epgTimeOffsetHours).Date >= targetDate);
+            .FirstOrDefault(x => GetEpgDisplayTime(x.StartUtc).Date == targetDate)
+            ?? entries.FirstOrDefault(x => GetEpgDisplayTime(x.StartUtc).Date >= targetDate);
 
         if (entry is null)
         {
             return "Ingen EPG";
         }
 
-        var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
-        var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
+        var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
+        var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
         var epg = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
         _epgCache[cacheKey] = epg;
         return epg;
@@ -5589,7 +5589,7 @@ public sealed class MainForm : Form
             _epgChannelRows.Controls.Add(channelLabel);
 
             var dayEntries = entries
-                .Where(x => x.EndUtc.AddHours(_epgTimeOffsetHours) > windowStartUtc && x.StartUtc.AddHours(_epgTimeOffsetHours) < windowEndUtc)
+                .Where(x => GetEpgDisplayTime(x.EndUtc) > windowStartUtc && GetEpgDisplayTime(x.StartUtc) < windowEndUtc)
                 .OrderBy(x => x.StartUtc)
                 .ToList();
 
@@ -5603,8 +5603,8 @@ public sealed class MainForm : Form
             var currentX = 0;
             foreach (var entry in dayEntries)
             {
-                var adjustedStart = entry.StartUtc.AddHours(_epgTimeOffsetHours);
-                var adjustedEnd = entry.EndUtc.AddHours(_epgTimeOffsetHours);
+                var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
+                var adjustedEnd = GetEpgDisplayTime(entry.EndUtc);
                 var clippedStart = adjustedStart < windowStartUtc ? windowStartUtc : adjustedStart;
                 var clippedEnd = adjustedEnd > windowEndUtc ? windowEndUtc : adjustedEnd;
                 var startMinutes = Math.Max(0, (int)Math.Round((clippedStart - windowStartUtc).TotalMinutes));
@@ -7883,16 +7883,14 @@ public sealed class MainForm : Form
         _recordingFolderButton.Text = $"Vælg mappe... ({_recordingsFolderPath})";
     }
 
-    private static int GetCopenhagenUtcOffsetHours()
+    private static TimeZoneInfo? GetCopenhagenTimeZone()
     {
-        var nowUtc = DateTime.UtcNow;
         var timezoneIds = new[] { "Europe/Copenhagen", "Romance Standard Time" };
         foreach (var timezoneId in timezoneIds)
         {
             try
             {
-                var timezone = TimeZoneInfo.FindSystemTimeZoneById(timezoneId);
-                return (int)Math.Round(timezone.GetUtcOffset(nowUtc).TotalHours);
+                return TimeZoneInfo.FindSystemTimeZoneById(timezoneId);
             }
             catch (TimeZoneNotFoundException)
             {
@@ -7904,7 +7902,57 @@ public sealed class MainForm : Form
             }
         }
 
-        return 1;
+        return null;
+    }
+
+    private static int GetCopenhagenUtcOffsetHours(DateTime utc)
+    {
+        var copenhagenTimeZone = GetCopenhagenTimeZone();
+        if (copenhagenTimeZone is null)
+        {
+            return 1;
+        }
+
+        return (int)Math.Round(copenhagenTimeZone.GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).TotalHours);
+    }
+
+    private static int GetCopenhagenUtcOffsetHours()
+    {
+        return GetCopenhagenUtcOffsetHours(DateTime.UtcNow);
+    }
+
+    private static DateTime ConvertUtcToCopenhagenTime(DateTime utc)
+    {
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        var copenhagenTimeZone = GetCopenhagenTimeZone();
+        return copenhagenTimeZone is null
+            ? utc.AddHours(1)
+            : TimeZoneInfo.ConvertTimeFromUtc(utc, copenhagenTimeZone);
+    }
+
+    private static int NormalizeSavedEpgTimeOffsetHours(int? savedOffsetHours, bool savedOffsetIsManual)
+    {
+        if (savedOffsetHours is null)
+        {
+            return 0;
+        }
+
+        if (savedOffsetIsManual)
+        {
+            return savedOffsetHours.Value;
+        }
+
+        // Older versions stored a full UTC offset and defaulted to one hour too much.
+        // Legacy Danish offsets could therefore be UTC+1, UTC+2 or UTC+3 depending on
+        // season and whether the user had already corrected the extra hour manually.
+        // Migrate all of those to normal automatic Copenhagen time.
+        if (savedOffsetHours.Value is >= 1 and <= 3)
+        {
+            return 0;
+        }
+
+        var automaticOffset = GetCopenhagenUtcOffsetHours();
+        return savedOffsetHours.Value - automaticOffset - 1;
     }
 
     private static string FormatUtcOffset(int hours)
@@ -7912,14 +7960,23 @@ public sealed class MainForm : Form
         return hours >= 0 ? $"UTC+{hours}" : $"UTC{hours}";
     }
 
+    private DateTime GetEpgDisplayTime(DateTime utc)
+    {
+        return ConvertUtcToCopenhagenTime(utc).AddHours(_epgTimeOffsetHours);
+    }
+
     private DateTime GetCurrentEpgTime()
     {
-        return DateTime.UtcNow.AddHours(_epgTimeOffsetHours);
+        return GetEpgDisplayTime(DateTime.UtcNow);
     }
 
     private void UpdateEpgTimezoneMenuText()
     {
-        _epgTimezoneCurrentLabel.Text = $"Aktuel: {FormatUtcOffset(_epgTimeOffsetHours)}";
+        var automaticOffset = GetCopenhagenUtcOffsetHours();
+        var activeOffset = automaticOffset + _epgTimeOffsetHours;
+        _epgTimezoneCurrentLabel.Text = _epgTimeOffsetHours == 0
+            ? $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk sommer/vinter)"
+            : $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk {FormatUtcOffset(automaticOffset)}, justering {FormatUtcOffset(_epgTimeOffsetHours)})";
     }
 
     private void AdjustEpgTimezoneHours(int deltaHours)
@@ -8456,7 +8513,7 @@ public sealed class MainForm : Form
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Kanaler" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
-            _epgTimeOffsetHours = state.EpgTimeOffsetHours ?? (GetCopenhagenUtcOffsetHours() + 1);
+            _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = state.EpgEnabled;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
             _showChannelsTab = state.ShowChannelsTab;
@@ -8677,6 +8734,7 @@ public sealed class MainForm : Form
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
+                EpgTimeOffsetIsManual = true,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 ShowChannelsTab = _showChannelsTab,
@@ -9318,6 +9376,7 @@ public sealed class MainForm : Form
         public bool DarkMode { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
+        public bool EpgTimeOffsetIsManual { get; set; }
         public string? StartupFavoritesSubTab { get; set; }
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
