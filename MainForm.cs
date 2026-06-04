@@ -157,6 +157,7 @@ public sealed class MainForm : Form
     private readonly ToolTip _epgProgramToolTip = new();
 
     private readonly Panel _videoHost = new();
+    private readonly Panel _videoSurfacePanel = new();
     private readonly VideoView _videoView = new();
     private readonly Label _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
@@ -715,7 +716,7 @@ public sealed class MainForm : Form
             splash.Controls.Add(subtitle);
         }
         splash.Show();
-        await Task.Delay(5000);
+        await Task.Delay(1200);
         splash.Close();
     }
 
@@ -1631,6 +1632,10 @@ public sealed class MainForm : Form
         _videoHost.BackColor = Color.Black;
         _videoHost.TabStop = true;
 
+        _videoSurfacePanel.Dock = DockStyle.Fill;
+        _videoSurfacePanel.BackColor = Color.Black;
+        _videoSurfacePanel.TabStop = true;
+
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Height = 96;
         _playerControls.Padding = new Padding(0);
@@ -1857,8 +1862,10 @@ public sealed class MainForm : Form
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
         _videoView.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _videoSurfacePanel.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _videoHost.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _videoView.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+        _videoSurfacePanel.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
         _videoHost.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
         _statusLabel.Dock = DockStyle.Bottom;
@@ -1932,11 +1939,12 @@ public sealed class MainForm : Form
         _playbackPointerPollTimer.Tick += (_, _) => DetectPlaybackMouseClicks();
         _playbackPointerPollTimer.Start();
 
-        _videoHost.Controls.Add(_videoView);
+        _videoSurfacePanel.Controls.Add(_videoView);
+        _videoHost.Controls.Add(_videoSurfacePanel);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
-        _videoView.SendToBack();
+        _videoSurfacePanel.SendToBack();
         _statusLabel.BringToFront();
         _downloadProgressRow.BringToFront();
         _playerControls.BringToFront();
@@ -7010,7 +7018,7 @@ public sealed class MainForm : Form
             return IsCursorOverVisibleControl(_fullscreenForm, cursor);
         }
 
-        return IsCursorOverVisibleControl(_videoHost, cursor);
+        return IsCursorOverVisibleControl(_videoSurfacePanel, cursor);
     }
 
     private static bool IsCursorOverVisibleControl(Control control, Point cursor)
@@ -7152,8 +7160,11 @@ public sealed class MainForm : Form
             _livePlaybackBehindLiveEdge = true;
         }
 
+        _playbackTimer.Stop();
+        _mediaPlayer.Volume = 0;
         _mediaPlayer.Mute = true;
         _mutedForInstantPause = true;
+        _mediaPlayer.Pause();
         _mediaPlayer.SetPause(true);
     }
 
