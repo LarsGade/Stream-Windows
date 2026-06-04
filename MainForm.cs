@@ -169,6 +169,7 @@ public sealed class MainForm : Form
     private readonly Button _audioButton = new();
     private readonly Button _recordButton = new();
     private readonly Label _recordButtonIndicatorLabel = new();
+    private readonly Button _tvGuideButton = new();
     private readonly Button _seeLiveButton = new();
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
@@ -1656,14 +1657,19 @@ public sealed class MainForm : Form
             Padding = new Padding(0)
         };
         controlsContainer.Controls.Add(controlsLayout);
+        controlsContainer.Controls.Add(_tvGuideButton);
+        _tvGuideButton.BringToFront();
 
         void CenterPlayerControls()
         {
-            controlsLayout.MaximumSize = new Size(Math.Max(200, controlsContainer.ClientSize.Width - 8), 0);
+            UpdateTvGuideButtonVisibility();
+            var leftReserved = _tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0;
+            controlsLayout.MaximumSize = new Size(Math.Max(200, controlsContainer.ClientSize.Width - leftReserved - 8), 0);
             controlsLayout.PerformLayout();
-            var x = Math.Max(0, (controlsContainer.ClientSize.Width - controlsLayout.Width) / 2);
+            var x = Math.Max(leftReserved, (controlsContainer.ClientSize.Width - controlsLayout.Width) / 2);
             var y = Math.Max(0, (controlsContainer.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
+            _tvGuideButton.Location = new Point(8, Math.Max(0, (controlsContainer.ClientSize.Height - _tvGuideButton.Height) / 2));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
             var targetHeight = Math.Max(88, controlsLayout.Height + progressHeight + 16);
             if (_playerControls.Height != targetHeight)
@@ -1700,6 +1706,13 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.ForeColor = Color.Red;
         _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
         _recordButtonIndicatorLabel.Visible = false;
+
+        _tvGuideButton.Text = "TV-Guide";
+        _tvGuideButton.AccessibleName = "TV-Guide";
+        _tvGuideButton.Visible = false;
+        ConfigurePlaybackControlButton(_tvGuideButton);
+        _tvGuideButton.MinimumSize = new Size(96, PlaybackIconButtonSize.Height);
+        _tvGuideButton.Click += async (_, _) => await ShowTvGuideAsync();
 
         _seeLiveButton.Text = "Se LIVE";
         _seeLiveButton.AccessibleName = "Se live";
@@ -3067,6 +3080,7 @@ public sealed class MainForm : Form
         }
 
         UpdateTabButtonStates();
+        UpdateTvGuideButtonVisibility();
         SaveState();
         if (refresh)
         {
@@ -3214,6 +3228,7 @@ public sealed class MainForm : Form
 
         ApplySidebarHiddenState();
         ApplySearchFilter();
+        UpdateTvGuideButtonVisibility();
     }
 
     private void ApplySearchFilter()
@@ -3819,6 +3834,7 @@ public sealed class MainForm : Form
         }
         BeginInvoke(() => ApplyVolumeState());
         _currentPlayingItem = playable;
+        UpdateTvGuideButtonVisibility();
         UpdateRecordingUi();
         UpdatePlaybackControlVisibility();
         RestorePlaybackStatus();
@@ -4347,6 +4363,190 @@ public sealed class MainForm : Form
         await ShowEpgDialogForChannelAsync(selected);
     }
 
+    private async Task ShowTvGuideAsync()
+    {
+        var currentChannel = GetCurrentTvGuideChannel();
+        var favoriteChannels = _favorites
+            .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
+            .ToList();
+        if (currentChannel is null && favoriteChannels.Count == 0)
+        {
+            MessageBox.Show("Ingen favoritkanaler fundet.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        await EnsureEpgLoadedAsync();
+
+        using var dialog = new Form
+        {
+            Text = "TV-Guide",
+            Width = 860,
+            Height = 560,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = true
+        };
+
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            RowCount = 2,
+            ColumnCount = 1,
+            Padding = new Padding(10),
+            Margin = Padding.Empty
+        };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var modeSelector = new ComboBox
+        {
+            Dock = DockStyle.Left,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 300
+        };
+        modeSelector.Items.Add("Aktuel kanal");
+        modeSelector.Items.Add("Alle favoritkanaler");
+        modeSelector.SelectedIndex = currentChannel is null ? 1 : 0;
+
+        var list = new ListBox
+        {
+            Dock = DockStyle.Fill,
+            Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular),
+            HorizontalScrollbar = true
+        };
+
+        var recordingMenu = new ContextMenuStrip();
+        var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
+        {
+            if (list.SelectedItem is not TvGuideEpgListItem selectedEntry)
+            {
+                return;
+            }
+
+            var recordingKey = CreateRecordingKey(selectedEntry.Channel, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc);
+            if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
+            {
+                if (existingRecording.HasStarted)
+                {
+                    StopScheduledRecording(recordingKey, selectedEntry.Entry.Title);
+                }
+                else
+                {
+                    CancelScheduledRecording(recordingKey, selectedEntry.Entry.Title);
+                }
+                return;
+            }
+
+            ScheduleEpgRecording(selectedEntry.Channel, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc, recordingKey);
+        });
+        recordingMenu.Opening += (_, e) =>
+        {
+            if (list.SelectedItem is not TvGuideEpgListItem selectedEntry)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            var recordingKey = CreateRecordingKey(selectedEntry.Channel, selectedEntry.Entry, selectedEntry.StartUtc, selectedEntry.EndUtc);
+            if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
+            {
+                recordMenuItem.Text = existingRecording.HasStarted ? "Stop optagelse" : "Annuller optagelse";
+                return;
+            }
+
+            var isInProgress = selectedEntry.StartUtc <= DateTime.UtcNow && selectedEntry.EndUtc > DateTime.UtcNow;
+            recordMenuItem.Text = isInProgress ? "Optag fra nu" : "Optag";
+        };
+        list.ContextMenuStrip = recordingMenu;
+        list.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right)
+            {
+                return;
+            }
+
+            var index = list.IndexFromPoint(e.Location);
+            if (index >= 0)
+            {
+                list.SelectedIndex = index;
+            }
+        };
+
+        void PopulateGuide()
+        {
+            list.Items.Clear();
+            var showAllFavorites = modeSelector.SelectedIndex == 1;
+            IEnumerable<PlaylistItem> channels = showAllFavorites
+                ? favoriteChannels
+                : currentChannel is null ? Enumerable.Empty<PlaylistItem>() : new[] { currentChannel };
+
+            foreach (var channel in channels)
+            {
+                var entries = GetUpcomingEpgEntries(channel, 48);
+                if (entries.Count == 0)
+                {
+                    list.Items.Add(showAllFavorites
+                        ? $"{channel.Name}: Ingen EPG de næste 48 timer"
+                        : "Ingen EPG de næste 48 timer for denne kanal");
+                    continue;
+                }
+
+                foreach (var entry in entries)
+                {
+                    list.Items.Add(new TvGuideEpgListItem(
+                        channel,
+                        entry,
+                        GetEpgDisplayTime(entry.StartUtc),
+                        GetEpgDisplayTime(entry.EndUtc),
+                        entry.StartUtc,
+                        entry.EndUtc,
+                        showAllFavorites));
+                }
+            }
+
+            if (list.Items.Count == 0)
+            {
+                list.Items.Add("Ingen EPG de næste 48 timer.");
+            }
+        }
+
+        modeSelector.SelectedIndexChanged += (_, _) => PopulateGuide();
+        PopulateGuide();
+
+        root.Controls.Add(modeSelector, 0, 0);
+        root.Controls.Add(list, 0, 1);
+        dialog.Controls.Add(root);
+        CenterButtonTextRecursive(dialog);
+        dialog.ShowDialog(this);
+    }
+
+    private PlaylistItem? GetCurrentTvGuideChannel()
+    {
+        if (_currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
+        {
+            return _currentPlayingItem;
+        }
+
+        var selected = GetSelectedFavoriteForEditing();
+        return selected?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite ? selected : null;
+    }
+
+    private List<EpgEntry> GetUpcomingEpgEntries(PlaylistItem channel, int hours)
+    {
+        var channelId = ResolveEpgChannelId(channel);
+        if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
+        {
+            return [];
+        }
+
+        var now = DateTime.UtcNow;
+        var end = now.AddHours(hours);
+        return entries
+            .Where(x => x.EndUtc > now && x.StartUtc < end)
+            .OrderBy(x => x.StartUtc)
+            .ToList();
+    }
+
     private async Task ShowEpgDialogForChannelAsync(PlaylistItem selected)
     {
         await EnsureEpgLoadedAsync();
@@ -4358,20 +4558,20 @@ public sealed class MainForm : Form
         }
 
         var now = DateTime.UtcNow;
-        var nextTwentyFourHours = now.AddHours(24);
+        var nextFortyEightHours = now.AddHours(48);
         var upcoming = entries
-            .Where(x => x.EndUtc > now && x.StartUtc < nextTwentyFourHours)
+            .Where(x => x.EndUtc > now && x.StartUtc < nextFortyEightHours)
             .OrderBy(x => x.StartUtc)
             .ToList();
         if (upcoming.Count == 0)
         {
-            MessageBox.Show("Ingen EPG de næste 24 timer for denne kanal.");
+            MessageBox.Show("Ingen EPG de næste 48 timer for denne kanal.");
             return;
         }
 
         using var dialog = new Form
         {
-            Text = $"EPG - {selected.Name} (næste 24 timer)",
+            Text = $"EPG - {selected.Name} (næste 48 timer)",
             Width = 760,
             Height = 420,
             StartPosition = FormStartPosition.CenterParent,
@@ -5518,7 +5718,7 @@ public sealed class MainForm : Form
         _epgProgramRows.Controls.Clear();
 
         const int rowHeight = 64;
-        const int windowMinutes = 24 * 60;
+        const int windowMinutes = 48 * 60;
         _epgRowHeight = rowHeight;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
@@ -7270,6 +7470,11 @@ public sealed class MainForm : Form
         UpdateSeeLiveButtonVisibility();
     }
 
+    private void UpdateTvGuideButtonVisibility()
+    {
+        _tvGuideButton.Visible = _tabs.SelectedTab?.Text == "Favoritter" && ActiveFavoritesTab == "Kanaler";
+    }
+
     private void UpdateSeeLiveButtonVisibility()
     {
         _seeLiveButton.Visible = IsCurrentLiveChannel() && _livePlaybackBehindLiveEdge;
@@ -8856,7 +9061,7 @@ public sealed class MainForm : Form
                 {
                     ConfigurePlaybackIconButton();
                 }
-                else if (ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton) || ReferenceEquals(b, _recordButton))
+                else if (ReferenceEquals(b, _tvGuideButton) || ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton) || ReferenceEquals(b, _recordButton))
                 {
                     ConfigurePlaybackControlButton(b);
                 }
@@ -9446,6 +9651,20 @@ public sealed class MainForm : Form
         public DateTime StartUtc { get; set; }
         public DateTime EndUtc { get; set; }
         public string? Title { get; set; }
+    }
+
+    private sealed class TvGuideEpgListItem(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, DateTime startUtc, DateTime endUtc, bool showChannelName)
+    {
+        public PlaylistItem Channel { get; } = channel;
+        public EpgEntry Entry { get; } = entry;
+        public DateTime StartUtc { get; } = startUtc;
+        public DateTime EndUtc { get; } = endUtc;
+
+        public override string ToString()
+        {
+            var prefix = showChannelName ? $"{Channel.Name}  |  " : string.Empty;
+            return $"{prefix}{adjustedStartUtc:dd-MM HH:mm} - {adjustedEndUtc:HH:mm}  {Entry.Title}";
+        }
     }
 
     private sealed class EpgDialogListItem(EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, DateTime startUtc, DateTime endUtc)
