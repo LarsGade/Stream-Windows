@@ -69,6 +69,10 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
+    private readonly ToolStripMenuItem _clearFavoritesMenu = new("Ryd favoritter");
+    private readonly ToolStripMenuItem _clearChannelFavoritesButton = new("Kanaler");
+    private readonly ToolStripMenuItem _clearMovieFavoritesButton = new("Film");
+    private readonly ToolStripMenuItem _clearSeriesFavoritesButton = new("Serier");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
@@ -1062,8 +1066,21 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
+        _clearChannelFavoritesButton.Click += (_, _) => ClearFavoritesByType("kanaler", IsChannelFavorite);
+        _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("film", item => item.ItemType == PlaylistItemType.Movie);
+        _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("serier", item => item.ItemType == PlaylistItemType.Series);
+        _clearFavoritesMenu.DropDownOpening += (_, _) =>
+        {
+            _clearChannelFavoritesButton.Enabled = _favorites.Any(IsChannelFavorite);
+            _clearMovieFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Movie);
+            _clearSeriesFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Series);
+        };
+        _clearFavoritesMenu.DropDownItems.Add(_clearChannelFavoritesButton);
+        _clearFavoritesMenu.DropDownItems.Add(_clearMovieFavoritesButton);
+        _clearFavoritesMenu.DropDownItems.Add(_clearSeriesFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
+        _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
@@ -5699,6 +5716,48 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
         _ = RefreshFavoritesGridAsync();
         SaveState();
+    }
+
+
+    private void ClearFavoritesByType(string label, Predicate<PlaylistItem> predicate)
+    {
+        var favoritesToRemove = _favorites.Where(item => predicate(item)).ToList();
+        if (favoritesToRemove.Count == 0)
+        {
+            MessageBox.Show($"Der er ingen {label} i favoritter.", "Ryd favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var result = MessageBox.Show(
+            $"Vil du fjerne alle {label} fra favoritter?\n\nDette fjerner {favoritesToRemove.Count} favorit(ter).",
+            "Ryd favoritter",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+        if (result != DialogResult.Yes)
+        {
+            return;
+        }
+
+        foreach (var favorite in favoritesToRemove)
+        {
+            var imageKey = GetFavoriteImageKey(favorite);
+            _favoriteChannelImages.Remove(imageKey);
+            DisposeFavoriteChannelImageCache(imageKey);
+            if (IsChannelFavorite(favorite))
+            {
+                _favoriteEpgOverrides.Remove(favorite.ItemId);
+            }
+        }
+
+        _favorites.RemoveAll(item => predicate(item));
+        _selectedFavoriteTimelineItem = null;
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private static bool IsChannelFavorite(PlaylistItem item)
+    {
+        return item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
     }
 
 
