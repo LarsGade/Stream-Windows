@@ -2,6 +2,7 @@ using LibVLCSharp.Shared;
 using LibVLCSharp.WinForms;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -190,6 +191,7 @@ public sealed class MainForm : Form
     private readonly Button _playPauseButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
+    private readonly Button _vlcButton = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
     private readonly Button _muteButton = new();
@@ -307,6 +309,8 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private LiveRecordingSession? _activeLiveRecording;
     private PlaylistItem? _currentPlayingItem;
+    private Process? _vlcProcess;
+    private PlaylistItem? _vlcPlaybackItem;
     private PlaylistItem? _lastPlayedItemFromState;
     private string? _appIconIcoBase64;
     private Icon? _appIcon;
@@ -903,7 +907,6 @@ public sealed class MainForm : Form
         _deletePlaylistButton.Click += async (_, _) => await DeletePlaylistAsync();
         _credentialsButton.DropDownItems.Add(_addPlaylistButton);
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
-        _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
         _refreshPlaylistOnStartupButton.CheckOnClick = true;
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistNowButton);
@@ -1058,6 +1061,7 @@ public sealed class MainForm : Form
         _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
+        _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
@@ -1734,18 +1738,24 @@ public sealed class MainForm : Form
         };
         controlsContainer.Controls.Add(controlsLayout);
         controlsContainer.Controls.Add(_tvGuideButton);
+        controlsContainer.Controls.Add(_vlcButton);
         _tvGuideButton.BringToFront();
+        _vlcButton.BringToFront();
 
         void CenterPlayerControls()
         {
             UpdateTvGuideButtonVisibility();
+            UpdateVlcButtonState();
             var leftReserved = _tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0;
-            controlsLayout.MaximumSize = new Size(Math.Max(200, controlsContainer.ClientSize.Width - leftReserved - 8), 0);
+            var rightReserved = _vlcButton.Visible ? _vlcButton.Width + 16 : 0;
+            var availableCenterWidth = Math.Max(200, controlsContainer.ClientSize.Width - leftReserved - rightReserved - 8);
+            controlsLayout.MaximumSize = new Size(availableCenterWidth, 0);
             controlsLayout.PerformLayout();
-            var x = Math.Max(leftReserved, (controlsContainer.ClientSize.Width - controlsLayout.Width) / 2);
+            var x = leftReserved + Math.Max(0, (availableCenterWidth - controlsLayout.Width) / 2);
             var y = Math.Max(0, (controlsContainer.ClientSize.Height - controlsLayout.Height) / 2);
             controlsLayout.Location = new Point(x, y);
             _tvGuideButton.Location = new Point(8, Math.Max(0, (controlsContainer.ClientSize.Height - _tvGuideButton.Height) / 2));
+            _vlcButton.Location = new Point(Math.Max(8, controlsContainer.ClientSize.Width - _vlcButton.Width - 8), Math.Max(0, (controlsContainer.ClientSize.Height - _vlcButton.Height) / 2));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
             var targetHeight = Math.Max(88, controlsLayout.Height + progressHeight + 16);
             if (_playerControls.Height != targetHeight)
@@ -1807,6 +1817,10 @@ public sealed class MainForm : Form
         ConfigurePlaybackControlButton(_castButton);
         _castButton.AccessibleName = "Cast";
         _castButton.Click += (_, _) => ShowCastMenu();
+
+        ConfigureVlcButton();
+        _vlcButton.Click += async (_, _) => await ToggleVlcPlaybackAsync();
+        UpdateVlcButtonState();
 
         _playPauseButton.AccessibleName = "Afspil";
         _volumeSlider.Width = 140;
@@ -2741,6 +2755,7 @@ public sealed class MainForm : Form
         _activeRendererName = null;
         _playbackTimer.Stop();
         _currentPlayingItem = null;
+        UpdateVlcButtonState();
         UpdatePlayPauseButtonText();
         _progressSlider.Value = 0;
         _progressLabel.Text = "00:00 / 00:00";
@@ -3929,6 +3944,7 @@ public sealed class MainForm : Form
         }
         BeginInvoke(() => ApplyVolumeState());
         _currentPlayingItem = playable;
+        UpdateVlcButtonState();
         UpdateTvGuideButtonVisibility();
         UpdateRecordingUi();
         UpdatePlaybackControlVisibility();
@@ -8286,6 +8302,194 @@ public sealed class MainForm : Form
         ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
     }
 
+    private void ConfigureVlcButton()
+    {
+        ConfigurePlaybackControlButton(_vlcButton);
+        _vlcButton.MinimumSize = new Size(128, PlaybackIconButtonSize.Height);
+        _vlcButton.UseVisualStyleBackColor = false;
+        _vlcButton.FlatStyle = FlatStyle.Flat;
+        _vlcButton.AccessibleName = "Afspil i VLC";
+        _vlcButton.TextAlign = ContentAlignment.MiddleCenter;
+        _vlcButton.AutoEllipsis = false;
+        ApplyVlcButtonVisualState();
+    }
+
+    private void UpdateVlcButtonState()
+    {
+        var isPlayingInVlc = IsVlcPlaybackActive();
+        _vlcButton.Text = isPlayingInVlc ? "Afspil i Streamy" : "Afspil i VLC";
+        _vlcButton.AccessibleName = _vlcButton.Text;
+        _vlcButton.Enabled = isPlayingInVlc || (_currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url));
+        CenterButtonText(_vlcButton);
+        ApplyVlcButtonVisualState();
+    }
+
+    private void ApplyVlcButtonVisualState()
+    {
+        if (IsVlcPlaybackActive())
+        {
+            _vlcButton.FlatAppearance.BorderColor = Color.FromArgb(10, 73, 145);
+            _vlcButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(30, 116, 205);
+            _vlcButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(10, 73, 145);
+            _vlcButton.BackColor = Color.FromArgb(20, 94, 175);
+            _vlcButton.ForeColor = Color.White;
+            return;
+        }
+
+        _vlcButton.FlatAppearance.BorderColor = Color.FromArgb(190, 95, 0);
+        _vlcButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 158, 48);
+        _vlcButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(190, 95, 0);
+        _vlcButton.BackColor = Color.FromArgb(235, 125, 0);
+        _vlcButton.ForeColor = Color.White;
+    }
+
+    private bool IsVlcPlaybackActive()
+    {
+        return _vlcProcess is not null && !_vlcProcess.HasExited;
+    }
+
+    private async Task ToggleVlcPlaybackAsync()
+    {
+        if (IsVlcPlaybackActive())
+        {
+            var itemToResume = _vlcPlaybackItem ?? _currentPlayingItem;
+            StopVlcPlaybackProcess();
+            ClearVlcPlaybackState();
+            if (itemToResume is not null)
+            {
+                await PlayItemAsync(itemToResume);
+            }
+            return;
+        }
+
+        await PlayCurrentItemInVlcAsync();
+    }
+
+    private async Task PlayCurrentItemInVlcAsync()
+    {
+        if (_currentPlayingItem is null || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        {
+            MessageBox.Show("Der afspilles ikke noget, som kan åbnes i VLC.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var vlcPath = FindVlcExecutablePath();
+        if (vlcPath is null)
+        {
+            MessageBox.Show("VLC er ikke installeret på computeren.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        try
+        {
+            var item = _currentPlayingItem;
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = vlcPath,
+                UseShellExecute = false
+            };
+            startInfo.ArgumentList.Add(item.Url);
+            var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                MessageBox.Show("VLC kunne ikke startes.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            _vlcProcess = process;
+            _vlcPlaybackItem = item;
+            process.EnableRaisingEvents = true;
+            process.Exited += (_, _) => BeginInvokeIfReady(() =>
+            {
+                if (ReferenceEquals(_vlcProcess, process))
+                {
+                    ClearVlcPlaybackState();
+                    RestorePlaybackStatus();
+                }
+                process.Dispose();
+            });
+
+            _mediaPlayer.Pause();
+            _mediaPlayer.Stop();
+            UpdatePlayPauseButtonText();
+            UpdateVlcButtonState();
+            _statusLabel.Text = $"Afspiller i VLC: {item.Name}";
+        }
+        catch (Exception ex)
+        {
+            ClearVlcPlaybackState();
+            MessageBox.Show($"VLC kunne ikke startes.\n\n{ex.Message}", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private void ClearVlcPlaybackState()
+    {
+        _vlcProcess = null;
+        _vlcPlaybackItem = null;
+        UpdateVlcButtonState();
+    }
+
+    private void StopVlcPlaybackProcess()
+    {
+        var process = _vlcProcess;
+        _vlcProcess = null;
+        if (process is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!process.HasExited)
+            {
+                if (process.CloseMainWindow())
+                {
+                    process.WaitForExit(1500);
+                }
+
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore failures when VLC is already closed or cannot be terminated.
+        }
+        finally
+        {
+            process.Dispose();
+            UpdateVlcButtonState();
+        }
+    }
+
+    private static string? FindVlcExecutablePath()
+    {
+        var candidates = new List<string>();
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        if (!string.IsNullOrWhiteSpace(programFiles))
+        {
+            candidates.Add(Path.Combine(programFiles, "VideoLAN", "VLC", "vlc.exe"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(programFilesX86))
+        {
+            candidates.Add(Path.Combine(programFilesX86, "VideoLAN", "VLC", "vlc.exe"));
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            candidates.Add(Path.Combine(directory.Trim(), OperatingSystem.IsWindows() ? "vlc.exe" : "vlc"));
+        }
+
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
     private void ConfigureSeeLiveButton()
     {
         _seeLiveButton.AutoSize = false;
@@ -10165,6 +10369,11 @@ public sealed class MainForm : Form
                 {
                     ConfigureMuteButton();
                 }
+                else if (ReferenceEquals(b, _vlcButton))
+                {
+                    ConfigureVlcButton();
+                    UpdateVlcButtonState();
+                }
                 else if (ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton) || ReferenceEquals(b, _recordButton))
                 {
                     ConfigurePlaybackControlButton(b);
@@ -10253,6 +10462,7 @@ public sealed class MainForm : Form
         _fullscreenPointerPollTimer.Stop();
         _playbackPointerPollTimer.Stop();
         _statusResetTimer.Stop();
+        StopVlcPlaybackProcess();
         if (_fullscreenShortcutMessageFilter is not null)
         {
             Application.RemoveMessageFilter(_fullscreenShortcutMessageFilter);
@@ -10285,6 +10495,8 @@ public sealed class MainForm : Form
             {
                 ExitVideoFullscreen();
             }
+
+            StopVlcPlaybackProcess();
 
             if (_fullscreenShortcutMessageFilter is not null)
             {
