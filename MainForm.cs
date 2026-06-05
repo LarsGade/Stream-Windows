@@ -3323,6 +3323,7 @@ public sealed class MainForm : Form
         }
 
         ApplySidebarHiddenState();
+        EnsurePlaybackControlsVisible();
         ApplySearchFilter();
         UpdateTvGuideButtonVisibility();
     }
