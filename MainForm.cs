@@ -8336,10 +8336,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        _vlcButton.FlatAppearance.BorderColor = Color.FromArgb(190, 95, 0);
-        _vlcButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 158, 48);
-        _vlcButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(190, 95, 0);
-        _vlcButton.BackColor = Color.FromArgb(235, 125, 0);
+        _vlcButton.FlatAppearance.BorderColor = Color.FromArgb(120, 60, 0);
+        _vlcButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(205, 105, 0);
+        _vlcButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(120, 60, 0);
+        _vlcButton.BackColor = Color.FromArgb(170, 82, 0);
         _vlcButton.ForeColor = Color.White;
     }
 
