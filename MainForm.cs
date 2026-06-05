@@ -7656,6 +7656,7 @@ public sealed class MainForm : Form
             HandleShortcut = HandlePlaybackShortcut
         };
         _fullscreenForm = fullscreenForm;
+        UpdateTvGuideButtonVisibility();
         RegisterFullscreenActivityHandlers(fullscreenForm);
         fullscreenForm.Controls.Add(_videoView);
         fullscreenForm.Controls.Add(_playerControls);
@@ -7693,6 +7694,7 @@ public sealed class MainForm : Form
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Visible = true;
         _playerControls.BringToFront();
+        UpdateTvGuideButtonVisibility();
         UpdateNormalVideoSurfaceBounds();
         _videoOriginalParent = null;
         _playerControlsOriginalParent = null;
@@ -8219,6 +8221,8 @@ public sealed class MainForm : Form
         ConfigurePlaybackControlButton(_muteButton);
         _muteButton.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Regular);
         _muteButton.AccessibleName = "Mute";
+        _muteButton.UseVisualStyleBackColor = false;
+        _muteButton.FlatStyle = FlatStyle.Flat;
         _muteButton.TextAlign = ContentAlignment.MiddleCenter;
         _muteButton.ImageAlign = ContentAlignment.MiddleCenter;
         _muteButton.TextImageRelation = TextImageRelation.Overlay;
@@ -8230,6 +8234,26 @@ public sealed class MainForm : Form
     {
         _muteButton.Text = _isMuted ? VolumeUnmuteActionText : VolumeMuteActionText;
         _muteButton.AccessibleName = _isMuted ? "Slå lyd til" : "Lydløs";
+        ApplyMuteButtonVisualState();
+    }
+
+    private void ApplyMuteButtonVisualState()
+    {
+        if (_isMuted)
+        {
+            _muteButton.FlatAppearance.BorderColor = Color.DarkRed;
+            _muteButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
+            _muteButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
+            _muteButton.BackColor = Color.Red;
+            _muteButton.ForeColor = Color.White;
+            return;
+        }
+
+        _muteButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        _muteButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        _muteButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        _muteButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        _muteButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
     }
 
     private void ToggleMuteFromButton()
@@ -8317,7 +8341,9 @@ public sealed class MainForm : Form
 
     private void UpdateTvGuideButtonVisibility()
     {
-        _tvGuideButton.Visible = _tabs.SelectedTab?.Text == "Favoritter" && ActiveFavoritesTab == "Kanaler";
+        _tvGuideButton.Visible = _fullscreenForm is null
+            && _tabs.SelectedTab?.Text == "Favoritter"
+            && ActiveFavoritesTab == "Kanaler";
     }
 
     private void UpdateSeeLiveButtonVisibility()
