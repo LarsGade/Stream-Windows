@@ -50,9 +50,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Opdatér playliste");
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
-    private readonly ToolStripMenuItem _refreshEpgMenu = new("EPG");
-    private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér EPG");
-    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér EPG nu");
+    private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
+    private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
+    private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
@@ -133,15 +133,15 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _seriesDownloadMenuItem = new("Download");
     private readonly ToolStripMenuItem _showFavoriteEpgMenuItem = new("TV-Guide");
     private readonly ToolStripMenuItem _showFavoriteTimelineEpgMenuItem = new("TV-Guide");
-    private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt EPG");
-    private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil EPG");
+    private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt TV-Guide");
+    private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil TV-Guide");
     private readonly ToolStripMenuItem _showFavoriteOriginalNameMenuItem = new("Se originalt navn");
     private readonly ToolStripMenuItem _showFavoriteTimelineOriginalNameMenuItem = new("Se originalt navn");
     private readonly ToolStripMenuItem _setFavoriteImageMenuItem = new("Kanalbillede...");
     private readonly ToolStripMenuItem _removeFavoriteImageMenuItem = new("Fjern kanalbillede");
     private readonly ToolStripMenuItem _setFavoriteTimelineImageMenuItem = new("Kanalbillede...");
     private readonly ToolStripMenuItem _removeFavoriteTimelineImageMenuItem = new("Fjern kanalbillede");
-    private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("EPG");
+    private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("TV-Guide");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new FlickerFreeLabel();
     private readonly Label _dateLabel = new FlickerFreeLabel();
@@ -1345,7 +1345,7 @@ public sealed class MainForm : Form
         _favoritesGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _favoritesGrid.MultiSelect = false;
         _favoritesGrid.Columns.Add("name", "Kanal");
-        _favoritesGrid.Columns.Add("epg", "EPG");
+        _favoritesGrid.Columns.Add("epg", "TV-Guide");
         _favoritesGrid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         _favoritesGrid.Font = new Font(Font.FontFamily, 11f);
@@ -2601,7 +2601,7 @@ public sealed class MainForm : Form
         }
 
         var confirmationText = $"Vil du slette playlisten '{profileToDelete.Name}'?"
-            + "\n\nDette fjerner også cachede kanaler, film, serier og EPG-data for alle viste lister, og de resterende playlister hentes igen.";
+            + "\n\nDette fjerner også cachede kanaler, film, serier og TV-Guide-data for alle viste lister, og de resterende playlister hentes igen.";
         var result = MessageBox.Show(
             confirmationText,
             "Slet playliste",
@@ -3102,7 +3102,7 @@ public sealed class MainForm : Form
         _epgRefreshInProgress = true;
         if (!silent)
         {
-            _statusLabel.Text = "EPG opdateres";
+            _statusLabel.Text = "TV-Guide opdateres";
         }
 
         try
@@ -3121,14 +3121,14 @@ public sealed class MainForm : Form
             SaveState();
             if (!silent)
             {
-                ShowTemporaryStatus("EPG er opdateret", 5000);
+                ShowTemporaryStatus("TV-Guide er opdateret", 5000);
             }
         }
         catch (Exception ex)
         {
             if (!silent)
             {
-                MessageBox.Show($"EPG kunne ikke opdateres.\n\n{ex.Message}", "EPG", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"TV-Guide kunne ikke opdateres.\n\n{ex.Message}", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         finally
@@ -4725,7 +4725,7 @@ public sealed class MainForm : Form
             var entries = GetUpcomingEpgEntries(channel, 48);
             if (entries.Count == 0)
             {
-                list.Items.Add("Ingen EPG de næste 48 timer for denne kanal");
+                list.Items.Add("Ingen TV-Guide de næste 48 timer for denne kanal");
             }
             else
             {
@@ -4954,7 +4954,7 @@ public sealed class MainForm : Form
                 {
                     rowHost.Controls.Add(new Label
                     {
-                        Text = "Ingen EPG de næste 48 timer",
+                        Text = "Ingen TV-Guide de næste 48 timer",
                         Width = axisWidth,
                         Height = rowHeight,
                         TextAlign = ContentAlignment.MiddleLeft,
@@ -5105,7 +5105,7 @@ public sealed class MainForm : Form
         var channelId = ResolveEpgChannelId(selected);
         if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
         {
-            MessageBox.Show("Ingen EPG fundet for denne kanal.");
+            MessageBox.Show("Ingen TV-Guide fundet for denne kanal.");
             return;
         }
 
@@ -5117,13 +5117,13 @@ public sealed class MainForm : Form
             .ToList();
         if (upcoming.Count == 0)
         {
-            MessageBox.Show("Ingen EPG de næste 48 timer for denne kanal.");
+            MessageBox.Show("Ingen TV-Guide de næste 48 timer for denne kanal.");
             return;
         }
 
         using var dialog = new Form
         {
-            Text = $"EPG - {selected.Name} (næste 48 timer)",
+            Text = $"TV-Guide - {selected.Name} (næste 48 timer)",
             Width = 760,
             Height = 420,
             StartPosition = FormStartPosition.CenterParent,
@@ -5224,11 +5224,11 @@ public sealed class MainForm : Form
             .ToList();
         if (source.Count == 0)
         {
-            MessageBox.Show("Ingen kanaler med EPG fundet.");
+            MessageBox.Show("Ingen kanaler med TV-Guide fundet.");
             return;
         }
 
-        var picked = PickChannelDialog("Vælg kanal med EPG der skal indsættes", source);
+        var picked = PickChannelDialog("Vælg kanal med TV-Guide der skal indsættes", source);
         if (picked is null || string.IsNullOrWhiteSpace(picked.EpgChannelId))
         {
             return;
@@ -5408,8 +5408,8 @@ public sealed class MainForm : Form
         }
 
         // Favoritter fra ældre gemte tilstande kan mangle SourceKey, og SourceKey kan også
-        // ændre sig når en playliste redigeres. Fald derfor tilbage til den indlæste EPG på
-        // tværs af profiler, så det EPG-link der er sat på playlisten stadig kan bruges.
+        // ændre sig når en playliste redigeres. Fald derfor tilbage til den indlæste TV-Guide på
+        // tværs af profiler, så det TV-Guide-link der er sat på playlisten stadig kan bruges.
         return ResolveKnownEpgChannelIdByNormalizedCandidate(normalized, sourceKey: null, includeAllSources: true);
     }
 
@@ -5456,7 +5456,7 @@ public sealed class MainForm : Form
 
         if (_epgEntriesByChannel.Count == 0)
         {
-            MessageBox.Show("Ingen EPG-data er tilgængelig. Opdater EPG først.");
+            MessageBox.Show("Ingen TV-Guide-data er tilgængelig. Opdater TV-Guide først.");
             return;
         }
 
@@ -6164,7 +6164,7 @@ public sealed class MainForm : Form
         await EnsureEpgLoadedAsync();
         if (!_epgLoadedFromUrl)
         {
-            return "Ingen EPG";
+            return "Ingen TV-Guide";
         }
 
         var channelId = ResolveEpgChannelId(item);
@@ -6175,12 +6175,12 @@ public sealed class MainForm : Form
         }
         if (string.IsNullOrWhiteSpace(channelId))
         {
-            return "Ingen EPG";
+            return "Ingen TV-Guide";
         }
 
         if (!_epgEntriesByChannel.TryGetValue(channelId, out var entries) || entries.Count == 0)
         {
-            return "Ingen EPG";
+            return "Ingen TV-Guide";
         }
 
         var targetDate = GetCurrentEpgTime().Date;
@@ -6190,7 +6190,7 @@ public sealed class MainForm : Form
 
         if (entry is null)
         {
-            return "Ingen EPG";
+            return "Ingen TV-Guide";
         }
 
         var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
@@ -6269,7 +6269,7 @@ public sealed class MainForm : Form
                 }
                 catch
                 {
-                    // Fortsæt med de øvrige EPG-links, så ét ugyldigt feed ikke slår al EPG fra.
+                    // Fortsæt med de øvrige TV-Guide-links, så ét ugyldigt feed ikke slår hele TV-Guiden fra.
                 }
             }
 
@@ -6519,7 +6519,7 @@ public sealed class MainForm : Form
             {
                 var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
                 _epgChannelRows.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen TV-Guide", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -6534,7 +6534,7 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen EPG", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = "Ingen TV-Guide", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -10287,7 +10287,7 @@ public sealed class MainForm : Form
     private void ClearAppCacheAndRestart()
     {
         var result = MessageBox.Show(
-            "Vil du rydde appens cache og genstarte Streamy?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, EPG-data og hentede logoer indlæses igen efter genstart.",
+            "Vil du rydde appens cache og genstarte Streamy?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
@@ -11390,7 +11390,7 @@ public sealed class MainForm : Form
             grid.Controls.Add(_m3uLabel, 0, 6);
             grid.Controls.Add(_m3u, 1, 6);
 
-            _epgUrlsLabel.Text = "EPG-links";
+            _epgUrlsLabel.Text = "TV-Guide-links";
             _epgUrlsLabel.Dock = DockStyle.Fill;
             _epgUrlsLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_epgUrlsLabel, 0, 7);
