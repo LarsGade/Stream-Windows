@@ -2787,19 +2787,8 @@ public sealed class MainForm : Form
             _epgCache.Clear();
             _favoriteCurrentProgramTitleCache.Clear();
 
-            if (profiles.Any(profile => profile.EpgUrls.Count > 0))
-            {
-                if (!silent)
-                {
-                    _statusLabel.Text = "Henter EPG fra playlistens EPG-link...";
-                }
-
-                ApplyEpgLoadResult(await LoadConfiguredEpgDataInBackgroundAsync());
-                UpdateEpgHeader();
-            }
-
             ApplySearchFilter();
-            await RefreshFavoritesGridAsync(loadEpgDetails: _epgEnabled, rebuildTimeline: _epgEnabled);
+            await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
 
             if (!silent)
             {
