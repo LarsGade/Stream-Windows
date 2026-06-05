@@ -117,8 +117,11 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
     private readonly ContextMenuStrip _seriesContextMenu = new();
+    private readonly ToolStripMenuItem _addChannelCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
     private readonly ToolStripMenuItem _toggleMovieFavoriteMenuItem = new("Tilføj til favoritter");
+    private readonly ToolStripMenuItem _addMovieCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
     private readonly ToolStripMenuItem _toggleSeriesFavoriteMenuItem = new("Tilføj til favoritter");
+    private readonly ToolStripMenuItem _addSeriesCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
     private readonly ContextMenuStrip _favoritesContextMenu = new();
     private readonly ContextMenuStrip _favoriteTimelineContextMenu = new();
     private readonly ToolStripMenuItem _toggleFavoriteMenuItem = new("Tilføj til favoritter");
@@ -360,8 +363,8 @@ public sealed class MainForm : Form
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "Afspil";
     private const string PauseIconText = "Pause";
-    private const string VolumeOnIconText = "🔊";
-    private const string VolumeMutedIconText = "🔇";
+    private const string VolumeMuteActionText = "Lydløs";
+    private const string VolumeUnmuteActionText = "Lyd til";
     private const int PlaybackControlButtonMinWidth = 72;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
@@ -1231,24 +1234,40 @@ public sealed class MainForm : Form
         _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
 
         _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _addChannelCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedChannelCategoryToFavorites();
         _channelContextMenu.Items.Add(_toggleFavoriteMenuItem);
+        _channelContextMenu.Items.Add(_addChannelCategoryToFavoritesMenuItem);
         _channelContextMenu.Items.Add(_showChannelEpgMenuItem);
         _showChannelEpgMenuItem.Click += async (_, _) => await ShowSelectedChannelEpgAsync();
         _channelContextMenu.Opening += (_, e) =>
         {
+            if (_channelsList.SelectedItem is CategoryListItem selectedCategory)
+            {
+                _toggleFavoriteMenuItem.Visible = false;
+                _showChannelEpgMenuItem.Visible = false;
+                _addChannelCategoryToFavoritesMenuItem.Visible = true;
+                _addChannelCategoryToFavoritesMenuItem.Enabled = GetChannelsForCategory(selectedCategory).Any(x => !IsFavorite(x));
+                return;
+            }
+
             if (_channelsList.SelectedItem is not PlaylistItem selected)
             {
                 e.Cancel = true;
                 return;
             }
 
+            _toggleFavoriteMenuItem.Visible = true;
+            _showChannelEpgMenuItem.Visible = true;
+            _addChannelCategoryToFavoritesMenuItem.Visible = false;
             _toggleFavoriteMenuItem.Text = IsFavorite(selected)
                 ? "Fjern fra favoritter"
                 : "Tilføj til favoritter";
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
         _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _addMovieCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedMovieCategoryToFavorites();
         _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
+        _downloadContextMenu.Items.Add(_addMovieCategoryToFavoritesMenuItem);
         _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
         _downloadContextMenu.Opening += (_, e) =>
         {
@@ -1261,10 +1280,15 @@ public sealed class MainForm : Form
             _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
                 ? "Fjern fra favoritter"
                 : "Tilføj til favoritter";
+            var category = ExtractMovieCategory(selectedMovie.Name);
+            _addMovieCategoryToFavoritesMenuItem.Enabled = !string.IsNullOrWhiteSpace(category)
+                && GetMoviesForCategory(category).Any(x => !IsFavorite(x));
         };
 
         _toggleSeriesFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _addSeriesCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedSeriesCategoryToFavorites();
         _seriesContextMenu.Items.Add(_toggleSeriesFavoriteMenuItem);
+        _seriesContextMenu.Items.Add(_addSeriesCategoryToFavoritesMenuItem);
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
         _seriesContextMenu.Items.Add(_seriesDownloadMenuItem);
         _seriesContextMenu.Opening += (_, e) =>
@@ -1280,6 +1304,9 @@ public sealed class MainForm : Form
             _toggleSeriesFavoriteMenuItem.Text = IsFavorite(selectedSeries)
                 ? "Fjern fra favoritter"
                 : "Tilføj til favoritter";
+            var category = ExtractSeriesCategory(selectedSeries.Name);
+            _addSeriesCategoryToFavoritesMenuItem.Enabled = !string.IsNullOrWhiteSpace(category)
+                && GetSeriesForCategory(category).Any(x => !IsFavorite(x));
             _seriesDownloadMenuItem.Enabled = CanDownloadSelectedSeriesItem();
         };
 
@@ -3925,6 +3952,84 @@ public sealed class MainForm : Form
         else
         {
             _favorites.Add(CreateFavoriteFromSelection(selected));
+        }
+
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
+    private void AddSelectedChannelCategoryToFavorites()
+    {
+        if (_channelsList.SelectedItem is CategoryListItem selectedCategory)
+        {
+            AddItemsToFavorites(GetChannelsForCategory(selectedCategory));
+        }
+    }
+
+    private void AddSelectedMovieCategoryToFavorites()
+    {
+        if (_moviesList.SelectedItem is PlaylistItem selectedMovie)
+        {
+            var category = ExtractMovieCategory(selectedMovie.Name);
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                AddItemsToFavorites(GetMoviesForCategory(category));
+            }
+        }
+    }
+
+    private void AddSelectedSeriesCategoryToFavorites()
+    {
+        if (_seriesList.SelectedItem is PlaylistItem selectedSeries)
+        {
+            var category = ExtractSeriesCategory(selectedSeries.Name);
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                AddItemsToFavorites(GetSeriesForCategory(category));
+            }
+        }
+    }
+
+    private IEnumerable<PlaylistItem> GetChannelsForCategory(CategoryListItem category)
+    {
+        return _allChannels
+            .Where(x => string.Equals(x.CategoryId ?? string.Empty, category.Id, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Name);
+    }
+
+    private IEnumerable<PlaylistItem> GetMoviesForCategory(string category)
+    {
+        return _allMovies
+            .Where(x => string.Equals(ExtractMovieCategory(x.Name), category, StringComparison.OrdinalIgnoreCase))
+            .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenMovieCategories, ExtractMovieCategory))
+            .OrderBy(x => x.Name);
+    }
+
+    private IEnumerable<PlaylistItem> GetSeriesForCategory(string category)
+    {
+        return _allSeries
+            .Where(x => string.Equals(ExtractSeriesCategory(x.Name), category, StringComparison.OrdinalIgnoreCase))
+            .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
+            .OrderBy(x => x.Name);
+    }
+
+    private void AddItemsToFavorites(IEnumerable<PlaylistItem> items)
+    {
+        var addedAny = false;
+        foreach (var item in items)
+        {
+            if (_favorites.Any(x => IsSamePlaylistItem(x, item)))
+            {
+                continue;
+            }
+
+            _favorites.Add(CreateFavoriteFromSelection(item));
+            addedAny = true;
+        }
+
+        if (!addedAny)
+        {
+            return;
         }
 
         _ = RefreshFavoritesGridAsync();
@@ -8064,8 +8169,8 @@ public sealed class MainForm : Form
 
     private void UpdateMuteButtonIcon()
     {
-        _muteButton.Text = _isMuted ? VolumeMutedIconText : VolumeOnIconText;
-        _muteButton.AccessibleName = _isMuted ? "Slå lyd til" : "Mute";
+        _muteButton.Text = _isMuted ? VolumeUnmuteActionText : VolumeMuteActionText;
+        _muteButton.AccessibleName = _isMuted ? "Slå lyd til" : "Lydløs";
     }
 
     private void ToggleMuteFromButton()
@@ -8724,9 +8829,42 @@ public sealed class MainForm : Form
         buttons.Controls.Add(okButton);
         buttons.Controls.Add(cancelButton);
 
+        var selectAllPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(8, 6, 8, 0) };
+        var selectAllCheckBox = new CheckBox { Text = "Vælg alle", AutoSize = true, ThreeState = true };
+        var updatingSelectAll = false;
+        selectAllPanel.Controls.Add(selectAllCheckBox);
+
+        void UpdateSelectAllCheckBox()
+        {
+            updatingSelectAll = true;
+            var checkedCount = checkedList.CheckedItems.Count;
+            selectAllCheckBox.CheckState = checkedCount == 0
+                ? CheckState.Unchecked
+                : checkedCount == checkedList.Items.Count
+                    ? CheckState.Checked
+                    : CheckState.Indeterminate;
+            updatingSelectAll = false;
+        }
+
+        selectAllCheckBox.CheckStateChanged += (_, _) =>
+        {
+            if (updatingSelectAll || selectAllCheckBox.CheckState == CheckState.Indeterminate)
+            {
+                return;
+            }
+
+            for (var i = 0; i < checkedList.Items.Count; i++)
+            {
+                checkedList.SetItemChecked(i, selectAllCheckBox.Checked);
+            }
+        };
+        checkedList.ItemCheck += (_, _) => checkedList.BeginInvoke((MethodInvoker)UpdateSelectAllCheckBox);
+        UpdateSelectAllCheckBox();
+
         dialog.AcceptButton = okButton;
         dialog.CancelButton = cancelButton;
         dialog.Controls.Add(checkedList);
+        dialog.Controls.Add(selectAllPanel);
         dialog.Controls.Add(buttons);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
