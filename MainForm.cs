@@ -182,6 +182,8 @@ public sealed class MainForm : Form
     private readonly Button _cancelDownloadButton = new();
     private readonly TableLayoutPanel _downloadProgressRow = new();
     private readonly Panel _playerControls = new();
+    private readonly FlowLayoutPanel _playbackButtonsFlow = new();
+    private readonly Panel _playbackButtonsContainer = new();
     private readonly Button _subtitleButton = new();
     private readonly Button _audioButton = new();
     private readonly Button _recordButton = new();
@@ -1721,53 +1723,25 @@ public sealed class MainForm : Form
         _playerControls.Height = 96;
         _playerControls.Padding = new Padding(0);
 
-        var controlsLayout = new FlowLayoutPanel
-        {
-            Dock = DockStyle.None,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            AutoScroll = false,
-            AutoSize = true,
-            Margin = new Padding(0)
-        };
-        var controlsContainer = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            Padding = new Padding(0)
-        };
-        controlsContainer.Controls.Add(controlsLayout);
-        controlsContainer.Controls.Add(_tvGuideButton);
-        controlsContainer.Controls.Add(_vlcButton);
+        _playbackButtonsFlow.Dock = DockStyle.None;
+        _playbackButtonsFlow.FlowDirection = FlowDirection.LeftToRight;
+        _playbackButtonsFlow.WrapContents = true;
+        _playbackButtonsFlow.AutoScroll = false;
+        _playbackButtonsFlow.AutoSize = true;
+        _playbackButtonsFlow.Margin = new Padding(0);
+
+        _playbackButtonsContainer.Dock = DockStyle.Fill;
+        _playbackButtonsContainer.Margin = new Padding(0);
+        _playbackButtonsContainer.Padding = new Padding(0);
+        _playbackButtonsContainer.Controls.Add(_playbackButtonsFlow);
+        _playbackButtonsContainer.Controls.Add(_tvGuideButton);
+        _playbackButtonsContainer.Controls.Add(_vlcButton);
         _tvGuideButton.BringToFront();
         _vlcButton.BringToFront();
 
-        void CenterPlayerControls()
-        {
-            UpdateTvGuideButtonVisibility();
-            UpdateVlcButtonState();
-            var leftReserved = _tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0;
-            var rightReserved = _vlcButton.Visible ? _vlcButton.Width + 16 : 0;
-            var availableCenterWidth = Math.Max(200, controlsContainer.ClientSize.Width - leftReserved - rightReserved - 8);
-            controlsLayout.MaximumSize = new Size(availableCenterWidth, 0);
-            controlsLayout.PerformLayout();
-            var x = leftReserved + Math.Max(0, (availableCenterWidth - controlsLayout.Width) / 2);
-            var y = Math.Max(0, (controlsContainer.ClientSize.Height - controlsLayout.Height) / 2);
-            controlsLayout.Location = new Point(x, y);
-            _tvGuideButton.Location = new Point(8, Math.Max(0, (controlsContainer.ClientSize.Height - _tvGuideButton.Height) / 2));
-            _vlcButton.Location = new Point(Math.Max(8, controlsContainer.ClientSize.Width - _vlcButton.Width - 8), Math.Max(0, (controlsContainer.ClientSize.Height - _vlcButton.Height) / 2));
-            var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
-            var targetHeight = Math.Max(88, controlsLayout.Height + progressHeight + 16);
-            if (_playerControls.Height != targetHeight)
-            {
-                _playerControls.Height = targetHeight;
-            }
-
-            UpdateNormalVideoSurfaceBounds();
-        }
-        controlsLayout.SizeChanged += (_, _) => CenterPlayerControls();
-        controlsContainer.Resize += (_, _) => CenterPlayerControls();
-        _progressRow.VisibleChanged += (_, _) => CenterPlayerControls();
+        _playbackButtonsFlow.SizeChanged += (_, _) => RecenterPlaybackButtons();
+        _playbackButtonsContainer.Resize += (_, _) => RecenterPlaybackButtons();
+        _progressRow.VisibleChanged += (_, _) => RecenterPlaybackButtons();
         _videoHost.Resize += (_, _) => UpdateNormalVideoSurfaceBounds();
         _playerControls.SizeChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
         _playerControls.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
@@ -1932,11 +1906,11 @@ public sealed class MainForm : Form
         _progressRow.Controls.Add(_progressSlider, 0, 0);
         _progressRow.Controls.Add(_progressLabel, 1, 0);
 
-        controlsLayout.Controls.Add(_seeLiveButton);
-        controlsLayout.Controls.Add(_playPauseButton);
-        controlsLayout.Controls.Add(_fullscreenButton);
-        controlsLayout.Controls.Add(_castButton);
-        controlsLayout.Controls.Add(_muteButton);
+        _playbackButtonsFlow.Controls.Add(_seeLiveButton);
+        _playbackButtonsFlow.Controls.Add(_playPauseButton);
+        _playbackButtonsFlow.Controls.Add(_fullscreenButton);
+        _playbackButtonsFlow.Controls.Add(_castButton);
+        _playbackButtonsFlow.Controls.Add(_muteButton);
         var volumePanel = new TableLayoutPanel
         {
             ColumnCount = 1,
@@ -1955,17 +1929,17 @@ public sealed class MainForm : Form
         _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
         volumePanel.Controls.Add(_volumeSlider, 0, 0);
         volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
-        controlsLayout.Controls.Add(volumePanel);
-        controlsLayout.Controls.Add(_subtitleButton);
-        controlsLayout.Controls.Add(_audioButton);
-        controlsLayout.Controls.Add(_recordButton);
-        controlsLayout.Controls.Add(_recordButtonIndicatorLabel);
+        _playbackButtonsFlow.Controls.Add(volumePanel);
+        _playbackButtonsFlow.Controls.Add(_subtitleButton);
+        _playbackButtonsFlow.Controls.Add(_audioButton);
+        _playbackButtonsFlow.Controls.Add(_recordButton);
+        _playbackButtonsFlow.Controls.Add(_recordButtonIndicatorLabel);
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         playerLayout.Controls.Add(_progressRow, 0, 0);
-        playerLayout.Controls.Add(controlsContainer, 0, 1);
+        playerLayout.Controls.Add(_playbackButtonsContainer, 0, 1);
         _playerControls.Controls.Add(playerLayout);
 
         _videoView.Dock = DockStyle.Fill;
@@ -2067,7 +2041,7 @@ public sealed class MainForm : Form
             HandleGlobalPlaybackDoubleClick,
             IsCursorOverVideoSurface);
         Application.AddMessageFilter(_fullscreenShortcutMessageFilter);
-        CenterPlayerControls();
+        RecenterPlaybackButtons();
 
         SetupRendererDiscovery();
     }
@@ -3326,7 +3300,12 @@ public sealed class MainForm : Form
         EnsurePlaybackControlsVisible();
         ApplySearchFilter();
         UpdateTvGuideButtonVisibility();
-        BeginInvokeIfReady(EnsurePlaybackControlsVisible);
+        RecenterPlaybackButtons();
+        BeginInvokeIfReady(() =>
+        {
+            EnsurePlaybackControlsVisible();
+            RecenterPlaybackButtons();
+        });
     }
 
     private void ApplySearchFilter()
@@ -8532,6 +8511,44 @@ public sealed class MainForm : Form
         UpdateSeeLiveButtonVisibility();
     }
 
+    private void RecenterPlaybackButtons()
+    {
+        UpdateTvGuideButtonVisibility();
+        UpdateVlcButtonState();
+
+        _playbackButtonsContainer.Visible = true;
+        _playbackButtonsFlow.Visible = true;
+        _playPauseButton.Visible = true;
+        _fullscreenButton.Visible = true;
+        _castButton.Visible = true;
+        _muteButton.Visible = true;
+        _subtitleButton.Visible = true;
+        _recordButton.Visible = true;
+        foreach (Control child in _playerControls.Controls)
+        {
+            child.Visible = true;
+        }
+
+        var leftReserved = _tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0;
+        var rightReserved = _vlcButton.Visible ? _vlcButton.Width + 16 : 0;
+        var availableCenterWidth = Math.Max(200, _playbackButtonsContainer.ClientSize.Width - leftReserved - rightReserved - 8);
+        _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
+        _playbackButtonsFlow.PerformLayout();
+        var x = leftReserved + Math.Max(0, (availableCenterWidth - _playbackButtonsFlow.Width) / 2);
+        var y = Math.Max(0, (_playbackButtonsContainer.ClientSize.Height - _playbackButtonsFlow.Height) / 2);
+        _playbackButtonsFlow.Location = new Point(x, y);
+        _tvGuideButton.Location = new Point(8, Math.Max(0, (_playbackButtonsContainer.ClientSize.Height - _tvGuideButton.Height) / 2));
+        _vlcButton.Location = new Point(Math.Max(8, _playbackButtonsContainer.ClientSize.Width - _vlcButton.Width - 8), Math.Max(0, (_playbackButtonsContainer.ClientSize.Height - _vlcButton.Height) / 2));
+        var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
+        var targetHeight = Math.Max(88, _playbackButtonsFlow.Height + progressHeight + 16);
+        if (_playerControls.Height != targetHeight)
+        {
+            _playerControls.Height = targetHeight;
+        }
+
+        UpdateNormalVideoSurfaceBounds();
+    }
+
     private void EnsurePlaybackControlsVisible()
     {
         if (_fullscreenForm is null && !ReferenceEquals(_playerControls.Parent, _videoHost))
@@ -8543,6 +8560,7 @@ public sealed class MainForm : Form
 
         _playerControls.Visible = true;
         _playerControls.BringToFront();
+        RecenterPlaybackButtons();
         if (_fullscreenForm is not null)
         {
             ShowFullscreenControlsTemporarily();
