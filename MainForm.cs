@@ -397,7 +397,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Streamy";
+        Text = "GADE Streaming";
         ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
@@ -413,14 +413,17 @@ public sealed class MainForm : Form
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         _stateFilePath = Path.Combine(
             appDataFolder,
-            "Streamy",
+            "GADE Streaming",
             "appstate.json");
+        MigrateLegacyStateFile(
+            Path.Combine(appDataFolder, "Streamy", "appstate.json"),
+            _stateFilePath);
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "IPTVPlayer", "appstate.json"),
             _stateFilePath);
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "Streamy Optagelser");
+            "GADE Streaming Optagelser");
 
         _stateSaveDebounceTimer.Interval = 750;
         _stateSaveDebounceTimer.Tick += (_, _) =>
@@ -731,7 +734,7 @@ public sealed class MainForm : Form
             var title = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "Streamy",
+                Text = "GADE Streaming",
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
                 ForeColor = Color.White,
@@ -8385,7 +8388,7 @@ public sealed class MainForm : Form
     private void UpdateVlcButtonState()
     {
         var isPlayingInVlc = IsVlcPlaybackActive();
-        _vlcButton.Text = isPlayingInVlc ? "Afspil i Streamy" : "Afspil i VLC";
+        _vlcButton.Text = isPlayingInVlc ? "Afspil i GADE Streaming" : "Afspil i VLC";
         _vlcButton.AccessibleName = _vlcButton.Text;
         _vlcButton.Enabled = isPlayingInVlc || (_currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url));
         CenterButtonText(_vlcButton);
@@ -8510,7 +8513,7 @@ public sealed class MainForm : Form
             catch (Exception ex)
             {
                 RestorePlaybackStatus();
-                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i Streamy", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i GADE Streaming", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         finally
@@ -10314,7 +10317,7 @@ public sealed class MainForm : Form
     private void ClearAppCacheAndRestart()
     {
         var result = MessageBox.Show(
-            "Vil du rydde appens cache og genstarte Streamy?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
+            "Vil du rydde appens cache og genstarte GADE Streaming?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
