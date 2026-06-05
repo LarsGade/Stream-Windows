@@ -8158,7 +8158,7 @@ public sealed class MainForm : Form
     private void ConfigureMuteButton()
     {
         ConfigurePlaybackControlButton(_muteButton);
-        _muteButton.Font = new Font(Font.FontFamily, Font.Size * 1.25f, FontStyle.Regular);
+        _muteButton.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Regular);
         _muteButton.AccessibleName = "Mute";
         _muteButton.TextAlign = ContentAlignment.MiddleCenter;
         _muteButton.ImageAlign = ContentAlignment.MiddleCenter;
