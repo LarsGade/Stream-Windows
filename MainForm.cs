@@ -82,7 +82,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
-    private readonly ToolStripMenuItem _enableEpgButton = new("EPG-visning");
+    private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-logo");
@@ -1019,14 +1019,13 @@ public sealed class MainForm : Form
         {
             _epgEnabled = _enableEpgButton.Checked;
             SaveState();
-            UpdateFavoritesViewMode();
             try
             {
-                await RefreshFavoritesGridAsync();
+                await HandleTabChangedAsync();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"EPG-visningen kunne ikke vises.\n\n{ex.Message}", "EPG-visning", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"TV-Guide visningen kunne ikke vises.\n\n{ex.Message}", "TV-Guide visning", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
@@ -1086,6 +1085,7 @@ public sealed class MainForm : Form
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
+        _favoritesTransferMenu.DropDownItems.Add(_enableEpgButton);
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
