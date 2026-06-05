@@ -5360,7 +5360,21 @@ public sealed class MainForm : Form
             return null;
         }
 
-        foreach (var key in _epgEntriesByChannel.Keys.Where(key => IsEpgKeyForSource(key, sourceKey)))
+        var resolved = ResolveKnownEpgChannelIdByNormalizedCandidate(normalized, sourceKey);
+        if (!string.IsNullOrWhiteSpace(resolved))
+        {
+            return resolved;
+        }
+
+        // Favoritter fra ældre gemte tilstande kan mangle SourceKey, og SourceKey kan også
+        // ændre sig når en playliste redigeres. Fald derfor tilbage til den indlæste EPG på
+        // tværs af profiler, så det EPG-link der er sat på playlisten stadig kan bruges.
+        return ResolveKnownEpgChannelIdByNormalizedCandidate(normalized, sourceKey: null, includeAllSources: true);
+    }
+
+    private string? ResolveKnownEpgChannelIdByNormalizedCandidate(string normalized, string? sourceKey, bool includeAllSources = false)
+    {
+        foreach (var key in _epgEntriesByChannel.Keys.Where(key => includeAllSources || IsEpgKeyForSource(key, sourceKey)))
         {
             if (NormalizeEpgLookupKey(GetEpgChannelIdFromKey(key)) == normalized)
             {
@@ -5368,7 +5382,7 @@ public sealed class MainForm : Form
             }
         }
 
-        foreach (var alias in _epgChannelAliases.Where(alias => IsEpgKeyForSource(alias.Key, sourceKey)))
+        foreach (var alias in _epgChannelAliases.Where(alias => includeAllSources || IsEpgKeyForSource(alias.Key, sourceKey)))
         {
             if (NormalizeEpgLookupKey(GetEpgChannelIdFromKey(alias.Key)) == normalized && _epgEntriesByChannel.ContainsKey(alias.Value))
             {
