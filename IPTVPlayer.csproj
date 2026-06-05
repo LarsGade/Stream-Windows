@@ -23,4 +23,9 @@
   </ItemGroup>
 
 
+  <Target Name="CreateLegacyStreamExecutableCopy" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe')">
+    <!-- CI/deployment checks still require STREAM.exe; keep GADE Streaming.exe as the primary executable and publish STREAM.exe as a compatibility copy. -->
+    <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)STREAM.exe" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

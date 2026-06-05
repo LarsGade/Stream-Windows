@@ -6,6 +6,7 @@ set "SCRIPT_DIR=%~dp0"
 set "PROJECT_PATH=%SCRIPT_DIR%%PROJECT%"
 set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
 set "EXE_PATH=%OUT_DIR%\GADE Streaming.exe"
+set "LEGACY_EXE_PATH=%OUT_DIR%\STREAM.exe"
 set "LOG_PATH=%SCRIPT_DIR%build.log"
 
 pushd "%SCRIPT_DIR%"
@@ -51,6 +52,13 @@ if not exist "%EXE_PATH%" (
   exit /b 1
 )
 
+if not exist "%LEGACY_EXE_PATH%" (
+  echo ERROR: Kompatibilitets-EXE blev ikke fundet i output-mappen.
+  echo Forventet fil: %LEGACY_EXE_PATH%
+  dir "%OUT_DIR%"
+  popd
+  exit /b 1
+)
 
 echo.
 echo OK: EXE er dannet.
