@@ -3326,6 +3326,7 @@ public sealed class MainForm : Form
         EnsurePlaybackControlsVisible();
         ApplySearchFilter();
         UpdateTvGuideButtonVisibility();
+        BeginInvokeIfReady(EnsurePlaybackControlsVisible);
     }
 
     private void ApplySearchFilter()
@@ -8533,6 +8534,13 @@ public sealed class MainForm : Form
 
     private void EnsurePlaybackControlsVisible()
     {
+        if (_fullscreenForm is null && !ReferenceEquals(_playerControls.Parent, _videoHost))
+        {
+            _playerControls.Parent?.Controls.Remove(_playerControls);
+            _videoHost.Controls.Add(_playerControls);
+            _playerControls.Dock = DockStyle.Bottom;
+        }
+
         _playerControls.Visible = true;
         _playerControls.BringToFront();
         if (_fullscreenForm is not null)
@@ -8541,6 +8549,7 @@ public sealed class MainForm : Form
             return;
         }
 
+        _videoSurfacePanel.SendToBack();
         UpdateNormalVideoSurfaceBounds();
     }
 
