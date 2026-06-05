@@ -6086,6 +6086,15 @@ public sealed class MainForm : Form
 
         if (rebuildTimeline && _epgEnabled)
         {
+            if (loadEpgDetails && HasPlaylistProfiles())
+            {
+                await EnsureEpgLoadedAsync();
+                if (refreshVersion != _favoritesRefreshVersion)
+                {
+                    return;
+                }
+            }
+
             BuildEpgTimeline();
         }
     }
