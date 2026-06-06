@@ -65,6 +65,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
+    private readonly ToolStripMenuItem _activeRecordingsButton = new("Igangværende optagelser");
     private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
     private readonly ToolStripMenuItem _expiryNotificationButton = new("3,2,1 dag(e) inden udløb");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
@@ -104,6 +105,9 @@ public sealed class MainForm : Form
     private readonly Label _searchLabel = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
+    private readonly LinkLabel _activeRecordingsStatusLink = new();
+    private readonly Label _activeRecordingsStatusDot = new();
+    private readonly FlowLayoutPanel _activeRecordingsStatusPanel = new();
     private Control? _searchBar;
 
     private readonly SplitContainer _layout = new();
@@ -310,7 +314,7 @@ public sealed class MainForm : Form
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
-    private LiveRecordingSession? _activeLiveRecording;
+    private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
@@ -572,6 +576,8 @@ public sealed class MainForm : Form
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 3, 0);
 
+        ConfigureActiveRecordingsStatusPanel();
+
         _appLogoHost.Dock = DockStyle.Fill;
         _appLogoHost.Margin = Padding.Empty;
         _appLogoHost.Padding = Padding.Empty;
@@ -608,6 +614,8 @@ public sealed class MainForm : Form
         clockPanel.Controls.Add(_clockLabel, 0, 0);
         clockPanel.Controls.Add(_dateLabel, 0, 1);
         _appLogoHost.Controls.Add(clockPanel);
+        _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
+        _activeRecordingsStatusPanel.BringToFront();
         panel.Controls.Add(_appLogoHost, 4, 0);
         PositionAppLogo();
         return panel;
@@ -651,6 +659,43 @@ public sealed class MainForm : Form
             Math.Max(0, (availableWidth - logoWidth) / 2),
             0);
         _appLogoBox.Visible = _appLogoBox.Image is not null;
+    }
+
+
+    private void ConfigureActiveRecordingsStatusPanel()
+    {
+        _activeRecordingsStatusPanel.AutoSize = true;
+        _activeRecordingsStatusPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _activeRecordingsStatusPanel.Dock = DockStyle.None;
+        _activeRecordingsStatusPanel.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _activeRecordingsStatusPanel.Margin = new Padding(12, 16, 0, 2);
+        _activeRecordingsStatusPanel.Location = new Point(12, 16);
+        _activeRecordingsStatusPanel.Padding = Padding.Empty;
+        _activeRecordingsStatusPanel.WrapContents = false;
+        _activeRecordingsStatusPanel.BackColor = Color.Transparent;
+        _activeRecordingsStatusPanel.Cursor = Cursors.Hand;
+        _activeRecordingsStatusPanel.Click += (_, _) => ShowActiveRecordingsDialog();
+
+        _activeRecordingsStatusDot.AutoSize = true;
+        _activeRecordingsStatusDot.Text = "●";
+        _activeRecordingsStatusDot.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
+        _activeRecordingsStatusDot.ForeColor = Color.Red;
+        _activeRecordingsStatusDot.BackColor = Color.Transparent;
+        _activeRecordingsStatusDot.Margin = new Padding(0, 0, 4, 0);
+        _activeRecordingsStatusDot.Click += (_, _) => ShowActiveRecordingsDialog();
+
+        _activeRecordingsStatusLink.AutoSize = true;
+        _activeRecordingsStatusLink.Text = "Optagelse(r) i gang";
+        _activeRecordingsStatusLink.LinkColor = Color.Red;
+        _activeRecordingsStatusLink.ActiveLinkColor = Color.Red;
+        _activeRecordingsStatusLink.VisitedLinkColor = Color.Red;
+        _activeRecordingsStatusLink.BackColor = Color.Transparent;
+        _activeRecordingsStatusLink.Margin = new Padding(0, 6, 0, 0);
+        _activeRecordingsStatusLink.LinkClicked += (_, _) => ShowActiveRecordingsDialog();
+
+        _activeRecordingsStatusPanel.Controls.Add(_activeRecordingsStatusDot);
+        _activeRecordingsStatusPanel.Controls.Add(_activeRecordingsStatusLink);
+        UpdateActiveRecordingsIndicator();
     }
 
     private void ClearSearchAndApplyFilter()
@@ -972,6 +1017,7 @@ public sealed class MainForm : Form
             }
         };
         _recordingFolderButton.Click += (_, _) => BeginInvokeIfReady(ChooseRecordingFolder);
+        _activeRecordingsButton.Click += (_, _) => ShowActiveRecordingsDialog();
         _expiryNotificationButton.CheckOnClick = true;
         _expiryNotificationButton.Checked = _showExpiryNotifications;
         _expiryNotificationButton.CheckedChanged += (_, _) =>
@@ -1089,6 +1135,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
+        _recordingMenu.DropDownItems.Add(_activeRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
@@ -2768,9 +2815,9 @@ public sealed class MainForm : Form
 
     private async Task StopPlaybackForDeletedPlaylistAsync()
     {
-        if (_activeLiveRecording is not null)
+        foreach (var recording in _activeLiveRecordings.ToArray())
         {
-            await StopLiveRecordingAsync("Optagelse stoppet, fordi playlisten blev slettet.", ensurePlayback: false);
+            await StopLiveRecordingAsync(recording, "Optagelse stoppet, fordi playlisten blev slettet.");
         }
 
         _mediaPlayer.Pause();
@@ -4047,6 +4094,11 @@ public sealed class MainForm : Form
 
     private async Task PlayItemAsync(PlaylistItem playable)
     {
+        _suppressPlaybackControlLayout = true;
+        _playerControls.SuspendLayout();
+        _playbackButtonsContainer.SuspendLayout();
+        try
+        {
         using var media = CreatePlaybackMedia(playable.Url);
         ConfigureVideoFitMode();
         _livePlaybackBehindLiveEdge = false;
@@ -4076,8 +4128,15 @@ public sealed class MainForm : Form
         UpdateRecordingUi();
         UpdatePlaybackControlVisibility();
         RestorePlaybackStatus();
-        ShowBackgroundRecordingStatusIfNeeded();
         SaveState();
+        }
+        finally
+        {
+            _playbackButtonsContainer.ResumeLayout(performLayout: true);
+            _playerControls.ResumeLayout(performLayout: true);
+            _suppressPlaybackControlLayout = false;
+            EnsurePlaybackControlsVisible();
+        }
     }
 
     private void AddSelectedToFavorites()
@@ -8352,10 +8411,11 @@ public sealed class MainForm : Form
     private void ConfigureRecordButton()
     {
         ConfigurePlaybackControlButton(_recordButton);
-        var stopRecordingTextSize = TextRenderer.MeasureText("Stop optagelse", _recordButton.Font);
-        var stableWidth = Math.Max(PlaybackControlButtonMinWidth, stopRecordingTextSize.Width + _recordButton.Padding.Horizontal + 12);
-        _recordButton.MinimumSize = new Size(stableWidth, PlaybackIconButtonSize.Height);
-        _recordButton.Width = Math.Max(_recordButton.Width, stableWidth);
+        var textSize = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(_recordButton.Text) ? "Optag" : _recordButton.Text, _recordButton.Font);
+        var buttonWidth = Math.Max(PlaybackControlButtonMinWidth, textSize.Width + _recordButton.Padding.Horizontal + 12);
+        _recordButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        _recordButton.Width = buttonWidth;
+        _recordButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         CenterButtonText(_recordButton);
     }
 
@@ -9730,7 +9790,7 @@ public sealed class MainForm : Form
         var fileName = $"{safeChannel} - {startUtc.ToLocalTime():yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
         var cancellation = new CancellationTokenSource();
-        var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title, channel.ItemId);
+        var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title, channel);
         _scheduledRecordings[recordingKey] = scheduledRecording;
         BuildEpgTimeline();
 
@@ -9843,13 +9903,14 @@ public sealed class MainForm : Form
 
     private async Task ToggleLiveRecordingAsync()
     {
-        if (_activeLiveRecording is not null)
+        var currentLiveRecording = GetLiveRecordingForCurrentChannel();
+        if (currentLiveRecording is not null)
         {
-            await StopLiveRecordingAsync();
+            await StopLiveRecordingAsync(currentLiveRecording);
             return;
         }
 
-        if (TryGetRunningScheduledRecording(out var scheduledRecordingKey, out var scheduledRecording))
+        if (TryGetRunningScheduledRecordingForCurrentChannel(out var scheduledRecordingKey, out var scheduledRecording))
         {
             StopScheduledRecording(scheduledRecordingKey, scheduledRecording.Title);
             return;
@@ -9931,9 +9992,8 @@ public sealed class MainForm : Form
             {
                 BeginInvokeIfReady(() =>
                 {
-                    if (session is not null && ReferenceEquals(_activeLiveRecording, session))
+                    if (session is not null && _activeLiveRecordings.Remove(session))
                     {
-                        _activeLiveRecording = null;
                         cancellation.Dispose();
                         ShowTemporaryStatus($"Optagelse gemt: {outputPath}", 5000);
                         UpdateRecordingUi();
@@ -9942,21 +10002,19 @@ public sealed class MainForm : Form
             }
         });
 
-        session = new LiveRecordingSession(cancellation, recordingTask, outputPath, sourceUrl, recordingTitle, recordingEndUtc);
-        _activeLiveRecording = session;
+        session = new LiveRecordingSession(cancellation, recordingTask, outputPath, sourceUrl, recordingTitle, recordingEndUtc, _currentPlayingItem);
+        _activeLiveRecordings.Add(session);
         _statusLabel.Text = $"Optager: {recordingTitle}";
         UpdateRecordingUi();
     }
 
-    private Task StopLiveRecordingAsync(string? statusMessage = null, bool ensurePlayback = false)
+    private Task StopLiveRecordingAsync(LiveRecordingSession recording, string? statusMessage = null)
     {
-        var recording = _activeLiveRecording;
-        if (recording is null)
+        if (!_activeLiveRecordings.Remove(recording))
         {
             return Task.CompletedTask;
         }
 
-        _activeLiveRecording = null;
         recording.Cancellation.Cancel();
         _statusLabel.Text = "Gemmer optagelse i baggrunden...";
         UpdateRecordingUi();
@@ -9984,16 +10042,19 @@ public sealed class MainForm : Form
 
     private void UpdateRecordingUi()
     {
-        var isRecording = _activeLiveRecording is not null || _scheduledRecordings.Values.Any(x => x.HasStarted);
+        var currentLiveRecording = GetLiveRecordingForCurrentChannel();
+        var hasCurrentScheduledRecording = TryGetRunningScheduledRecordingForCurrentChannel(out _, out _);
+        var isCurrentChannelRecording = currentLiveRecording is not null || hasCurrentScheduledRecording;
         var canStartRecording = _currentPlayingItem is not null
             && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url)
             && _currentPlayingItem.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite
-            && _activeLiveRecording is null;
+            && currentLiveRecording is null;
 
-        _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
+        _recordButton.Text = isCurrentChannelRecording ? "Stop optagelse" : "Optag";
         ConfigureRecordButton();
-        ConfigureRecordingIndicator(isRecording);
-        _recordButton.Enabled = isRecording || canStartRecording;
+        ConfigureRecordingIndicator(isCurrentChannelRecording);
+        _recordButton.Enabled = isCurrentChannelRecording || canStartRecording;
+        UpdateActiveRecordingsIndicator();
         RecenterPlaybackButtons();
     }
 
@@ -10016,20 +10077,155 @@ public sealed class MainForm : Form
         return false;
     }
 
-    private void ShowBackgroundRecordingStatusIfNeeded()
+    private bool TryGetRunningScheduledRecordingForCurrentChannel(out string recordingKey, out ScheduledRecording recording)
     {
-        if (_activeLiveRecording is not null
-            && !string.Equals(_activeLiveRecording.SourceUrl, _currentPlayingItem?.Url, StringComparison.OrdinalIgnoreCase))
+        recordingKey = string.Empty;
+        recording = default!;
+        if (_currentPlayingItem is null)
         {
-            _statusLabel.Text = $"Optager i baggrunden: {_activeLiveRecording.Title}";
-            return;
+            return false;
         }
 
-        if (TryGetRunningScheduledRecording(out _, out var scheduledRecording)
-            && scheduledRecording.ChannelItemId != _currentPlayingItem?.ItemId)
+        foreach (var pair in _scheduledRecordings)
         {
-            _statusLabel.Text = $"Optager i baggrunden: {scheduledRecording.Title}";
+            if (!pair.Value.HasStarted || pair.Value.Channel.ItemId != _currentPlayingItem.ItemId)
+            {
+                continue;
+            }
+
+            recordingKey = pair.Key;
+            recording = pair.Value;
+            return true;
         }
+
+        return false;
+    }
+
+    private LiveRecordingSession? GetLiveRecordingForCurrentChannel()
+    {
+        if (_currentPlayingItem is null)
+        {
+            return null;
+        }
+
+        return _activeLiveRecordings.FirstOrDefault(recording =>
+            string.Equals(recording.SourceUrl, _currentPlayingItem.Url, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private int GetActiveRecordingCount() => _activeLiveRecordings.Count + _scheduledRecordings.Values.Count(x => x.HasStarted);
+
+    private void UpdateActiveRecordingsIndicator()
+    {
+        var hasActiveRecordings = GetActiveRecordingCount() > 0;
+        _activeRecordingsStatusPanel.Visible = hasActiveRecordings;
+        _activeRecordingsButton.Enabled = hasActiveRecordings;
+    }
+
+
+    private List<ActiveRecordingListItem> GetActiveRecordingListItems()
+    {
+        var items = new List<ActiveRecordingListItem>();
+        items.AddRange(_activeLiveRecordings.Select(recording => new ActiveRecordingListItem(
+            $"Kontrollinje: {recording.Title} ({recording.Channel.Name})",
+            recording.Channel,
+            () => _ = StopLiveRecordingAsync(recording))));
+
+        items.AddRange(_scheduledRecordings
+            .Where(pair => pair.Value.HasStarted)
+            .Select(pair => new ActiveRecordingListItem(
+                $"TV-Guide: {pair.Value.Title} ({pair.Value.Channel.Name})",
+                pair.Value.Channel,
+                () => StopScheduledRecording(pair.Key, pair.Value.Title))));
+
+        return items;
+    }
+
+    private void ShowActiveRecordingsDialog()
+    {
+        using var dialog = new Form
+        {
+            Text = "Igangværende optagelser",
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(560, 360),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowIcon = false
+        };
+
+        var list = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 44,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8),
+            WrapContents = false
+        };
+        var closeButton = new Button { Text = "Luk", Width = 90, Height = 28 };
+        var stopButton = new Button { Text = "Stop optagelse", Width = 120, Height = 28 };
+        var goToButton = new Button { Text = "Gå til kanal", Width = 110, Height = 28 };
+
+        void RefreshList()
+        {
+            list.Items.Clear();
+            foreach (var item in GetActiveRecordingListItems())
+            {
+                list.Items.Add(item);
+            }
+
+            var hasSelection = list.Items.Count > 0;
+            if (hasSelection)
+            {
+                list.SelectedIndex = 0;
+            }
+
+            stopButton.Enabled = hasSelection;
+            goToButton.Enabled = hasSelection;
+            UpdateActiveRecordingsIndicator();
+        }
+
+        closeButton.Click += (_, _) => dialog.Close();
+        stopButton.Click += (_, _) =>
+        {
+            if (list.SelectedItem is not ActiveRecordingListItem selected)
+            {
+                return;
+            }
+
+            selected.Stop();
+            RefreshList();
+            if (list.Items.Count == 0)
+            {
+                dialog.Close();
+            }
+        };
+        goToButton.Click += async (_, _) =>
+        {
+            if (list.SelectedItem is not ActiveRecordingListItem selected)
+            {
+                return;
+            }
+
+            await PlayItemAsync(selected.Channel);
+            dialog.Close();
+        };
+
+        buttons.Controls.Add(closeButton);
+        buttons.Controls.Add(stopButton);
+        buttons.Controls.Add(goToButton);
+        dialog.Controls.Add(list);
+        dialog.Controls.Add(buttons);
+        ApplyDialogTheme(dialog);
+        RefreshList();
+
+        if (list.Items.Count == 0)
+        {
+            list.Items.Add("Der er ingen igangværende optagelser.");
+            stopButton.Enabled = false;
+            goToButton.Enabled = false;
+        }
+
+        dialog.ShowDialog(this);
     }
 
     private void UpdatePlaybackControlVisibility()
@@ -10076,7 +10272,6 @@ public sealed class MainForm : Form
             }
 
             SetNowPlayingStatus(_currentPlayingItem);
-            ShowBackgroundRecordingStatusIfNeeded();
         }
     }
 
@@ -10742,6 +10937,23 @@ public sealed class MainForm : Form
                 c.ForeColor = Color.White;
                 _statusLabel.BorderStyle = BorderStyle.None;
             }
+            else if (ReferenceEquals(c, _activeRecordingsStatusPanel))
+            {
+                c.BackColor = Color.Transparent;
+            }
+            else if (ReferenceEquals(c, _activeRecordingsStatusDot))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = Color.Red;
+            }
+            else if (ReferenceEquals(c, _activeRecordingsStatusLink))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = Color.Red;
+                _activeRecordingsStatusLink.LinkColor = Color.Red;
+                _activeRecordingsStatusLink.ActiveLinkColor = Color.Red;
+                _activeRecordingsStatusLink.VisitedLinkColor = Color.Red;
+            }
             else if (c is Button b)
             {
                 b.UseVisualStyleBackColor = false;
@@ -10813,7 +11025,7 @@ public sealed class MainForm : Form
             }
             else if (ReferenceEquals(c, _recordButtonIndicatorLabel))
             {
-                ConfigureRecordingIndicator(_activeLiveRecording is not null || TryGetRunningScheduledRecording(out _, out _));
+                ConfigureRecordingIndicator(GetLiveRecordingForCurrentChannel() is not null || TryGetRunningScheduledRecordingForCurrentChannel(out _, out _));
             }
             else if (c is TextBox textBox)
             {
@@ -10894,9 +11106,13 @@ public sealed class MainForm : Form
                 recording.Cancellation.Dispose();
             }
             _scheduledRecordings.Clear();
-            _activeLiveRecording?.Cancellation.Cancel();
-            _activeLiveRecording?.Cancellation.Dispose();
-            _activeLiveRecording = null;
+            foreach (var recording in _activeLiveRecordings)
+            {
+                recording.Cancellation.Cancel();
+                recording.Cancellation.Dispose();
+            }
+
+            _activeLiveRecordings.Clear();
             if (_fullscreenForm is not null)
             {
                 ExitVideoFullscreen();
@@ -11456,17 +11672,24 @@ public sealed class MainForm : Form
         }
     }
 
-    private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title, int channelItemId)
+    private sealed class ActiveRecordingListItem(string text, PlaylistItem channel, Action stop)
+    {
+        public PlaylistItem Channel { get; } = channel;
+        public Action Stop { get; } = stop;
+        public override string ToString() => text;
+    }
+
+    private sealed class ScheduledRecording(CancellationTokenSource cancellation, string outputPath, string title, PlaylistItem channel)
     {
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public string OutputPath { get; } = outputPath;
         public string Title { get; } = title;
-        public int ChannelItemId { get; } = channelItemId;
+        public PlaylistItem Channel { get; } = channel;
         public bool HasStarted { get; set; }
         public bool StopRequested { get; set; }
     }
 
-    private sealed class LiveRecordingSession(CancellationTokenSource cancellation, Task recordingTask, string outputPath, string sourceUrl, string title, DateTime? endUtc)
+    private sealed class LiveRecordingSession(CancellationTokenSource cancellation, Task recordingTask, string outputPath, string sourceUrl, string title, DateTime? endUtc, PlaylistItem channel)
     {
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public Task RecordingTask { get; } = recordingTask;
@@ -11474,6 +11697,7 @@ public sealed class MainForm : Form
         public string SourceUrl { get; } = sourceUrl;
         public string Title { get; } = title;
         public DateTime? EndUtc { get; } = endUtc;
+        public PlaylistItem Channel { get; } = channel;
     }
 
     private sealed class CategoryListItem(string id, string name, int count)
