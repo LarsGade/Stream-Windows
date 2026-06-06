@@ -1878,7 +1878,7 @@ public sealed class MainForm : Form
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _fullscreenButton.Text = "Fuld skærm";
-        ConfigurePlaybackControlButton(_fullscreenButton);
+        ConfigureFullscreenButton();
         _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
 
         _castButton.Text = "Cast";
@@ -8150,7 +8150,9 @@ public sealed class MainForm : Form
 
     private void UpdateFullscreenButtonText()
     {
-        _fullscreenButton.Text = _fullscreenForm is null ? "Fuld skærm" : "Stop fuld skærm";
+        _fullscreenButton.Text = _fullscreenForm is null ? "Fuld skærm" : "Luk fuld skærm";
+        ConfigureFullscreenButton();
+        RecenterPlaybackButtons();
     }
 
     private void EnterVideoFullscreen()
@@ -8749,6 +8751,25 @@ public sealed class MainForm : Form
 
         RestartCurrentLivePlayback();
         ShowTemporaryStatus("Tilbage på LIVE", 3000);
+    }
+
+
+    private void ConfigureFullscreenButton()
+    {
+        ConfigurePlaybackControlButton(_fullscreenButton);
+        var normalWidth = GetPlaybackTextButtonWidth(_fullscreenButton, "Fuld skærm");
+        var fullscreenWidth = GetPlaybackTextButtonWidth(_fullscreenButton, "Luk fuld skærm");
+        var buttonWidth = Math.Max(normalWidth, fullscreenWidth);
+        _fullscreenButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        _fullscreenButton.Width = buttonWidth;
+        _fullscreenButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        CenterButtonText(_fullscreenButton);
+    }
+
+    private static int GetPlaybackTextButtonWidth(Button button, string text)
+    {
+        var measured = TextRenderer.MeasureText(text, button.Font);
+        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 12);
     }
 
     private static void ConfigurePlaybackControlButton(Button button)
@@ -11986,7 +12007,11 @@ public sealed class MainForm : Form
                 {
                     ConfigureRecordButton();
                 }
-                else if (ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
+                else if (ReferenceEquals(b, _fullscreenButton))
+                {
+                    ConfigureFullscreenButton();
+                }
+                else if (ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
                 {
                     ConfigurePlaybackControlButton(b);
                 }
