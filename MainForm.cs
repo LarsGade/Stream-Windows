@@ -1781,10 +1781,7 @@ public sealed class MainForm : Form
         ConfigurePlaybackControlButton(_recordButton);
         _recordButton.Enabled = false;
         _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
-        _recordButtonIndicatorLabel.AutoSize = true;
-        _recordButtonIndicatorLabel.Text = "●";
-        _recordButtonIndicatorLabel.ForeColor = Color.Red;
-        _recordButtonIndicatorLabel.Padding = new Padding(0, 8, 0, 0);
+        ConfigureRecordingIndicator();
         _recordButtonIndicatorLabel.Visible = false;
 
         _tvGuideButton.Text = "TV-Guide";
@@ -8332,6 +8329,19 @@ public sealed class MainForm : Form
         CenterButtonText(button);
     }
 
+    private void ConfigureRecordingIndicator()
+    {
+        _recordButtonIndicatorLabel.AutoSize = true;
+        _recordButtonIndicatorLabel.Text = "●";
+        _recordButtonIndicatorLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
+        _recordButtonIndicatorLabel.ForeColor = Color.Red;
+        _recordButtonIndicatorLabel.BackColor = Color.Transparent;
+        _recordButtonIndicatorLabel.TextAlign = ContentAlignment.MiddleCenter;
+        _recordButtonIndicatorLabel.Padding = Padding.Empty;
+        var topMargin = Math.Max(0, (PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
+        _recordButtonIndicatorLabel.Margin = new Padding(8, topMargin, 0, 0);
+    }
+
     private void ConfigureTvGuideButton()
     {
         ConfigurePlaybackControlButton(_tvGuideButton);
@@ -9836,8 +9846,10 @@ public sealed class MainForm : Form
 
         _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
         ConfigurePlaybackControlButton(_recordButton);
+        ConfigureRecordingIndicator();
         _recordButton.Enabled = isRecording || canStartRecording;
         _recordButtonIndicatorLabel.Visible = isRecording;
+        RecenterPlaybackButtons();
     }
 
     private bool TryGetRunningScheduledRecordingForCurrentChannel(out string recordingKey, out ScheduledRecording recording)
@@ -10612,6 +10624,10 @@ public sealed class MainForm : Form
                 {
                     CenterButtonText(b);
                 }
+            }
+            else if (ReferenceEquals(c, _recordButtonIndicatorLabel))
+            {
+                ConfigureRecordingIndicator();
             }
             else if (c is TextBox textBox)
             {
