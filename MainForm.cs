@@ -703,7 +703,7 @@ public sealed class MainForm : Form
         _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
         _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
         _activeRecordingsStatusLink.BackColor = Color.Transparent;
-        _activeRecordingsStatusLink.Margin = new Padding(0, 11, 0, 0);
+        _activeRecordingsStatusLink.Margin = new Padding(0, 14, 0, 0);
         _activeRecordingsStatusLink.LinkClicked += (_, _) => ShowActiveRecordingsDialog();
 
         _activeRecordingsStatusPanel.Controls.Add(_activeRecordingsStatusDot);
@@ -4782,7 +4782,6 @@ public sealed class MainForm : Form
 
     private async Task ShowTvGuideAsync()
     {
-        var currentChannel = GetCurrentTvGuideChannel();
         var favoriteChannels = _favorites
             .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
             .ToList();
@@ -4830,17 +4829,6 @@ public sealed class MainForm : Form
         }
 
         channelSelector.SelectedIndex = 0;
-        if (currentChannel is not null)
-        {
-            for (var i = 1; i < channelSelector.Items.Count; i++)
-            {
-                if (channelSelector.Items[i] is TvGuideSelectorItem { Channel: { } channel } && IsSamePlaylistItem(channel, currentChannel))
-                {
-                    channelSelector.SelectedIndex = i;
-                    break;
-                }
-            }
-        }
 
         var contentHost = new Panel
         {
@@ -10253,7 +10241,7 @@ public sealed class MainForm : Form
         return $"{channel.ItemId}|{startUtc:O}|{endUtc:O}|{entry.Title}";
     }
 
-    private bool ConfirmStartRecording(string title, string channelName)
+    private bool ConfirmStartRecording(string title, string channelName, string startButtonText = "Start optagelse")
     {
         using var dialog = new Form
         {
@@ -10286,7 +10274,7 @@ public sealed class MainForm : Form
 
         var startButton = new Button
         {
-            Text = "Start optagelse",
+            Text = startButtonText,
             DialogResult = DialogResult.OK,
             AutoSize = true,
             MinimumSize = new Size(120, 32)
@@ -10406,7 +10394,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (!ConfirmStartRecording(entry.Title, channel.Name))
+        if (!ConfirmStartRecording(entry.Title, channel.Name, "Planlæg optagelse"))
         {
             return;
         }
@@ -10518,7 +10506,14 @@ public sealed class MainForm : Form
 
         recording.StopRequested = false;
         recording.Cancellation.Cancel();
-        _statusLabel.Text = $"Annullerer optagelse: {title}";
+        if (!recording.HasStarted)
+        {
+            recording.Cancellation.Dispose();
+            _scheduledRecordings.Remove(recordingKey);
+            BuildEpgTimeline();
+        }
+
+        _statusLabel.Text = $"Annulleret optagelse: {title}";
         UpdateRecordingUi();
     }
 
