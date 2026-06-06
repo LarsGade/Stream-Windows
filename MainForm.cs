@@ -69,7 +69,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
-    private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
+    private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
     private readonly ToolStripMenuItem _scheduledRecordingsButton = new("Planlagte optagelser");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
     private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
@@ -141,6 +141,7 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _favoriteTimelineContextMenu = new();
     private readonly ToolStripMenuItem _toggleFavoriteMenuItem = new("Tilføj til favoritter");
     private readonly ToolStripMenuItem _seriesDownloadMenuItem = new("Download");
+    private readonly ToolStripMenuItem _seriesDownloadAllMenuItem = new("Download alle episoder");
     private readonly ToolStripMenuItem _showFavoriteEpgMenuItem = new("TV-Guide");
     private readonly ToolStripMenuItem _showFavoriteTimelineEpgMenuItem = new("TV-Guide");
     private readonly ToolStripMenuItem _insertFavoriteEpgMenuItem = new("Indsæt TV-Guide");
@@ -324,6 +325,7 @@ public sealed class MainForm : Form
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
+    private readonly CancellationTokenSource _appShutdownCancellation = new();
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
@@ -1387,15 +1389,33 @@ public sealed class MainForm : Form
         _seriesContextMenu.Items.Add(_toggleSeriesFavoriteMenuItem);
         _seriesContextMenu.Items.Add(_addSeriesCategoryToFavoritesMenuItem);
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
+        _seriesDownloadAllMenuItem.Click += async (_, _) => await DownloadSelectedSeriesGroupAsync();
         _seriesContextMenu.Items.Add(_seriesDownloadMenuItem);
+        _seriesContextMenu.Items.Add(_seriesDownloadAllMenuItem);
         _seriesContextMenu.Opening += (_, e) =>
         {
+            _seriesDownloadAllMenuItem.Visible = true;
+            if (_seriesList.SelectedItem is string selectedSeason)
+            {
+                _toggleSeriesFavoriteMenuItem.Visible = false;
+                _addSeriesCategoryToFavoritesMenuItem.Visible = false;
+                _seriesDownloadMenuItem.Visible = false;
+                _seriesDownloadAllMenuItem.Enabled = !string.IsNullOrWhiteSpace(selectedSeason)
+                    && _seriesEpisodesBySeason.TryGetValue(selectedSeason, out var seasonEpisodes)
+                    && seasonEpisodes.Count > 0;
+                return;
+            }
+
             if (_seriesList.SelectedItem is not PlaylistItem selectedSeries)
             {
                 e.Cancel = true;
                 return;
             }
 
+            _toggleSeriesFavoriteMenuItem.Visible = true;
+            _addSeriesCategoryToFavoritesMenuItem.Visible = true;
+            _seriesDownloadMenuItem.Visible = true;
+            _seriesDownloadAllMenuItem.Visible = true;
             var canFavoriteSeries = CanFavoriteSelectedSeriesItem(selectedSeries);
             _toggleSeriesFavoriteMenuItem.Enabled = canFavoriteSeries;
             _toggleSeriesFavoriteMenuItem.Text = IsFavorite(selectedSeries)
@@ -1405,6 +1425,7 @@ public sealed class MainForm : Form
             _addSeriesCategoryToFavoritesMenuItem.Enabled = !string.IsNullOrWhiteSpace(category)
                 && GetSeriesForCategory(category).Any(x => !IsFavorite(x));
             _seriesDownloadMenuItem.Enabled = CanDownloadSelectedSeriesItem();
+            _seriesDownloadAllMenuItem.Enabled = selectedSeries.ItemType == PlaylistItemType.Series;
         };
 
         AttachRightClickMenu(_channelsList, _channelContextMenu);
@@ -2041,20 +2062,22 @@ public sealed class MainForm : Form
         _downloadProgressLabel.Dock = DockStyle.Fill;
         _downloadProgressLabel.TextAlign = ContentAlignment.MiddleRight;
         _downloadProgressLabel.Text = "0%";
-        _downloadProgressLabel.MinimumSize = new Size(64, 0);
+        _downloadProgressLabel.MinimumSize = new Size(58, 0);
+        _downloadProgressLabel.Font = new Font(Font.FontFamily, 8.5f);
 
-        _cancelDownloadButton.Text = "Annuller download";
+        _cancelDownloadButton.Text = "Annuller";
         _cancelDownloadButton.AutoSize = true;
+        _cancelDownloadButton.Font = new Font(Font.FontFamily, 8.5f);
         _cancelDownloadButton.Enabled = false;
         _cancelDownloadButton.Click += (_, _) => _downloadCancellationTokenSource?.Cancel();
 
         _downloadProgressRow.Dock = DockStyle.Bottom;
-        _downloadProgressRow.Height = 36;
+        _downloadProgressRow.Height = 22;
         _downloadProgressRow.ColumnCount = 3;
-        _downloadProgressRow.Padding = new Padding(8, 0, 8, 0);
+        _downloadProgressRow.Padding = new Padding(8, 1, 8, 1);
         _downloadProgressRow.ColumnStyles.Clear();
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+        _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _downloadProgressRow.Visible = false;
         _downloadProgressRow.Controls.Add(_downloadProgressBar, 0, 0);
@@ -2836,7 +2859,16 @@ public sealed class MainForm : Form
 
         try
         {
+            if (_appShutdownCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
             var result = await LoadPlaylistDataInBackgroundAsync(profiles);
+            if (_appShutdownCancellation.IsCancellationRequested)
+            {
+                return;
+            }
             var allProfileCount = GetPlaylistProfiles().Count;
             var refreshedSourceKeys = profiles.Count == allProfileCount
                 ? null
@@ -2863,6 +2895,7 @@ public sealed class MainForm : Form
 
         foreach (var profile in profiles)
         {
+            _appShutdownCancellation.Token.ThrowIfCancellationRequested();
             var catalog = await LoadPlaylistCatalogAsync(profile).ConfigureAwait(false);
             allChannels.AddRange(catalog.Channels.Select(item => item with { SourceKey = profile.SourceKey }));
             allMovies.AddRange(catalog.Movies.Select(item => item with { SourceKey = profile.SourceKey }));
@@ -2971,13 +3004,14 @@ public sealed class MainForm : Form
 
     private async Task<M3uCatalog> LoadPlaylistCatalogAsync(PlaylistProfile profile)
     {
+        _appShutdownCancellation.Token.ThrowIfCancellationRequested();
         if (profile.SourceType == PlaylistSourceType.Xtream)
         {
-            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password);
+            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password, _appShutdownCancellation.Token);
             return FilterCatalogForProfile(new M3uCatalog(catalog.LiveChannels, catalog.Movies, catalog.Series), profile);
         }
 
-        return FilterCatalogForProfile(await LoadM3uCatalogAsync(profile.M3uUrl), profile);
+        return FilterCatalogForProfile(await LoadM3uCatalogAsync(profile.M3uUrl, _appShutdownCancellation.Token), profile);
     }
 
 
@@ -2997,9 +3031,19 @@ public sealed class MainForm : Form
 
         foreach (var profile in GetPlaylistProfiles().Where(x => x.SourceType == PlaylistSourceType.Xtream))
         {
+            if (_appShutdownCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
             try
             {
-                var expiry = await XtreamClient.GetPlaylistExpiryAsync(profile.ServerUrl, profile.Username, profile.Password);
+                var expiry = await XtreamClient.GetPlaylistExpiryAsync(profile.ServerUrl, profile.Username, profile.Password, _appShutdownCancellation.Token);
+                if (_appShutdownCancellation.IsCancellationRequested)
+                {
+                    return;
+                }
+
                 if (expiry.HasValue)
                 {
                     ShowSubscriptionExpiryPopup(expiry.Value);
@@ -3079,16 +3123,16 @@ public sealed class MainForm : Form
         IReadOnlyList<PlaylistItem> Series,
         IReadOnlyDictionary<string, PlaylistProfile> SeriesProfileByUrl);
 
-    private async Task<M3uCatalog> LoadM3uCatalogAsync(string m3uUrl)
+    private async Task<M3uCatalog> LoadM3uCatalogAsync(string m3uUrl, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(m3uUrl))
         {
             throw new InvalidOperationException("M3U link mangler.");
         }
 
-        using var response = await SharedHttpClient.GetAsync(m3uUrl, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await SharedHttpClient.GetAsync(m3uUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);
 
         var channels = new List<PlaylistItem>();
@@ -3098,7 +3142,7 @@ public sealed class MainForm : Form
         string? pendingTvgId = null;
         string? pendingGroupTitle = null;
         string? pendingLogoUrl = null;
-        while (await reader.ReadLineAsync() is { } rawLine)
+        while (await reader.ReadLineAsync(cancellationToken) is { } rawLine)
         {
             var line = rawLine.Trim();
             if (line.Length == 0)
@@ -3226,6 +3270,11 @@ public sealed class MainForm : Form
 
     private async Task RefreshEpgInBackgroundAsync(bool silent = true, IReadOnlyList<EpgLoadProfile>? selectedProfiles = null)
     {
+        if (_appShutdownCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
         if (_epgRefreshInProgress)
         {
             return;
@@ -3240,6 +3289,11 @@ public sealed class MainForm : Form
         try
         {
             var result = await LoadConfiguredEpgDataInBackgroundAsync(selectedProfiles);
+            if (_appShutdownCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (IsDisposed)
             {
                 return;
@@ -6466,7 +6520,7 @@ public sealed class MainForm : Form
     private Task<EpgLoadResult> LoadConfiguredEpgDataInBackgroundAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null)
     {
         var epgProfiles = selectedProfiles?.ToList() ?? GetEpgLoadProfilesForKeys(null).ToList();
-        return Task.Run(async () => await LoadEpgDataAsync(epgProfiles));
+        return Task.Run(async () => await LoadEpgDataAsync(epgProfiles, _appShutdownCancellation.Token), _appShutdownCancellation.Token);
     }
 
     private static IReadOnlyList<string> GetEpgUrlsForProfile(PlaylistProfile profile)
@@ -6478,7 +6532,7 @@ public sealed class MainForm : Form
             .ToList();
     }
 
-    private static async Task<EpgLoadResult> LoadEpgDataAsync(IReadOnlyList<EpgLoadProfile> profiles)
+    private static async Task<EpgLoadResult> LoadEpgDataAsync(IReadOnlyList<EpgLoadProfile> profiles, CancellationToken cancellationToken = default)
     {
         var entriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
         var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -6491,14 +6545,16 @@ public sealed class MainForm : Form
         using var client = new HttpClient();
         foreach (var profile in profiles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var profileEntriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
             var profileAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var loadedProfileFeed = false;
             foreach (var epgUrl in profile.EpgUrls)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var xml = await DownloadEpgXmlAsync(client, epgUrl);
+                    var xml = await DownloadEpgXmlAsync(client, epgUrl, cancellationToken);
                     var doc = XDocument.Parse(xml);
                     AddEpgChannelAliases(doc, profileAliases);
                     AddEpgProgrammeEntries(doc, profileEntriesByChannel);
@@ -6569,15 +6625,15 @@ public sealed class MainForm : Form
             && sourceKeys.Contains(sourceKey);
     }
 
-    private static async Task<string> DownloadEpgXmlAsync(HttpClient client, string epgUrl)
+    private static async Task<string> DownloadEpgXmlAsync(HttpClient client, string epgUrl, CancellationToken cancellationToken = default)
     {
-        var bytes = await client.GetByteArrayAsync(epgUrl);
+        var bytes = await client.GetByteArrayAsync(epgUrl, cancellationToken);
         if (bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
         {
             using var compressed = new MemoryStream(bytes);
             using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
             using var decompressed = new MemoryStream();
-            await gzip.CopyToAsync(decompressed);
+            await gzip.CopyToAsync(decompressed, cancellationToken);
             bytes = decompressed.ToArray();
         }
 
@@ -7702,15 +7758,66 @@ public sealed class MainForm : Form
         await DownloadItemAsync(target);
     }
 
-    private async Task DownloadItemAsync(PlaylistItem target)
+    private async Task DownloadSelectedSeriesGroupAsync()
     {
-        using var dialog = new SaveFileDialog
+        var episodes = await ResolveSelectedSeriesEpisodesForBulkDownloadAsync();
+        if (episodes.Count == 0)
         {
-            FileName = SanitizeFileName(target.Name) + "." + (target.ContainerExtension ?? "mp4"),
-            Filter = "Video files|*.mp4;*.mkv;*.avi;*.ts|All files|*.*"
-        };
+            MessageBox.Show("Der blev ikke fundet episoder til download.");
+            return;
+        }
 
-        if (dialog.ShowDialog() != DialogResult.OK)
+        var confirm = MessageBox.Show(
+            $"Download {episodes.Count} episode(r) til:\n\n{_recordingsFolderPath}",
+            "Download alle episoder",
+            MessageBoxButtons.OKCancel,
+            MessageBoxIcon.Information);
+        if (confirm != DialogResult.OK)
+        {
+            return;
+        }
+
+        await DownloadItemsAsync(episodes);
+    }
+
+    private async Task<IReadOnlyList<PlaylistItem>> ResolveSelectedSeriesEpisodesForBulkDownloadAsync()
+    {
+        if (_seriesList.SelectedItem is string selectedSeason
+            && _seriesEpisodesBySeason.TryGetValue(selectedSeason, out var seasonEpisodes))
+        {
+            return seasonEpisodes.ToList();
+        }
+
+        if (_seriesList.SelectedItem is not PlaylistItem selectedSeries || selectedSeries.ItemType != PlaylistItemType.Series)
+        {
+            return [];
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedSeries.Url))
+        {
+            return [selectedSeries];
+        }
+
+        var profile = FindProfileForItem(selectedSeries);
+        if (profile is null)
+        {
+            return [];
+        }
+
+        if (_activeSeriesItem is not null && IsSamePlaylistItem(_activeSeriesItem, selectedSeries) && _seriesEpisodesBySeason.Count > 0)
+        {
+            return _seriesEpisodesBySeason
+                .OrderBy(x => x.Key)
+                .SelectMany(x => x.Value)
+                .ToList();
+        }
+
+        return (await XtreamClient.ResolveSeriesEpisodesAsync(profile.ServerUrl, profile.Username, profile.Password, selectedSeries, _appShutdownCancellation.Token)).ToList();
+    }
+
+    private async Task DownloadItemsAsync(IReadOnlyList<PlaylistItem> targets)
+    {
+        if (targets.Count == 0)
         {
             return;
         }
@@ -7718,45 +7825,23 @@ public sealed class MainForm : Form
         try
         {
             ToggleLoading(true);
-            ShowDownloadProgress(0, "0%");
-            using var cancellationSource = new CancellationTokenSource();
+            using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             _downloadCancellationTokenSource = cancellationSource;
             using var client = new HttpClient();
-            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, cancellationSource.Token);
-            response.EnsureSuccessStatusCode();
-            var totalBytes = response.Content.Headers.ContentLength;
-            await using var input = await response.Content.ReadAsStreamAsync(cancellationSource.Token);
-            await using var output = File.Create(dialog.FileName);
-            var buffer = new byte[64 * 1024];
-            long writtenBytes = 0;
-            var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationSource.Token);
-            while (bytesRead > 0)
-            {
-                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationSource.Token);
-                writtenBytes += bytesRead;
-                if (totalBytes.HasValue && totalBytes.Value > 0)
-                {
-                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
-                    ShowDownloadProgress(percent, $"{percent}%");
-                }
-                else
-                {
-                    ShowDownloadProgress(0, $"{writtenBytes / (1024d * 1024d):0.0} MB");
-                }
 
-                bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationSource.Token);
+            for (var i = 0; i < targets.Count; i++)
+            {
+                cancellationSource.Token.ThrowIfCancellationRequested();
+                var target = targets[i];
+                var prefix = targets.Count > 1 ? $"{i + 1}/{targets.Count} " : string.Empty;
+                var outputPath = GetDownloadOutputPath(target);
+                await DownloadItemToFileAsync(client, target, outputPath, cancellationSource.Token, progressTextPrefix: prefix);
             }
 
-            ShowDownloadProgress(100, "100%");
-            _statusLabel.Text = "Download færdig.";
+            _statusLabel.Text = targets.Count == 1 ? "Download færdig." : "Downloads færdige.";
         }
         catch (OperationCanceledException)
         {
-            if (File.Exists(dialog.FileName))
-            {
-                File.Delete(dialog.FileName);
-            }
-
             _statusLabel.Text = "Download annulleret.";
         }
         catch (Exception ex)
@@ -7769,6 +7854,78 @@ public sealed class MainForm : Form
             _downloadCancellationTokenSource = null;
             HideDownloadProgress();
             ToggleLoading(false);
+        }
+    }
+
+
+    private async Task DownloadItemAsync(PlaylistItem target)
+    {
+        await DownloadItemsAsync([target]);
+    }
+
+    private string GetDownloadOutputPath(PlaylistItem target)
+    {
+        Directory.CreateDirectory(_recordingsFolderPath);
+        var extension = string.IsNullOrWhiteSpace(target.ContainerExtension) ? "mp4" : target.ContainerExtension!.TrimStart('.');
+        var baseName = SanitizeFileName(target.Name);
+        var outputPath = Path.Combine(_recordingsFolderPath, $"{baseName}.{extension}");
+        if (!File.Exists(outputPath))
+        {
+            return outputPath;
+        }
+
+        for (var copy = 2; copy < 10000; copy++)
+        {
+            var candidate = Path.Combine(_recordingsFolderPath, $"{baseName} ({copy}).{extension}");
+            if (!File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return Path.Combine(_recordingsFolderPath, $"{baseName} {DateTime.Now:yyyyMMddHHmmss}.{extension}");
+    }
+
+    private async Task DownloadItemToFileAsync(HttpClient client, PlaylistItem target, string outputPath, CancellationToken cancellationToken, string progressTextPrefix = "")
+    {
+        ShowDownloadProgress(0, $"{progressTextPrefix}0%");
+        try
+        {
+            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var totalBytes = response.Content.Headers.ContentLength;
+            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var output = File.Create(outputPath);
+            var buffer = new byte[64 * 1024];
+            long writtenBytes = 0;
+            var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+            while (bytesRead > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                writtenBytes += bytesRead;
+                if (totalBytes.HasValue && totalBytes.Value > 0)
+                {
+                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
+                    ShowDownloadProgress(percent, $"{progressTextPrefix}{percent}%");
+                }
+                else
+                {
+                    ShowDownloadProgress(0, $"{progressTextPrefix}{writtenBytes / (1024d * 1024d):0.0} MB");
+                }
+
+                bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+            }
+
+            ShowDownloadProgress(100, $"{progressTextPrefix}100%");
+        }
+        catch
+        {
+            if (File.Exists(outputPath))
+            {
+                File.Delete(outputPath);
+            }
+
+            throw;
         }
     }
 
@@ -7991,6 +8148,11 @@ public sealed class MainForm : Form
         }
     }
 
+    private void UpdateFullscreenButtonText()
+    {
+        _fullscreenButton.Text = _fullscreenForm is null ? "Fuld skærm" : "Stop fuld skærm";
+    }
+
     private void EnterVideoFullscreen()
     {
         _videoOriginalParent = _videoView.Parent;
@@ -8027,6 +8189,7 @@ public sealed class MainForm : Form
             }
         };
         fullscreenForm.Show();
+        UpdateFullscreenButtonText();
         _lastFullscreenPointerPosition = Cursor.Position;
         _fullscreenPointerPollTimer.Start();
         ShowFullscreenControlsTemporarily();
@@ -8039,6 +8202,7 @@ public sealed class MainForm : Form
         _fullscreenPointerPollTimer.Stop();
         var fullscreenForm = _fullscreenForm;
         _fullscreenForm = null;
+        UpdateFullscreenButtonText();
 
         fullscreenForm?.Controls.Remove(_playerControls);
         fullscreenForm?.Controls.Remove(_videoView);
@@ -9410,7 +9574,7 @@ public sealed class MainForm : Form
 
             using var dialog = new FolderBrowserDialog
             {
-                Description = "Vælg mappe til optagelser",
+                Description = "Vælg mappe til optagelser og downloads",
                 SelectedPath = selectedPath,
                 ShowNewFolderButton = true,
                 AutoUpgradeEnabled = false
@@ -9424,11 +9588,11 @@ public sealed class MainForm : Form
             _recordingsFolderPath = dialog.SelectedPath;
             UpdateRecordingFolderMenuText();
             SaveState();
-            _statusLabel.Text = $"Optagelsesmappe: {_recordingsFolderPath}";
+            _statusLabel.Text = $"Mappe til optagelser og downloads: {_recordingsFolderPath}";
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Optagelsesmappen kunne ikke vælges.\n\n{ex.Message}", "Optagelsesmappe", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Mappen til optagelser og downloads kunne ikke vælges.\n\n{ex.Message}", "Optagelse og download", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -11905,6 +12069,18 @@ public sealed class MainForm : Form
         SaveState();
 
         _isClosing = true;
+        _appShutdownCancellation.Cancel();
+        _downloadCancellationTokenSource?.Cancel();
+        foreach (var recording in _scheduledRecordings.Values)
+        {
+            recording.Cancellation.Cancel();
+        }
+
+        foreach (var recording in _activeLiveRecordings)
+        {
+            recording.Cancellation.Cancel();
+        }
+
         _playbackTimer.Stop();
         _fullscreenControlsHideTimer.Stop();
         _fullscreenPointerPollTimer.Stop();
@@ -11930,6 +12106,10 @@ public sealed class MainForm : Form
                 discoverer.Dispose();
             }
             _rendererDiscoverers.Clear();
+            _downloadCancellationTokenSource?.Cancel();
+            _downloadCancellationTokenSource?.Dispose();
+            _appShutdownCancellation.Cancel();
+            _appShutdownCancellation.Dispose();
             foreach (var recording in _scheduledRecordings.Values)
             {
                 recording.Cancellation.Cancel();
