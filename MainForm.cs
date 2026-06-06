@@ -194,9 +194,12 @@ public sealed class MainForm : Form
     private readonly TableLayoutPanel _downloadProgressRow = new();
     private readonly ProgressBar _downloadDialogProgressBar = new();
     private readonly Label _downloadDialogProgressLabel = new();
+    private readonly Label _downloadDialogStatusLabel = new();
+    private readonly Button _downloadDialogPauseButton = new();
     private readonly Button _downloadDialogCancelButton = new();
     private Form? _downloadProgressDialog;
     private bool _closingDownloadProgressDialog;
+    private bool _downloadPaused;
     private readonly Panel _playerControls = new();
     private readonly FlowLayoutPanel _playbackButtonsFlow = new();
     private readonly Panel _playbackButtonsContainer = new();
@@ -1385,9 +1388,7 @@ public sealed class MainForm : Form
             _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
                 ? "Fjern fra favoritter"
                 : "Tilføj til favoritter";
-            var category = ExtractMovieCategory(selectedMovie.Name);
-            _addMovieCategoryToFavoritesMenuItem.Enabled = !string.IsNullOrWhiteSpace(category)
-                && GetMoviesForCategory(category).Any(x => !IsFavorite(x));
+            _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
         _toggleSeriesFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
@@ -7832,6 +7833,7 @@ public sealed class MainForm : Form
         try
         {
             ToggleLoading(true);
+            _downloadPaused = false;
             using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             _downloadCancellationTokenSource = cancellationSource;
             using var client = new HttpClient();
@@ -7840,9 +7842,11 @@ public sealed class MainForm : Form
             {
                 cancellationSource.Token.ThrowIfCancellationRequested();
                 var target = targets[i];
-                var prefix = targets.Count > 1 ? $"{i + 1}/{targets.Count} " : string.Empty;
+                var statusText = targets.Count > 1
+                    ? $"Downloader {i + 1} af {targets.Count}: {target.Name}"
+                    : $"Downloader: {target.Name}";
                 var outputPath = GetDownloadOutputPath(target);
-                await DownloadItemToFileAsync(client, target, outputPath, cancellationSource.Token, progressTextPrefix: prefix);
+                await DownloadItemToFileAsync(client, target, outputPath, cancellationSource.Token, statusText);
             }
 
             _statusLabel.Text = targets.Count == 1 ? "Download færdig." : "Downloads færdige.";
@@ -7857,6 +7861,8 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _downloadPaused = false;
+            UpdateDownloadPauseButtonText();
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
             HideDownloadProgress();
@@ -7893,9 +7899,9 @@ public sealed class MainForm : Form
         return Path.Combine(_recordingsFolderPath, $"{baseName} {DateTime.Now:yyyyMMddHHmmss}.{extension}");
     }
 
-    private async Task DownloadItemToFileAsync(HttpClient client, PlaylistItem target, string outputPath, CancellationToken cancellationToken, string progressTextPrefix = "")
+    private async Task DownloadItemToFileAsync(HttpClient client, PlaylistItem target, string outputPath, CancellationToken cancellationToken, string statusText)
     {
-        ShowDownloadProgress(0, $"{progressTextPrefix}0%");
+        ShowDownloadProgress(0, "0%", statusText);
         try
         {
             using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -7913,17 +7919,18 @@ public sealed class MainForm : Form
                 if (totalBytes.HasValue && totalBytes.Value > 0)
                 {
                     var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
-                    ShowDownloadProgress(percent, $"{progressTextPrefix}{percent}%");
+                    ShowDownloadProgress(percent, $"{percent}%", statusText);
                 }
                 else
                 {
-                    ShowDownloadProgress(0, $"{progressTextPrefix}{writtenBytes / (1024d * 1024d):0.0} MB");
+                    ShowDownloadProgress(0, $"{writtenBytes / (1024d * 1024d):0.0} MB", statusText);
                 }
 
+                await WaitWhileDownloadPausedAsync(cancellationToken);
                 bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
             }
 
-            ShowDownloadProgress(100, $"{progressTextPrefix}100%");
+            ShowDownloadProgress(100, "100%", statusText);
         }
         catch
         {
@@ -8066,13 +8073,16 @@ public sealed class MainForm : Form
         return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
 
-    private void ShowDownloadProgress(int percent, string text)
+    private void ShowDownloadProgress(int percent, string text, string statusText)
     {
         var safePercent = Math.Max(0, Math.Min(100, percent));
         var dialog = EnsureDownloadProgressDialog();
+        _downloadDialogStatusLabel.Text = statusText;
         _downloadDialogProgressBar.Value = safePercent;
         _downloadDialogProgressLabel.Text = text;
+        _downloadDialogPauseButton.Enabled = true;
         _downloadDialogCancelButton.Enabled = true;
+        UpdateDownloadPauseButtonText();
 
         if (!dialog.Visible)
         {
@@ -8092,8 +8102,8 @@ public sealed class MainForm : Form
         var dialog = new Form
         {
             Text = "Download",
-            Width = 390,
-            Height = 112,
+            Width = 640,
+            Height = 150,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
@@ -8104,13 +8114,22 @@ public sealed class MainForm : Form
         var content = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
+            ColumnCount = 4,
+            RowCount = 2,
             Padding = new Padding(12),
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DownloadProgressBarWidth));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
-        content.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        _downloadDialogStatusLabel.Dock = DockStyle.Fill;
+        _downloadDialogStatusLabel.Text = "Download forberedes...";
+        _downloadDialogStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _downloadDialogStatusLabel.AutoEllipsis = true;
+        _downloadDialogStatusLabel.Margin = new Padding(0, 0, 0, 4);
 
         _downloadDialogProgressBar.Dock = DockStyle.Fill;
         _downloadDialogProgressBar.Style = ProgressBarStyle.Continuous;
@@ -8124,19 +8143,30 @@ public sealed class MainForm : Form
         _downloadDialogProgressLabel.TextAlign = ContentAlignment.MiddleRight;
         _downloadDialogProgressLabel.Margin = new Padding(0, 0, 12, 0);
 
-        _downloadDialogCancelButton.Text = "Annuller";
-        _downloadDialogCancelButton.AutoSize = true;
-        _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogCancelButton.Anchor = AnchorStyles.Right;
-        _downloadDialogCancelButton.Click += (_, _) =>
+        _downloadDialogPauseButton.Text = "Pause";
+        _downloadDialogPauseButton.AutoSize = false;
+        _downloadDialogPauseButton.Width = 140;
+        _downloadDialogPauseButton.Enabled = false;
+        _downloadDialogPauseButton.Anchor = AnchorStyles.Right;
+        _downloadDialogPauseButton.Click += (_, _) =>
         {
-            _downloadDialogCancelButton.Enabled = false;
-            _downloadCancellationTokenSource?.Cancel();
+            _downloadPaused = !_downloadPaused;
+            UpdateDownloadPauseButtonText();
         };
 
-        content.Controls.Add(_downloadDialogProgressBar, 0, 0);
-        content.Controls.Add(_downloadDialogProgressLabel, 1, 0);
-        content.Controls.Add(_downloadDialogCancelButton, 2, 0);
+        _downloadDialogCancelButton.Text = "Annuller download";
+        _downloadDialogCancelButton.AutoSize = false;
+        _downloadDialogCancelButton.Width = 150;
+        _downloadDialogCancelButton.Enabled = false;
+        _downloadDialogCancelButton.Anchor = AnchorStyles.Right;
+        _downloadDialogCancelButton.Click += (_, _) => CancelActiveDownloadImmediately();
+
+        content.Controls.Add(_downloadDialogStatusLabel, 0, 0);
+        content.SetColumnSpan(_downloadDialogStatusLabel, 4);
+        content.Controls.Add(_downloadDialogProgressBar, 0, 1);
+        content.Controls.Add(_downloadDialogProgressLabel, 1, 1);
+        content.Controls.Add(_downloadDialogPauseButton, 2, 1);
+        content.Controls.Add(_downloadDialogCancelButton, 3, 1);
         dialog.Controls.Add(content);
         dialog.FormClosing += (_, e) =>
         {
@@ -8146,8 +8176,7 @@ public sealed class MainForm : Form
             }
 
             e.Cancel = true;
-            _downloadDialogCancelButton.Enabled = false;
-            _downloadCancellationTokenSource.Cancel();
+            CancelActiveDownloadImmediately();
         };
         dialog.FormClosed += (_, _) =>
         {
@@ -8169,14 +8198,48 @@ public sealed class MainForm : Form
         _cancelDownloadButton.Enabled = false;
         _downloadProgressBar.Value = 0;
         _downloadProgressLabel.Text = "0%";
+        _downloadPaused = false;
+        _downloadDialogPauseButton.Enabled = false;
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogProgressBar.Value = 0;
         _downloadDialogProgressLabel.Text = "0%";
+        _downloadDialogStatusLabel.Text = "";
+        UpdateDownloadPauseButtonText();
 
         if (_downloadProgressDialog is { IsDisposed: false } dialog)
         {
             dialog.Hide();
         }
+    }
+
+
+    private async Task WaitWhileDownloadPausedAsync(CancellationToken cancellationToken)
+    {
+        while (_downloadPaused)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Delay(100, cancellationToken);
+        }
+    }
+
+    private void UpdateDownloadPauseButtonText()
+    {
+        if (_downloadDialogPauseButton.IsDisposed)
+        {
+            return;
+        }
+
+        _downloadDialogPauseButton.Text = _downloadPaused ? "Genoptag download" : "Pause download";
+    }
+
+    private void CancelActiveDownloadImmediately()
+    {
+        _downloadPaused = false;
+        UpdateDownloadPauseButtonText();
+        _downloadDialogPauseButton.Enabled = false;
+        _downloadDialogCancelButton.Enabled = false;
+        _downloadDialogStatusLabel.Text = "Download annulleres...";
+        _downloadCancellationTokenSource?.Cancel();
     }
 
     private static string SanitizeFileName(string name)
