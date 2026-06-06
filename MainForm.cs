@@ -686,11 +686,13 @@ public sealed class MainForm : Form
 
         _activeRecordingsStatusLink.AutoSize = true;
         _activeRecordingsStatusLink.Text = "Optagelse(r) i gang";
-        _activeRecordingsStatusLink.LinkColor = Color.Red;
-        _activeRecordingsStatusLink.ActiveLinkColor = Color.Red;
-        _activeRecordingsStatusLink.VisitedLinkColor = Color.Red;
+        _activeRecordingsStatusLink.LinkColor = Color.White;
+        _activeRecordingsStatusLink.ActiveLinkColor = Color.White;
+        _activeRecordingsStatusLink.VisitedLinkColor = Color.White;
+        _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
+        _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
         _activeRecordingsStatusLink.BackColor = Color.Transparent;
-        _activeRecordingsStatusLink.Margin = new Padding(0, 6, 0, 0);
+        _activeRecordingsStatusLink.Margin = new Padding(0, 5, 0, 0);
         _activeRecordingsStatusLink.LinkClicked += (_, _) => ShowActiveRecordingsDialog();
 
         _activeRecordingsStatusPanel.Controls.Add(_activeRecordingsStatusDot);
@@ -8837,12 +8839,38 @@ public sealed class MainForm : Form
         var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, _playbackButtonsContainer.ClientSize.Height);
         var topPadding = Math.Max(0, (containerHeight - preferredSize.Height) / 2);
         var leftPadding = Math.Max(0, (availableCenterWidth - preferredSize.Width) / 2);
-        _playbackButtonsFlow.MaximumSize = Size.Empty;
-        _playbackButtonsFlow.Padding = new Padding(leftPadding, topPadding, 0, 0);
-        _playbackButtonsFlow.Bounds = new Rectangle(leftReserved, 0, availableCenterWidth, containerHeight);
-        _playbackButtonsFlow.PerformLayout();
-        _tvGuideButton.Location = new Point(8, Math.Max(0, (containerHeight - _tvGuideButton.Height) / 2));
-        _vlcButton.Location = new Point(Math.Max(8, _playbackButtonsContainer.ClientSize.Width - _vlcButton.Width - 8), Math.Max(0, (containerHeight - _vlcButton.Height) / 2));
+        var targetPadding = new Padding(leftPadding, topPadding, 0, 0);
+        var targetBounds = new Rectangle(leftReserved, 0, availableCenterWidth, containerHeight);
+        var tvGuideLocation = new Point(8, Math.Max(0, (containerHeight - _tvGuideButton.Height) / 2));
+        var vlcLocation = new Point(Math.Max(8, _playbackButtonsContainer.ClientSize.Width - _vlcButton.Width - 8), Math.Max(0, (containerHeight - _vlcButton.Height) / 2));
+        _playbackButtonsContainer.SuspendLayout();
+        try
+        {
+            _playbackButtonsFlow.MaximumSize = Size.Empty;
+            if (_playbackButtonsFlow.Padding != targetPadding)
+            {
+                _playbackButtonsFlow.Padding = targetPadding;
+            }
+
+            if (_playbackButtonsFlow.Bounds != targetBounds)
+            {
+                _playbackButtonsFlow.Bounds = targetBounds;
+            }
+
+            if (_tvGuideButton.Location != tvGuideLocation)
+            {
+                _tvGuideButton.Location = tvGuideLocation;
+            }
+
+            if (_vlcButton.Location != vlcLocation)
+            {
+                _vlcButton.Location = vlcLocation;
+            }
+        }
+        finally
+        {
+            _playbackButtonsContainer.ResumeLayout(performLayout: false);
+        }
 
         UpdateNormalVideoSurfaceBounds();
     }
@@ -9819,24 +9847,7 @@ public sealed class MainForm : Form
                     _statusLabel.Text = $"Optager: {entry.Title}";
                     UpdateRecordingUi();
                 });
-                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                using var response = await client.GetAsync(channel.Url, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
-                response.EnsureSuccessStatusCode();
-                await using var input = await response.Content.ReadAsStreamAsync(cancellation.Token);
-                await using var output = File.Create(outputPath);
-
-                var buffer = new byte[64 * 1024];
-                while (DateTime.UtcNow < endUtc)
-                {
-                    cancellation.Token.ThrowIfCancellationRequested();
-                    var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellation.Token);
-                    if (bytesRead <= 0)
-                    {
-                        break;
-                    }
-
-                    await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellation.Token);
-                }
+                await RecordStreamToFileAsync(channel.Url, outputPath, cancellation.Token, endUtc);
 
                 BeginInvokeIfReady(() => _statusLabel.Text = $"Optagelse færdig: {entry.Title}");
             }
@@ -9960,22 +9971,7 @@ public sealed class MainForm : Form
                     }
                 }
 
-                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                using var response = await client.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
-                response.EnsureSuccessStatusCode();
-                await using var input = await response.Content.ReadAsStreamAsync(cancellation.Token);
-                await using var output = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.Read);
-                var buffer = new byte[81920];
-                while (!cancellation.IsCancellationRequested)
-                {
-                    var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellation.Token);
-                    if (bytesRead <= 0)
-                    {
-                        break;
-                    }
-
-                    await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellation.Token);
-                }
+                await RecordStreamToFileAsync(sourceUrl, outputPath, cancellation.Token, recordingEndUtc);
             }
             catch (OperationCanceledException)
             {
@@ -10006,6 +10002,49 @@ public sealed class MainForm : Form
         _activeLiveRecordings.Add(session);
         _statusLabel.Text = $"Optager: {recordingTitle}";
         UpdateRecordingUi();
+    }
+
+
+    private static async Task RecordStreamToFileAsync(string sourceUrl, string outputPath, CancellationToken cancellationToken, DateTime? endUtc)
+    {
+        var buffer = new byte[81920];
+        await using var output = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+        while (!cancellationToken.IsCancellationRequested && (endUtc is null || DateTime.UtcNow < endUtc.Value))
+        {
+            try
+            {
+                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+                using var response = await client.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                response.EnsureSuccessStatusCode();
+                await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+                while (!cancellationToken.IsCancellationRequested && (endUtc is null || DateTime.UtcNow < endUtc.Value))
+                {
+                    var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+                    if (bytesRead <= 0)
+                    {
+                        break;
+                    }
+
+                    await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                }
+
+                if (endUtc is null || DateTime.UtcNow >= endUtc.Value)
+                {
+                    break;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+
+            if (endUtc is null)
+            {
+                break;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+        }
     }
 
     private Task StopLiveRecordingAsync(LiveRecordingSession recording, string? statusMessage = null)
@@ -10949,10 +10988,12 @@ public sealed class MainForm : Form
             else if (ReferenceEquals(c, _activeRecordingsStatusLink))
             {
                 c.BackColor = Color.Transparent;
-                c.ForeColor = Color.Red;
-                _activeRecordingsStatusLink.LinkColor = Color.Red;
-                _activeRecordingsStatusLink.ActiveLinkColor = Color.Red;
-                _activeRecordingsStatusLink.VisitedLinkColor = Color.Red;
+                c.ForeColor = Color.White;
+                _activeRecordingsStatusLink.LinkColor = Color.White;
+                _activeRecordingsStatusLink.ActiveLinkColor = Color.White;
+                _activeRecordingsStatusLink.VisitedLinkColor = Color.White;
+                _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
+                _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
             }
             else if (c is Button b)
             {
