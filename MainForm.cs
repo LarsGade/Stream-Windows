@@ -5263,19 +5263,20 @@ public sealed class MainForm : Form
 
     private string? ResolveEpgChannelId(PlaylistItem item)
     {
-        if (_favoriteEpgOverrides.TryGetValue(item.ItemId, out var overrideId) && !string.IsNullOrWhiteSpace(overrideId))
-        {
-            return ResolveKnownEpgChannelId(overrideId, item.SourceKey);
-        }
-
         var original = _allChannels.FirstOrDefault(x =>
                 x.ItemId == item.ItemId
                 && string.Equals(x.SourceKey, item.SourceKey, StringComparison.OrdinalIgnoreCase))
             ?? _allChannels.FirstOrDefault(x => string.Equals(x.Url, item.Url, StringComparison.OrdinalIgnoreCase));
+        var sourceKey = string.IsNullOrWhiteSpace(item.SourceKey) ? original?.SourceKey : item.SourceKey;
+
+        if (_favoriteEpgOverrides.TryGetValue(item.ItemId, out var overrideId) && !string.IsNullOrWhiteSpace(overrideId))
+        {
+            return ResolveKnownEpgChannelId(overrideId, sourceKey);
+        }
 
         foreach (var candidate in GetEpgChannelCandidates(item, original))
         {
-            var resolved = ResolveKnownEpgChannelId(candidate, item.SourceKey);
+            var resolved = ResolveKnownEpgChannelId(candidate, sourceKey);
             if (!string.IsNullOrWhiteSpace(resolved))
             {
                 return resolved;
@@ -5283,7 +5284,7 @@ public sealed class MainForm : Form
         }
 
         var fallback = original?.EpgChannelId ?? item.EpgChannelId;
-        return string.IsNullOrWhiteSpace(fallback) ? null : ResolveKnownEpgChannelId(fallback, item.SourceKey);
+        return string.IsNullOrWhiteSpace(fallback) ? null : ResolveKnownEpgChannelId(fallback, sourceKey);
     }
 
     private IEnumerable<string> GetEpgChannelCandidates(PlaylistItem item, PlaylistItem? original)
@@ -5404,21 +5405,12 @@ public sealed class MainForm : Form
             return null;
         }
 
-        var resolved = ResolveKnownEpgChannelIdByNormalizedCandidate(normalized, sourceKey);
-        if (!string.IsNullOrWhiteSpace(resolved))
-        {
-            return resolved;
-        }
-
-        // Favoritter fra ældre gemte tilstande kan mangle SourceKey, og SourceKey kan også
-        // ændre sig når en playliste redigeres. Fald derfor tilbage til den indlæste TV-Guide på
-        // tværs af profiler, så det TV-Guide-link der er sat på playlisten stadig kan bruges.
-        return ResolveKnownEpgChannelIdByNormalizedCandidate(normalized, sourceKey: null, includeAllSources: true);
+        return ResolveKnownEpgChannelIdByNormalizedCandidate(normalized, sourceKey);
     }
 
-    private string? ResolveKnownEpgChannelIdByNormalizedCandidate(string normalized, string? sourceKey, bool includeAllSources = false)
+    private string? ResolveKnownEpgChannelIdByNormalizedCandidate(string normalized, string? sourceKey)
     {
-        foreach (var key in _epgEntriesByChannel.Keys.Where(key => includeAllSources || IsEpgKeyForSource(key, sourceKey)))
+        foreach (var key in _epgEntriesByChannel.Keys.Where(key => IsEpgKeyForSource(key, sourceKey)))
         {
             if (NormalizeEpgLookupKey(GetEpgChannelIdFromKey(key)) == normalized)
             {
@@ -5426,7 +5418,7 @@ public sealed class MainForm : Form
             }
         }
 
-        foreach (var alias in _epgChannelAliases.Where(alias => includeAllSources || IsEpgKeyForSource(alias.Key, sourceKey)))
+        foreach (var alias in _epgChannelAliases.Where(alias => IsEpgKeyForSource(alias.Key, sourceKey)))
         {
             if (NormalizeEpgLookupKey(GetEpgChannelIdFromKey(alias.Key)) == normalized && _epgEntriesByChannel.ContainsKey(alias.Value))
             {
@@ -6224,19 +6216,7 @@ public sealed class MainForm : Form
 
     private static IReadOnlyList<string> GetEpgUrlsForProfile(PlaylistProfile profile)
     {
-        var urls = profile.EpgUrls.ToList();
-        if (profile.SourceType == PlaylistSourceType.Xtream)
-        {
-            var baseUrl = profile.ServerUrl.Trim().TrimEnd('/');
-            if (!string.IsNullOrWhiteSpace(baseUrl)
-                && !string.IsNullOrWhiteSpace(profile.Username)
-                && !string.IsNullOrWhiteSpace(profile.Password))
-            {
-                urls.Add($"{baseUrl}/xmltv.php?username={Uri.EscapeDataString(profile.Username)}&password={Uri.EscapeDataString(profile.Password)}");
-            }
-        }
-
-        return urls
+        return profile.EpgUrls
             .Select(url => url.Trim())
             .Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct(StringComparer.OrdinalIgnoreCase)
