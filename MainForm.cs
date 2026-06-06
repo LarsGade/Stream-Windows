@@ -1781,11 +1781,11 @@ public sealed class MainForm : Form
         _audioButton.Click += (_, _) => ShowAudioMenu();
 
         _recordButton.Text = "Optag";
-        ConfigurePlaybackControlButton(_recordButton);
+        ConfigureRecordButton();
         _recordButton.Enabled = false;
         _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
-        ConfigureRecordingIndicator();
-        _recordButtonIndicatorLabel.Visible = false;
+        ConfigureRecordingIndicator(showIndicator: false);
+        _recordButtonIndicatorLabel.Visible = true;
 
         _tvGuideButton.Text = "TV-Guide";
         _tvGuideButton.AccessibleName = "TV-Guide";
@@ -8326,15 +8326,26 @@ public sealed class MainForm : Form
         CenterButtonText(button);
     }
 
-    private void ConfigureRecordingIndicator()
+    private void ConfigureRecordButton()
+    {
+        ConfigurePlaybackControlButton(_recordButton);
+        var stopRecordingTextSize = TextRenderer.MeasureText("Stop optagelse", _recordButton.Font);
+        var stableWidth = Math.Max(PlaybackControlButtonMinWidth, stopRecordingTextSize.Width + _recordButton.Padding.Horizontal + 12);
+        _recordButton.MinimumSize = new Size(stableWidth, PlaybackIconButtonSize.Height);
+        _recordButton.Width = Math.Max(_recordButton.Width, stableWidth);
+        CenterButtonText(_recordButton);
+    }
+
+    private void ConfigureRecordingIndicator(bool showIndicator)
     {
         _recordButtonIndicatorLabel.AutoSize = true;
         _recordButtonIndicatorLabel.Text = "●";
         _recordButtonIndicatorLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
-        _recordButtonIndicatorLabel.ForeColor = Color.Red;
+        _recordButtonIndicatorLabel.ForeColor = showIndicator ? Color.Red : Color.Transparent;
         _recordButtonIndicatorLabel.BackColor = Color.Transparent;
         _recordButtonIndicatorLabel.TextAlign = ContentAlignment.MiddleCenter;
         _recordButtonIndicatorLabel.Padding = Padding.Empty;
+        _recordButtonIndicatorLabel.Visible = true;
         var topMargin = Math.Max(0, (PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
         _recordButtonIndicatorLabel.Margin = new Padding(8, topMargin, 0, 0);
     }
@@ -9831,19 +9842,27 @@ public sealed class MainForm : Form
         UpdateRecordingUi();
     }
 
-    private async Task StopLiveRecordingAsync(string? statusMessage = null, bool ensurePlayback = true)
+    private Task StopLiveRecordingAsync(string? statusMessage = null, bool ensurePlayback = false)
     {
         var recording = _activeLiveRecording;
         if (recording is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         _activeLiveRecording = null;
         recording.Cancellation.Cancel();
+        _statusLabel.Text = "Gemmer optagelse i baggrunden...";
+        UpdateRecordingUi();
+        _ = CompleteLiveRecordingStopAsync(recording, statusMessage);
+        return Task.CompletedTask;
+    }
+
+    private async Task CompleteLiveRecordingStopAsync(LiveRecordingSession recording, string? statusMessage)
+    {
         try
         {
-            await recording.RecordingTask;
+            await recording.RecordingTask.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -9854,12 +9873,7 @@ public sealed class MainForm : Form
             recording.Cancellation.Dispose();
         }
 
-        ShowTemporaryStatus(statusMessage ?? $"Optagelse gemt: {recording.OutputPath}", 5000);
-        UpdateRecordingUi();
-        if (ensurePlayback)
-        {
-            RestartCurrentLivePlayback();
-        }
+        BeginInvokeIfReady(() => ShowTemporaryStatus(statusMessage ?? $"Optagelse gemt: {recording.OutputPath}", 5000));
     }
 
     private void UpdateRecordingUi()
@@ -9872,10 +9886,9 @@ public sealed class MainForm : Form
             && _activeLiveRecording is null;
 
         _recordButton.Text = isRecording ? "Stop optagelse" : "Optag";
-        ConfigurePlaybackControlButton(_recordButton);
-        ConfigureRecordingIndicator();
+        ConfigureRecordButton();
+        ConfigureRecordingIndicator(isRecording);
         _recordButton.Enabled = isRecording || canStartRecording;
-        _recordButtonIndicatorLabel.Visible = isRecording;
         RecenterPlaybackButtons();
     }
 
@@ -10621,7 +10634,11 @@ public sealed class MainForm : Form
                     ConfigureVlcButton();
                     UpdateVlcButtonState();
                 }
-                else if (ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton) || ReferenceEquals(b, _recordButton))
+                else if (ReferenceEquals(b, _recordButton))
+                {
+                    ConfigureRecordButton();
+                }
+                else if (ReferenceEquals(b, _fullscreenButton) || ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
                 {
                     ConfigurePlaybackControlButton(b);
                 }
@@ -10654,7 +10671,7 @@ public sealed class MainForm : Form
             }
             else if (ReferenceEquals(c, _recordButtonIndicatorLabel))
             {
-                ConfigureRecordingIndicator();
+                ConfigureRecordingIndicator(_activeLiveRecording is not null || TryGetRunningScheduledRecordingForCurrentChannel(out _, out _));
             }
             else if (c is TextBox textBox)
             {
