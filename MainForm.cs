@@ -692,7 +692,7 @@ public sealed class MainForm : Form
             _ = CheckAndShowExpiryWarningsAsync();
             if (_refreshPlaylistOnStartupButton.Checked)
             {
-                _ = RefreshAsync(silent: true);
+                _ = RefreshPlaylistAtStartupInBackgroundAsync();
             }
             if (_refreshEpgOnStartupButton.Checked)
             {
@@ -2768,6 +2768,79 @@ public sealed class MainForm : Form
         _progressLabel.Text = "00:00 / 00:00";
         UpdateRecordingUi();
     }
+    private async Task RefreshPlaylistAtStartupInBackgroundAsync()
+    {
+        var profiles = GetPlaylistProfiles().ToList();
+        if (profiles.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles);
+            BeginInvokeIfReady(async () =>
+            {
+                await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: false);
+                QueueEpgRefreshInBackground();
+                SaveState();
+            });
+        }
+        catch
+        {
+            // Ignorer opstartsfejl, så appens funktioner ikke påvirkes af baggrundsopdateringen.
+        }
+    }
+
+    private async Task<PlaylistRefreshResult> LoadPlaylistDataInBackgroundAsync(IReadOnlyList<PlaylistProfile> profiles)
+    {
+        var allChannels = new List<PlaylistItem>();
+        var allMovies = new List<PlaylistItem>();
+        var allSeries = new List<PlaylistItem>();
+        var seriesProfileByUrl = new Dictionary<string, PlaylistProfile>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var profile in profiles)
+        {
+            var catalog = await LoadPlaylistCatalogAsync(profile).ConfigureAwait(false);
+            allChannels.AddRange(catalog.Channels.Select(item => item with { SourceKey = profile.SourceKey }));
+            allMovies.AddRange(catalog.Movies.Select(item => item with { SourceKey = profile.SourceKey }));
+            allSeries.AddRange(catalog.Series.Select(item => item with { SourceKey = profile.SourceKey }));
+            foreach (var series in catalog.Series)
+            {
+                if (!string.IsNullOrWhiteSpace(series.Url))
+                {
+                    seriesProfileByUrl[series.Url] = profile;
+                }
+            }
+        }
+
+        return new PlaylistRefreshResult(allChannels, allMovies, allSeries, seriesProfileByUrl);
+    }
+
+    private async Task ApplyPlaylistRefreshResultAsync(PlaylistRefreshResult result, bool refreshVisibleViews)
+    {
+        _allChannels.Clear();
+        _allChannels.AddRange(result.Channels);
+        _allMovies.Clear();
+        _allMovies.AddRange(result.Movies);
+        _allSeries.Clear();
+        _allSeries.AddRange(result.Series);
+        _seriesProfileByUrl.Clear();
+        foreach (var pair in result.SeriesProfileByUrl)
+        {
+            _seriesProfileByUrl[pair.Key] = pair.Value;
+        }
+        _seriesSeasonsCache.Clear();
+        _epgCache.Clear();
+        _favoriteCurrentProgramTitleCache.Clear();
+
+        if (refreshVisibleViews)
+        {
+            ApplySearchFilter();
+            await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+        }
+    }
+
     private async Task RefreshAsync(bool silent = false)
     {
         var profiles = GetPlaylistProfiles();
@@ -2788,38 +2861,8 @@ public sealed class MainForm : Form
                 _statusLabel.Text = "Henter kanaler, film og serier fra alle playlister...";
             }
 
-            var allChannels = new List<PlaylistItem>();
-            var allMovies = new List<PlaylistItem>();
-            var allSeries = new List<PlaylistItem>();
-            _seriesProfileByUrl.Clear();
-
-            foreach (var profile in profiles)
-            {
-                var catalog = await LoadPlaylistCatalogAsync(profile);
-                allChannels.AddRange(catalog.Channels.Select(item => item with { SourceKey = profile.SourceKey }));
-                allMovies.AddRange(catalog.Movies.Select(item => item with { SourceKey = profile.SourceKey }));
-                allSeries.AddRange(catalog.Series.Select(item => item with { SourceKey = profile.SourceKey }));
-                foreach (var series in catalog.Series)
-                {
-                    if (!string.IsNullOrWhiteSpace(series.Url))
-                    {
-                        _seriesProfileByUrl[series.Url] = profile;
-                    }
-                }
-            }
-
-            _allChannels.Clear();
-            _allChannels.AddRange(allChannels);
-            _allMovies.Clear();
-            _allMovies.AddRange(allMovies);
-            _allSeries.Clear();
-            _allSeries.AddRange(allSeries);
-            _seriesSeasonsCache.Clear();
-            _epgCache.Clear();
-            _favoriteCurrentProgramTitleCache.Clear();
-
-            ApplySearchFilter();
-            await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles);
+            await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: true);
 
             if (!silent)
             {
@@ -2949,6 +2992,12 @@ public sealed class MainForm : Form
         IReadOnlyList<PlaylistItem> Channels,
         IReadOnlyList<PlaylistItem> Movies,
         IReadOnlyList<PlaylistItem> Series);
+
+    private sealed record PlaylistRefreshResult(
+        IReadOnlyList<PlaylistItem> Channels,
+        IReadOnlyList<PlaylistItem> Movies,
+        IReadOnlyList<PlaylistItem> Series,
+        IReadOnlyDictionary<string, PlaylistProfile> SeriesProfileByUrl);
 
     private async Task<M3uCatalog> LoadM3uCatalogAsync(string m3uUrl)
     {
