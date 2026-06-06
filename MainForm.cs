@@ -915,12 +915,26 @@ public sealed class MainForm : Form
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
         _refreshPlaylistNowButton.Click += async (_, _) => await RefreshAsync();
         _refreshPlaylistOnStartupButton.CheckOnClick = true;
+        _refreshPlaylistOnStartupButton.CheckedChanged += (_, _) =>
+        {
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistNowButton);
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistOnStartupButton);
 
         _refreshEpgNowButton.Click += async (_, _) => await RefreshEpgAsync();
         _refreshEpgOnStartupButton.CheckOnClick = true;
         _refreshEpgOnStartupButton.Checked = true;
+        _refreshEpgOnStartupButton.CheckedChanged += (_, _) =>
+        {
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
@@ -10643,12 +10657,8 @@ public sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        var savePending = _stateSaveDebounceTimer.Enabled;
         _stateSaveDebounceTimer.Stop();
-        if (savePending)
-        {
-            SaveState();
-        }
+        SaveState();
 
         _isClosing = true;
         _playbackTimer.Stop();
