@@ -196,7 +196,9 @@ public sealed class MainForm : Form
     private readonly Label _downloadDialogProgressLabel = new();
     private readonly Label _downloadDialogStatusLabel = new();
     private readonly Button _downloadDialogPauseButton = new();
+    private readonly Button _downloadDialogMinimizeButton = new();
     private readonly Button _downloadDialogCancelButton = new();
+    private readonly Button _downloadMinimizedButton = new();
     private Form? _downloadProgressDialog;
     private bool _closingDownloadProgressDialog;
     private bool _downloadPaused;
@@ -465,6 +467,8 @@ public sealed class MainForm : Form
         };
 
         BuildLayout();
+        LocationChanged += (_, _) => PositionDownloadProgressDialog();
+        SizeChanged += (_, _) => PositionDownloadProgressDialog();
         LoadState();
         ApplyTheme();
     }
@@ -638,7 +642,10 @@ public sealed class MainForm : Form
         clockPanel.Controls.Add(_clockLabel, 0, 0);
         clockPanel.Controls.Add(_dateLabel, 0, 1);
         _appLogoHost.Controls.Add(clockPanel);
+        ConfigureDownloadMinimizedButton();
+        _appLogoHost.Controls.Add(_downloadMinimizedButton);
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
+        _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
         panel.Controls.Add(_appLogoHost, 4, 0);
         PositionAppLogo();
@@ -675,6 +682,8 @@ public sealed class MainForm : Form
         if (logoWidth <= 0 || logoHeight <= 0)
         {
             _appLogoBox.Visible = false;
+            PositionDownloadMinimizedButton();
+            PositionDownloadProgressDialog();
             return;
         }
 
@@ -683,6 +692,35 @@ public sealed class MainForm : Form
             Math.Max(0, (availableWidth - logoWidth) / 2),
             0);
         _appLogoBox.Visible = _appLogoBox.Image is not null;
+        PositionDownloadMinimizedButton();
+        PositionDownloadProgressDialog();
+    }
+
+    private void ConfigureDownloadMinimizedButton()
+    {
+        _downloadMinimizedButton.Text = "↓";
+        _downloadMinimizedButton.Width = 28;
+        _downloadMinimizedButton.Height = 28;
+        _downloadMinimizedButton.Visible = false;
+        _downloadMinimizedButton.Cursor = Cursors.Hand;
+        _downloadMinimizedButton.FlatStyle = FlatStyle.Flat;
+        _downloadMinimizedButton.UseVisualStyleBackColor = false;
+        _downloadMinimizedButton.BackColor = Color.FromArgb(32, 32, 32);
+        _downloadMinimizedButton.ForeColor = Color.White;
+        _downloadMinimizedButton.Click += (_, _) => RestoreDownloadProgressDialogFromArrow();
+        PositionDownloadMinimizedButton();
+    }
+
+    private void PositionDownloadMinimizedButton()
+    {
+        if (_appLogoHost.ClientSize.Width <= 0)
+        {
+            return;
+        }
+
+        _downloadMinimizedButton.Location = new Point(
+            Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth - _downloadMinimizedButton.Width - 8),
+            14);
     }
 
 
@@ -7830,13 +7868,21 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (_downloadCancellationTokenSource is not null)
+        {
+            RestoreDownloadProgressDialogFromArrow();
+            return;
+        }
+
         try
         {
-            ToggleLoading(true);
             _downloadPaused = false;
             using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             _downloadCancellationTokenSource = cancellationSource;
-            using var client = new HttpClient();
+            using var client = new HttpClient
+            {
+                Timeout = Timeout.InfiniteTimeSpan
+            };
 
             for (var i = 0; i < targets.Count; i++)
             {
@@ -7866,7 +7912,6 @@ public sealed class MainForm : Form
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
             HideDownloadProgress();
-            ToggleLoading(false);
         }
     }
 
@@ -7909,7 +7954,7 @@ public sealed class MainForm : Form
             var totalBytes = response.Content.Headers.ContentLength;
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
             await using var output = File.Create(outputPath);
-            var buffer = new byte[64 * 1024];
+            var buffer = new byte[1024 * 1024];
             long writtenBytes = 0;
             var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
             while (bytesRead > 0)
@@ -8081,15 +8126,17 @@ public sealed class MainForm : Form
         _downloadDialogProgressBar.Value = safePercent;
         _downloadDialogProgressLabel.Text = text;
         _downloadDialogPauseButton.Enabled = true;
+        _downloadDialogMinimizeButton.Enabled = true;
         _downloadDialogCancelButton.Enabled = true;
+        _downloadMinimizedButton.Visible = false;
         UpdateDownloadPauseButtonText();
 
+        PositionDownloadProgressDialog();
         if (!dialog.Visible)
         {
             dialog.Show(this);
+            dialog.BringToFront();
         }
-
-        dialog.BringToFront();
     }
 
     private Form EnsureDownloadProgressDialog()
@@ -8099,28 +8146,29 @@ public sealed class MainForm : Form
             return existingDialog;
         }
 
-        var dialog = new Form
+        var dialog = new NonMovableDownloadProgressForm
         {
             Text = "Download",
-            Width = 640,
+            Width = 720,
             Height = 150,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
             ShowInTaskbar = false,
-            StartPosition = FormStartPosition.CenterParent
+            StartPosition = FormStartPosition.Manual
         };
 
         var content = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 5,
             RowCount = 2,
             Padding = new Padding(12),
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DownloadProgressBarWidth));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -8154,6 +8202,13 @@ public sealed class MainForm : Form
             UpdateDownloadPauseButtonText();
         };
 
+        _downloadDialogMinimizeButton.Text = "Minimér";
+        _downloadDialogMinimizeButton.AutoSize = false;
+        _downloadDialogMinimizeButton.Width = 90;
+        _downloadDialogMinimizeButton.Enabled = true;
+        _downloadDialogMinimizeButton.Anchor = AnchorStyles.Right;
+        _downloadDialogMinimizeButton.Click += (_, _) => MinimizeDownloadProgressDialogToArrow();
+
         _downloadDialogCancelButton.Text = "Annuller download";
         _downloadDialogCancelButton.AutoSize = false;
         _downloadDialogCancelButton.Width = 150;
@@ -8162,11 +8217,12 @@ public sealed class MainForm : Form
         _downloadDialogCancelButton.Click += (_, _) => CancelActiveDownloadImmediately();
 
         content.Controls.Add(_downloadDialogStatusLabel, 0, 0);
-        content.SetColumnSpan(_downloadDialogStatusLabel, 4);
+        content.SetColumnSpan(_downloadDialogStatusLabel, 5);
         content.Controls.Add(_downloadDialogProgressBar, 0, 1);
         content.Controls.Add(_downloadDialogProgressLabel, 1, 1);
         content.Controls.Add(_downloadDialogPauseButton, 2, 1);
-        content.Controls.Add(_downloadDialogCancelButton, 3, 1);
+        content.Controls.Add(_downloadDialogMinimizeButton, 3, 1);
+        content.Controls.Add(_downloadDialogCancelButton, 4, 1);
         dialog.Controls.Add(content);
         dialog.FormClosing += (_, e) =>
         {
@@ -8200,7 +8256,9 @@ public sealed class MainForm : Form
         _downloadProgressLabel.Text = "0%";
         _downloadPaused = false;
         _downloadDialogPauseButton.Enabled = false;
+        _downloadDialogMinimizeButton.Enabled = false;
         _downloadDialogCancelButton.Enabled = false;
+        _downloadMinimizedButton.Visible = false;
         _downloadDialogProgressBar.Value = 0;
         _downloadDialogProgressLabel.Text = "0%";
         _downloadDialogStatusLabel.Text = "";
@@ -8212,6 +8270,51 @@ public sealed class MainForm : Form
         }
     }
 
+
+    private void MinimizeDownloadProgressDialogToArrow()
+    {
+        if (_downloadProgressDialog is { IsDisposed: false } dialog)
+        {
+            dialog.Hide();
+        }
+
+        PositionDownloadMinimizedButton();
+        _downloadMinimizedButton.Visible = _downloadCancellationTokenSource is not null;
+        _downloadMinimizedButton.BringToFront();
+    }
+
+    private void RestoreDownloadProgressDialogFromArrow()
+    {
+        if (_downloadCancellationTokenSource is null)
+        {
+            _downloadMinimizedButton.Visible = false;
+            return;
+        }
+
+        var dialog = EnsureDownloadProgressDialog();
+        PositionDownloadProgressDialog();
+        _downloadMinimizedButton.Visible = false;
+        if (!dialog.Visible)
+        {
+            dialog.Show(this);
+        }
+
+        dialog.BringToFront();
+    }
+
+    private void PositionDownloadProgressDialog()
+    {
+        if (_downloadProgressDialog is not { IsDisposed: false } dialog || !_appLogoHost.IsHandleCreated)
+        {
+            return;
+        }
+
+        var hostBottomRight = _appLogoHost.PointToScreen(new Point(_appLogoHost.ClientSize.Width, _appLogoHost.ClientSize.Height));
+        var screen = Screen.FromControl(this).WorkingArea;
+        var x = Math.Max(screen.Left, Math.Min(hostBottomRight.X - dialog.Width - 8, screen.Right - dialog.Width));
+        var y = Math.Max(screen.Top, Math.Min(hostBottomRight.Y + 4, screen.Bottom - dialog.Height));
+        dialog.Location = new Point(x, y);
+    }
 
     private async Task WaitWhileDownloadPausedAsync(CancellationToken cancellationToken)
     {
@@ -8237,7 +8340,9 @@ public sealed class MainForm : Form
         _downloadPaused = false;
         UpdateDownloadPauseButtonText();
         _downloadDialogPauseButton.Enabled = false;
+        _downloadDialogMinimizeButton.Enabled = false;
         _downloadDialogCancelButton.Enabled = false;
+        _downloadMinimizedButton.Visible = false;
         _downloadDialogStatusLabel.Text = "Download annulleres...";
         _downloadCancellationTokenSource?.Cancel();
     }
@@ -12182,6 +12287,17 @@ public sealed class MainForm : Form
                 {
                     ConfigurePlaybackControlButton(b);
                 }
+                else if (ReferenceEquals(b, _downloadMinimizedButton))
+                {
+                    b.MinimumSize = new Size(28, 28);
+                    b.MaximumSize = new Size(28, 28);
+                    b.Size = new Size(28, 28);
+                    b.Padding = Padding.Empty;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+                    b.ForeColor = Color.White;
+                    PositionDownloadMinimizedButton();
+                }
                 else if (ReferenceEquals(b, _clearSearchButton))
                 {
                     b.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
@@ -12933,6 +13049,26 @@ public sealed class MainForm : Form
         {
             var state = Recording.HasStarted ? "I gang" : "Planlagt";
             return $"{state}: {Recording.StartUtc.ToLocalTime():dd-MM-yyyy HH:mm} - {Recording.EndUtc.ToLocalTime():HH:mm}  {Recording.Title} ({Recording.Channel.Name})";
+        }
+    }
+
+
+    private sealed class NonMovableDownloadProgressForm : Form
+    {
+        private const int WmNcLButtonDown = 0x00A1;
+        private const int WmSysCommand = 0x0112;
+        private const int HtCaption = 0x0002;
+        private const int ScMove = 0xF010;
+
+        protected override void WndProc(ref Message m)
+        {
+            if ((m.Msg == WmNcLButtonDown && m.WParam.ToInt64() == HtCaption)
+                || (m.Msg == WmSysCommand && (m.WParam.ToInt64() & 0xFFF0) == ScMove))
+            {
+                return;
+            }
+
+            base.WndProc(ref m);
         }
     }
 
