@@ -400,6 +400,7 @@ public sealed class MainForm : Form
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 100;
     private const int PlaybackControlButtonMinWidth = 72;
+    private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
@@ -2073,16 +2074,17 @@ public sealed class MainForm : Form
 
         _downloadProgressRow.Dock = DockStyle.Bottom;
         _downloadProgressRow.Height = 22;
-        _downloadProgressRow.ColumnCount = 3;
+        _downloadProgressRow.ColumnCount = 4;
         _downloadProgressRow.Padding = new Padding(8, 1, 8, 1);
         _downloadProgressRow.ColumnStyles.Clear();
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DownloadProgressBarWidth));
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
         _downloadProgressRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _downloadProgressRow.Visible = false;
-        _downloadProgressRow.Controls.Add(_downloadProgressBar, 0, 0);
-        _downloadProgressRow.Controls.Add(_downloadProgressLabel, 1, 0);
-        _downloadProgressRow.Controls.Add(_cancelDownloadButton, 2, 0);
+        _downloadProgressRow.Controls.Add(_downloadProgressBar, 1, 0);
+        _downloadProgressRow.Controls.Add(_downloadProgressLabel, 2, 0);
+        _downloadProgressRow.Controls.Add(_cancelDownloadButton, 3, 0);
 
         _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
         {
