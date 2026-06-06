@@ -376,6 +376,9 @@ public sealed class MainForm : Form
     private const string PauseIconText = "Pause";
     private const string VolumeMuteActionText = "Lydløs";
     private const string VolumeUnmuteActionText = "Lyd til";
+    private const int VolumePercentMinimum = 0;
+    private const int VolumePercentMaximum = 100;
+    private const int MediaPlayerVolumeMaximum = 100;
     private const int PlaybackControlButtonMinWidth = 72;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
@@ -1817,11 +1820,11 @@ public sealed class MainForm : Form
         _volumeSlider.Width = 140;
         _volumeSlider.AutoSize = false;
         _volumeSlider.Height = 24;
-        _volumeSlider.Minimum = 0;
-        _volumeSlider.Maximum = 100;
+        _volumeSlider.Minimum = VolumePercentMinimum;
+        _volumeSlider.Maximum = VolumePercentMaximum;
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.TabStop = false;
-        _volumeSlider.Value = Math.Max(0, Math.Min(100, _mediaPlayer.Volume));
+        _volumeSlider.Value = MapPlayerVolumeToVolumePercent(_mediaPlayer.Volume);
         if (_volumeSlider.Value > 0)
         {
             _lastNonZeroVolume = _volumeSlider.Value;
@@ -1841,15 +1844,9 @@ public sealed class MainForm : Form
                 return;
             }
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
-            UpdateVolumePercentLabel();
-            ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
         };
-        _volumeSlider.Scroll += (_, _) =>
-        {
-            UpdateVolumePercentLabel();
-            ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
-        };
-        _volumeSlider.ValueChanged += (_, _) => UpdateVolumePercentLabel();
+        _volumeSlider.Scroll += (_, _) => ApplyVolumeSliderChange(unmuteWhenVolumeAboveZero: true);
+        _volumeSlider.ValueChanged += (_, _) => ApplyVolumeSliderChange(unmuteWhenVolumeAboveZero: true);
         _volumeSlider.PreviewKeyDown += (_, e) => e.IsInputKey = false;
         _volumeSlider.KeyDown += (_, e) =>
         {
@@ -8794,6 +8791,36 @@ public sealed class MainForm : Form
         _volumePercentLabel.Text = $"{_volumeSlider.Value}%";
     }
 
+    private void ApplyVolumeSliderChange(bool unmuteWhenVolumeAboveZero = false)
+    {
+        UpdateVolumePercentLabel();
+        ApplyVolumeState(unmuteWhenVolumeAboveZero);
+    }
+
+    private static int MapVolumePercentToPlayerVolume(int volumePercent)
+    {
+        var clampedPercent = Math.Max(VolumePercentMinimum, Math.Min(VolumePercentMaximum, volumePercent));
+        if (clampedPercent == 0)
+        {
+            return 0;
+        }
+
+        var normalized = clampedPercent / (double)VolumePercentMaximum;
+        return Math.Max(1, (int)Math.Round(Math.Sqrt(normalized) * MediaPlayerVolumeMaximum));
+    }
+
+    private static int MapPlayerVolumeToVolumePercent(int playerVolume)
+    {
+        var clampedVolume = Math.Max(0, Math.Min(MediaPlayerVolumeMaximum, playerVolume));
+        if (clampedVolume == 0)
+        {
+            return 0;
+        }
+
+        var normalized = clampedVolume / (double)MediaPlayerVolumeMaximum;
+        return Math.Max(1, (int)Math.Round(normalized * normalized * VolumePercentMaximum));
+    }
+
     private void ApplyVolumeState(bool unmuteWhenVolumeAboveZero = false)
     {
         if (_volumeSlider.Value == 0)
@@ -8809,7 +8836,7 @@ public sealed class MainForm : Form
             }
         }
 
-        _mediaPlayer.Volume = _volumeSlider.Value;
+        _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(_volumeSlider.Value);
         _mediaPlayer.Mute = _isMuted;
         UpdateMuteButtonIcon();
     }
