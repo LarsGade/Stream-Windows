@@ -703,7 +703,7 @@ public sealed class MainForm : Form
         _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
         _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
         _activeRecordingsStatusLink.BackColor = Color.Transparent;
-        _activeRecordingsStatusLink.Margin = new Padding(0, 8, 0, 0);
+        _activeRecordingsStatusLink.Margin = new Padding(0, 11, 0, 0);
         _activeRecordingsStatusLink.LinkClicked += (_, _) => ShowActiveRecordingsDialog();
 
         _activeRecordingsStatusPanel.Controls.Add(_activeRecordingsStatusDot);
@@ -989,6 +989,7 @@ public sealed class MainForm : Form
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
+        ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneCurrentLabel.Enabled = false;
@@ -5265,12 +5266,10 @@ public sealed class MainForm : Form
 
     private static Panel CreateRecordingDot(int size)
     {
-        return new Panel
+        return new RoundRecordingDot
         {
             Width = size,
             Height = size,
-            BackColor = Color.Red,
-            BorderStyle = BorderStyle.FixedSingle,
             Margin = Padding.Empty
         };
     }
@@ -9962,13 +9961,32 @@ public sealed class MainForm : Form
         return GetEpgDisplayTime(DateTime.UtcNow);
     }
 
+    private void ApplyRefreshMenuTextColor()
+    {
+        var foreColor = _darkMode ? Color.White : SystemColors.ControlText;
+        foreach (var item in new ToolStripItem[]
+        {
+            _refreshPlaylistMenu,
+            _refreshPlaylistNowButton,
+            _refreshPlaylistOnStartupButton,
+            _refreshEpgMenu,
+            _refreshEpgRefreshMenu,
+            _refreshEpgNowButton,
+            _refreshEpgOnStartupButton
+        })
+        {
+            item.ForeColor = foreColor;
+        }
+    }
+
     private void PopulateRefreshPlaylistNowMenu()
     {
+        ApplyRefreshMenuTextColor();
         _refreshPlaylistNowButton.DropDownItems.Clear();
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripMenuItem("Ingen playlister") { Enabled = false });
+            _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripMenuItem("Ingen playlister") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
@@ -9982,15 +10000,16 @@ public sealed class MainForm : Form
 
     private void PopulateRefreshPlaylistStartupMenu()
     {
+        ApplyRefreshMenuTextColor();
         _refreshPlaylistOnStartupButton.DropDownItems.Clear();
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripMenuItem("Ingen playlister") { Enabled = false });
+            _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripMenuItem("Ingen playlister") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
-        var allItem = new ToolStripMenuItem("Alle") { CheckOnClick = true, Checked = _refreshAllPlaylistsOnStartup };
+        var allItem = new ToolStripMenuItem("Alle") { CheckOnClick = true, Checked = _refreshAllPlaylistsOnStartup, ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
         allItem.CheckedChanged += (_, _) =>
         {
             _refreshAllPlaylistsOnStartup = allItem.Checked;
@@ -10012,7 +10031,8 @@ public sealed class MainForm : Form
             var item = new ToolStripMenuItem(profile.Name)
             {
                 CheckOnClick = true,
-                Checked = !_refreshAllPlaylistsOnStartup && _refreshPlaylistOnStartupSourceKeys.Contains(profile.SourceKey)
+                Checked = !_refreshAllPlaylistsOnStartup && _refreshPlaylistOnStartupSourceKeys.Contains(profile.SourceKey),
+                ForeColor = _darkMode ? Color.White : SystemColors.ControlText
             };
             item.CheckedChanged += (_, _) =>
             {
@@ -10037,11 +10057,12 @@ public sealed class MainForm : Form
 
     private void PopulateRefreshEpgNowMenu()
     {
+        ApplyRefreshMenuTextColor();
         _refreshEpgNowButton.DropDownItems.Clear();
         var epgItems = GetEpgRefreshMenuItems().ToList();
         if (epgItems.Count == 0)
         {
-            _refreshEpgNowButton.DropDownItems.Add(new ToolStripMenuItem("Ingen TV-Guide") { Enabled = false });
+            _refreshEpgNowButton.DropDownItems.Add(new ToolStripMenuItem("Ingen TV-Guide") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
@@ -10055,15 +10076,16 @@ public sealed class MainForm : Form
 
     private void PopulateRefreshEpgStartupMenu()
     {
+        ApplyRefreshMenuTextColor();
         _refreshEpgOnStartupButton.DropDownItems.Clear();
         var epgItems = GetEpgRefreshMenuItems().ToList();
         if (epgItems.Count == 0)
         {
-            _refreshEpgOnStartupButton.DropDownItems.Add(new ToolStripMenuItem("Ingen TV-Guide") { Enabled = false });
+            _refreshEpgOnStartupButton.DropDownItems.Add(new ToolStripMenuItem("Ingen TV-Guide") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
-        var allItem = new ToolStripMenuItem("Alle") { CheckOnClick = true, Checked = _refreshAllEpgOnStartup };
+        var allItem = new ToolStripMenuItem("Alle") { CheckOnClick = true, Checked = _refreshAllEpgOnStartup, ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
         allItem.CheckedChanged += (_, _) =>
         {
             _refreshAllEpgOnStartup = allItem.Checked;
@@ -10085,7 +10107,8 @@ public sealed class MainForm : Form
             var item = new ToolStripMenuItem(epgItem.Label)
             {
                 CheckOnClick = true,
-                Checked = !_refreshAllEpgOnStartup && _refreshEpgOnStartupKeys.Contains(epgItem.Key)
+                Checked = !_refreshAllEpgOnStartup && _refreshEpgOnStartupKeys.Contains(epgItem.Key),
+                ForeColor = _darkMode ? Color.White : SystemColors.ControlText
             };
             item.CheckedChanged += (_, _) =>
             {
@@ -10110,7 +10133,7 @@ public sealed class MainForm : Form
 
     private ToolStripMenuItem CreateMenuItem(string text, Func<Task> action)
     {
-        var item = new ToolStripMenuItem(text);
+        var item = new ToolStripMenuItem(text) { ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
         item.Click += async (_, _) => await action();
         return item;
     }
@@ -10286,6 +10309,53 @@ public sealed class MainForm : Form
         return dialog.ShowDialog(this) == DialogResult.OK;
     }
 
+    private void ShowRecordingOverlapMessage()
+    {
+        using var dialog = new Form
+        {
+            Text = "Optagelse",
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(470, 180),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowIcon = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog
+        };
+
+        var message = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            Padding = new Padding(16),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = OverlappingRecordingMessage,
+            ForeColor = Color.Red
+        };
+        var closeButton = new Button
+        {
+            Text = "OK",
+            DialogResult = DialogResult.OK,
+            Width = 90,
+            Height = 30,
+            Anchor = AnchorStyles.Right | AnchorStyles.Bottom
+        };
+        var buttonHost = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 48,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8),
+            WrapContents = false
+        };
+        buttonHost.Controls.Add(closeButton);
+        dialog.Controls.Add(message);
+        dialog.Controls.Add(buttonHost);
+        dialog.AcceptButton = closeButton;
+        ApplyDialogTheme(dialog);
+        message.ForeColor = Color.Red;
+        dialog.ShowDialog(this);
+    }
+
     private bool HasOverlappingScheduledRecording(DateTime startUtc, DateTime endUtc, string? excludedRecordingKey = null)
     {
         foreach (var pair in _scheduledRecordings)
@@ -10324,15 +10394,15 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (GetActiveRecordingCount() > 0)
+        if (startUtc <= DateTime.UtcNow && GetActiveRecordingCount() > 0)
         {
-            MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowRecordingOverlapMessage();
             return;
         }
 
         if (HasOverlappingScheduledRecording(startUtc, endUtc, recordingKey))
         {
-            MessageBox.Show(OverlappingRecordingMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowRecordingOverlapMessage();
             return;
         }
 
@@ -12412,6 +12482,29 @@ public sealed class MainForm : Form
         public PlaylistItem Channel { get; } = channel;
         public Action Stop { get; } = stop;
         public override string ToString() => text;
+    }
+
+    private sealed class RoundRecordingDot : Panel
+    {
+        public RoundRecordingDot()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var diameter = Math.Max(1, Math.Min(ClientSize.Width, ClientSize.Height) - 1);
+            var bounds = new Rectangle(
+                Math.Max(0, (ClientSize.Width - diameter) / 2),
+                Math.Max(0, (ClientSize.Height - diameter) / 2),
+                diameter,
+                diameter);
+            using var brush = new SolidBrush(Color.Red);
+            e.Graphics.FillEllipse(brush, bounds);
+        }
     }
 
     private sealed class ScheduledRecordingListItem(string key, ScheduledRecording recording)
