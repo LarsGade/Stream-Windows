@@ -85,7 +85,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
-    private readonly ToolStripMenuItem _appLogoButton = new("App-logo");
+    private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -8978,7 +8978,7 @@ public sealed class MainForm : Form
         using var dialog = new OpenFileDialog
         {
             Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
-            Title = "Vælg app-logo",
+            Title = "Vælg app-banner",
             CheckFileExists = true,
             Multiselect = false
         };
@@ -8997,11 +8997,11 @@ public sealed class MainForm : Form
             _appLogoPngBase64 = Convert.ToBase64String(stream.ToArray());
             ApplyAppLogo();
             SaveState();
-            _statusLabel.Text = "App-logo gemt.";
+            _statusLabel.Text = "App-banner gemt.";
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"App-logoet kunne ikke indlæses. Vælg en gyldig billedfil.\n\n{ex.Message}", "App-logo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"App-banneret kunne ikke indlæses. Vælg en gyldig billedfil.\n\n{ex.Message}", "App-banner", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
