@@ -314,6 +314,7 @@ public sealed class MainForm : Form
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
+    private bool _suppressPlaybackControlLayout;
     private PlaylistItem? _lastPlayedItemFromState;
     private string? _appIconIcoBase64;
     private Icon? _appIcon;
@@ -1785,7 +1786,7 @@ public sealed class MainForm : Form
         _recordButton.Enabled = false;
         _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
         ConfigureRecordingIndicator(showIndicator: false);
-        _recordButtonIndicatorLabel.Visible = true;
+        _recordButtonIndicatorLabel.Visible = false;
 
         _tvGuideButton.Text = "TV-Guide";
         _tvGuideButton.AccessibleName = "TV-Guide";
@@ -3336,6 +3337,7 @@ public sealed class MainForm : Form
     private async Task HandleTabChangedAsync()
     {
         UpdateTabButtonStates();
+        _suppressPlaybackControlLayout = true;
         _layout.SuspendLayout();
         _videoHost.SuspendLayout();
         _playerControls.SuspendLayout();
@@ -3407,18 +3409,19 @@ public sealed class MainForm : Form
             }
 
             ApplySidebarHiddenState();
-            EnsurePlaybackControlsVisible();
             ApplySearchFilter();
             UpdateTvGuideButtonVisibility();
-            RecenterPlaybackButtons();
         }
         finally
         {
             _playerControls.ResumeLayout(performLayout: true);
             _videoHost.ResumeLayout(performLayout: true);
             _layout.ResumeLayout(performLayout: true);
+            _suppressPlaybackControlLayout = false;
         }
 
+        EnsurePlaybackControlsVisible();
+        RecenterPlaybackButtons();
         BeginInvokeIfReady(() =>
         {
             EnsurePlaybackControlsVisible();
@@ -8392,11 +8395,11 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.AutoSize = true;
         _recordButtonIndicatorLabel.Text = "●";
         _recordButtonIndicatorLabel.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
-        _recordButtonIndicatorLabel.ForeColor = showIndicator ? Color.Red : Color.Transparent;
+        _recordButtonIndicatorLabel.ForeColor = Color.Red;
         _recordButtonIndicatorLabel.BackColor = Color.Transparent;
         _recordButtonIndicatorLabel.TextAlign = ContentAlignment.MiddleCenter;
         _recordButtonIndicatorLabel.Padding = Padding.Empty;
-        _recordButtonIndicatorLabel.Visible = true;
+        _recordButtonIndicatorLabel.Visible = showIndicator;
         var topMargin = Math.Max(0, (PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
         _recordButtonIndicatorLabel.Margin = new Padding(8, topMargin, 0, 0);
     }
@@ -8488,10 +8491,10 @@ public sealed class MainForm : Form
     private void ConfigureVlcButton()
     {
         ConfigurePlaybackControlButton(_vlcButton);
-        var stableWidth = GetStableVlcButtonWidth();
-        _vlcButton.MinimumSize = new Size(stableWidth, PlaybackIconButtonSize.Height);
-        _vlcButton.Width = stableWidth;
-        _vlcButton.MaximumSize = new Size(stableWidth, PlaybackIconButtonSize.Height);
+        var buttonWidth = GetVlcButtonWidth(_vlcButton.Text);
+        _vlcButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        _vlcButton.Width = buttonWidth;
+        _vlcButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         _vlcButton.UseVisualStyleBackColor = false;
         _vlcButton.FlatStyle = FlatStyle.Flat;
         _vlcButton.AccessibleName = "Afspil i VLC";
@@ -8500,12 +8503,15 @@ public sealed class MainForm : Form
         ApplyVlcButtonVisualState();
     }
 
-    private int GetStableVlcButtonWidth()
+    private int GetReservedVlcButtonWidth()
     {
-        var playInVlcSize = TextRenderer.MeasureText("Afspil i VLC", _vlcButton.Font);
-        var playInAppSize = TextRenderer.MeasureText("Afspil i GADE Streaming", _vlcButton.Font);
-        var preferredTextWidth = Math.Max(playInVlcSize.Width, playInAppSize.Width);
-        return Math.Max(128, preferredTextWidth + _vlcButton.Padding.Horizontal + 12);
+        return Math.Max(GetVlcButtonWidth("Afspil i VLC"), GetVlcButtonWidth("Afspil i GADE Streaming"));
+    }
+
+    private int GetVlcButtonWidth(string? text)
+    {
+        var measured = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(text) ? "Afspil i VLC" : text, _vlcButton.Font);
+        return Math.Max(128, measured.Width + _vlcButton.Padding.Horizontal + 12);
     }
 
     private void UpdateVlcButtonState()
@@ -8548,6 +8554,7 @@ public sealed class MainForm : Form
         if (IsVlcPlaybackActive())
         {
             var itemToResume = _vlcPlaybackItem ?? _currentPlayingItem;
+            _suppressPlaybackControlLayout = true;
             _playerControls.SuspendLayout();
             _playbackButtonsContainer.SuspendLayout();
             try
@@ -8563,6 +8570,7 @@ public sealed class MainForm : Form
             {
                 _playbackButtonsContainer.ResumeLayout(performLayout: true);
                 _playerControls.ResumeLayout(performLayout: true);
+                _suppressPlaybackControlLayout = false;
                 EnsurePlaybackControlsVisible();
             }
             return;
@@ -8632,6 +8640,9 @@ public sealed class MainForm : Form
             }
 
             var itemToResume = _vlcPlaybackItem;
+            _suppressPlaybackControlLayout = true;
+            _playerControls.SuspendLayout();
+            _playbackButtonsContainer.SuspendLayout();
             _vlcProcess = null;
             _vlcPlaybackItem = null;
             UpdateVlcButtonState();
@@ -8653,6 +8664,14 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _playbackButtonsContainer.ResumeLayout(performLayout: true);
+            _playerControls.ResumeLayout(performLayout: true);
+            _suppressPlaybackControlLayout = false;
+            if (!_isClosing)
+            {
+                EnsurePlaybackControlsVisible();
+            }
+
             process.Dispose();
         }
     }
@@ -8765,12 +8784,17 @@ public sealed class MainForm : Form
 
     private void RecenterPlaybackButtons()
     {
+        if (_suppressPlaybackControlLayout)
+        {
+            return;
+        }
+
         UpdateTvGuideButtonVisibility();
         UpdateVlcButtonState();
         RestorePlaybackControlVisibility();
 
         var leftReserved = _tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0;
-        var rightReserved = _vlcButton.Visible ? _vlcButton.Width + 16 : 0;
+        var rightReserved = _vlcButton.Visible ? GetReservedVlcButtonWidth() + 16 : 0;
         var availableCenterWidth = Math.Max(200, _playbackButtonsContainer.ClientSize.Width - leftReserved - rightReserved - 8);
         _playbackButtonsFlow.Padding = Padding.Empty;
         var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, PlaybackIconButtonSize.Height));
@@ -8823,6 +8847,11 @@ public sealed class MainForm : Form
 
     private void EnsurePlaybackControlsVisible()
     {
+        if (_suppressPlaybackControlLayout)
+        {
+            return;
+        }
+
         if (_fullscreenForm is null && !ReferenceEquals(_playerControls.Parent, _videoHost))
         {
             _playerControls.Parent?.Controls.Remove(_playerControls);
