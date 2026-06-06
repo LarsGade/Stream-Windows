@@ -26,6 +26,8 @@ public sealed class MainForm : Form
     private static readonly HttpClient SharedHttpClient = new();
     private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int WmSetRedraw = 0x000B;
+    private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -35,6 +37,9 @@ public sealed class MainForm : Form
 
     [DllImport("user32.dll")]
     private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private enum PlaylistSourceType
     {
@@ -65,7 +70,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
-    private readonly ToolStripMenuItem _activeRecordingsButton = new("Igangværende optagelser");
     private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
     private readonly ToolStripMenuItem _expiryNotificationButton = new("3,2,1 dag(e) inden udløb");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
@@ -319,6 +323,7 @@ public sealed class MainForm : Form
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
     private bool _suppressPlaybackControlLayout;
+    private int _playbackControlRedrawSuspendCount;
     private PlaylistItem? _lastPlayedItemFromState;
     private string? _appIconIcoBase64;
     private Icon? _appIcon;
@@ -1019,7 +1024,6 @@ public sealed class MainForm : Form
             }
         };
         _recordingFolderButton.Click += (_, _) => BeginInvokeIfReady(ChooseRecordingFolder);
-        _activeRecordingsButton.Click += (_, _) => ShowActiveRecordingsDialog();
         _expiryNotificationButton.CheckOnClick = true;
         _expiryNotificationButton.Checked = _showExpiryNotifications;
         _expiryNotificationButton.CheckedChanged += (_, _) =>
@@ -1137,7 +1141,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
-        _recordingMenu.DropDownItems.Add(_activeRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
@@ -3387,6 +3390,7 @@ public sealed class MainForm : Form
     {
         UpdateTabButtonStates();
         _suppressPlaybackControlLayout = true;
+        SuspendPlaybackControlRedraw();
         _layout.SuspendLayout();
         _videoHost.SuspendLayout();
         _playerControls.SuspendLayout();
@@ -3463,14 +3467,15 @@ public sealed class MainForm : Form
         }
         finally
         {
-            _playerControls.ResumeLayout(performLayout: true);
-            _videoHost.ResumeLayout(performLayout: true);
-            _layout.ResumeLayout(performLayout: true);
+            _playerControls.ResumeLayout(performLayout: false);
+            _videoHost.ResumeLayout(performLayout: false);
+            _layout.ResumeLayout(performLayout: false);
             _suppressPlaybackControlLayout = false;
+            EnsurePlaybackControlsVisible();
+            RecenterPlaybackButtons();
+            ResumePlaybackControlRedraw();
         }
 
-        EnsurePlaybackControlsVisible();
-        RecenterPlaybackButtons();
         BeginInvokeIfReady(() =>
         {
             EnsurePlaybackControlsVisible();
@@ -4096,7 +4101,16 @@ public sealed class MainForm : Form
 
     private async Task PlayItemAsync(PlaylistItem playable)
     {
+        if (GetActiveRecordingCount() > 0
+            && _currentPlayingItem is not null
+            && !string.Equals(_currentPlayingItem.Url, playable.Url, StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         _suppressPlaybackControlLayout = true;
+        SuspendPlaybackControlRedraw();
         _playerControls.SuspendLayout();
         _playbackButtonsContainer.SuspendLayout();
         try
@@ -4138,6 +4152,7 @@ public sealed class MainForm : Form
             _playerControls.ResumeLayout(performLayout: true);
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
+            ResumePlaybackControlRedraw();
         }
     }
 
@@ -8586,6 +8601,7 @@ public sealed class MainForm : Form
         {
             var itemToResume = _vlcPlaybackItem ?? _currentPlayingItem;
             _suppressPlaybackControlLayout = true;
+            SuspendPlaybackControlRedraw();
             _playerControls.SuspendLayout();
             _playbackButtonsContainer.SuspendLayout();
             try
@@ -8603,6 +8619,7 @@ public sealed class MainForm : Form
                 _playerControls.ResumeLayout(performLayout: true);
                 _suppressPlaybackControlLayout = false;
                 EnsurePlaybackControlsVisible();
+                ResumePlaybackControlRedraw();
             }
             return;
         }
@@ -8672,6 +8689,7 @@ public sealed class MainForm : Form
 
             var itemToResume = _vlcPlaybackItem;
             _suppressPlaybackControlLayout = true;
+            SuspendPlaybackControlRedraw();
             _playerControls.SuspendLayout();
             _playbackButtonsContainer.SuspendLayout();
             _vlcProcess = null;
@@ -8702,6 +8720,7 @@ public sealed class MainForm : Form
             {
                 EnsurePlaybackControlsVisible();
             }
+            ResumePlaybackControlRedraw();
 
             process.Dispose();
         }
@@ -8811,6 +8830,52 @@ public sealed class MainForm : Form
         _playPauseButton.Text = isPlaying ? PauseIconText : PlayIconText;
         _playPauseButton.AccessibleName = isPlaying ? "Pause" : "Afspil";
         UpdateSeeLiveButtonVisibility();
+    }
+
+
+    private void SuspendPlaybackControlRedraw()
+    {
+        _playbackControlRedrawSuspendCount++;
+        if (_playbackControlRedrawSuspendCount != 1)
+        {
+            return;
+        }
+
+        SetControlRedraw(_playerControls, enabled: false);
+        SetControlRedraw(_playbackButtonsContainer, enabled: false);
+        SetControlRedraw(_playbackButtonsFlow, enabled: false);
+    }
+
+    private void ResumePlaybackControlRedraw()
+    {
+        if (_playbackControlRedrawSuspendCount <= 0)
+        {
+            _playbackControlRedrawSuspendCount = 0;
+            return;
+        }
+
+        _playbackControlRedrawSuspendCount--;
+        if (_playbackControlRedrawSuspendCount != 0)
+        {
+            return;
+        }
+
+        SetControlRedraw(_playbackButtonsFlow, enabled: true);
+        SetControlRedraw(_playbackButtonsContainer, enabled: true);
+        SetControlRedraw(_playerControls, enabled: true);
+        _playbackButtonsFlow.Invalidate();
+        _playbackButtonsContainer.Invalidate();
+        _playerControls.Invalidate();
+    }
+
+    private static void SetControlRedraw(Control control, bool enabled)
+    {
+        if (!control.IsHandleCreated)
+        {
+            return;
+        }
+
+        SendMessage(control.Handle, WmSetRedraw, enabled ? new IntPtr(1) : IntPtr.Zero, IntPtr.Zero);
     }
 
     private void RecenterPlaybackButtons()
@@ -9811,6 +9876,28 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (GetActiveRecordingCount() > 0)
+        {
+            MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        if (_currentPlayingItem is null
+            || !_mediaPlayer.IsPlaying
+            || !string.Equals(_currentPlayingItem.Url, channel.Url, StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        if (startUtc > DateTime.UtcNow)
+        {
+            MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
         Directory.CreateDirectory(_recordingsFolderPath);
         var safeChannel = SanitizeFileName(channel.Name);
         var safeTitle = SanitizeFileName(entry.Title);
@@ -9943,6 +10030,14 @@ public sealed class MainForm : Form
             MessageBox.Show("Optagelse virker kun for live-kanaler.");
             return;
         }
+
+        if (GetActiveRecordingCount() > 0 || !_mediaPlayer.IsPlaying)
+        {
+            MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        MessageBox.Show(SingleRecordingPlaybackRequiredMessage, "Optagelse", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
         var currentEpgEntry = GetCurrentEpgEntryForItem(_currentPlayingItem);
         var recordingTitle = string.IsNullOrWhiteSpace(currentEpgEntry?.Title)
@@ -10087,7 +10182,8 @@ public sealed class MainForm : Form
         var canStartRecording = _currentPlayingItem is not null
             && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url)
             && _currentPlayingItem.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite
-            && currentLiveRecording is null;
+            && currentLiveRecording is null
+            && GetActiveRecordingCount() == 0;
 
         _recordButton.Text = isCurrentChannelRecording ? "Stop optagelse" : "Optag";
         ConfigureRecordButton();
@@ -10157,7 +10253,6 @@ public sealed class MainForm : Form
     {
         var hasActiveRecordings = GetActiveRecordingCount() > 0;
         _activeRecordingsStatusPanel.Visible = hasActiveRecordings;
-        _activeRecordingsButton.Enabled = hasActiveRecordings;
     }
 
 
