@@ -13406,12 +13406,12 @@ public sealed class MainForm : Form
             _serverLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_serverLabel, 0, 3);
             grid.Controls.Add(_server, 1, 3);
-            _userLabel.Text = "Username";
+            _userLabel.Text = "Brugernavn";
             _userLabel.Dock = DockStyle.Fill;
             _userLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_userLabel, 0, 4);
             grid.Controls.Add(_user, 1, 4);
-            _passLabel.Text = "Password";
+            _passLabel.Text = "Adgangskode";
             _passLabel.Dock = DockStyle.Fill;
             _passLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_passLabel, 0, 5);
