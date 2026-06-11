@@ -90,7 +90,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
-    private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
+    private readonly ToolStripMenuItem _tvGuideSearchButton = new("Søg i TV-Guide");
     private readonly ToolStripMenuItem _debridServiceButton = new("Debrid-service");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
@@ -1243,8 +1243,8 @@ public sealed class MainForm : Form
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
-        _sportsEventSearchButton.Click += async (_, _) => await ShowSportsEventSearchDialogAsync();
-        _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
+        _tvGuideSearchButton.Click += async (_, _) => await ShowTvGuideSearchDialogAsync();
+        _settingsMenu.DropDownItems.Add(_tvGuideSearchButton);
         _debridServiceButton.Click += (_, _) => ShowDebridServiceDialog();
         _settingsMenu.DropDownItems.Add(_debridServiceButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -5918,11 +5918,11 @@ public sealed class MainForm : Form
         return builder.ToString();
     }
 
-    private Task ShowSportsEventSearchDialogAsync()
+    private Task ShowTvGuideSearchDialogAsync()
     {
         using var dialog = new Form
         {
-            Text = "Søg sportsbegivenhed",
+            Text = "Søg i TV-Guide",
             Width = 920,
             Height = 560,
             StartPosition = FormStartPosition.CenterParent,
@@ -5993,13 +5993,13 @@ public sealed class MainForm : Form
                 .ToDictionary(group => group.Key, group => group.First().Channel, StringComparer.OrdinalIgnoreCase);
         }
 
-        List<SportsGuideSearchResult> SearchLoadedTvGuides(string query)
+        List<TvGuideProgramSearchResult> SearchLoadedTvGuides(string query)
         {
             var normalizedQuery = NormalizeEpgLookupKey(query);
             var startDate = GetCurrentEpgTime().Date;
             var endDateExclusive = startDate.AddDays(2);
             var channelByEpgId = BuildChannelMap();
-            var results = new List<SportsGuideSearchResult>();
+            var results = new List<TvGuideProgramSearchResult>();
             foreach (var pair in _epgEntriesByChannel.ToList())
             {
                 if (!channelByEpgId.TryGetValue(pair.Key, out var channel))
@@ -6021,7 +6021,7 @@ public sealed class MainForm : Form
                         continue;
                     }
 
-                    results.Add(new SportsGuideSearchResult(channel, entry, adjustedStart, GetEpgDisplayTime(entry.EndUtc)));
+                    results.Add(new TvGuideProgramSearchResult(channel, entry, adjustedStart, GetEpgDisplayTime(entry.EndUtc)));
                 }
             }
 
@@ -6032,7 +6032,7 @@ public sealed class MainForm : Form
                 .ToList();
         }
 
-        void ShowChannelForSelection(SportsGuideSearchResult? selected)
+        void ShowChannelForSelection(TvGuideProgramSearchResult? selected)
         {
             channelsList.Items.Clear();
             playChannelButton.Enabled = selected is not null;
@@ -6071,20 +6071,20 @@ public sealed class MainForm : Form
             }
 
             hintLabel.Text = results.Count == 0
-                ? "Ingen sportsbegivenheder fundet i TV-Guiden for i dag eller i morgen."
-                : $"{results.Count} begivenheder fundet i TV-Guiden for i dag og i morgen.";
+                ? "Ingen programmer fundet i TV-Guiden for i dag eller i morgen."
+                : $"{results.Count} programmer fundet i TV-Guiden for i dag og i morgen.";
             if (eventsList.Items.Count > 0)
             {
                 eventsList.SelectedIndex = 0;
             }
         }
 
-        async Task PlaySelectedSportsChannelAsync()
+        async Task PlaySelectedTvGuideChannelAsync()
         {
-            var selected = eventsList.SelectedItem as SportsGuideSearchResult;
+            var selected = eventsList.SelectedItem as TvGuideProgramSearchResult;
             if (selected is null && channelsList.SelectedItem is PlaylistItem channel)
             {
-                selected = eventsList.Items.OfType<SportsGuideSearchResult>().FirstOrDefault(result => IsSamePlaylistItem(result.Channel, channel));
+                selected = eventsList.Items.OfType<TvGuideProgramSearchResult>().FirstOrDefault(result => IsSamePlaylistItem(result.Channel, channel));
             }
 
             if (selected is null)
@@ -6105,11 +6105,11 @@ public sealed class MainForm : Form
                 RunTvGuideSearch();
             }
         };
-        eventsList.SelectedIndexChanged += (_, _) => ShowChannelForSelection(eventsList.SelectedItem as SportsGuideSearchResult);
-        eventsList.DoubleClick += async (_, _) => await PlaySelectedSportsChannelAsync();
+        eventsList.SelectedIndexChanged += (_, _) => ShowChannelForSelection(eventsList.SelectedItem as TvGuideProgramSearchResult);
+        eventsList.DoubleClick += async (_, _) => await PlaySelectedTvGuideChannelAsync();
         channelsList.SelectedIndexChanged += (_, _) => playChannelButton.Enabled = channelsList.SelectedItem is PlaylistItem;
-        channelsList.DoubleClick += async (_, _) => await PlaySelectedSportsChannelAsync();
-        playChannelButton.Click += async (_, _) => await PlaySelectedSportsChannelAsync();
+        channelsList.DoubleClick += async (_, _) => await PlaySelectedTvGuideChannelAsync();
+        playChannelButton.Click += async (_, _) => await PlaySelectedTvGuideChannelAsync();
         dialog.Shown += (_, _) =>
         {
             dialog.Activate();
@@ -13486,7 +13486,7 @@ public sealed class MainForm : Form
         public override string ToString() => $"{FormatEpgDate(AdjustedStartUtc)} {AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
-    private sealed class SportsGuideSearchResult(PlaylistItem channel, EpgEntry entry, DateTime adjustedStart, DateTime adjustedEnd)
+    private sealed class TvGuideProgramSearchResult(PlaylistItem channel, EpgEntry entry, DateTime adjustedStart, DateTime adjustedEnd)
     {
         public PlaylistItem Channel { get; } = channel;
         public EpgEntry Entry { get; } = entry;
@@ -13496,20 +13496,6 @@ public sealed class MainForm : Form
         public override string ToString()
         {
             return $"{FormatEpgDate(AdjustedStart)} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm} | {Channel.Name} | {Entry.Title}";
-        }
-    }
-
-    private sealed class SportsEventSearchItem(string title, DateTime startUtc, DateTime endUtc, DateTime adjustedStart, DateTime adjustedEnd)
-    {
-        public string Title { get; } = title;
-        public DateTime StartUtc { get; } = startUtc;
-        public DateTime EndUtc { get; } = endUtc;
-        public DateTime AdjustedStart { get; } = adjustedStart;
-        public DateTime AdjustedEnd { get; } = adjustedEnd;
-
-        public override string ToString()
-        {
-            return $"{FormatEpgDate(AdjustedStart)} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm}:  {Title}";
         }
     }
 
