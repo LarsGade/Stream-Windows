@@ -90,7 +90,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
-    private readonly ToolStripMenuItem _debridServiceButton = new("Debrid-service");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
@@ -111,7 +110,6 @@ public sealed class MainForm : Form
     private readonly Label _searchLabel = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
-    private readonly Button _debridSearchButton = new();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
     private readonly FlowLayoutPanel _activeRecordingsStatusPanel = new();
@@ -301,12 +299,6 @@ public sealed class MainForm : Form
     private readonly Button _channelsTabButton = new();
     private readonly Button _moviesTabButton = new();
     private readonly Button _seriesTabButton = new();
-    private readonly TableLayoutPanel _moviesSourceTabsRow = new();
-    private readonly Button _moviesDebridTabButton = new();
-    private readonly Button _moviesIpStreamTabButton = new();
-    private readonly TableLayoutPanel _seriesSourceTabsRow = new();
-    private readonly Button _seriesDebridTabButton = new();
-    private readonly Button _seriesIpStreamTabButton = new();
     private readonly Button _favoritesTabButton = new();
     private readonly TableLayoutPanel _favoritesSubTabsRow = new();
     private readonly Button _favoriteChannelsSubTabButton = new();
@@ -375,18 +367,6 @@ public sealed class MainForm : Form
     private bool _suppressFavoritesSubTabChanged;
     private bool _isLoadingState;
     private bool _suppressStatusTextChanged;
-    private bool _debridServiceEnabled;
-    private string _realDebridApiKey = string.Empty;
-    private string _torBoxApiKey = string.Empty;
-    private bool _debridScraperTorrentio = true;
-    private bool _debridScraperComet;
-    private bool _debridScraperMediaFusion;
-    private bool _debridSubtitleOpenSubtitles = true;
-    private bool _debridSubtitleSubDl;
-    private readonly Dictionary<string, List<DebridSearchResult>> _debridSearchCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _debridStreamCache = new(StringComparer.OrdinalIgnoreCase);
-    private string _activeMoviesSourceTab = "IP-Stream";
-    private string _activeSeriesSourceTab = "IP-Stream";
     private Point _favoritesSimpleDragStartPoint;
     private int _favoritesGridDragIndex = -1;
     private int _favoritesGridDragInsertIndex = -1;
@@ -574,13 +554,11 @@ public sealed class MainForm : Form
         const int menuColumnWidth = 42;
         const int searchLabelColumnWidth = 54;
         const int clearButtonColumnWidth = 70;
-        const int debridSearchButtonColumnWidth = 70;
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, Padding = new Padding(6, 6, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, menuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, searchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth - debridSearchButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, clearButtonColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, debridSearchButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _menu.Anchor = AnchorStyles.Left | AnchorStyles.Top;
@@ -618,10 +596,7 @@ public sealed class MainForm : Form
         _frontSearchBox.TextChanged += (_, _) =>
         {
             _searchDebounceTimer.Stop();
-            if (!IsDebridSearchActive())
-            {
-                _searchDebounceTimer.Start();
-            }
+            _searchDebounceTimer.Start();
         };
         panel.Controls.Add(_frontSearchBox, 2, 0);
 
@@ -636,17 +611,6 @@ public sealed class MainForm : Form
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 3, 0);
 
-        _debridSearchButton.Text = "Søg";
-        _debridSearchButton.AutoSize = false;
-        _debridSearchButton.Dock = DockStyle.None;
-        _debridSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        _debridSearchButton.Height = _frontSearchBox.MinimumSize.Height;
-        _debridSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
-        _debridSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
-        _debridSearchButton.Margin = new Padding(8, 16, 0, 2);
-        _debridSearchButton.Visible = false;
-        _debridSearchButton.Click += async (_, _) => await RunDebridSearchAsync();
-        panel.Controls.Add(_debridSearchButton, 4, 0);
 
         ConfigureActiveRecordingsStatusPanel();
 
@@ -691,7 +655,7 @@ public sealed class MainForm : Form
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
         _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
-        panel.Controls.Add(_appLogoHost, 5, 0);
+        panel.Controls.Add(_appLogoHost, 4, 0);
         PositionAppLogo();
         return panel;
     }
@@ -815,20 +779,6 @@ public sealed class MainForm : Form
         }
 
         ApplySearchFilter();
-    }
-
-    private bool IsDebridSearchActive()
-    {
-        return _debridServiceEnabled
-            && ((_tabs.SelectedTab?.Text == "Film" && _activeMoviesSourceTab == "Debrid")
-                || (_tabs.SelectedTab?.Text == "Serier" && _activeSeriesSourceTab == "Debrid"));
-    }
-
-    private void UpdateDebridSearchUi()
-    {
-        var debridSearchActive = IsDebridSearchActive();
-        _debridSearchButton.Visible = debridSearchActive;
-        _searchLabel.Text = debridSearchActive ? "Debrid:" : "Søg:";
     }
 
     protected override async void OnShown(EventArgs e)
@@ -1276,8 +1226,6 @@ public sealed class MainForm : Form
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
-        _debridServiceButton.Click += (_, _) => ShowDebridServiceDialog();
-        _settingsMenu.DropDownItems.Add(_debridServiceButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_startupSplashMenu);
@@ -2264,17 +2212,14 @@ public sealed class MainForm : Form
     private TabPage CreateMoviesTab()
     {
         var page = new TabPage("Film") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        ConfigureDebridSourceTabs(_moviesSourceTabsRow, _moviesDebridTabButton, _moviesIpStreamTabButton, "Film");
         var header = BuildPagedHeader(_moviesPrevPageButton, _moviesNextPageButton, _moviesPageLabel);
         _moviesPrevPageButton.Click += (_, _) => ChangePage("Film", -1);
         _moviesNextPageButton.Click += (_, _) => ChangePage("Film", 1);
-        root.Controls.Add(_moviesSourceTabsRow, 0, 0);
-        root.Controls.Add(header, 0, 1);
-        root.Controls.Add(CreateCleanListFrame(_moviesList), 0, 2);
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(CreateCleanListFrame(_moviesList), 0, 1);
         page.Controls.Add(root);
         return page;
     }
@@ -2335,11 +2280,9 @@ public sealed class MainForm : Form
     private TabPage CreateSeriesTab()
     {
         var page = new TabPage("Serier") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        ConfigureDebridSourceTabs(_seriesSourceTabsRow, _seriesDebridTabButton, _seriesIpStreamTabButton, "Serier");
         _seriesBackButton.Text = "◀ Tilbage";
         _seriesBackButton.AutoSize = false;
         _seriesBackButton.Size = new Size(132, 36);
@@ -2352,76 +2295,12 @@ public sealed class MainForm : Form
         _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
         header.Controls.Add(_seriesBackButton);
-        root.Controls.Add(_seriesSourceTabsRow, 0, 0);
-        root.Controls.Add(header, 0, 1);
-        root.Controls.Add(CreateCleanListFrame(_seriesList), 0, 2);
+        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(CreateCleanListFrame(_seriesList), 0, 1);
         page.Controls.Add(root);
         return page;
     }
 
-
-    private void ConfigureDebridSourceTabs(TableLayoutPanel row, Button debridButton, Button ipStreamButton, string contentType)
-    {
-        ConfigureTabButtonRow(row, 2);
-        ConfigureTabButton(debridButton, "Debrid", () => SelectDebridSourceTab(contentType, "Debrid"));
-        ConfigureTabButton(ipStreamButton, "IP-Stream", () => SelectDebridSourceTab(contentType, "IP-Stream"));
-        row.Controls.Add(debridButton, 0, 0);
-        row.Controls.Add(ipStreamButton, 1, 0);
-        UpdateDebridSourceTabVisibility();
-    }
-
-    private void SelectDebridSourceTab(string contentType, string tabName)
-    {
-        if (contentType == "Film")
-        {
-            _activeMoviesSourceTab = tabName;
-            if (tabName == "Debrid")
-            {
-                BindObjectList(_moviesList, new object[] { "Skriv en søgning og tryk Søg for at finde film via Debrid-service." });
-            }
-            else
-            {
-                RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
-            }
-        }
-        else
-        {
-            _activeSeriesSourceTab = tabName;
-            if (tabName == "Debrid")
-            {
-                BindObjectList(_seriesList, new object[] { "Skriv en søgning og tryk Søg for at finde serier via Debrid-service." });
-                _seriesBackButton.Visible = false;
-            }
-            else
-            {
-                ResetSeriesToRoot();
-            }
-        }
-
-        UpdateDebridSourceTabVisibility();
-        UpdateDebridSearchUi();
-    }
-
-    private void UpdateDebridSourceTabVisibility()
-    {
-        var showDebridTabs = _debridServiceEnabled;
-        _moviesSourceTabsRow.Visible = showDebridTabs;
-        _seriesSourceTabsRow.Visible = showDebridTabs;
-        if (_moviesTabPage?.Controls.OfType<TableLayoutPanel>().FirstOrDefault() is { } moviesRoot && moviesRoot.RowStyles.Count > 0)
-        {
-            moviesRoot.RowStyles[0].Height = showDebridTabs ? 36 : 0;
-        }
-        if (_seriesTabPage?.Controls.OfType<TableLayoutPanel>().FirstOrDefault() is { } seriesRoot && seriesRoot.RowStyles.Count > 0)
-        {
-            seriesRoot.RowStyles[0].Height = showDebridTabs ? 36 : 0;
-        }
-
-        StyleTabButton(_moviesDebridTabButton, _activeMoviesSourceTab == "Debrid");
-        StyleTabButton(_moviesIpStreamTabButton, _activeMoviesSourceTab == "IP-Stream");
-        StyleTabButton(_seriesDebridTabButton, _activeSeriesSourceTab == "Debrid");
-        StyleTabButton(_seriesIpStreamTabButton, _activeSeriesSourceTab == "IP-Stream");
-        UpdateDebridSearchUi();
-    }
 
     private static Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
@@ -3588,8 +3467,6 @@ public sealed class MainForm : Form
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
-        UpdateDebridSourceTabVisibility();
-        UpdateDebridSearchUi();
     }
 
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
@@ -3762,7 +3639,6 @@ public sealed class MainForm : Form
     {
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
         var selectedTab = _tabs.SelectedTab?.Text;
-        UpdateDebridSearchUi();
 
         if (selectedTab == "Kanaler")
         {
@@ -3772,24 +3648,12 @@ public sealed class MainForm : Form
 
         if (selectedTab == "Film")
         {
-            if (_debridServiceEnabled && _activeMoviesSourceTab == "Debrid")
-            {
-                ShowDebridSearchPlaceholder(_moviesList, term, "film");
-                return;
-            }
-
             RefreshMoviesBrowser(term);
             return;
         }
 
         if (selectedTab == "Serier")
         {
-            if (_debridServiceEnabled && _activeSeriesSourceTab == "Debrid")
-            {
-                ShowDebridSearchPlaceholder(_seriesList, term, "serier");
-                return;
-            }
-
             RefreshSeriesBrowser(term);
         }
     }
@@ -3828,219 +3692,6 @@ public sealed class MainForm : Form
     }
 
 
-
-    private static string CreateDebridSearchCacheKey(string query, string contentType, IReadOnlyList<DebridScraperEndpoint> scrapers)
-    {
-        var scraperKey = string.Join("|", scrapers.Select(scraper => scraper.Name).OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
-        return $"{contentType}:{query.Trim().ToUpperInvariant()}:{scraperKey}";
-    }
-
-    private static string CreateDebridStreamCacheKey(DebridSearchResult result)
-    {
-        return $"{result.ContentType}:{result.ScraperName}:{result.Id}";
-    }
-
-    private async Task RunDebridSearchAsync()
-    {
-        if (!IsDebridSearchActive())
-        {
-            ApplySearchFilter();
-            return;
-        }
-
-        var isMovieSearch = _tabs.SelectedTab?.Text == "Film";
-        var targetList = isMovieSearch ? _moviesList : _seriesList;
-        var query = (_frontSearchBox.Text ?? string.Empty).Trim();
-        if (query.Length < 2)
-        {
-            BindObjectList(targetList, new object[] { "Skriv mindst 2 tegn og tryk Søg." });
-            return;
-        }
-
-        var scrapers = GetSelectedDebridScrapers().ToList();
-        if (scrapers.Count == 0)
-        {
-            BindObjectList(targetList, new object[] { "Vælg mindst én scraper under Indstillinger > Debrid-service." });
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(_realDebridApiKey) && string.IsNullOrWhiteSpace(_torBoxApiKey))
-        {
-            BindObjectList(targetList, new object[] { "Indsæt en Real-Debrid eller TorBox API-nøgle under Indstillinger > Debrid-service." });
-            return;
-        }
-
-        var contentType = isMovieSearch ? "movie" : "series";
-        var cacheKey = CreateDebridSearchCacheKey(query, contentType, scrapers);
-        if (_debridSearchCache.TryGetValue(cacheKey, out var cachedResults))
-        {
-            BindObjectList(targetList, cachedResults.Cast<object>().ToArray());
-            return;
-        }
-
-        BindObjectList(targetList, new object[] { $"Søger efter '{query}' via {string.Join(", ", scrapers.Select(x => x.Name))}..." });
-        _debridSearchButton.Enabled = false;
-        try
-        {
-            var results = await SearchDebridScrapersAsync(query, contentType, scrapers, _appShutdownCancellation.Token);
-            _debridSearchCache[cacheKey] = results;
-            if (results.Count == 0)
-            {
-                BindObjectList(targetList, new object[] { "Ingen Debrid-resultater fundet fra de valgte scrapers." });
-                return;
-            }
-
-            BindObjectList(targetList, results.Cast<object>().ToArray());
-        }
-        catch (Exception ex)
-        {
-            BindObjectList(targetList, new object[] { $"Debrid-søgning fejlede: {ex.Message}" });
-        }
-        finally
-        {
-            _debridSearchButton.Enabled = true;
-        }
-    }
-
-    private IEnumerable<DebridScraperEndpoint> GetSelectedDebridScrapers()
-    {
-        if (_debridScraperTorrentio)
-        {
-            yield return new DebridScraperEndpoint("Torrentio", "https://torrentio.strem.fun");
-        }
-        if (_debridScraperComet)
-        {
-            yield return new DebridScraperEndpoint("Comet", "https://comet.elfhosted.com");
-        }
-        if (_debridScraperMediaFusion)
-        {
-            yield return new DebridScraperEndpoint("MediaFusion", "https://mediafusion.elfhosted.com");
-        }
-    }
-
-    private static async Task<List<DebridSearchResult>> SearchDebridScrapersAsync(string query, string contentType, IReadOnlyList<DebridScraperEndpoint> scrapers, CancellationToken cancellationToken)
-    {
-        var results = new List<DebridSearchResult>();
-        foreach (var scraper in scrapers)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                var url = $"{scraper.BaseUrl.TrimEnd('/')}/catalog/{contentType}/top/search={Uri.EscapeDataString(query)}.json";
-                using var response = await SharedHttpClient.GetAsync(url, cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                {
-                    continue;
-                }
-
-                using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-                if (!doc.RootElement.TryGetProperty("metas", out var metas) || metas.ValueKind != JsonValueKind.Array)
-                {
-                    continue;
-                }
-
-                foreach (var meta in metas.EnumerateArray())
-                {
-                    var id = GetJsonString(meta, "id");
-                    var name = GetJsonString(meta, "name");
-                    if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
-                    {
-                        continue;
-                    }
-
-                    var year = GetJsonString(meta, "year");
-                    results.Add(new DebridSearchResult(name!, id!, contentType, scraper.Name, scraper.BaseUrl, year));
-                }
-            }
-            catch
-            {
-                // Fortsæt med de øvrige valgte scrapers.
-            }
-        }
-
-        return results
-            .GroupBy(result => $"{result.ContentType}:{result.Id}:{result.ScraperName}", StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .GroupBy(result => result.ScraperName, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(group => group
-                .OrderBy(result => result.Title, StringComparer.CurrentCultureIgnoreCase)
-                .Take(50))
-            .OrderBy(result => result.ScraperName, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(result => result.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-    }
-
-    private async Task PlayDebridSearchResultAsync(DebridSearchResult result)
-    {
-        try
-        {
-            var streamCacheKey = CreateDebridStreamCacheKey(result);
-            if (!_debridStreamCache.TryGetValue(streamCacheKey, out var streamUrl))
-            {
-                streamUrl = await ResolveDebridStreamUrlAsync(result, _appShutdownCancellation.Token);
-                if (!string.IsNullOrWhiteSpace(streamUrl))
-                {
-                    _debridStreamCache[streamCacheKey] = streamUrl;
-                }
-            }
-            if (string.IsNullOrWhiteSpace(streamUrl))
-            {
-                MessageBox.Show("Kunne ikke finde en afspilbar Debrid-stream fra den valgte scraper.", "Debrid", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            var playable = new PlaylistItem(result.Title, streamUrl, result.ContentType == "movie" ? PlaylistItemType.Movie : PlaylistItemType.Series, SourceKey: $"Debrid:{result.ScraperName}");
-            await PlaySelectionAsync(playable);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Debrid-afspilning fejlede.\n\n{ex.Message}", "Debrid", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-    }
-
-    private static async Task<string?> ResolveDebridStreamUrlAsync(DebridSearchResult result, CancellationToken cancellationToken)
-    {
-        var url = $"{result.ScraperBaseUrl.TrimEnd('/')}/stream/{result.ContentType}/{Uri.EscapeDataString(result.Id)}.json";
-        using var response = await SharedHttpClient.GetAsync(url, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            return null;
-        }
-
-        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-        if (!doc.RootElement.TryGetProperty("streams", out var streams) || streams.ValueKind != JsonValueKind.Array)
-        {
-            return null;
-        }
-
-        foreach (var item in streams.EnumerateArray())
-        {
-            var streamUrl = GetJsonString(item, "url");
-            if (!string.IsNullOrWhiteSpace(streamUrl))
-            {
-                return streamUrl;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? GetJsonString(JsonElement element, string propertyName)
-    {
-        return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-    }
-
-    private void ShowDebridSearchPlaceholder(ListBox list, string term, string contentType)
-    {
-        var message = string.IsNullOrWhiteSpace(term)
-            ? $"Skriv en søgning og tryk Søg for at finde {contentType} via Debrid-service."
-            : $"Tryk Søg for at hente '{term}' fra de valgte Debrid-scrapers.";
-        BindObjectList(list, new object[] { message });
-    }
 
     private void RefreshMoviesBrowser(string term)
     {
@@ -4522,16 +4173,6 @@ public sealed class MainForm : Form
 
     private async Task PlaySelectedAsync()
     {
-        if (IsDebridSearchActive())
-        {
-            var selectedDebridResult = (_tabs.SelectedTab?.Text == "Film" ? _moviesList.SelectedItem : _seriesList.SelectedItem) as DebridSearchResult;
-            if (selectedDebridResult is not null)
-            {
-                await PlayDebridSearchResultAsync(selectedDebridResult);
-                return;
-            }
-        }
-
         var selected = GetSelectedItem();
         if (selected is null)
         {
@@ -10184,117 +9825,6 @@ public sealed class MainForm : Form
     }
 
 
-    private void ShowDebridServiceDialog()
-    {
-        using var dialog = new Form
-        {
-            Text = "Debrid-service",
-            Width = 720,
-            Height = 560,
-            MinimumSize = new Size(680, 540),
-            StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.Sizable,
-            MaximizeBox = true,
-            MinimizeBox = false
-        };
-
-        var grid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 7,
-            Padding = new Padding(14),
-            AutoScroll = true
-        };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-
-        var enabled = new CheckBox { Text = "Aktivér Debrid-service", Checked = _debridServiceEnabled, AutoSize = true, Dock = DockStyle.Fill };
-        grid.Controls.Add(enabled, 0, 0);
-        grid.SetColumnSpan(enabled, 2);
-
-        var realDebrid = new TextBox { Text = _realDebridApiKey, Dock = DockStyle.Fill, UseSystemPasswordChar = true };
-        var torBox = new TextBox { Text = _torBoxApiKey, Dock = DockStyle.Fill, UseSystemPasswordChar = true };
-        grid.Controls.Add(new Label { Text = "Real-Debrid API-nøgle", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
-        grid.Controls.Add(realDebrid, 1, 1);
-        grid.Controls.Add(new Label { Text = "TorBox API-nøgle", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
-        grid.Controls.Add(torBox, 1, 2);
-
-        var scraperPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        var torrentio = new CheckBox { Text = "Torrentio", Checked = _debridScraperTorrentio, AutoSize = true };
-        var comet = new CheckBox { Text = "Comet", Checked = _debridScraperComet, AutoSize = true };
-        var mediaFusion = new CheckBox { Text = "MediaFusion", Checked = _debridScraperMediaFusion, AutoSize = true };
-        scraperPanel.Controls.Add(torrentio);
-        scraperPanel.Controls.Add(comet);
-        scraperPanel.Controls.Add(mediaFusion);
-        grid.Controls.Add(new Label { Text = "Scrapers", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 3);
-        grid.Controls.Add(scraperPanel, 1, 3);
-
-        var subtitlePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        var openSubtitles = new CheckBox { Text = "OpenSubtitles", Checked = _debridSubtitleOpenSubtitles, AutoSize = true };
-        var subDl = new CheckBox { Text = "SubDL", Checked = _debridSubtitleSubDl, AutoSize = true };
-        subtitlePanel.Controls.Add(openSubtitles);
-        subtitlePanel.Controls.Add(subDl);
-        grid.Controls.Add(new Label { Text = "Undertekster", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
-        grid.Controls.Add(subtitlePanel, 1, 4);
-
-        var help = new Label
-        {
-            Text = "Når Debrid-service er aktiveret, vises underfanerne Debrid og IP-Stream under Film og Serier. IP-Stream er dine normale Xtream/M3U-lister. Vælg mindst én scraper og indtast en Real-Debrid- eller TorBox-nøgle for at søge.",
-            Dock = DockStyle.Fill,
-            AutoSize = false,
-            TextAlign = ContentAlignment.TopLeft
-        };
-        grid.Controls.Add(help, 0, 5);
-        grid.SetColumnSpan(help, 2);
-
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 10, 0, 0) };
-        var save = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 96, Height = 30 };
-        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 96, Height = 30 };
-        buttons.Controls.Add(save);
-        buttons.Controls.Add(cancel);
-        grid.Controls.Add(buttons, 0, 6);
-        grid.SetColumnSpan(buttons, 2);
-
-        dialog.AcceptButton = save;
-        dialog.CancelButton = cancel;
-        dialog.Controls.Add(grid);
-        CenterButtonTextRecursive(dialog);
-        ApplyDialogTheme(dialog);
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-        {
-            return;
-        }
-
-        _debridServiceEnabled = enabled.Checked;
-        _realDebridApiKey = realDebrid.Text.Trim();
-        _torBoxApiKey = torBox.Text.Trim();
-        _debridScraperTorrentio = torrentio.Checked;
-        _debridScraperComet = comet.Checked;
-        _debridScraperMediaFusion = mediaFusion.Checked;
-        _debridSubtitleOpenSubtitles = openSubtitles.Checked;
-        _debridSubtitleSubDl = subDl.Checked;
-        _debridSearchCache.Clear();
-        _debridStreamCache.Clear();
-        if (!_debridServiceEnabled)
-        {
-            _activeMoviesSourceTab = "IP-Stream";
-            _activeSeriesSourceTab = "IP-Stream";
-        }
-
-        UpdateDebridSourceTabVisibility();
-        ApplySearchFilter();
-        SaveState();
-        ShowTemporaryStatus(_debridServiceEnabled ? "Debrid-service aktiveret." : "Debrid-service deaktiveret.", 5000);
-    }
-
     private void ChooseRecordingFolder()
     {
         try
@@ -12292,16 +11822,6 @@ public sealed class MainForm : Form
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = state.EpgEnabled;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
-            _debridServiceEnabled = state.DebridServiceEnabled;
-            _realDebridApiKey = state.RealDebridApiKey ?? string.Empty;
-            _torBoxApiKey = state.TorBoxApiKey ?? string.Empty;
-            _debridScraperTorrentio = state.DebridScraperTorrentio;
-            _debridScraperComet = state.DebridScraperComet;
-            _debridScraperMediaFusion = state.DebridScraperMediaFusion;
-            _debridSubtitleOpenSubtitles = state.DebridSubtitleOpenSubtitles;
-            _debridSubtitleSubDl = state.DebridSubtitleSubDl;
-            _activeMoviesSourceTab = _debridServiceEnabled ? (string.IsNullOrWhiteSpace(state.ActiveMoviesSourceTab) ? "IP-Stream" : state.ActiveMoviesSourceTab!) : "IP-Stream";
-            _activeSeriesSourceTab = _debridServiceEnabled ? (string.IsNullOrWhiteSpace(state.ActiveSeriesSourceTab) ? "IP-Stream" : state.ActiveSeriesSourceTab!) : "IP-Stream";
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
@@ -12378,7 +11898,6 @@ public sealed class MainForm : Form
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
             _expiryNotificationButton.Checked = _showExpiryNotifications;
             ApplyTabVisibility();
-            UpdateDebridSourceTabVisibility();
 
             _playlistProfiles.Clear();
             if (state.Profiles is { Count: > 0 })
@@ -12605,16 +12124,6 @@ public sealed class MainForm : Form
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
-                DebridServiceEnabled = _debridServiceEnabled,
-                RealDebridApiKey = _realDebridApiKey,
-                TorBoxApiKey = _torBoxApiKey,
-                DebridScraperTorrentio = _debridScraperTorrentio,
-                DebridScraperComet = _debridScraperComet,
-                DebridScraperMediaFusion = _debridScraperMediaFusion,
-                DebridSubtitleOpenSubtitles = _debridSubtitleOpenSubtitles,
-                DebridSubtitleSubDl = _debridSubtitleSubDl,
-                ActiveMoviesSourceTab = _activeMoviesSourceTab,
-                ActiveSeriesSourceTab = _activeSeriesSourceTab,
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
@@ -13380,16 +12889,6 @@ public sealed class MainForm : Form
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowCurrentProgramInFavorites { get; set; }
-        public bool DebridServiceEnabled { get; set; }
-        public string? RealDebridApiKey { get; set; }
-        public string? TorBoxApiKey { get; set; }
-        public bool DebridScraperTorrentio { get; set; } = true;
-        public bool DebridScraperComet { get; set; }
-        public bool DebridScraperMediaFusion { get; set; }
-        public bool DebridSubtitleOpenSubtitles { get; set; } = true;
-        public bool DebridSubtitleSubDl { get; set; }
-        public string? ActiveMoviesSourceTab { get; set; }
-        public string? ActiveSeriesSourceTab { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
@@ -13506,24 +13005,6 @@ public sealed class MainForm : Form
         public DateTime StartUtc { get; } = startUtc;
         public DateTime EndUtc { get; } = endUtc;
         public override string ToString() => $"{FormatEpgDate(AdjustedStartUtc)} {AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
-    }
-
-    private sealed record DebridScraperEndpoint(string Name, string BaseUrl);
-
-    private sealed class DebridSearchResult(string title, string id, string contentType, string scraperName, string scraperBaseUrl, string? year)
-    {
-        public string Title { get; } = title;
-        public string Id { get; } = id;
-        public string ContentType { get; } = contentType;
-        public string ScraperName { get; } = scraperName;
-        public string ScraperBaseUrl { get; } = scraperBaseUrl;
-        public string? Year { get; } = year;
-
-        public override string ToString()
-        {
-            var yearText = string.IsNullOrWhiteSpace(Year) ? string.Empty : $" ({Year})";
-            return $"{Title}{yearText} | {ScraperName}";
-        }
     }
 
     private sealed class ActiveRecordingListItem(string text, PlaylistItem channel, Action stop)
