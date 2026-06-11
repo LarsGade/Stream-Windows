@@ -5920,48 +5920,8 @@ public sealed class MainForm : Form
 
     private Task ShowSportsEventSearchDialogAsync()
     {
-        if (_epgRefreshInProgress || !_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
-        {
-            MessageBox.Show(
-                "TV-Guide opdateres. Du kan først bruge Søg sportsbegivenhed, når TV-Guide er færdigindlæst.",
-                "Søg sportsbegivenhed",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return Task.CompletedTask;
-        }
-
-        Dictionary<string, PlaylistItem> channelByEpgId;
-        Dictionary<string, List<EpgEntry>> epgEntriesSnapshot;
-        try
-        {
-            channelByEpgId = _allChannels
-                .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
-                .Select(x => new { Key = ResolveKnownEpgChannelId(x.EpgChannelId!, x.SourceKey), Channel = x })
-                .Where(x => !string.IsNullOrWhiteSpace(x.Key))
-                .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(x => x.Key, x => x.First().Channel, StringComparer.OrdinalIgnoreCase);
-            epgEntriesSnapshot = _epgEntriesByChannel
-                .ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            MessageBox.Show(
-                "TV-Guide opdateres. Du kan først bruge Søg sportsbegivenhed, når TV-Guide er færdigindlæst.",
-                "Søg sportsbegivenhed",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return Task.CompletedTask;
-        }
-
-        if (channelByEpgId.Count == 0 || epgEntriesSnapshot.Count == 0)
-        {
-            MessageBox.Show(
-                "TV-Guide opdateres. Du kan først bruge Søg sportsbegivenhed, når TV-Guide er færdigindlæst.",
-                "Søg sportsbegivenhed",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return Task.CompletedTask;
-        }
+        var channelByEpgId = new Dictionary<string, PlaylistItem>(StringComparer.OrdinalIgnoreCase);
+        var epgEntriesSnapshot = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
 
         using var dialog = new Form
         {
@@ -5998,6 +5958,45 @@ public sealed class MainForm : Form
         root.Controls.Add(channelsList, 0, 3);
         dialog.Controls.Add(root);
 
+        bool TryRefreshSportsSearchSnapshots()
+        {
+            if (_epgRefreshInProgress || !_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                var channelSnapshot = _allChannels
+                    .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
+                    .Select(x => new { Key = ResolveKnownEpgChannelId(x.EpgChannelId!, x.SourceKey), Channel = x })
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+                    .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(x => x.Key, x => x.First().Channel, StringComparer.OrdinalIgnoreCase);
+                var epgSnapshot = _epgEntriesByChannel
+                    .ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+                if (channelSnapshot.Count == 0 || epgSnapshot.Count == 0)
+                {
+                    return false;
+                }
+
+                channelByEpgId = channelSnapshot;
+                epgEntriesSnapshot = epgSnapshot;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        void ShowTvGuideUpdatingMessage()
+        {
+            eventsList.Items.Clear();
+            channelsList.Items.Clear();
+            hintLabel.Text = "TV-guide opdaterer...";
+        }
+
         List<SportsEventSearchItem> BuildEvents(string query)
         {
             var now = DateTime.UtcNow;
@@ -6032,55 +6031,81 @@ public sealed class MainForm : Form
 
         void RefreshEventMatches()
         {
-            eventsList.Items.Clear();
-            channelsList.Items.Clear();
-            var query = searchBox.Text.Trim();
-            if (query.Length < 2)
+            try
             {
-                hintLabel.Text = "Skriv mindst 2 tegn for at søge.";
-                return;
-            }
+                if (!TryRefreshSportsSearchSnapshots())
+                {
+                    ShowTvGuideUpdatingMessage();
+                    return;
+                }
 
-            var matches = BuildEvents(query);
-            foreach (var match in matches)
+                eventsList.Items.Clear();
+                channelsList.Items.Clear();
+                var query = searchBox.Text.Trim();
+                if (query.Length < 2)
+                {
+                    hintLabel.Text = "Skriv mindst 2 tegn for at søge.";
+                    return;
+                }
+
+                var matches = BuildEvents(query);
+                foreach (var match in matches)
+                {
+                    eventsList.Items.Add(match);
+                }
+
+                hintLabel.Text = matches.Count == 0
+                    ? "Ingen sportsbegivenheder fundet."
+                    : $"Vælg en begivenhed ({matches.Count} fundet).";
+            }
+            catch
             {
-                eventsList.Items.Add(match);
+                ShowTvGuideUpdatingMessage();
             }
-
-            hintLabel.Text = matches.Count == 0
-                ? "Ingen sportsbegivenheder fundet."
-                : $"Vælg en begivenhed ({matches.Count} fundet).";
         }
 
         void ShowChannelsForEvent(SportsEventSearchItem? selectedEvent)
         {
-            channelsList.Items.Clear();
-            if (selectedEvent is null)
+            try
             {
-                return;
+                channelsList.Items.Clear();
+                if (selectedEvent is null)
+                {
+                    return;
+                }
+
+                if (epgEntriesSnapshot.Count == 0 || channelByEpgId.Count == 0)
+                {
+                    ShowTvGuideUpdatingMessage();
+                    return;
+                }
+
+                var channels = epgEntriesSnapshot
+                    .Where(pair => pair.Value.Any(entry =>
+                        string.Equals(entry.Title.Trim(), selectedEvent.Title, StringComparison.OrdinalIgnoreCase)
+                        && entry.StartUtc == selectedEvent.StartUtc
+                        && entry.EndUtc == selectedEvent.EndUtc))
+                    .Select(pair => channelByEpgId.TryGetValue(pair.Key, out var item) ? item : null)
+                    .Where(item => item is not null)
+                    .Where(item => !dkUkOnlyCheckBox.Checked || IsDenmarkOrUkCategory(item!))
+                    .DistinctBy(item => item!.ItemId)
+                    .Cast<PlaylistItem>()
+                    .OrderBy(item => item.Name)
+                    .ToList();
+
+                foreach (var channel in channels)
+                {
+                    channelsList.Items.Add(channel);
+                }
+
+                hintLabel.Text = channels.Count == 0
+                    ? "Ingen afspilbare kanaler fundet for begivenheden."
+                    : "Dobbeltklik på en kanal for at afspille.";
             }
-
-            var channels = epgEntriesSnapshot
-                .Where(pair => pair.Value.Any(entry =>
-                    string.Equals(entry.Title.Trim(), selectedEvent.Title, StringComparison.OrdinalIgnoreCase)
-                    && entry.StartUtc == selectedEvent.StartUtc
-                    && entry.EndUtc == selectedEvent.EndUtc))
-                .Select(pair => channelByEpgId.TryGetValue(pair.Key, out var item) ? item : null)
-                .Where(item => item is not null)
-                .Where(item => !dkUkOnlyCheckBox.Checked || IsDenmarkOrUkCategory(item!))
-                .DistinctBy(item => item!.ItemId)
-                .Cast<PlaylistItem>()
-                .OrderBy(item => item.Name)
-                .ToList();
-
-            foreach (var channel in channels)
+            catch
             {
-                channelsList.Items.Add(channel);
+                ShowTvGuideUpdatingMessage();
             }
-
-            hintLabel.Text = channels.Count == 0
-                ? "Ingen afspilbare kanaler fundet for begivenheden."
-                : "Dobbeltklik på en kanal for at afspille.";
         }
 
         searchBox.TextChanged += (_, _) => RefreshEventMatches();
@@ -6103,6 +6128,12 @@ public sealed class MainForm : Form
             {
                 MessageBox.Show($"Afspilning fejlede.\n\n{ex.Message}");
             }
+        };
+        dialog.Shown += (_, _) =>
+        {
+            dialog.Activate();
+            dialog.BringToFront();
+            searchBox.Focus();
         };
 
         RefreshEventMatches();
