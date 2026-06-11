@@ -57,6 +57,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
+    private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
@@ -90,6 +91,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
+    private readonly ToolStripMenuItem _appearanceMenu = new("Udseende");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
@@ -236,6 +238,7 @@ public sealed class MainForm : Form
 
     private PlaylistProfile? _activeProfile;
     private readonly List<PlaylistProfile> _playlistProfiles = [];
+    private readonly List<TvGuideSource> _tvGuideSources = [];
     private readonly HashSet<string> _refreshPlaylistOnStartupSourceKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _refreshEpgOnStartupKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PlaylistProfile> _seriesProfileByUrl = new(StringComparer.OrdinalIgnoreCase);
@@ -1041,12 +1044,14 @@ public sealed class MainForm : Form
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistNowButton);
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistOnStartupButton);
 
+        _addEpgSourceButton.Click += (_, _) => AddTvGuideSource();
         _refreshEpgNowButton.Text = "Opdatér nu";
         _refreshEpgNowButton.DropDownOpening += (_, _) => PopulateRefreshEpgNowMenu();
         _refreshEpgOnStartupButton.Text = "Opdatér ved opstart";
         _refreshEpgOnStartupButton.DropDownOpening += (_, _) => PopulateRefreshEpgStartupMenu();
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
+        _refreshEpgMenu.DropDownItems.Add(_addEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
@@ -1190,6 +1195,9 @@ public sealed class MainForm : Form
         _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
+        _appearanceMenu.DropDownItems.Add(_appIconButton);
+        _appearanceMenu.DropDownItems.Add(_appLogoButton);
+        _appearanceMenu.DropDownItems.Add(_startupSplashMenu);
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
@@ -1228,9 +1236,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
-        _settingsMenu.DropDownItems.Add(_startupSplashMenu);
-        _settingsMenu.DropDownItems.Add(_appIconButton);
-        _settingsMenu.DropDownItems.Add(_appLogoButton);
+        _settingsMenu.DropDownItems.Add(_appearanceMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
@@ -2601,7 +2607,7 @@ public sealed class MainForm : Form
 
     private async Task AddPlaylistAsync()
     {
-        var dialog = new CredentialsDialog(null, null);
+        var dialog = new CredentialsDialog(null, null, _tvGuideSources);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK)
@@ -2639,7 +2645,7 @@ public sealed class MainForm : Form
         }
 
         var playlistExpiry = await GetPlaylistExpiryForDialogAsync(profileToEdit);
-        var dialog = new CredentialsDialog(profileToEdit, playlistExpiry);
+        var dialog = new CredentialsDialog(profileToEdit, playlistExpiry, _tvGuideSources);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK)
@@ -2703,6 +2709,71 @@ public sealed class MainForm : Form
             dialog.IncludeChannels,
             dialog.IncludeMovies,
             dialog.IncludeSeries);
+    }
+
+    private void AddTvGuideSource()
+    {
+        using var dialog = new TvGuideSourceDialog();
+        CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        var source = new TvGuideSource(dialog.SourceName, dialog.Urls);
+        if (source.Urls.Count == 0)
+        {
+            MessageBox.Show("Indsæt mindst ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var name = CreateUniqueTvGuideSourceName(source.Name);
+        _tvGuideSources.Add(source with { Name = name });
+        SaveState();
+        ShowTemporaryStatus("TV-Guide tilføjet.", 5000);
+    }
+
+    private string CreateUniqueTvGuideSourceName(string name)
+    {
+        var baseName = string.IsNullOrWhiteSpace(name) ? "TV-Guide" : name.Trim();
+        var candidate = baseName;
+        var index = 2;
+        while (_tvGuideSources.Any(source => string.Equals(source.Name, candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidate = $"{baseName} ({index++})";
+        }
+
+        return candidate;
+    }
+
+    private void EnsureTvGuideSourcesForProfileUrls()
+    {
+        var knownUrls = new HashSet<string>(_tvGuideSources.SelectMany(source => source.Urls), StringComparer.OrdinalIgnoreCase);
+        foreach (var url in GetPlaylistProfiles().SelectMany(profile => profile.EpgUrls).Where(url => !string.IsNullOrWhiteSpace(url)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (knownUrls.Contains(url))
+            {
+                continue;
+            }
+
+            var source = new TvGuideSource(CreateUniqueTvGuideSourceName(GetShortDisplayUrl(url)), new[] { url });
+            _tvGuideSources.Add(source);
+            knownUrls.Add(url);
+        }
+    }
+
+    private string GetTvGuideDisplayLabel(PlaylistProfile profile, string url)
+    {
+        var source = _tvGuideSources.FirstOrDefault(item => item.Urls.Any(sourceUrl => string.Equals(sourceUrl, url, StringComparison.OrdinalIgnoreCase)));
+        if (source is null)
+        {
+            return $"{profile.Name}: {GetShortDisplayUrl(url)}";
+        }
+
+        return source.Urls.Count == 1
+            ? $"{profile.Name}: {source.Name}"
+            : $"{profile.Name}: {source.Name} - {GetShortDisplayUrl(url)}";
     }
 
     private static async Task<DateTimeOffset?> GetPlaylistExpiryForDialogAsync(PlaylistProfile profile)
@@ -10593,7 +10664,7 @@ public sealed class MainForm : Form
             var urls = GetEpgUrlsForProfile(profile);
             foreach (var url in urls)
             {
-                yield return new EpgRefreshMenuItem(CreateEpgSelectionKey(profile, url), $"{profile.Name}: {GetShortDisplayUrl(url)}", profile, url);
+                yield return new EpgRefreshMenuItem(CreateEpgSelectionKey(profile, url), GetTvGuideDisplayLabel(profile, url), profile, url);
             }
         }
     }
@@ -11822,6 +11893,24 @@ public sealed class MainForm : Form
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = state.EpgEnabled;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
+            _tvGuideSources.Clear();
+            if (state.TvGuideSources is not null)
+            {
+                foreach (var source in state.TvGuideSources)
+                {
+                    var sourceUrls = source.Urls is { Count: > 0 }
+                        ? source.Urls
+                        : string.IsNullOrWhiteSpace(source.Url) ? Array.Empty<string>() : new[] { source.Url! };
+                    var urls = sourceUrls
+                        .Where(url => !string.IsNullOrWhiteSpace(url))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (urls.Count > 0)
+                    {
+                        _tvGuideSources.Add(new TvGuideSource(string.IsNullOrWhiteSpace(source.Name) ? GetShortDisplayUrl(urls[0]) : source.Name!, urls));
+                    }
+                }
+            }
             _showChannelsTab = state.ShowChannelsTab;
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
@@ -11911,6 +12000,7 @@ public sealed class MainForm : Form
             {
                 _playlistProfiles.Add(CreatePlaylistProfile(state.ActiveProfile));
             }
+            EnsureTvGuideSourcesForProfileUrls();
             SyncActiveProfile();
 
             _favorites.Clear();
@@ -12124,6 +12214,11 @@ public sealed class MainForm : Form
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
+                TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
+                {
+                    Name = source.Name,
+                    Urls = source.Urls.ToList()
+                }).ToList(),
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
@@ -12823,6 +12918,11 @@ public sealed class MainForm : Form
         }
     }
 
+    private sealed record TvGuideSource(string Name, IReadOnlyList<string> Urls)
+    {
+        public override string ToString() => Name;
+    }
+
     private sealed class PlaylistProfile(
         string name,
         PlaylistSourceType sourceType,
@@ -12889,6 +12989,7 @@ public sealed class MainForm : Form
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowCurrentProgramInFavorites { get; set; }
+        public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
@@ -12924,6 +13025,13 @@ public sealed class MainForm : Form
         public bool CachedEpgLoadedFromUrl { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
+    }
+
+    private sealed class SavedTvGuideSource
+    {
+        public string? Name { get; set; }
+        public string? Url { get; set; }
+        public List<string>? Urls { get; set; }
     }
 
     private sealed class SavedProfile
@@ -13212,7 +13320,7 @@ public sealed class MainForm : Form
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
         private readonly TextBox _m3u = new();
-        private readonly TextBox _epgUrls = new();
+        private readonly CheckedListBox _tvGuideSources = new();
         private readonly CheckBox _includeChannels = new() { Text = "Kanaler", Checked = true, AutoSize = true };
         private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true };
         private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true };
@@ -13220,7 +13328,7 @@ public sealed class MainForm : Form
         private readonly Label _userLabel = new();
         private readonly Label _passLabel = new();
         private readonly Label _m3uLabel = new();
-        private readonly Label _epgUrlsLabel = new();
+        private readonly Label _tvGuideSourcesLabel = new();
 
         public string ListName => _name.Text.Trim();
         public PlaylistSourceType SourceType => _sourceType.SelectedIndex == 1 ? PlaylistSourceType.M3U : PlaylistSourceType.Xtream;
@@ -13228,12 +13336,17 @@ public sealed class MainForm : Form
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
         public string M3uUrl => _m3u.Text.Trim();
-        public IReadOnlyList<string> EpgUrls => _epgUrls.Lines.Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        public IReadOnlyList<string> EpgUrls => _tvGuideSources.CheckedItems
+            .OfType<TvGuideSource>()
+            .SelectMany(source => source.Urls)
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         public bool IncludeChannels => _includeChannels.Checked;
         public bool IncludeMovies => _includeMovies.Checked;
         public bool IncludeSeries => _includeSeries.Checked;
 
-        public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry)
+        public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry, IReadOnlyList<TvGuideSource> tvGuideSources)
         {
             Text = "Playliste";
             Width = 560;
@@ -13300,14 +13413,21 @@ public sealed class MainForm : Form
             grid.Controls.Add(_m3uLabel, 0, 6);
             grid.Controls.Add(_m3u, 1, 6);
 
-            _epgUrlsLabel.Text = "TV-Guide-links";
-            _epgUrlsLabel.Dock = DockStyle.Fill;
-            _epgUrlsLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_epgUrlsLabel, 0, 7);
-            _epgUrls.Multiline = true;
-            _epgUrls.ScrollBars = ScrollBars.Vertical;
-            _epgUrls.Dock = DockStyle.Fill;
-            grid.Controls.Add(_epgUrls, 1, 7);
+            _tvGuideSourcesLabel.Text = "TV-Guides";
+            _tvGuideSourcesLabel.Dock = DockStyle.Fill;
+            _tvGuideSourcesLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_tvGuideSourcesLabel, 0, 7);
+            _tvGuideSources.Dock = DockStyle.Fill;
+            _tvGuideSources.CheckOnClick = true;
+            foreach (var source in tvGuideSources.OrderBy(source => source.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                _tvGuideSources.Items.Add(source);
+            }
+            if (_tvGuideSources.Items.Count == 0)
+            {
+                _tvGuideSources.Enabled = false;
+            }
+            grid.Controls.Add(_tvGuideSources, 1, 7);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
@@ -13352,7 +13472,14 @@ public sealed class MainForm : Form
                 _user.Text = existing.Username;
                 _pass.Text = existing.Password;
                 _m3u.Text = existing.M3uUrl;
-                _epgUrls.Lines = existing.EpgUrls.ToArray();
+                var selectedUrls = new HashSet<string>(existing.EpgUrls, StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < _tvGuideSources.Items.Count; i++)
+                {
+                    if (_tvGuideSources.Items[i] is TvGuideSource source && source.Urls.Any(selectedUrls.Contains))
+                    {
+                        _tvGuideSources.SetItemChecked(i, true);
+                    }
+                }
                 _includeChannels.Checked = existing.IncludeChannels;
                 _includeMovies.Checked = existing.IncludeMovies;
                 _includeSeries.Checked = existing.IncludeSeries;
@@ -13374,4 +13501,83 @@ public sealed class MainForm : Form
             _m3uLabel.Enabled = !isXtream;
         }
     }
+
+    private sealed class TvGuideSourceDialog : Form
+    {
+        private readonly TextBox _name = new();
+        private readonly TextBox _urls = new();
+
+        public string SourceName => _name.Text.Trim();
+        public IReadOnlyList<string> Urls => _urls.Lines
+            .Select(url => url.Trim())
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        public TvGuideSourceDialog()
+        {
+            Text = "Tilføj TV-Guide";
+            Width = 560;
+            Height = 300;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, Padding = new Padding(10) };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+
+            grid.Controls.Add(new Label { Text = "Navn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            grid.Controls.Add(_name, 1, 0);
+            grid.Controls.Add(new Label { Text = "TV-Guide-links", Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft }, 0, 1);
+            _urls.Multiline = true;
+            _urls.ScrollBars = ScrollBars.Vertical;
+            _urls.Dock = DockStyle.Fill;
+            grid.Controls.Add(_urls, 1, 1);
+            var help = new Label
+            {
+                Text = "Indsæt ét eller flere links - ét link pr. linje.",
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            grid.Controls.Add(help, 1, 2);
+
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
+            var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
+            var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+            buttons.Controls.Add(ok);
+            buttons.Controls.Add(cancel);
+            grid.Controls.Add(buttons, 1, 3);
+
+            Controls.Add(grid);
+            AcceptButton = ok;
+            CancelButton = cancel;
+            FormClosing += (_, e) =>
+            {
+                if (DialogResult != DialogResult.OK)
+                {
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(SourceName))
+                {
+                    MessageBox.Show("Indtast et navn til TV-Guiden.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    e.Cancel = true;
+                    return;
+                }
+
+                if (Urls.Count == 0)
+                {
+                    MessageBox.Show("Indsæt mindst ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    e.Cancel = true;
+                }
+            };
+        }
+    }
+
 }
