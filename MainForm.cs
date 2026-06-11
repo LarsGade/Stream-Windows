@@ -5920,9 +5920,48 @@ public sealed class MainForm : Form
 
     private Task ShowSportsEventSearchDialogAsync()
     {
-        var channelByEpgId = new Dictionary<string, PlaylistItem>(StringComparer.OrdinalIgnoreCase);
-        var epgReady = false;
-        var epgLoading = false;
+        if (_epgRefreshInProgress || !_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
+        {
+            MessageBox.Show(
+                "TV-Guide opdateres. Du kan først bruge Søg sportsbegivenhed, når TV-Guide er færdigindlæst.",
+                "Søg sportsbegivenhed",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return Task.CompletedTask;
+        }
+
+        Dictionary<string, PlaylistItem> channelByEpgId;
+        Dictionary<string, List<EpgEntry>> epgEntriesSnapshot;
+        try
+        {
+            channelByEpgId = _allChannels
+                .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
+                .Select(x => new { Key = ResolveKnownEpgChannelId(x.EpgChannelId!, x.SourceKey), Channel = x })
+                .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+                .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(x => x.Key, x => x.First().Channel, StringComparer.OrdinalIgnoreCase);
+            epgEntriesSnapshot = _epgEntriesByChannel
+                .ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            MessageBox.Show(
+                "TV-Guide opdateres. Du kan først bruge Søg sportsbegivenhed, når TV-Guide er færdigindlæst.",
+                "Søg sportsbegivenhed",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return Task.CompletedTask;
+        }
+
+        if (channelByEpgId.Count == 0 || epgEntriesSnapshot.Count == 0)
+        {
+            MessageBox.Show(
+                "TV-Guide opdateres. Du kan først bruge Søg sportsbegivenhed, når TV-Guide er færdigindlæst.",
+                "Søg sportsbegivenhed",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return Task.CompletedTask;
+        }
 
         using var dialog = new Form
         {
@@ -5959,26 +5998,8 @@ public sealed class MainForm : Form
         root.Controls.Add(channelsList, 0, 3);
         dialog.Controls.Add(root);
 
-        bool RebuildSportsSearchIndex()
-        {
-            channelByEpgId = _allChannels
-                .Where(x => !string.IsNullOrWhiteSpace(x.EpgChannelId))
-                .Select(x => new { Key = ResolveKnownEpgChannelId(x.EpgChannelId!, x.SourceKey), Channel = x })
-                .Where(x => !string.IsNullOrWhiteSpace(x.Key))
-                .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(x => x.Key, x => x.First().Channel, StringComparer.OrdinalIgnoreCase);
-
-            epgReady = _epgEntriesByChannel.Count > 0 && channelByEpgId.Count > 0;
-            return epgReady;
-        }
-
         List<SportsEventSearchItem> BuildEvents(string query)
         {
-            if (!epgReady)
-            {
-                return [];
-            }
-
             var now = DateTime.UtcNow;
             var allowedEpgIds = dkUkOnlyCheckBox.Checked
                 ? channelByEpgId
@@ -5989,7 +6010,7 @@ public sealed class MainForm : Form
             var epgNow = GetCurrentEpgTime();
             var selectedDate = epgNow.Date;
             var endOfSelectedWeekExclusive = selectedDate.AddDays(8);
-            return _epgEntriesByChannel
+            return epgEntriesSnapshot
                 .SelectMany(pair => pair.Value.Select(entry => new { ChannelId = pair.Key, Entry = entry, AdjustedStart = GetEpgDisplayTime(entry.StartUtc) }))
                 .Where(x => allowedEpgIds is null || allowedEpgIds.Contains(x.ChannelId))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Entry.Title))
@@ -6013,12 +6034,6 @@ public sealed class MainForm : Form
         {
             eventsList.Items.Clear();
             channelsList.Items.Clear();
-            if (!epgReady)
-            {
-                hintLabel.Text = epgLoading ? "Venter på TV-Guide" : "Ingen TV-Guide-data er tilgængelig. Opdater TV-Guide først.";
-                return;
-            }
-
             var query = searchBox.Text.Trim();
             if (query.Length < 2)
             {
@@ -6040,12 +6055,12 @@ public sealed class MainForm : Form
         void ShowChannelsForEvent(SportsEventSearchItem? selectedEvent)
         {
             channelsList.Items.Clear();
-            if (!epgReady || selectedEvent is null)
+            if (selectedEvent is null)
             {
                 return;
             }
 
-            var channels = _epgEntriesByChannel
+            var channels = epgEntriesSnapshot
                 .Where(pair => pair.Value.Any(entry =>
                     string.Equals(entry.Title.Trim(), selectedEvent.Title, StringComparison.OrdinalIgnoreCase)
                     && entry.StartUtc == selectedEvent.StartUtc
@@ -6066,26 +6081,6 @@ public sealed class MainForm : Form
             hintLabel.Text = channels.Count == 0
                 ? "Ingen afspilbare kanaler fundet for begivenheden."
                 : "Dobbeltklik på en kanal for at afspille.";
-        }
-
-        void UpdateSportsSearchAvailability()
-        {
-            epgLoading = _epgRefreshInProgress || !_epgLoadedFromUrl;
-            var canSearch = RebuildSportsSearchIndex();
-            searchBox.Enabled = canSearch;
-            dkUkOnlyCheckBox.Enabled = canSearch;
-            todayOnlyCheckBox.Enabled = canSearch;
-            eventsList.Enabled = canSearch;
-            channelsList.Enabled = canSearch;
-            if (canSearch)
-            {
-                RefreshEventMatches();
-                return;
-            }
-
-            eventsList.Items.Clear();
-            channelsList.Items.Clear();
-            hintLabel.Text = "TV-Guide opdateres. Du kan bruge vinduet og søgningen, når TV-Guide er færdigindlæst.";
         }
 
         searchBox.TextChanged += (_, _) => RefreshEventMatches();
@@ -6110,31 +6105,9 @@ public sealed class MainForm : Form
             }
         };
 
-        using var tvGuideWaitTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-        tvGuideWaitTimer.Tick += (_, _) =>
-        {
-            if (dialog.IsDisposed)
-            {
-                tvGuideWaitTimer.Stop();
-                return;
-            }
-
-            UpdateSportsSearchAvailability();
-            if (epgReady)
-            {
-                tvGuideWaitTimer.Stop();
-            }
-        };
-        dialog.FormClosed += (_, _) => tvGuideWaitTimer.Stop();
-
+        RefreshEventMatches();
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        UpdateSportsSearchAvailability();
-        if (!epgReady)
-        {
-            tvGuideWaitTimer.Start();
-        }
-
         dialog.ShowDialog(this);
         return Task.CompletedTask;
     }
