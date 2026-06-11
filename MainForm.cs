@@ -383,6 +383,8 @@ public sealed class MainForm : Form
     private bool _debridScraperMediaFusion;
     private bool _debridSubtitleOpenSubtitles = true;
     private bool _debridSubtitleSubDl;
+    private readonly Dictionary<string, List<DebridSearchResult>> _debridSearchCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _debridStreamCache = new(StringComparer.OrdinalIgnoreCase);
     private string _activeMoviesSourceTab = "IP-Stream";
     private string _activeSeriesSourceTab = "IP-Stream";
     private Point _favoritesSimpleDragStartPoint;
@@ -3827,6 +3829,17 @@ public sealed class MainForm : Form
 
 
 
+    private static string CreateDebridSearchCacheKey(string query, string contentType, IReadOnlyList<DebridScraperEndpoint> scrapers)
+    {
+        var scraperKey = string.Join("|", scrapers.Select(scraper => scraper.Name).OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
+        return $"{contentType}:{query.Trim().ToUpperInvariant()}:{scraperKey}";
+    }
+
+    private static string CreateDebridStreamCacheKey(DebridSearchResult result)
+    {
+        return $"{result.ContentType}:{result.ScraperName}:{result.Id}";
+    }
+
     private async Task RunDebridSearchAsync()
     {
         if (!IsDebridSearchActive())
@@ -3857,11 +3870,20 @@ public sealed class MainForm : Form
             return;
         }
 
+        var contentType = isMovieSearch ? "movie" : "series";
+        var cacheKey = CreateDebridSearchCacheKey(query, contentType, scrapers);
+        if (_debridSearchCache.TryGetValue(cacheKey, out var cachedResults))
+        {
+            BindObjectList(targetList, cachedResults.Cast<object>().ToArray());
+            return;
+        }
+
         BindObjectList(targetList, new object[] { $"Søger efter '{query}' via {string.Join(", ", scrapers.Select(x => x.Name))}..." });
         _debridSearchButton.Enabled = false;
         try
         {
-            var results = await SearchDebridScrapersAsync(query, isMovieSearch ? "movie" : "series", scrapers, _appShutdownCancellation.Token);
+            var results = await SearchDebridScrapersAsync(query, contentType, scrapers, _appShutdownCancellation.Token);
+            _debridSearchCache[cacheKey] = results;
             if (results.Count == 0)
             {
                 BindObjectList(targetList, new object[] { "Ingen Debrid-resultater fundet fra de valgte scrapers." });
@@ -3940,8 +3962,12 @@ public sealed class MainForm : Form
         return results
             .GroupBy(result => $"{result.ContentType}:{result.Id}:{result.ScraperName}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
-            .OrderBy(result => result.Title, StringComparer.CurrentCultureIgnoreCase)
-            .Take(100)
+            .GroupBy(result => result.ScraperName, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(group => group
+                .OrderBy(result => result.Title, StringComparer.CurrentCultureIgnoreCase)
+                .Take(50))
+            .OrderBy(result => result.ScraperName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(result => result.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
 
@@ -3949,7 +3975,15 @@ public sealed class MainForm : Form
     {
         try
         {
-            var streamUrl = await ResolveDebridStreamUrlAsync(result, _appShutdownCancellation.Token);
+            var streamCacheKey = CreateDebridStreamCacheKey(result);
+            if (!_debridStreamCache.TryGetValue(streamCacheKey, out var streamUrl))
+            {
+                streamUrl = await ResolveDebridStreamUrlAsync(result, _appShutdownCancellation.Token);
+                if (!string.IsNullOrWhiteSpace(streamUrl))
+                {
+                    _debridStreamCache[streamCacheKey] = streamUrl;
+                }
+            }
             if (string.IsNullOrWhiteSpace(streamUrl))
             {
                 MessageBox.Show("Kunne ikke finde en afspilbar Debrid-stream fra den valgte scraper.", "Debrid", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -10155,11 +10189,12 @@ public sealed class MainForm : Form
         using var dialog = new Form
         {
             Text = "Debrid-service",
-            Width = 560,
-            Height = 520,
+            Width = 720,
+            Height = 560,
+            MinimumSize = new Size(680, 540),
             StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
+            FormBorderStyle = FormBorderStyle.Sizable,
+            MaximizeBox = true,
             MinimizeBox = false
         };
 
@@ -10167,16 +10202,19 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 9,
-            Padding = new Padding(12)
+            RowCount = 7,
+            Padding = new Padding(14),
+            AutoScroll = true
         };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 8; i++)
-        {
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, i == 3 || i == 6 ? 76 : 38));
-        }
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
 
         var enabled = new CheckBox { Text = "Aktivér Debrid-service", Checked = _debridServiceEnabled, AutoSize = true, Dock = DockStyle.Fill };
         grid.Controls.Add(enabled, 0, 0);
@@ -10209,19 +10247,20 @@ public sealed class MainForm : Form
 
         var help = new Label
         {
-            Text = "Når Debrid-service er aktiveret, vises underfanerne Debrid og IP-Stream under Film og Serier. IP-Stream er dine normale Xtream/M3U-lister.",
+            Text = "Når Debrid-service er aktiveret, vises underfanerne Debrid og IP-Stream under Film og Serier. IP-Stream er dine normale Xtream/M3U-lister. Vælg mindst én scraper og indtast en Real-Debrid- eller TorBox-nøgle for at søge.",
             Dock = DockStyle.Fill,
-            AutoSize = false
+            AutoSize = false,
+            TextAlign = ContentAlignment.TopLeft
         };
         grid.Controls.Add(help, 0, 5);
         grid.SetColumnSpan(help, 2);
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 42, Padding = new Padding(0, 8, 0, 0) };
-        var save = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
-        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 10, 0, 0) };
+        var save = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 96, Height = 30 };
+        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 96, Height = 30 };
         buttons.Controls.Add(save);
         buttons.Controls.Add(cancel);
-        grid.Controls.Add(buttons, 0, 8);
+        grid.Controls.Add(buttons, 0, 6);
         grid.SetColumnSpan(buttons, 2);
 
         dialog.AcceptButton = save;
@@ -10242,6 +10281,8 @@ public sealed class MainForm : Form
         _debridScraperMediaFusion = mediaFusion.Checked;
         _debridSubtitleOpenSubtitles = openSubtitles.Checked;
         _debridSubtitleSubDl = subDl.Checked;
+        _debridSearchCache.Clear();
+        _debridStreamCache.Clear();
         if (!_debridServiceEnabled)
         {
             _activeMoviesSourceTab = "IP-Stream";
