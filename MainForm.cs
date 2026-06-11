@@ -3425,7 +3425,7 @@ public sealed class MainForm : Form
         }
 
         _epgRefreshInProgress = true;
-        var progress = new Progress<int>(percent =>
+        IProgress<int> progress = new Progress<int>(percent =>
         {
             var safePercent = Math.Max(0, Math.Min(100, percent));
             SetStatusLabelPlainText($"TV-Guide opdateres {safePercent}%");
@@ -6916,6 +6916,7 @@ public sealed class MainForm : Form
     private static bool IsScopedKeyForAnySource(string key, IReadOnlySet<string> sourceKeys)
     {
         return TrySplitScopedEpgKey(key, out var sourceKey, out _)
+            && sourceKey is not null
             && sourceKeys.Contains(sourceKey);
     }
 
@@ -13083,7 +13084,7 @@ public sealed class MainForm : Form
         }
 
         public event EventHandler? ValueChanged;
-        public new event EventHandler? Scroll;
+        public event EventHandler? Scroll;
 
         public int Minimum
         {
@@ -13750,7 +13751,7 @@ public sealed class MainForm : Form
                 var isHighlighted = e.Item.Selected || (e.Item is ToolStripMenuItem menuItem && menuItem.Pressed);
                 var backgroundColor = isHighlighted
                     ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
-                    : e.ToolStrip.BackColor;
+                    : e.ToolStrip?.BackColor ?? SystemColors.Control;
 
                 using var brush = new SolidBrush(backgroundColor);
                 e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
