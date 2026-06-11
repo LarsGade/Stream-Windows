@@ -6068,45 +6068,24 @@ public sealed class MainForm : Form
                 : "Dobbeltklik på en kanal for at afspille.";
         }
 
-        async Task LoadTvGuideForSportsSearchAsync()
+        void UpdateSportsSearchAvailability()
         {
-            if (epgLoading || epgReady)
+            epgLoading = _epgRefreshInProgress || !_epgLoadedFromUrl;
+            var canSearch = RebuildSportsSearchIndex();
+            searchBox.Enabled = canSearch;
+            dkUkOnlyCheckBox.Enabled = canSearch;
+            todayOnlyCheckBox.Enabled = canSearch;
+            eventsList.Enabled = canSearch;
+            channelsList.Enabled = canSearch;
+            if (canSearch)
             {
+                RefreshEventMatches();
                 return;
             }
 
-            epgLoading = true;
-            hintLabel.Text = "Venter på TV-Guide";
-            try
-            {
-                if (!_epgLoadedFromUrl)
-                {
-                    await EnsureEpgLoadedAsync();
-                }
-
-                if (dialog.IsDisposed)
-                {
-                    return;
-                }
-
-                RebuildSportsSearchIndex();
-                RefreshEventMatches();
-            }
-            catch (Exception ex)
-            {
-                if (!dialog.IsDisposed)
-                {
-                    hintLabel.Text = $"TV-Guide kunne ikke indlæses: {ex.Message}";
-                }
-            }
-            finally
-            {
-                epgLoading = false;
-                if (!dialog.IsDisposed && !epgReady)
-                {
-                    RefreshEventMatches();
-                }
-            }
+            eventsList.Items.Clear();
+            channelsList.Items.Clear();
+            hintLabel.Text = "TV-Guide opdateres. Du kan bruge vinduet og søgningen, når TV-Guide er færdigindlæst.";
         }
 
         searchBox.TextChanged += (_, _) => RefreshEventMatches();
@@ -6131,10 +6110,31 @@ public sealed class MainForm : Form
             }
         };
 
-        hintLabel.Text = "Venter på TV-Guide";
-        dialog.Shown += (_, _) => _ = LoadTvGuideForSportsSearchAsync();
+        using var tvGuideWaitTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        tvGuideWaitTimer.Tick += (_, _) =>
+        {
+            if (dialog.IsDisposed)
+            {
+                tvGuideWaitTimer.Stop();
+                return;
+            }
+
+            UpdateSportsSearchAvailability();
+            if (epgReady)
+            {
+                tvGuideWaitTimer.Stop();
+            }
+        };
+        dialog.FormClosed += (_, _) => tvGuideWaitTimer.Stop();
+
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
+        UpdateSportsSearchAvailability();
+        if (!epgReady)
+        {
+            tvGuideWaitTimer.Start();
+        }
+
         dialog.ShowDialog(this);
         return Task.CompletedTask;
     }
