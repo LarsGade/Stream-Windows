@@ -90,7 +90,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
-    private readonly ToolStripMenuItem _tvGuideSearchButton = new("Søg i TV-Guide");
     private readonly ToolStripMenuItem _debridServiceButton = new("Debrid-service");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
@@ -112,6 +111,7 @@ public sealed class MainForm : Form
     private readonly Label _searchLabel = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
+    private readonly Button _debridSearchButton = new();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
     private readonly FlowLayoutPanel _activeRecordingsStatusPanel = new();
@@ -572,11 +572,13 @@ public sealed class MainForm : Form
         const int menuColumnWidth = 42;
         const int searchLabelColumnWidth = 54;
         const int clearButtonColumnWidth = 70;
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
+        const int debridSearchButtonColumnWidth = 70;
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, menuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, searchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth - debridSearchButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, clearButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, debridSearchButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _menu.Anchor = AnchorStyles.Left | AnchorStyles.Top;
@@ -614,7 +616,10 @@ public sealed class MainForm : Form
         _frontSearchBox.TextChanged += (_, _) =>
         {
             _searchDebounceTimer.Stop();
-            _searchDebounceTimer.Start();
+            if (!IsDebridSearchActive())
+            {
+                _searchDebounceTimer.Start();
+            }
         };
         panel.Controls.Add(_frontSearchBox, 2, 0);
 
@@ -628,6 +633,18 @@ public sealed class MainForm : Form
         _clearSearchButton.Margin = new Padding(8, 16, 0, 2);
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 3, 0);
+
+        _debridSearchButton.Text = "Søg";
+        _debridSearchButton.AutoSize = false;
+        _debridSearchButton.Dock = DockStyle.None;
+        _debridSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _debridSearchButton.Height = _frontSearchBox.MinimumSize.Height;
+        _debridSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+        _debridSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+        _debridSearchButton.Margin = new Padding(8, 16, 0, 2);
+        _debridSearchButton.Visible = false;
+        _debridSearchButton.Click += async (_, _) => await RunDebridSearchAsync();
+        panel.Controls.Add(_debridSearchButton, 4, 0);
 
         ConfigureActiveRecordingsStatusPanel();
 
@@ -672,7 +689,7 @@ public sealed class MainForm : Form
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
         _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
-        panel.Controls.Add(_appLogoHost, 4, 0);
+        panel.Controls.Add(_appLogoHost, 5, 0);
         PositionAppLogo();
         return panel;
     }
@@ -796,6 +813,20 @@ public sealed class MainForm : Form
         }
 
         ApplySearchFilter();
+    }
+
+    private bool IsDebridSearchActive()
+    {
+        return _debridServiceEnabled
+            && ((_tabs.SelectedTab?.Text == "Film" && _activeMoviesSourceTab == "Debrid")
+                || (_tabs.SelectedTab?.Text == "Serier" && _activeSeriesSourceTab == "Debrid"));
+    }
+
+    private void UpdateDebridSearchUi()
+    {
+        var debridSearchActive = IsDebridSearchActive();
+        _debridSearchButton.Visible = debridSearchActive;
+        _searchLabel.Text = debridSearchActive ? "Debrid:" : "Søg:";
     }
 
     protected override async void OnShown(EventArgs e)
@@ -1243,8 +1274,6 @@ public sealed class MainForm : Form
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
-        _tvGuideSearchButton.Click += async (_, _) => await ShowTvGuideSearchDialogAsync();
-        _settingsMenu.DropDownItems.Add(_tvGuideSearchButton);
         _debridServiceButton.Click += (_, _) => ShowDebridServiceDialog();
         _settingsMenu.DropDownItems.Add(_debridServiceButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -2346,7 +2375,7 @@ public sealed class MainForm : Form
             _activeMoviesSourceTab = tabName;
             if (tabName == "Debrid")
             {
-                BindObjectList(_moviesList, new object[] { "Søg via Debrid-service i søgefeltet for at finde film." });
+                BindObjectList(_moviesList, new object[] { "Skriv en søgning og tryk Søg for at finde film via Debrid-service." });
             }
             else
             {
@@ -2358,7 +2387,7 @@ public sealed class MainForm : Form
             _activeSeriesSourceTab = tabName;
             if (tabName == "Debrid")
             {
-                BindObjectList(_seriesList, new object[] { "Søg via Debrid-service i søgefeltet for at finde serier." });
+                BindObjectList(_seriesList, new object[] { "Skriv en søgning og tryk Søg for at finde serier via Debrid-service." });
                 _seriesBackButton.Visible = false;
             }
             else
@@ -2368,6 +2397,7 @@ public sealed class MainForm : Form
         }
 
         UpdateDebridSourceTabVisibility();
+        UpdateDebridSearchUi();
     }
 
     private void UpdateDebridSourceTabVisibility()
@@ -2388,6 +2418,7 @@ public sealed class MainForm : Form
         StyleTabButton(_moviesIpStreamTabButton, _activeMoviesSourceTab == "IP-Stream");
         StyleTabButton(_seriesDebridTabButton, _activeSeriesSourceTab == "Debrid");
         StyleTabButton(_seriesIpStreamTabButton, _activeSeriesSourceTab == "IP-Stream");
+        UpdateDebridSearchUi();
     }
 
     private static Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
@@ -3556,6 +3587,7 @@ public sealed class MainForm : Form
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
         UpdateDebridSourceTabVisibility();
+        UpdateDebridSearchUi();
     }
 
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
@@ -3728,6 +3760,7 @@ public sealed class MainForm : Form
     {
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
         var selectedTab = _tabs.SelectedTab?.Text;
+        UpdateDebridSearchUi();
 
         if (selectedTab == "Kanaler")
         {
@@ -3793,11 +3826,185 @@ public sealed class MainForm : Form
     }
 
 
+
+    private async Task RunDebridSearchAsync()
+    {
+        if (!IsDebridSearchActive())
+        {
+            ApplySearchFilter();
+            return;
+        }
+
+        var isMovieSearch = _tabs.SelectedTab?.Text == "Film";
+        var targetList = isMovieSearch ? _moviesList : _seriesList;
+        var query = (_frontSearchBox.Text ?? string.Empty).Trim();
+        if (query.Length < 2)
+        {
+            BindObjectList(targetList, new object[] { "Skriv mindst 2 tegn og tryk Søg." });
+            return;
+        }
+
+        var scrapers = GetSelectedDebridScrapers().ToList();
+        if (scrapers.Count == 0)
+        {
+            BindObjectList(targetList, new object[] { "Vælg mindst én scraper under Indstillinger > Debrid-service." });
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_realDebridApiKey) && string.IsNullOrWhiteSpace(_torBoxApiKey))
+        {
+            BindObjectList(targetList, new object[] { "Indsæt en Real-Debrid eller TorBox API-nøgle under Indstillinger > Debrid-service." });
+            return;
+        }
+
+        BindObjectList(targetList, new object[] { $"Søger efter '{query}' via {string.Join(", ", scrapers.Select(x => x.Name))}..." });
+        _debridSearchButton.Enabled = false;
+        try
+        {
+            var results = await SearchDebridScrapersAsync(query, isMovieSearch ? "movie" : "series", scrapers, _appShutdownCancellation.Token);
+            if (results.Count == 0)
+            {
+                BindObjectList(targetList, new object[] { "Ingen Debrid-resultater fundet fra de valgte scrapers." });
+                return;
+            }
+
+            BindObjectList(targetList, results.Cast<object>().ToArray());
+        }
+        catch (Exception ex)
+        {
+            BindObjectList(targetList, new object[] { $"Debrid-søgning fejlede: {ex.Message}" });
+        }
+        finally
+        {
+            _debridSearchButton.Enabled = true;
+        }
+    }
+
+    private IEnumerable<DebridScraperEndpoint> GetSelectedDebridScrapers()
+    {
+        if (_debridScraperTorrentio)
+        {
+            yield return new DebridScraperEndpoint("Torrentio", "https://torrentio.strem.fun");
+        }
+        if (_debridScraperComet)
+        {
+            yield return new DebridScraperEndpoint("Comet", "https://comet.elfhosted.com");
+        }
+        if (_debridScraperMediaFusion)
+        {
+            yield return new DebridScraperEndpoint("MediaFusion", "https://mediafusion.elfhosted.com");
+        }
+    }
+
+    private static async Task<List<DebridSearchResult>> SearchDebridScrapersAsync(string query, string contentType, IReadOnlyList<DebridScraperEndpoint> scrapers, CancellationToken cancellationToken)
+    {
+        var results = new List<DebridSearchResult>();
+        foreach (var scraper in scrapers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var url = $"{scraper.BaseUrl.TrimEnd('/')}/catalog/{contentType}/top/search={Uri.EscapeDataString(query)}.json";
+                using var response = await SharedHttpClient.GetAsync(url, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
+                using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+                if (!doc.RootElement.TryGetProperty("metas", out var metas) || metas.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var meta in metas.EnumerateArray())
+                {
+                    var id = GetJsonString(meta, "id");
+                    var name = GetJsonString(meta, "name");
+                    if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
+                    {
+                        continue;
+                    }
+
+                    var year = GetJsonString(meta, "year");
+                    results.Add(new DebridSearchResult(name!, id!, contentType, scraper.Name, scraper.BaseUrl, year));
+                }
+            }
+            catch
+            {
+                // Fortsæt med de øvrige valgte scrapers.
+            }
+        }
+
+        return results
+            .GroupBy(result => $"{result.ContentType}:{result.Id}:{result.ScraperName}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .OrderBy(result => result.Title, StringComparer.CurrentCultureIgnoreCase)
+            .Take(100)
+            .ToList();
+    }
+
+    private async Task PlayDebridSearchResultAsync(DebridSearchResult result)
+    {
+        try
+        {
+            var streamUrl = await ResolveDebridStreamUrlAsync(result, _appShutdownCancellation.Token);
+            if (string.IsNullOrWhiteSpace(streamUrl))
+            {
+                MessageBox.Show("Kunne ikke finde en afspilbar Debrid-stream fra den valgte scraper.", "Debrid", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var playable = new PlaylistItem(result.Title, streamUrl, result.ContentType == "movie" ? PlaylistItemType.Movie : PlaylistItemType.Series, SourceKey: $"Debrid:{result.ScraperName}");
+            await PlaySelectionAsync(playable);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Debrid-afspilning fejlede.\n\n{ex.Message}", "Debrid", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static async Task<string?> ResolveDebridStreamUrlAsync(DebridSearchResult result, CancellationToken cancellationToken)
+    {
+        var url = $"{result.ScraperBaseUrl.TrimEnd('/')}/stream/{result.ContentType}/{Uri.EscapeDataString(result.Id)}.json";
+        using var response = await SharedHttpClient.GetAsync(url, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        if (!doc.RootElement.TryGetProperty("streams", out var streams) || streams.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var item in streams.EnumerateArray())
+        {
+            var streamUrl = GetJsonString(item, "url");
+            if (!string.IsNullOrWhiteSpace(streamUrl))
+            {
+                return streamUrl;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? GetJsonString(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
     private void ShowDebridSearchPlaceholder(ListBox list, string term, string contentType)
     {
         var message = string.IsNullOrWhiteSpace(term)
-            ? $"Skriv en søgning for at finde {contentType} via Debrid-service."
-            : $"Debrid-søgning efter '{term}' er klar. Tilslut scrapers/API for at afspille via Debrid-service.";
+            ? $"Skriv en søgning og tryk Søg for at finde {contentType} via Debrid-service."
+            : $"Tryk Søg for at hente '{term}' fra de valgte Debrid-scrapers.";
         BindObjectList(list, new object[] { message });
     }
 
@@ -4281,6 +4488,16 @@ public sealed class MainForm : Form
 
     private async Task PlaySelectedAsync()
     {
+        if (IsDebridSearchActive())
+        {
+            var selectedDebridResult = (_tabs.SelectedTab?.Text == "Film" ? _moviesList.SelectedItem : _seriesList.SelectedItem) as DebridSearchResult;
+            if (selectedDebridResult is not null)
+            {
+                await PlayDebridSearchResultAsync(selectedDebridResult);
+                return;
+            }
+        }
+
         var selected = GetSelectedItem();
         if (selected is null)
         {
@@ -5916,242 +6133,6 @@ public sealed class MainForm : Form
             }
         }
         return builder.ToString();
-    }
-
-    private Task ShowTvGuideSearchDialogAsync()
-    {
-        using var dialog = new Form
-        {
-            Text = "Søg i TV-Guide",
-            Width = 920,
-            Height = 560,
-            StartPosition = FormStartPosition.CenterParent,
-            MinimizeBox = false,
-            MaximizeBox = true
-        };
-
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, Padding = new Padding(10) };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 70));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
-
-        var searchRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
-        var searchLabel = new Label { Text = "Søg:", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
-        var searchBox = new TextBox { Width = 460 };
-        var searchButton = new Button { Text = "Søg", AutoSize = true, Height = 30, Margin = new Padding(8, 2, 0, 0) };
-        var playChannelButton = new Button { Text = "Afspil valgt kanal", AutoSize = true, Height = 30, Enabled = false, Margin = new Padding(8, 2, 0, 0) };
-        var hintLabel = new Label { Dock = DockStyle.Fill, Height = 32, TextAlign = ContentAlignment.MiddleLeft };
-        var eventsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
-        var channelsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
-
-        searchRow.Controls.Add(searchLabel);
-        searchRow.Controls.Add(searchBox);
-        searchRow.Controls.Add(searchButton);
-        searchRow.Controls.Add(playChannelButton);
-        root.Controls.Add(searchRow, 0, 0);
-        root.Controls.Add(hintLabel, 0, 1);
-        root.Controls.Add(eventsList, 0, 2);
-        root.Controls.Add(channelsList, 0, 3);
-        dialog.Controls.Add(root);
-
-        bool HasConfiguredTvGuideLinks()
-        {
-            return GetPlaylistProfiles().Any(profile => GetEpgUrlsForProfile(profile).Count > 0);
-        }
-
-        bool CanSearchTvGuides()
-        {
-            if (_epgRefreshInProgress)
-            {
-                hintLabel.Text = "TV-Guide indlæses. Du kan søge, når indlæsningen er færdig.";
-                return false;
-            }
-
-            if (!HasConfiguredTvGuideLinks())
-            {
-                hintLabel.Text = "Der er ikke indsat nogen TV-Guide-links.";
-                return false;
-            }
-
-            if (_epgEntriesByChannel.Count == 0)
-            {
-                hintLabel.Text = "TV-Guide er ikke indlæst endnu. Opdatér TV-Guide først.";
-                return false;
-            }
-
-            return true;
-        }
-
-        Dictionary<string, PlaylistItem> BuildChannelMap()
-        {
-            return _allChannels
-                .Where(channel => !string.IsNullOrWhiteSpace(channel.EpgChannelId))
-                .Select(channel => new { Key = ResolveKnownEpgChannelId(channel.EpgChannelId!, channel.SourceKey), Channel = channel })
-                .Where(x => !string.IsNullOrWhiteSpace(x.Key))
-                .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(group => group.Key, group => group.First().Channel, StringComparer.OrdinalIgnoreCase);
-        }
-
-        List<TvGuideProgramSearchResult> SearchLoadedTvGuides(string query)
-        {
-            var normalizedQuery = NormalizeEpgLookupKey(query);
-            var startDate = GetCurrentEpgTime().Date;
-            var endDateExclusive = startDate.AddDays(2);
-            var channelByEpgId = BuildChannelMap();
-            var results = new List<TvGuideProgramSearchResult>();
-            foreach (var pair in _epgEntriesByChannel.ToList())
-            {
-                if (!channelByEpgId.TryGetValue(pair.Key, out var channel))
-                {
-                    continue;
-                }
-
-                foreach (var entry in pair.Value.ToList())
-                {
-                    var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
-                    if (adjustedStart < startDate || adjustedStart >= endDateExclusive)
-                    {
-                        continue;
-                    }
-
-                    var searchable = NormalizeEpgLookupKey($"{entry.Title} {channel.Name}");
-                    if (!searchable.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    results.Add(new TvGuideProgramSearchResult(channel, entry, adjustedStart, GetEpgDisplayTime(entry.EndUtc)));
-                }
-            }
-
-            return results
-                .OrderBy(result => result.AdjustedStart)
-                .ThenBy(result => result.Channel.Name)
-                .Take(500)
-                .ToList();
-        }
-
-        void ShowChannelForSelection(TvGuideProgramSearchResult? selected)
-        {
-            channelsList.Items.Clear();
-            playChannelButton.Enabled = selected is not null;
-            if (selected is not null)
-            {
-                channelsList.Items.Add(selected.Channel);
-                channelsList.SelectedIndex = 0;
-            }
-        }
-
-        void RunTvGuideSearch()
-        {
-            eventsList.Items.Clear();
-            channelsList.Items.Clear();
-            playChannelButton.Enabled = false;
-            if (!CanSearchTvGuides())
-            {
-                searchBox.Enabled = false;
-                searchButton.Enabled = false;
-                return;
-            }
-
-            searchBox.Enabled = true;
-            searchButton.Enabled = true;
-            var query = searchBox.Text.Trim();
-            if (query.Length < 2)
-            {
-                hintLabel.Text = "Skriv mindst 2 tegn for at søge i TV-Guiden for i dag og i morgen.";
-                return;
-            }
-
-            var results = SearchLoadedTvGuides(query);
-            foreach (var result in results)
-            {
-                eventsList.Items.Add(result);
-            }
-
-            hintLabel.Text = results.Count == 0
-                ? "Ingen programmer fundet i TV-Guiden for i dag eller i morgen."
-                : $"{results.Count} programmer fundet i TV-Guiden for i dag og i morgen.";
-            if (eventsList.Items.Count > 0)
-            {
-                eventsList.SelectedIndex = 0;
-            }
-        }
-
-        async Task PlaySelectedTvGuideChannelAsync()
-        {
-            var selected = eventsList.SelectedItem as TvGuideProgramSearchResult;
-            if (selected is null && channelsList.SelectedItem is PlaylistItem channel)
-            {
-                selected = eventsList.Items.OfType<TvGuideProgramSearchResult>().FirstOrDefault(result => IsSamePlaylistItem(result.Channel, channel));
-            }
-
-            if (selected is null)
-            {
-                return;
-            }
-
-            await PlayItemAsync(selected.Channel);
-            dialog.Close();
-        }
-
-        searchButton.Click += (_, _) => RunTvGuideSearch();
-        searchBox.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                RunTvGuideSearch();
-            }
-        };
-        eventsList.SelectedIndexChanged += (_, _) => ShowChannelForSelection(eventsList.SelectedItem as TvGuideProgramSearchResult);
-        eventsList.DoubleClick += async (_, _) => await PlaySelectedTvGuideChannelAsync();
-        channelsList.SelectedIndexChanged += (_, _) => playChannelButton.Enabled = channelsList.SelectedItem is PlaylistItem;
-        channelsList.DoubleClick += async (_, _) => await PlaySelectedTvGuideChannelAsync();
-        playChannelButton.Click += async (_, _) => await PlaySelectedTvGuideChannelAsync();
-        dialog.Shown += (_, _) =>
-        {
-            dialog.Activate();
-            dialog.BringToFront();
-            searchBox.Focus();
-        };
-
-        using var tvGuideStateTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-        tvGuideStateTimer.Tick += (_, _) =>
-        {
-            if (dialog.IsDisposed)
-            {
-                tvGuideStateTimer.Stop();
-                return;
-            }
-
-            if (_epgRefreshInProgress)
-            {
-                hintLabel.Text = "TV-Guide indlæses. Du kan søge, når indlæsningen er færdig.";
-                return;
-            }
-
-            if (!searchBox.Enabled && HasConfiguredTvGuideLinks() && _epgEntriesByChannel.Count > 0)
-            {
-                searchBox.Enabled = true;
-                searchButton.Enabled = true;
-                hintLabel.Text = "Skriv mindst 2 tegn for at søge i TV-Guiden for i dag og i morgen.";
-                tvGuideStateTimer.Stop();
-            }
-        };
-        dialog.FormClosed += (_, _) => tvGuideStateTimer.Stop();
-
-        CenterButtonTextRecursive(dialog);
-        ApplyDialogTheme(dialog);
-        RunTvGuideSearch();
-        if (!searchBox.Enabled && HasConfiguredTvGuideLinks())
-        {
-            tvGuideStateTimer.Start();
-        }
-
-        dialog.ShowDialog(this);
-        return Task.CompletedTask;
     }
 
     private void RenameSelectedFavorite()
@@ -13486,16 +13467,21 @@ public sealed class MainForm : Form
         public override string ToString() => $"{FormatEpgDate(AdjustedStartUtc)} {AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
-    private sealed class TvGuideProgramSearchResult(PlaylistItem channel, EpgEntry entry, DateTime adjustedStart, DateTime adjustedEnd)
+    private sealed record DebridScraperEndpoint(string Name, string BaseUrl);
+
+    private sealed class DebridSearchResult(string title, string id, string contentType, string scraperName, string scraperBaseUrl, string? year)
     {
-        public PlaylistItem Channel { get; } = channel;
-        public EpgEntry Entry { get; } = entry;
-        public DateTime AdjustedStart { get; } = adjustedStart;
-        public DateTime AdjustedEnd { get; } = adjustedEnd;
+        public string Title { get; } = title;
+        public string Id { get; } = id;
+        public string ContentType { get; } = contentType;
+        public string ScraperName { get; } = scraperName;
+        public string ScraperBaseUrl { get; } = scraperBaseUrl;
+        public string? Year { get; } = year;
 
         public override string ToString()
         {
-            return $"{FormatEpgDate(AdjustedStart)} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm} | {Channel.Name} | {Entry.Title}";
+            var yearText = string.IsNullOrWhiteSpace(Year) ? string.Empty : $" ({Year})";
+            return $"{Title}{yearText} | {ScraperName}";
         }
     }
 
