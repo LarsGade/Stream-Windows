@@ -11,11 +11,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -5922,7 +5920,6 @@ public sealed class MainForm : Form
 
     private Task ShowSportsEventSearchDialogAsync()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
         using var dialog = new Form
         {
             Text = "Søg sportsbegivenhed",
@@ -5936,162 +5933,183 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, Padding = new Padding(10) };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 65));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 35));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 70));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
 
         var searchRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
         var searchLabel = new Label { Text = "Søg:", AutoSize = true, Margin = new Padding(0, 8, 8, 0) };
-        var searchBox = new TextBox { Width = 420 };
-        var searchButton = new Button { Text = "Søg på nettet", AutoSize = true, Height = 30, Margin = new Padding(8, 2, 0, 0) };
-        var openSourceButton = new Button { Text = "Åbn kilde", AutoSize = true, Height = 30, Enabled = false, Margin = new Padding(8, 2, 0, 0) };
+        var searchBox = new TextBox { Width = 460 };
+        var searchButton = new Button { Text = "Søg", AutoSize = true, Height = 30, Margin = new Padding(8, 2, 0, 0) };
         var playChannelButton = new Button { Text = "Afspil valgt kanal", AutoSize = true, Height = 30, Enabled = false, Margin = new Padding(8, 2, 0, 0) };
         var hintLabel = new Label { Dock = DockStyle.Fill, Height = 32, TextAlign = ContentAlignment.MiddleLeft };
-        var resultsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var eventsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
         var channelsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
 
         searchRow.Controls.Add(searchLabel);
         searchRow.Controls.Add(searchBox);
         searchRow.Controls.Add(searchButton);
-        searchRow.Controls.Add(openSourceButton);
         searchRow.Controls.Add(playChannelButton);
         root.Controls.Add(searchRow, 0, 0);
         root.Controls.Add(hintLabel, 0, 1);
-        root.Controls.Add(resultsList, 0, 2);
+        root.Controls.Add(eventsList, 0, 2);
         root.Controls.Add(channelsList, 0, 3);
         dialog.Controls.Add(root);
 
-        void SetSearchingState(bool searching)
+        bool HasConfiguredTvGuideLinks()
         {
-            searchButton.Enabled = !searching;
-            searchBox.Enabled = !searching;
-            openSourceButton.Enabled = !searching && resultsList.SelectedItem is SportsWebSearchResult;
-            playChannelButton.Enabled = !searching && channelsList.SelectedItem is PlaylistItem;
+            return GetPlaylistProfiles().Any(profile => GetEpgUrlsForProfile(profile).Count > 0);
         }
 
-        void PopulateChannelsForResult(SportsWebSearchResult? result)
+        bool CanSearchTvGuides()
+        {
+            if (_epgRefreshInProgress)
+            {
+                hintLabel.Text = "TV-Guide indlæses. Du kan søge, når indlæsningen er færdig.";
+                return false;
+            }
+
+            if (!HasConfiguredTvGuideLinks())
+            {
+                hintLabel.Text = "Der er ikke indsat nogen TV-Guide-links.";
+                return false;
+            }
+
+            if (_epgEntriesByChannel.Count == 0)
+            {
+                hintLabel.Text = "TV-Guide er ikke indlæst endnu. Opdatér TV-Guide først.";
+                return false;
+            }
+
+            return true;
+        }
+
+        Dictionary<string, PlaylistItem> BuildChannelMap()
+        {
+            return _allChannels
+                .Where(channel => !string.IsNullOrWhiteSpace(channel.EpgChannelId))
+                .Select(channel => new { Key = ResolveKnownEpgChannelId(channel.EpgChannelId!, channel.SourceKey), Channel = channel })
+                .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+                .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First().Channel, StringComparer.OrdinalIgnoreCase);
+        }
+
+        List<SportsGuideSearchResult> SearchLoadedTvGuides(string query)
+        {
+            var normalizedQuery = NormalizeEpgLookupKey(query);
+            var startDate = GetCurrentEpgTime().Date;
+            var endDateExclusive = startDate.AddDays(2);
+            var channelByEpgId = BuildChannelMap();
+            var results = new List<SportsGuideSearchResult>();
+            foreach (var pair in _epgEntriesByChannel.ToList())
+            {
+                if (!channelByEpgId.TryGetValue(pair.Key, out var channel))
+                {
+                    continue;
+                }
+
+                foreach (var entry in pair.Value.ToList())
+                {
+                    var adjustedStart = GetEpgDisplayTime(entry.StartUtc);
+                    if (adjustedStart < startDate || adjustedStart >= endDateExclusive)
+                    {
+                        continue;
+                    }
+
+                    var searchable = NormalizeEpgLookupKey($"{entry.Title} {channel.Name}");
+                    if (!searchable.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    results.Add(new SportsGuideSearchResult(channel, entry, adjustedStart, GetEpgDisplayTime(entry.EndUtc)));
+                }
+            }
+
+            return results
+                .OrderBy(result => result.AdjustedStart)
+                .ThenBy(result => result.Channel.Name)
+                .Take(500)
+                .ToList();
+        }
+
+        void ShowChannelForSelection(SportsGuideSearchResult? selected)
         {
             channelsList.Items.Clear();
-            playChannelButton.Enabled = false;
-            if (result is null)
+            playChannelButton.Enabled = selected is not null;
+            if (selected is not null)
             {
+                channelsList.Items.Add(selected.Channel);
+                channelsList.SelectedIndex = 0;
+            }
+        }
+
+        void RunTvGuideSearch()
+        {
+            eventsList.Items.Clear();
+            channelsList.Items.Clear();
+            playChannelButton.Enabled = false;
+            if (!CanSearchTvGuides())
+            {
+                searchBox.Enabled = false;
+                searchButton.Enabled = false;
                 return;
             }
 
-            var channelHints = result.ChannelHints.Count > 0
-                ? result.ChannelHints
-                : ExtractSportsChannelHints(result.Title + " " + result.Snippet).ToList();
-            var playableChannels = _allChannels
-                .Where(channel => channelHints.Any(hint => IsChannelMatchForSportsHint(channel.Name, hint)))
-                .GroupBy(channel => channel.ItemId)
-                .Select(group => group.First())
-                .OrderBy(channel => channel.Name)
-                .Take(100)
-                .ToList();
-
-            foreach (var channel in playableChannels)
-            {
-                channelsList.Items.Add(channel);
-            }
-
-            hintLabel.Text = playableChannels.Count == 0
-                ? $"Mulige kanaler fra nettet: {result.ChannelDisplay}. Ingen matchende kanal fundet i dine playlister."
-                : $"Mulige kanaler fra nettet: {result.ChannelDisplay}. Dobbeltklik på en kanal for at afspille.";
-            playChannelButton.Enabled = channelsList.SelectedItem is PlaylistItem;
-        }
-
-        async Task RunOnlineSportsSearchAsync()
-        {
+            searchBox.Enabled = true;
+            searchButton.Enabled = true;
             var query = searchBox.Text.Trim();
-            resultsList.Items.Clear();
-            channelsList.Items.Clear();
-            playChannelButton.Enabled = false;
-            openSourceButton.Enabled = false;
             if (query.Length < 2)
             {
-                hintLabel.Text = "Skriv et sportshold eller en sportsbegivenhed for at søge på nettet.";
+                hintLabel.Text = "Skriv mindst 2 tegn for at søge i TV-Guiden for i dag og i morgen.";
                 return;
             }
 
-            SetSearchingState(true);
-            hintLabel.Text = "Søger på nettet efter kanal...";
-            try
+            var results = SearchLoadedTvGuides(query);
+            foreach (var result in results)
             {
-                var results = await SearchSportsEventSourcesAsync(query, cancellation.Token);
-                if (dialog.IsDisposed)
-                {
-                    return;
-                }
+                eventsList.Items.Add(result);
+            }
 
-                foreach (var result in results)
-                {
-                    resultsList.Items.Add(result);
-                }
-
-                hintLabel.Text = results.Count == 0
-                    ? "Ingen kanal-forslag fundet på nettet. Prøv et mere præcist hold- eller begivenhedsnavn."
-                    : $"{results.Count} forslag fundet på nettet. Vælg et resultat for at se matchende kanaler.";
-                if (resultsList.Items.Count > 0)
-                {
-                    resultsList.SelectedIndex = 0;
-                }
-            }
-            catch (OperationCanceledException)
+            hintLabel.Text = results.Count == 0
+                ? "Ingen sportsbegivenheder fundet i TV-Guiden for i dag eller i morgen."
+                : $"{results.Count} begivenheder fundet i TV-Guiden for i dag og i morgen.";
+            if (eventsList.Items.Count > 0)
             {
-                hintLabel.Text = "Søgning annulleret.";
-            }
-            catch (Exception ex)
-            {
-                hintLabel.Text = $"Søgning fejlede: {ex.Message}";
-            }
-            finally
-            {
-                if (!dialog.IsDisposed)
-                {
-                    SetSearchingState(false);
-                }
+                eventsList.SelectedIndex = 0;
             }
         }
 
-        searchButton.Click += async (_, _) => await RunOnlineSportsSearchAsync();
-        searchBox.KeyDown += async (_, e) =>
+        async Task PlaySelectedSportsChannelAsync()
+        {
+            var selected = eventsList.SelectedItem as SportsGuideSearchResult;
+            if (selected is null && channelsList.SelectedItem is PlaylistItem channel)
+            {
+                selected = eventsList.Items.OfType<SportsGuideSearchResult>().FirstOrDefault(result => IsSamePlaylistItem(result.Channel, channel));
+            }
+
+            if (selected is null)
+            {
+                return;
+            }
+
+            await PlayItemAsync(selected.Channel);
+            dialog.Close();
+        }
+
+        searchButton.Click += (_, _) => RunTvGuideSearch();
+        searchBox.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
             {
                 e.SuppressKeyPress = true;
-                await RunOnlineSportsSearchAsync();
+                RunTvGuideSearch();
             }
         };
-        resultsList.SelectedIndexChanged += (_, _) =>
-        {
-            var selected = resultsList.SelectedItem as SportsWebSearchResult;
-            openSourceButton.Enabled = selected is not null;
-            PopulateChannelsForResult(selected);
-        };
-        openSourceButton.Click += (_, _) =>
-        {
-            if (resultsList.SelectedItem is SportsWebSearchResult result && !string.IsNullOrWhiteSpace(result.Url))
-            {
-                Process.Start(new ProcessStartInfo(result.Url) { UseShellExecute = true });
-            }
-        };
-        playChannelButton.Click += async (_, _) =>
-        {
-            if (channelsList.SelectedItem is PlaylistItem selectedChannel)
-            {
-                await PlayItemAsync(selectedChannel);
-                dialog.Close();
-            }
-        };
+        eventsList.SelectedIndexChanged += (_, _) => ShowChannelForSelection(eventsList.SelectedItem as SportsGuideSearchResult);
+        eventsList.DoubleClick += async (_, _) => await PlaySelectedSportsChannelAsync();
         channelsList.SelectedIndexChanged += (_, _) => playChannelButton.Enabled = channelsList.SelectedItem is PlaylistItem;
-        channelsList.DoubleClick += async (_, _) =>
-        {
-            if (channelsList.SelectedItem is PlaylistItem selectedChannel)
-            {
-                await PlayItemAsync(selectedChannel);
-                dialog.Close();
-            }
-        };
-        dialog.FormClosed += (_, _) => cancellation.Cancel();
+        channelsList.DoubleClick += async (_, _) => await PlaySelectedSportsChannelAsync();
+        playChannelButton.Click += async (_, _) => await PlaySelectedSportsChannelAsync();
         dialog.Shown += (_, _) =>
         {
             dialog.Activate();
@@ -6099,119 +6117,41 @@ public sealed class MainForm : Form
             searchBox.Focus();
         };
 
-        hintLabel.Text = "Skriv et sportshold eller en sportsbegivenhed for at søge på nettet.";
+        using var tvGuideStateTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        tvGuideStateTimer.Tick += (_, _) =>
+        {
+            if (dialog.IsDisposed)
+            {
+                tvGuideStateTimer.Stop();
+                return;
+            }
+
+            if (_epgRefreshInProgress)
+            {
+                hintLabel.Text = "TV-Guide indlæses. Du kan søge, når indlæsningen er færdig.";
+                return;
+            }
+
+            if (!searchBox.Enabled && HasConfiguredTvGuideLinks() && _epgEntriesByChannel.Count > 0)
+            {
+                searchBox.Enabled = true;
+                searchButton.Enabled = true;
+                hintLabel.Text = "Skriv mindst 2 tegn for at søge i TV-Guiden for i dag og i morgen.";
+                tvGuideStateTimer.Stop();
+            }
+        };
+        dialog.FormClosed += (_, _) => tvGuideStateTimer.Stop();
+
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
+        RunTvGuideSearch();
+        if (!searchBox.Enabled && HasConfiguredTvGuideLinks())
+        {
+            tvGuideStateTimer.Start();
+        }
+
         dialog.ShowDialog(this);
         return Task.CompletedTask;
-    }
-
-    private static async Task<List<SportsWebSearchResult>> SearchSportsEventSourcesAsync(string query, CancellationToken cancellationToken)
-    {
-        var searchQuery = Uri.EscapeDataString($"{query} TV channel broadcaster live stream");
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://duckduckgo.com/html/?q={searchQuery}");
-        request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (GadeStream Sports Search)");
-        using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var html = await response.Content.ReadAsStringAsync(cancellationToken);
-        return ParseSportsSearchResults(html).Take(25).ToList();
-    }
-
-    private static IEnumerable<SportsWebSearchResult> ParseSportsSearchResults(string html)
-    {
-        var resultMatches = Regex.Matches(
-            html,
-            "<a[^>]+class=\\\"result__a[^\\\"]*\\\"[^>]+href=\\\"(?<url>[^\\\"]+)\\\"[^>]*>(?<title>.*?)</a>(?<tail>.*?)(?=<a[^>]+class=\\\"result__a|</body>)",
-            RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        foreach (Match match in resultMatches)
-        {
-            var title = CleanSearchHtml(match.Groups["title"].Value);
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                continue;
-            }
-
-            var snippetMatch = Regex.Match(match.Groups["tail"].Value, "<a[^>]+class=\\\"result__snippet[^\\\"]*\\\"[^>]*>(?<snippet>.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            if (!snippetMatch.Success)
-            {
-                snippetMatch = Regex.Match(match.Groups["tail"].Value, "<div[^>]+class=\\\"result__snippet[^\\\"]*\\\"[^>]*>(?<snippet>.*?)</div>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            }
-
-            var snippet = snippetMatch.Success ? CleanSearchHtml(snippetMatch.Groups["snippet"].Value) : string.Empty;
-            var url = DecodeDuckDuckGoResultUrl(WebUtility.HtmlDecode(match.Groups["url"].Value));
-            var channelHints = ExtractSportsChannelHints($"{title} {snippet}").ToList();
-            yield return new SportsWebSearchResult(title, snippet, url, channelHints);
-        }
-    }
-
-    private static string CleanSearchHtml(string html)
-    {
-        var withoutTags = Regex.Replace(html, "<.*?>", " ", RegexOptions.Singleline);
-        return Regex.Replace(WebUtility.HtmlDecode(withoutTags), "\\s+", " ").Trim();
-    }
-
-    private static string DecodeDuckDuckGoResultUrl(string url)
-    {
-        if (url.StartsWith("//", StringComparison.Ordinal))
-        {
-            url = "https:" + url;
-        }
-        else if (url.StartsWith("/", StringComparison.Ordinal))
-        {
-            url = "https://duckduckgo.com" + url;
-        }
-
-        if (Uri.TryCreate(url, UriKind.Absolute, out var absoluteUri))
-        {
-            var query = absoluteUri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var part in query)
-            {
-                var pieces = part.Split('=', 2);
-                if (pieces.Length == 2 && pieces[0] == "uddg")
-                {
-                    return Uri.UnescapeDataString(pieces[1]);
-                }
-            }
-
-            return url;
-        }
-
-        return url;
-    }
-
-    private static IEnumerable<string> ExtractSportsChannelHints(string text)
-    {
-        var candidates = new[]
-        {
-            "TV 2 Sport X", "TV 2 Sport", "TV 2", "DR1", "DR2", "DRTV", "Viaplay", "TV3 Sport", "TV3+", "TV3 Max", "TV3",
-            "Eurosport 1", "Eurosport 2", "Eurosport", "Discovery+", "Max", "ESPN", "ESPN2", "Fox Sports", "NBC", "CBS", "ABC",
-            "TNT", "TBS", "USA Network", "Sky Sports", "BBC One", "BBC Two", "ITV", "Channel 4", "Premier Sports", "DAZN"
-        };
-        foreach (var candidate in candidates)
-        {
-            if (text.Contains(candidate, StringComparison.OrdinalIgnoreCase))
-            {
-                yield return candidate;
-            }
-        }
-    }
-
-    private static bool IsChannelMatchForSportsHint(string channelName, string hint)
-    {
-        var normalizedChannel = NormalizeEpgLookupKey(channelName);
-        var normalizedHint = NormalizeEpgLookupKey(hint);
-        return normalizedChannel.Length > 0
-            && normalizedHint.Length > 0
-            && (normalizedChannel.Contains(normalizedHint, StringComparison.OrdinalIgnoreCase)
-                || normalizedHint.Contains(normalizedChannel, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool IsDenmarkOrUkCategory(PlaylistItem item)
-    {
-        var categoryName = item.CategoryName?.TrimStart();
-        return !string.IsNullOrWhiteSpace(categoryName)
-            && (categoryName.StartsWith("Denmark", StringComparison.OrdinalIgnoreCase)
-                || categoryName.StartsWith("UK", StringComparison.OrdinalIgnoreCase));
     }
 
     private void RenameSelectedFavorite()
@@ -13546,18 +13486,16 @@ public sealed class MainForm : Form
         public override string ToString() => $"{FormatEpgDate(AdjustedStartUtc)} {AdjustedStartUtc:HH:mm} - {AdjustedEndUtc:HH:mm}  {Entry.Title}";
     }
 
-    private sealed class SportsWebSearchResult(string title, string snippet, string url, IReadOnlyList<string> channelHints)
+    private sealed class SportsGuideSearchResult(PlaylistItem channel, EpgEntry entry, DateTime adjustedStart, DateTime adjustedEnd)
     {
-        public string Title { get; } = title;
-        public string Snippet { get; } = snippet;
-        public string Url { get; } = url;
-        public IReadOnlyList<string> ChannelHints { get; } = channelHints;
-        public string ChannelDisplay => ChannelHints.Count == 0 ? "Ukendt" : string.Join(", ", ChannelHints.Distinct(StringComparer.OrdinalIgnoreCase));
+        public PlaylistItem Channel { get; } = channel;
+        public EpgEntry Entry { get; } = entry;
+        public DateTime AdjustedStart { get; } = adjustedStart;
+        public DateTime AdjustedEnd { get; } = adjustedEnd;
 
         public override string ToString()
         {
-            var snippetText = string.IsNullOrWhiteSpace(Snippet) ? string.Empty : $" — {Snippet}";
-            return $"Mulig kanal: {ChannelDisplay} | {Title}{snippetText}";
+            return $"{FormatEpgDate(AdjustedStart)} kl. {AdjustedStart:HH:mm}-{AdjustedEnd:HH:mm} | {Channel.Name} | {Entry.Title}";
         }
     }
 
