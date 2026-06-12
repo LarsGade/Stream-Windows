@@ -11898,7 +11898,7 @@ public sealed class MainForm : Form
             {
                 foreach (var source in state.TvGuideSources)
                 {
-                    var sourceUrls = source.Urls is { Count: > 0 }
+                    IEnumerable<string> sourceUrls = source.Urls is { Count: > 0 }
                         ? source.Urls
                         : string.IsNullOrWhiteSpace(source.Url) ? Array.Empty<string>() : new[] { source.Url! };
                     var urls = sourceUrls
