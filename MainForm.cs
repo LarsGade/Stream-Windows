@@ -58,7 +58,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
-    private readonly ToolStripMenuItem _apiKeyButton = new("API-nøgle");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
@@ -364,7 +363,6 @@ public sealed class MainForm : Form
     private bool _refreshAllEpgOnStartup = true;
     private bool _showExpiryNotifications = true;
     private string? _startupSplashImagePath;
-    private string _geminiApiKey = string.Empty;
     private bool _startupFlowCompleted;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
@@ -441,7 +439,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "GadeStream";
+        Text = "StreetStream";
         ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
@@ -457,8 +455,11 @@ public sealed class MainForm : Form
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         _stateFilePath = Path.Combine(
             appDataFolder,
-            "GadeStream",
+            "StreetStream",
             "appstate.json");
+        MigrateLegacyStateFile(
+            Path.Combine(appDataFolder, "GadeStream", "appstate.json"),
+            _stateFilePath);
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "GADE Streaming", "appstate.json"),
             _stateFilePath);
@@ -470,7 +471,7 @@ public sealed class MainForm : Form
             _stateFilePath);
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "GadeStream Optagelser");
+            "StreetStream Optagelser");
 
         _stateSaveDebounceTimer.Interval = 750;
         _stateSaveDebounceTimer.Tick += (_, _) =>
@@ -861,7 +862,7 @@ public sealed class MainForm : Form
             var title = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "GadeStream",
+                Text = "StreetStream",
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
                 ForeColor = Color.White,
@@ -1201,8 +1202,6 @@ public sealed class MainForm : Form
         _appearanceMenu.DropDownItems.Add(_appIconButton);
         _appearanceMenu.DropDownItems.Add(_appLogoButton);
         _appearanceMenu.DropDownItems.Add(_startupSplashMenu);
-        _apiKeyButton.Click += (_, _) => ShowApiKeyDialog();
-        _appearanceMenu.DropDownItems.Add(_apiKeyButton);
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
@@ -2718,210 +2717,128 @@ public sealed class MainForm : Form
             dialog.IncludeSeries);
     }
 
-    private void ShowApiKeyDialog()
-    {
-        using var dialog = new Form
-        {
-            Text = "API-nøgle",
-            Width = 560,
-            Height = 210,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterParent
-        };
-
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(12) };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-
-        var keyBox = new TextBox { Text = _geminiApiKey, Dock = DockStyle.Fill, UseSystemPasswordChar = true };
-        grid.Controls.Add(new Label { Text = "Gemini API-nøgle", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        grid.Controls.Add(keyBox, 1, 0);
-        var help = new Label
-        {
-            Text = "Nøglen bruges til Søg sportsbegivenhed. Den gemmes lokalt sammen med appens øvrige indstillinger.",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.TopLeft
-        };
-        grid.Controls.Add(help, 0, 1);
-        grid.SetColumnSpan(help, 2);
-
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
-        var save = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
-        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
-        buttons.Controls.Add(save);
-        buttons.Controls.Add(cancel);
-        grid.Controls.Add(buttons, 1, 2);
-
-        dialog.AcceptButton = save;
-        dialog.CancelButton = cancel;
-        dialog.Controls.Add(grid);
-        CenterButtonTextRecursive(dialog);
-        ApplyDialogTheme(dialog);
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-        {
-            return;
-        }
-
-        _geminiApiKey = keyBox.Text.Trim();
-        SaveState();
-        ShowTemporaryStatus(string.IsNullOrWhiteSpace(_geminiApiKey) ? "Gemini API-nøgle fjernet." : "Gemini API-nøgle gemt.", 5000);
-    }
-
     private void ShowSportsEventSearchDialog()
     {
-        using var dialog = new SportsEventSearchDialog(SearchSportsEventsAsync);
+        using var dialog = new SportsEventSearchDialog(SearchSportsEventsAsync, async channel => await PlayItemAsync(channel));
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
         dialog.ShowDialog(this);
     }
 
-    private async Task<IReadOnlyList<SportsEventResult>> SearchSportsEventsAsync(string sport, DateTime date, string query)
+    private Task<IReadOnlyList<SportsEventResult>> SearchSportsEventsAsync(string query, CancellationToken cancellationToken)
     {
-        var apiKey = string.IsNullOrWhiteSpace(_geminiApiKey)
-            ? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? string.Empty
-            : _geminiApiKey;
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (_epgRefreshInProgress)
         {
-            throw new InvalidOperationException("Gemini API-nøgle mangler. Indsæt den under Indstillinger > API-nøgle.");
+            throw new InvalidOperationException("TV-Guide opdateres. Prøv igen, når opdateringen er færdig.");
         }
 
-        var model = Environment.GetEnvironmentVariable("GEMINI_MODEL");
-        if (string.IsNullOrWhiteSpace(model))
+        if (!GetPlaylistProfiles().Any(profile => GetEpgUrlsForProfile(profile).Count > 0))
         {
-            model = "gemini-2.5-flash";
+            throw new InvalidOperationException("Der er ikke tilføjet nogen TV-Guide-links.");
         }
 
-        var searchText = string.IsNullOrWhiteSpace(query) ? "ingen ekstra søgetekst" : query.Trim();
-        var prompt =
-            "Find sportsbegivenheder der vises på TV eller streaming. Medtag internationale kanaler og ikke kun danske kanaler. " +
-            "Brug aktuelle online oplysninger. Returner KUN en JSON-array uden markdown. " +
-            "Hvert element skal have felterne begivenhed, turnering, kanal og klokkeslaet. " +
-            "Hvis der er flere kanaler, skal kanal-feltet indeholde alle kanaler adskilt med komma. " +
-            $"Sportsgren: {sport}. Dato: {date:yyyy-MM-dd}. Ekstra søgning: {searchText}.";
-
-        var requestBody = new
+        if (_epgEntriesByChannel.Count == 0)
         {
-            contents = new[]
+            throw new InvalidOperationException("TV-Guide er ikke indlæst endnu.");
+        }
+
+        var searchText = query.Trim();
+        if (searchText.Length < 2)
+        {
+            throw new InvalidOperationException("Skriv mindst 2 tegn for at søge.");
+        }
+
+        var tokens = searchText
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(NormalizeEpgLookupKey)
+            .Where(token => token.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (tokens.Count == 0)
+        {
+            throw new InvalidOperationException("Skriv mindst 2 tegn for at søge.");
+        }
+
+        var channelEntries = new List<(PlaylistItem Channel, List<EpgEntry> Entries)>();
+        foreach (var channel in _allChannels.Where(channel => channel.ItemType == PlaylistItemType.Live))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var channelId = ResolveEpgChannelId(channel);
+            if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries) || entries.Count == 0)
             {
-                new
+                continue;
+            }
+
+            channelEntries.Add((channel, entries.ToList()));
+        }
+
+        return Task.Run<IReadOnlyList<SportsEventResult>>(() =>
+        {
+            var grouped = new Dictionary<string, SportsEventResultBuilder>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (channel, entries) in channelEntries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (var entry in entries)
                 {
-                    parts = new[] { new { text = prompt } }
-                }
-            },
-            tools = new object[] { new { google_search = new { } } }
-        };
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!SportsEventMatches(entry, channel, tokens))
+                    {
+                        continue;
+                    }
 
-        var requestUrl = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
-        using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
-        request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey.Trim());
-        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
-        using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _appShutdownCancellation.Token);
-        var responseJson = await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token);
-        response.EnsureSuccessStatusCode();
+                    var displayStart = ConvertUtcToCopenhagenTime(entry.StartUtc);
+                    var displayTitle = CreateSportsEventDisplayTitle(entry.Title);
+                    var groupKey = NormalizeEpgLookupKey(displayTitle);
+                    if (groupKey.Length == 0)
+                    {
+                        groupKey = NormalizeEpgLookupKey(entry.Title);
+                    }
 
-        var responseText = ExtractGeminiResponseText(responseJson);
-        return ParseSportsEventAiResults(responseText);
-    }
+                    if (!grouped.TryGetValue(groupKey, out var builder))
+                    {
+                        builder = new SportsEventResultBuilder(displayTitle);
+                        grouped[groupKey] = builder;
+                    }
 
-    private static string ExtractGeminiResponseText(string responseJson)
-    {
-        using var document = JsonDocument.Parse(responseJson);
-        if (!document.RootElement.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array)
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder();
-        foreach (var candidate in candidates.EnumerateArray())
-        {
-            if (!candidate.TryGetProperty("content", out var content)
-                || !content.TryGetProperty("parts", out var parts)
-                || parts.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            foreach (var part in parts.EnumerateArray())
-            {
-                if (part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
-                {
-                    builder.AppendLine(text.GetString());
+                    builder.Airings.Add(new SportsEventAiring(channel, displayStart, entry.StartUtc));
                 }
             }
-        }
 
-        return builder.ToString();
+            return grouped.Values
+                .Select(builder => builder.Build())
+                .OrderBy(result => result.FirstStartUtc)
+                .ThenBy(result => result.EventTitle, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }, cancellationToken);
     }
 
-    private static IReadOnlyList<SportsEventResult> ParseSportsEventAiResults(string responseText)
+    private static bool SportsEventMatches(EpgEntry entry, PlaylistItem channel, IReadOnlyList<string> tokens)
     {
-        var json = ExtractJsonArray(responseText);
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return Array.Empty<SportsEventResult>();
-        }
-
-        using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-        {
-            return Array.Empty<SportsEventResult>();
-        }
-
-        var results = new List<SportsEventResult>();
-        foreach (var item in document.RootElement.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var eventName = GetJsonString(item, "begivenhed", "event", "title");
-            var tournament = GetJsonString(item, "turnering", "tournament", "competition");
-            var channel = GetJsonString(item, "kanal", "channel", "tv_channel");
-            var time = GetJsonString(item, "klokkeslaet", "klokkeslæt", "time", "start_time");
-            if (string.IsNullOrWhiteSpace(eventName))
-            {
-                continue;
-            }
-
-            results.Add(new SportsEventResult(
-                eventName,
-                string.IsNullOrWhiteSpace(tournament) ? "Ukendt turnering" : tournament,
-                string.IsNullOrWhiteSpace(channel) ? "Ukendt kanal" : channel,
-                string.IsNullOrWhiteSpace(time) ? "Ukendt tidspunkt" : time));
-        }
-
-        return results;
+        var searchable = NormalizeEpgLookupKey($"{entry.Title} {channel.Name} {channel.OriginalName} {channel.CategoryName}");
+        return tokens.All(searchable.Contains);
     }
 
-    private static string ExtractJsonArray(string text)
+    private static string CreateSportsEventDisplayTitle(string title)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return string.Empty;
-        }
-
-        var start = text.IndexOf('[');
-        var end = text.LastIndexOf(']');
-        return start >= 0 && end > start ? text[start..(end + 1)] : string.Empty;
+        var trimmed = string.IsNullOrWhiteSpace(title) ? "Ukendt begivenhed" : title.Trim();
+        return trimmed.Replace(" - ", ": ", StringComparison.Ordinal);
     }
 
-    private static string GetJsonString(JsonElement element, params string[] names)
+    private static bool IsLikelyDanishChannel(string channelName)
     {
-        foreach (var name in names)
+        var normalized = NormalizeEpgLookupKey(channelName);
+        if (normalized.Length == 0)
         {
-            if (element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
-            {
-                return value.GetString()?.Trim() ?? string.Empty;
-            }
+            return false;
         }
 
-        return string.Empty;
+        string[] danishPrefixes =
+        [
+            "DR", "TV2", "TV3", "TVMIDTVEST", "KTV", "KANAL", "SPORTLIVE", "VIAPLAY", "EUROSPORT", "DISCOVERY", "DK4", "6EREN", "3PLUS", "3PULS", "MAXDK"
+        ];
+        return danishPrefixes.Any(prefix => normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            || normalized.Contains("DANMARK", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith("DK", StringComparison.OrdinalIgnoreCase);
     }
 
     private void AddTvGuideSource()
@@ -9432,7 +9349,7 @@ public sealed class MainForm : Form
 
     private int GetReservedVlcButtonWidth()
     {
-        return Math.Max(GetVlcButtonWidth("Afspil i VLC"), GetVlcButtonWidth("Afspil i GadeStream"));
+        return Math.Max(GetVlcButtonWidth("Afspil i VLC"), GetVlcButtonWidth("Afspil i StreetStream"));
     }
 
     private int GetVlcButtonWidth(string? text)
@@ -9444,7 +9361,7 @@ public sealed class MainForm : Form
     private void UpdateVlcButtonState()
     {
         var isPlayingInVlc = IsVlcPlaybackActive();
-        _vlcButton.Text = isPlayingInVlc ? "Afspil i GadeStream" : "Afspil i VLC";
+        _vlcButton.Text = isPlayingInVlc ? "Afspil i StreetStream" : "Afspil i VLC";
         _vlcButton.AccessibleName = _vlcButton.Text;
         _vlcButton.Enabled = isPlayingInVlc || (_currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url));
         ConfigureVlcButton();
@@ -9590,7 +9507,7 @@ public sealed class MainForm : Form
             catch (Exception ex)
             {
                 RestorePlaybackStatus();
-                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i GadeStream", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i StreetStream", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         finally
@@ -12106,7 +12023,6 @@ public sealed class MainForm : Form
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = state.EpgEnabled;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
-            _geminiApiKey = state.GeminiApiKey ?? string.Empty;
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -12337,7 +12253,7 @@ public sealed class MainForm : Form
     private void ClearAppCacheAndRestart()
     {
         var result = MessageBox.Show(
-            "Vil du rydde appens cache og genstarte GadeStream?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
+            "Vil du rydde appens cache og genstarte StreetStream?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
@@ -12428,7 +12344,6 @@ public sealed class MainForm : Form
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
-                GeminiApiKey = _geminiApiKey,
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
                     Name = source.Name,
@@ -13204,7 +13119,6 @@ public sealed class MainForm : Form
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowCurrentProgramInFavorites { get; set; }
-        public string? GeminiApiKey { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
@@ -13294,33 +13208,40 @@ public sealed class MainForm : Form
         public string? Title { get; set; }
     }
 
-    private sealed record SportsEventResult(string EventName, string Tournament, string Channel, string Time)
+    private sealed record SportsEventAiring(PlaylistItem Channel, DateTime DisplayStart, DateTime StartUtc)
     {
-        public override string ToString()
-        {
-            return string.IsNullOrWhiteSpace(Tournament) || Tournament == "Ukendt turnering"
-                ? EventName
-                : $"{Tournament}: {EventName}";
-        }
+        public string DetailText => $"D. {FormatEpgDate(DisplayStart)} Kl. {DisplayStart:HH.mm}: {Channel.Name}";
+    }
 
-        public string GetChannelDetails()
-        {
-            var channels = SplitChannels(Channel).ToList();
-            if (channels.Count == 0)
-            {
-                channels.Add("Ukendt kanal");
-            }
+    private sealed record SportsEventResult(string EventTitle, IReadOnlyList<SportsEventAiring> Airings)
+    {
+        public DateTime FirstStartUtc => Airings.Count == 0 ? DateTime.MaxValue : Airings.Min(airing => airing.StartUtc);
+        public IReadOnlyList<SportsEventAiring> SortedAirings => Airings
+            .OrderByDescending(airing => IsLikelyDanishChannel(airing.Channel.Name))
+            .ThenBy(airing => airing.DisplayStart)
+            .ThenBy(airing => airing.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
 
-            var time = string.IsNullOrWhiteSpace(Time) ? "ukendt tidspunkt" : Time.Replace(':', '.');
-            return string.Join(Environment.NewLine, channels.Select(channel => $"Kl. {time} på {channel}"));
-        }
+        public override string ToString() => EventTitle;
+    }
 
-        private static IEnumerable<string> SplitChannels(string channels)
+    private sealed class SportsEventResultBuilder(string eventTitle)
+    {
+        public List<SportsEventAiring> Airings { get; } = [];
+
+        public SportsEventResult Build()
         {
-            return (channels ?? string.Empty)
-                .Split(new[] { ',', ';', '/', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(channel => channel.Trim())
-                .Where(channel => channel.Length > 0);
+            var uniqueAirings = Airings
+                .GroupBy(airing => new
+                {
+                    airing.Channel.Url,
+                    airing.StartUtc
+                })
+                .Select(group => group.First())
+                .OrderBy(airing => airing.StartUtc)
+                .ThenBy(airing => airing.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            return new SportsEventResult(eventTitle, uniqueAirings);
         }
     }
 
@@ -13750,19 +13671,23 @@ public sealed class MainForm : Form
 
     private sealed class SportsEventSearchDialog : Form
     {
-        private readonly Func<string, DateTime, string, Task<IReadOnlyList<SportsEventResult>>> _search;
-        private readonly ComboBox _sport = new();
-        private readonly DateTimePicker _date = new();
+        private readonly Func<string, CancellationToken, Task<IReadOnlyList<SportsEventResult>>> _search;
+        private readonly Func<PlaylistItem, Task> _playChannel;
         private readonly TextBox _query = new();
         private readonly Button _searchButton = new();
         private readonly ListBox _results = new();
-        private readonly TextBox _details = new();
+        private readonly DataGridView _details = new();
         private readonly Label _status = new();
         private readonly ProgressBar _progress = new();
+        private CancellationTokenSource? _searchCancellation;
+        private bool _isSearching;
 
-        public SportsEventSearchDialog(Func<string, DateTime, string, Task<IReadOnlyList<SportsEventResult>>> search)
+        public SportsEventSearchDialog(
+            Func<string, CancellationToken, Task<IReadOnlyList<SportsEventResult>>> search,
+            Func<PlaylistItem, Task> playChannel)
         {
             _search = search;
+            _playChannel = playChannel;
             Text = "Søg sportsbegivenhed";
             Width = 860;
             Height = 580;
@@ -13770,53 +13695,32 @@ public sealed class MainForm : Form
             StartPosition = FormStartPosition.CenterParent;
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
 
             var controls = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 6,
-                RowCount = 2,
+                ColumnCount = 3,
+                RowCount = 1,
                 Margin = Padding.Empty
             };
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 54));
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-            controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
 
-            controls.Controls.Add(new Label { Text = "Sportsgren", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-            _sport.DropDownStyle = ComboBoxStyle.DropDownList;
-            _sport.Dock = DockStyle.Fill;
-            _sport.Margin = new Padding(0, 5, 8, 5);
-            _sport.Items.AddRange(new object[] { "Alle", "Fodbold", "Ishockey", "Am. fodbold", "Basket", "Håndbold", "Rugby", "Atletik", "Tennis", "Golf", "Dart", "Snooker", "Badminton", "Fighting", "Motor", "Cykling", "Vintersport", "Padel" });
-            _sport.SelectedIndex = 0;
-            controls.Controls.Add(_sport, 1, 0);
-
-            controls.Controls.Add(new Label { Text = "Dato", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 2, 0);
-            _date.Format = DateTimePickerFormat.Short;
-            _date.Dock = DockStyle.Fill;
-            _date.Margin = new Padding(0, 5, 8, 5);
-            controls.Controls.Add(_date, 3, 0);
+            controls.Controls.Add(new Label { Text = "Søg", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            _query.Dock = DockStyle.Fill;
+            _query.Margin = new Padding(0, 5, 8, 5);
+            controls.Controls.Add(_query, 1, 0);
 
             _searchButton.Text = "Søg";
             _searchButton.Dock = DockStyle.Fill;
             _searchButton.Margin = new Padding(0, 5, 0, 5);
-            _searchButton.Click += async (_, _) => await SearchAsync();
-            controls.Controls.Add(_searchButton, 5, 0);
-            controls.SetRowSpan(_searchButton, 2);
-
-            controls.Controls.Add(new Label { Text = "Søgefelt", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
-            _query.Dock = DockStyle.Fill;
-            _query.Margin = new Padding(0, 5, 8, 5);
-            controls.Controls.Add(_query, 1, 1);
-            controls.SetColumnSpan(_query, 4);
+            _searchButton.Click += async (_, _) => await SearchOrStopAsync();
+            controls.Controls.Add(_searchButton, 2, 0);
             root.Controls.Add(controls, 0, 0);
 
             var statusRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
@@ -13824,7 +13728,7 @@ public sealed class MainForm : Form
             statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
             _status.Dock = DockStyle.Fill;
             _status.TextAlign = ContentAlignment.MiddleLeft;
-            _status.Text = "Vælg sportsgren og dato. Brug søgefeltet til at indsnævre søgningen.";
+            _status.Text = "Søg efter en sportsbegivenhed i de indlæste TV-Guides.";
             statusRow.Controls.Add(_status, 0, 0);
             _progress.Dock = DockStyle.Fill;
             _progress.Margin = new Padding(8, 6, 0, 6);
@@ -13840,26 +13744,68 @@ public sealed class MainForm : Form
             _results.SelectedIndexChanged += (_, _) => ShowSelectedDetails();
             root.Controls.Add(_results, 0, 2);
 
-            _details.Dock = DockStyle.Fill;
-            _details.Multiline = true;
-            _details.ReadOnly = true;
-            _details.ScrollBars = ScrollBars.Vertical;
+            ConfigureDetailsGrid();
             root.Controls.Add(_details, 0, 3);
 
             Controls.Add(root);
             AcceptButton = _searchButton;
+            FormClosed += (_, _) => _searchCancellation?.Cancel();
         }
 
-        private async Task SearchAsync()
+        private void ConfigureDetailsGrid()
         {
-            _searchButton.Enabled = false;
+            _details.Dock = DockStyle.Fill;
+            _details.AllowUserToAddRows = false;
+            _details.AllowUserToDeleteRows = false;
+            _details.AllowUserToResizeRows = false;
+            _details.AutoGenerateColumns = false;
+            _details.BackgroundColor = SystemColors.Window;
+            _details.BorderStyle = BorderStyle.FixedSingle;
+            _details.ColumnHeadersVisible = false;
+            _details.MultiSelect = false;
+            _details.ReadOnly = true;
+            _details.RowHeadersVisible = false;
+            _details.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            _details.CellContentClick += async (_, e) => await PlayDetailRowAsync(e.RowIndex, e.ColumnIndex);
+            _details.CellDoubleClick += async (_, e) => await PlayDetailRowAsync(e.RowIndex, e.ColumnIndex);
+
+            var textColumn = new DataGridViewTextBoxColumn
+            {
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                DataPropertyName = nameof(SportsEventAiring.DetailText),
+                HeaderText = "Kanal"
+            };
+            var playColumn = new DataGridViewButtonColumn
+            {
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                HeaderText = "Afspil",
+                Text = "Afspil",
+                UseColumnTextForButtonValue = true,
+                Width = 90
+            };
+            _details.Columns.Add(textColumn);
+            _details.Columns.Add(playColumn);
+        }
+
+        private async Task SearchOrStopAsync()
+        {
+            if (_isSearching)
+            {
+                _searchCancellation?.Cancel();
+                SetSearchProgress("Søgningen stoppes...", inProgress: true);
+                return;
+            }
+
+            _isSearching = true;
+            _searchButton.Text = "Stop søgning";
+            _searchCancellation?.Dispose();
+            _searchCancellation = new CancellationTokenSource();
             _results.Items.Clear();
-            _details.Clear();
+            _details.Rows.Clear();
             SetSearchProgress("Søger efter sportsbegivenheder...", inProgress: true);
             try
             {
-                var sport = _sport.SelectedItem?.ToString() ?? "Alle";
-                var results = await _search(sport, _date.Value.Date, _query.Text.Trim());
+                var results = await _search(_query.Text.Trim(), _searchCancellation.Token);
                 foreach (var result in results)
                 {
                     _results.Items.Add(result);
@@ -13875,15 +13821,16 @@ public sealed class MainForm : Form
             }
             catch (OperationCanceledException)
             {
-                SetSearchProgress("Søgningen blev annulleret.", inProgress: false);
+                SetSearchProgress("Søgningen blev stoppet.", inProgress: false);
             }
             catch (Exception ex)
             {
-                SetSearchProgress($"AI-søgningen fejlede: {ex.Message}", inProgress: false);
+                SetSearchProgress(ex.Message, inProgress: false);
             }
             finally
             {
-                _searchButton.Enabled = true;
+                _isSearching = false;
+                _searchButton.Text = "Søg";
             }
         }
 
@@ -13898,9 +13845,37 @@ public sealed class MainForm : Form
 
         private void ShowSelectedDetails()
         {
-            _details.Text = _results.SelectedItem is SportsEventResult result
-                ? result.GetChannelDetails()
-                : string.Empty;
+            _details.Rows.Clear();
+            if (_results.SelectedItem is not SportsEventResult result)
+            {
+                return;
+            }
+
+            foreach (var airing in result.SortedAirings)
+            {
+                var rowIndex = _details.Rows.Add(airing.DetailText, "Afspil");
+                _details.Rows[rowIndex].Tag = airing;
+            }
+        }
+
+        private async Task PlayDetailRowAsync(int rowIndex, int columnIndex)
+        {
+            if (rowIndex < 0 || rowIndex >= _details.Rows.Count)
+            {
+                return;
+            }
+
+            if (columnIndex >= 0 && columnIndex != 1)
+            {
+                return;
+            }
+
+            if (_details.Rows[rowIndex].Tag is not SportsEventAiring airing)
+            {
+                return;
+            }
+
+            await _playChannel(airing.Channel);
         }
     }
 

@@ -10,10 +10,10 @@ internal static class Program
     {
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
-            MessageBox.Show($"Uventet fejl:\n\n{e.Exception}", "GadeStream - Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Uventet fejl:\n\n{e.Exception}", "StreetStream - Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "GadeStream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "StreetStream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm());

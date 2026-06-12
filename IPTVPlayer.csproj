@@ -5,10 +5,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>GadeStream</AssemblyName>
+    <AssemblyName>StreetStream</AssemblyName>
     <RootNamespace>IPTVPlayer</RootNamespace>
-    <Title>GadeStream</Title>
-    <Product>GadeStream</Product>
+    <Title>StreetStream</Title>
+    <Product>StreetStream</Product>
 
     <!-- Reliable publish defaults for LibVLC (folder publish, not single-file) -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -24,7 +24,7 @@
 
 
   <Target Name="CreateLegacyStreamExecutableCopy" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe')">
-    <!-- CI/deployment checks still require STREAM.exe; keep GadeStream.exe as the primary executable and publish STREAM.exe as a compatibility copy. -->
+    <!-- CI/deployment checks still require STREAM.exe; keep StreetStream.exe as the primary executable and publish STREAM.exe as a compatibility copy. -->
     <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)STREAM.exe" SkipUnchangedFiles="true" />
   </Target>
 
