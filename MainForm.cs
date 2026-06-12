@@ -11,9 +11,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
@@ -2724,219 +2722,143 @@ public sealed class MainForm : Form
         dialog.ShowDialog(this);
     }
 
-    private async Task<IReadOnlyList<SportsEventResult>> SearchSportsEventsAsync(string query)
+    private async Task<IReadOnlyList<SportsEventResult>> SearchSportsEventsAsync(string sport, DateTime date, string query)
     {
-        query = query.Trim();
-        if (query.Length == 0)
+        var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            return Array.Empty<SportsEventResult>();
+            throw new InvalidOperationException("OPENAI_API_KEY mangler. Angiv en OpenAI API-nøgle som miljøvariabel for at bruge AI-søgning.");
         }
 
-        var date = DateTime.Today;
-        var datePart = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var slug = GetTvSportenSportSlug(query);
-        var urls = new List<(string Url, bool IsSportSpecific)>();
-        if (!string.IsNullOrWhiteSpace(slug))
+        var model = Environment.GetEnvironmentVariable("OPENAI_MODEL");
+        if (string.IsNullOrWhiteSpace(model))
         {
-            urls.Add(($"https://www.tvsporten.dk/{slug}/date/{datePart}", true));
-            urls.Add(($"https://www.tvsporten.dk/{slug}/", true));
-        }
-        urls.Add(($"https://www.tvsporten.dk/date/{datePart}", false));
-        urls.Add(("https://www.tvsporten.dk/", false));
-
-        var results = new List<SportsEventResult>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (url, isSportSpecific) in urls)
-        {
-            _appShutdownCancellation.Token.ThrowIfCancellationRequested();
-            var html = await DownloadTvSportenPageAsync(url, _appShutdownCancellation.Token);
-            foreach (var result in ParseTvSportenSportsEvents(html, url, query, isSportSpecific))
-            {
-                var key = $"{result.Time}|{result.Title}|{result.Channel}";
-                if (seen.Add(key))
-                {
-                    results.Add(result);
-                }
-            }
-
-            if (results.Count > 0 && isSportSpecific)
-            {
-                break;
-            }
+            model = "gpt-4.1-mini";
         }
 
-        return results
-            .OrderBy(result => result.Date)
-            .ThenBy(result => result.Time)
-            .ThenBy(result => result.Title, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
+        var searchText = string.IsNullOrWhiteSpace(query) ? "ingen ekstra søgetekst" : query.Trim();
+        var prompt =
+            "Find sportsbegivenheder der vises på dansk TV/streaming. " +
+            "Brug aktuelle online oplysninger. Returner KUN en JSON-array uden markdown. " +
+            "Hvert element skal have felterne begivenhed, turnering, kanal og klokkeslaet. " +
+            $"Sportsgren: {sport}. Dato: {date:yyyy-MM-dd}. Ekstra søgning: {searchText}.";
 
-    private static async Task<string> DownloadTvSportenPageAsync(string url, CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) GadeStream/1.0");
-        request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-        using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var requestBody = new
+        {
+            model,
+            input = prompt,
+            tools = new object[] { new { type = "web_search_preview" } }
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
+        using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _appShutdownCancellation.Token);
+        var responseJson = await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+
+        var responseText = ExtractOpenAiResponseText(responseJson);
+        return ParseSportsEventAiResults(responseText);
     }
 
-    private static IReadOnlyList<SportsEventResult> ParseTvSportenSportsEvents(string html, string sourceUrl, string sport, bool sportSpecific)
+    private static string ExtractOpenAiResponseText(string responseJson)
     {
-        var lines = ExtractTvSportenTextLines(html);
-        var results = new List<SportsEventResult>();
-        var selectedSport = string.IsNullOrWhiteSpace(sport) ? "Alle" : sport.Trim();
-        var date = TryGetDateFromTvSportenUrl(sourceUrl) ?? DateTime.Today;
-        for (var i = 0; i < lines.Count; i++)
+        using var document = JsonDocument.Parse(responseJson);
+        var root = document.RootElement;
+        if (root.TryGetProperty("output_text", out var directText) && directText.ValueKind == JsonValueKind.String)
         {
-            if (!Regex.IsMatch(lines[i], @"^\d{1,2}:\d{2}$"))
-            {
-                continue;
-            }
+            return directText.GetString() ?? string.Empty;
+        }
 
-            var time = lines[i];
-            var title = string.Empty;
-            var details = new List<string>();
-            for (var j = i + 1; j < lines.Count && !Regex.IsMatch(lines[j], @"^\d{1,2}:\d{2}$"); j++)
+        if (root.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Array)
+        {
+            var builder = new StringBuilder();
+            foreach (var outputItem in output.EnumerateArray())
             {
-                if (IsTvSportenNoiseLine(lines[j]))
+                if (!outputItem.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
                 {
                     continue;
                 }
 
-                if (string.IsNullOrWhiteSpace(title))
+                foreach (var contentItem in content.EnumerateArray())
                 {
-                    title = lines[j];
-                }
-                else if (details.Count < 12)
-                {
-                    details.Add(lines[j]);
+                    if (contentItem.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                    {
+                        builder.AppendLine(text.GetString());
+                    }
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(title))
+            return builder.ToString();
+        }
+
+        return string.Empty;
+    }
+
+    private static IReadOnlyList<SportsEventResult> ParseSportsEventAiResults(string responseText)
+    {
+        var json = ExtractJsonArray(responseText);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return Array.Empty<SportsEventResult>();
+        }
+
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<SportsEventResult>();
+        }
+
+        var results = new List<SportsEventResult>();
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
             {
                 continue;
             }
 
-            var searchableText = string.Join(" ", new[] { title }.Concat(details));
-            if (!sportSpecific && !searchableText.Contains(selectedSport, StringComparison.OrdinalIgnoreCase))
+            var eventName = GetJsonString(item, "begivenhed", "event", "title");
+            var tournament = GetJsonString(item, "turnering", "tournament", "competition");
+            var channel = GetJsonString(item, "kanal", "channel", "tv_channel");
+            var time = GetJsonString(item, "klokkeslaet", "klokkeslæt", "time", "start_time");
+            if (string.IsNullOrWhiteSpace(eventName))
             {
                 continue;
             }
 
-            var channels = ExtractTvSportenImageChannels(html, title)
-                .Concat(details.Where(IsLikelyTvSportenChannel))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var extraDetails = details.Where(line => !channels.Contains(line, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             results.Add(new SportsEventResult(
-                date,
-                time,
-                title,
-                string.Equals(selectedSport, "Alle", StringComparison.OrdinalIgnoreCase) ? "Sport" : selectedSport,
-                extraDetails.Count == 0 ? "Ingen yderligere detaljer fundet." : string.Join("\r\n", extraDetails),
-                channels.Count == 0 ? "Ukendt kanal" : string.Join(", ", channels),
-                sourceUrl));
+                eventName,
+                string.IsNullOrWhiteSpace(tournament) ? "Ukendt turnering" : tournament,
+                string.IsNullOrWhiteSpace(channel) ? "Ukendt kanal" : channel,
+                string.IsNullOrWhiteSpace(time) ? "Ukendt tidspunkt" : time));
         }
 
         return results;
     }
 
-    private static IReadOnlyList<string> ExtractTvSportenImageChannels(string html, string title)
+    private static string ExtractJsonArray(string text)
     {
-        var block = html;
-        var encodedTitle = WebUtility.HtmlEncode(title);
-        var titleIndex = html.IndexOf(encodedTitle, StringComparison.OrdinalIgnoreCase);
-        if (titleIndex < 0)
+        if (string.IsNullOrWhiteSpace(text))
         {
-            titleIndex = html.IndexOf(title, StringComparison.OrdinalIgnoreCase);
+            return string.Empty;
         }
 
-        if (titleIndex >= 0)
-        {
-            var start = Math.Max(0, titleIndex - 2500);
-            var length = Math.Min(html.Length - start, 5000);
-            block = html.Substring(start, length);
-        }
+        var start = text.IndexOf('[');
+        var end = text.LastIndexOf(']');
+        return start >= 0 && end > start ? text[start..(end + 1)] : string.Empty;
+    }
 
-        var channels = new List<string>();
-        foreach (Match match in Regex.Matches(block, @"<img\b[^>]*(?:alt|title)\s*=\s*['""`]([^'""`]+)['""`][^>]*>", RegexOptions.IgnoreCase))
+    private static string GetJsonString(JsonElement element, params string[] names)
+    {
+        foreach (var name in names)
         {
-            var channel = WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
-            if (IsLikelyTvSportenChannel(channel))
+            if (element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
             {
-                channels.Add(channel);
+                return value.GetString()?.Trim() ?? string.Empty;
             }
         }
 
-        return channels.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    private static IReadOnlyList<string> ExtractTvSportenTextLines(string html)
-    {
-        var withBreaks = Regex.Replace(html, @"<\s*(br|/p|/div|/li|/h[1-6]|/section|/article)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
-        var noScripts = Regex.Replace(withBreaks, @"<\s*(script|style)\b[^>]*>.*?<\s*/\s*\1\s*>", "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        var text = Regex.Replace(noScripts, "<[^>]+>", "\n");
-        text = WebUtility.HtmlDecode(text);
-        return text
-            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => Regex.Replace(line, @"\s+", " ").Trim())
-            .Where(line => line.Length > 0)
-            .Where(line => line.Length < 180)
-            .ToList();
-    }
-
-    private static DateTime? TryGetDateFromTvSportenUrl(string url)
-    {
-        var match = Regex.Match(url, @"/date/(\d{4}-\d{2}-\d{2})", RegexOptions.IgnoreCase);
-        return match.Success && DateTime.TryParseExact(match.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date.Date
-            : null;
-    }
-
-    private static bool IsTvSportenNoiseLine(string line)
-    {
-        var noise = new[]
-        {
-            "Forrige dag", "Næste dag", "Vis tidligere", "Sport i TV", "Om TVSporten", "Alle Tider", "Udeluk dig", "StopSpillet",
-            "Sport", "Kanaler", "Ligaer", "Hold", "sites", "TVmatchen", "Alle kanaler", "Alle ligaer", "Alle hold"
-        };
-        return noise.Any(value => line.Contains(value, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool IsLikelyTvSportenChannel(string line)
-    {
-        var channelWords = new[] { "TV", "DR", "Viaplay", "Eurosport", "Discovery", "Max", "Disney", "Kanal", "Sport", "Sport Live", "See", "dk", "DK", "DAZN", "YouTube" };
-        return channelWords.Any(word => line.Contains(word, StringComparison.OrdinalIgnoreCase))
-            && !line.Contains("Forrige", StringComparison.OrdinalIgnoreCase)
-            && !line.Contains("Næste", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string GetTvSportenSportSlug(string sport)
-    {
-        return sport switch
-        {
-            "Fodbold" => "fodbold",
-            "Ishockey" => "ishockey",
-            "Am. fodbold" => "am-fodbold",
-            "Basket" => "basket",
-            "Håndbold" => "haandbold",
-            "Rugby" => "rugby",
-            "Atletik" => "atletik",
-            "Tennis" => "tennis",
-            "Golf" => "golf",
-            "Dart" => "dart",
-            "Snooker" => "snooker",
-            "Badminton" => "badminton",
-            "Fighting" => "fighting",
-            "Motor" => "motor",
-            "Cykling" => "cykling",
-            "Vintersport" => "vintersport",
-            "Padel" => "padel",
-            _ => string.Empty
-        };
+        return string.Empty;
     }
 
     private void AddTvGuideSource()
@@ -13306,9 +13228,9 @@ public sealed class MainForm : Form
         public string? Title { get; set; }
     }
 
-    private sealed record SportsEventResult(DateTime Date, string Time, string Title, string Sport, string Details, string Channel, string SourceUrl)
+    private sealed record SportsEventResult(string EventName, string Tournament, string Channel, string Time)
     {
-        public override string ToString() => $"Begivenhed: {Title}    Kanal: {Channel}";
+        public override string ToString() => $"Begivenhed: {EventName}    Turnering: {Tournament}    Kanal: {Channel}    Klokkeslæt: {Time}";
     }
 
     private sealed class TvGuideSelectorItem(PlaylistItem? channel, string text, bool showAllChannels)
@@ -13737,50 +13659,75 @@ public sealed class MainForm : Form
 
     private sealed class SportsEventSearchDialog : Form
     {
-        private readonly Func<string, Task<IReadOnlyList<SportsEventResult>>> _search;
+        private readonly Func<string, DateTime, string, Task<IReadOnlyList<SportsEventResult>>> _search;
+        private readonly ComboBox _sport = new();
+        private readonly DateTimePicker _date = new();
         private readonly TextBox _query = new();
         private readonly Button _searchButton = new();
         private readonly ListBox _results = new();
         private readonly Label _status = new();
 
-        public SportsEventSearchDialog(Func<string, Task<IReadOnlyList<SportsEventResult>>> search)
+        public SportsEventSearchDialog(Func<string, DateTime, string, Task<IReadOnlyList<SportsEventResult>>> search)
         {
             _search = search;
             Text = "Søg sportsbegivenhed";
-            Width = 760;
-            Height = 500;
-            MinimumSize = new Size(680, 440);
+            Width = 860;
+            Height = 520;
+            MinimumSize = new Size(760, 460);
             StartPosition = FormStartPosition.CenterParent;
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             var controls = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 3,
-                RowCount = 1,
+                ColumnCount = 6,
+                RowCount = 2,
                 Margin = Padding.Empty
             };
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 54));
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-            controls.Controls.Add(new Label { Text = "Søg", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-            _query.Dock = DockStyle.Fill;
-            _query.Margin = new Padding(0, 6, 8, 6);
-            controls.Controls.Add(_query, 1, 0);
+            controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+
+            controls.Controls.Add(new Label { Text = "Sportsgren", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            _sport.DropDownStyle = ComboBoxStyle.DropDownList;
+            _sport.Dock = DockStyle.Fill;
+            _sport.Margin = new Padding(0, 5, 8, 5);
+            _sport.Items.AddRange(new object[] { "Alle", "Fodbold", "Ishockey", "Am. fodbold", "Basket", "Håndbold", "Rugby", "Atletik", "Tennis", "Golf", "Dart", "Snooker", "Badminton", "Fighting", "Motor", "Cykling", "Vintersport", "Padel" });
+            _sport.SelectedIndex = 0;
+            controls.Controls.Add(_sport, 1, 0);
+
+            controls.Controls.Add(new Label { Text = "Dato", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 2, 0);
+            _date.Format = DateTimePickerFormat.Short;
+            _date.Dock = DockStyle.Fill;
+            _date.Margin = new Padding(0, 5, 8, 5);
+            controls.Controls.Add(_date, 3, 0);
+
             _searchButton.Text = "Søg";
             _searchButton.Dock = DockStyle.Fill;
             _searchButton.Margin = new Padding(0, 5, 0, 5);
             _searchButton.Click += async (_, _) => await SearchAsync();
-            controls.Controls.Add(_searchButton, 2, 0);
+            controls.Controls.Add(_searchButton, 5, 0);
+            controls.SetRowSpan(_searchButton, 2);
+
+            controls.Controls.Add(new Label { Text = "Søgefelt", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            _query.Dock = DockStyle.Fill;
+            _query.Margin = new Padding(0, 5, 8, 5);
+            controls.Controls.Add(_query, 1, 1);
+            controls.SetColumnSpan(_query, 4);
             root.Controls.Add(controls, 0, 0);
 
             _status.Dock = DockStyle.Fill;
             _status.TextAlign = ContentAlignment.MiddleLeft;
-            _status.Text = "Søg fx på Fodbold.";
+            _status.Text = "Vælg sportsgren og dato. Brug søgefeltet til at indsnævre søgningen.";
             root.Controls.Add(_status, 0, 1);
 
             _results.Dock = DockStyle.Fill;
@@ -13793,19 +13740,13 @@ public sealed class MainForm : Form
 
         private async Task SearchAsync()
         {
-            var query = _query.Text.Trim();
-            if (query.Length == 0)
-            {
-                _status.Text = "Skriv en sportsgren eller sportsbegivenhed.";
-                return;
-            }
-
             _searchButton.Enabled = false;
             _results.Items.Clear();
-            _status.Text = "Søger på tvsporten.dk...";
+            _status.Text = "AI søger efter sportsbegivenheder...";
             try
             {
-                var results = await _search(query);
+                var sport = _sport.SelectedItem?.ToString() ?? "Alle";
+                var results = await _search(sport, _date.Value.Date, _query.Text.Trim());
                 foreach (var result in results)
                 {
                     _results.Items.Add(result);
@@ -13821,7 +13762,7 @@ public sealed class MainForm : Form
             }
             catch (Exception ex)
             {
-                _status.Text = $"Kunne ikke hente information fra tvsporten.dk: {ex.Message}";
+                _status.Text = $"AI-søgningen fejlede: {ex.Message}";
             }
             finally
             {
