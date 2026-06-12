@@ -58,6 +58,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
     private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
+    private readonly ToolStripMenuItem _apiKeyButton = new("API-nøgle");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
@@ -363,6 +364,7 @@ public sealed class MainForm : Form
     private bool _refreshAllEpgOnStartup = true;
     private bool _showExpiryNotifications = true;
     private string? _startupSplashImagePath;
+    private string _geminiApiKey = string.Empty;
     private bool _startupFlowCompleted;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
@@ -1206,6 +1208,8 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _sportsEventSearchButton.Click += (_, _) => ShowSportsEventSearchDialog();
         _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
+        _apiKeyButton.Click += (_, _) => ShowApiKeyDialog();
+        _settingsMenu.DropDownItems.Add(_apiKeyButton);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
@@ -2714,6 +2718,60 @@ public sealed class MainForm : Form
             dialog.IncludeSeries);
     }
 
+    private void ShowApiKeyDialog()
+    {
+        using var dialog = new Form
+        {
+            Text = "API-nøgle",
+            Width = 560,
+            Height = 210,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            StartPosition = FormStartPosition.CenterParent
+        };
+
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(12) };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+
+        var keyBox = new TextBox { Text = _geminiApiKey, Dock = DockStyle.Fill, UseSystemPasswordChar = true };
+        grid.Controls.Add(new Label { Text = "Gemini API-nøgle", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        grid.Controls.Add(keyBox, 1, 0);
+        var help = new Label
+        {
+            Text = "Nøglen bruges til Søg sportsbegivenhed. Den gemmes lokalt sammen med appens øvrige indstillinger.",
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopLeft
+        };
+        grid.Controls.Add(help, 0, 1);
+        grid.SetColumnSpan(help, 2);
+
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
+        var save = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
+        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+        buttons.Controls.Add(save);
+        buttons.Controls.Add(cancel);
+        grid.Controls.Add(buttons, 1, 2);
+
+        dialog.AcceptButton = save;
+        dialog.CancelButton = cancel;
+        dialog.Controls.Add(grid);
+        CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _geminiApiKey = keyBox.Text.Trim();
+        SaveState();
+        ShowTemporaryStatus(string.IsNullOrWhiteSpace(_geminiApiKey) ? "Gemini API-nøgle fjernet." : "Gemini API-nøgle gemt.", 5000);
+    }
+
     private void ShowSportsEventSearchDialog()
     {
         using var dialog = new SportsEventSearchDialog(SearchSportsEventsAsync);
@@ -2724,16 +2782,18 @@ public sealed class MainForm : Form
 
     private async Task<IReadOnlyList<SportsEventResult>> SearchSportsEventsAsync(string sport, DateTime date, string query)
     {
-        var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        var apiKey = string.IsNullOrWhiteSpace(_geminiApiKey)
+            ? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? string.Empty
+            : _geminiApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new InvalidOperationException("OPENAI_API_KEY mangler. Angiv en OpenAI API-nøgle som miljøvariabel for at bruge AI-søgning.");
+            throw new InvalidOperationException("Gemini API-nøgle mangler. Indsæt den under Indstillinger > API-nøgle.");
         }
 
-        var model = Environment.GetEnvironmentVariable("OPENAI_MODEL");
+        var model = Environment.GetEnvironmentVariable("GEMINI_MODEL");
         if (string.IsNullOrWhiteSpace(model))
         {
-            model = "gpt-4.1-mini";
+            model = "gemini-2.5-flash";
         }
 
         var searchText = string.IsNullOrWhiteSpace(query) ? "ingen ekstra søgetekst" : query.Trim();
@@ -2745,54 +2805,56 @@ public sealed class MainForm : Form
 
         var requestBody = new
         {
-            model,
-            input = prompt,
-            tools = new object[] { new { type = "web_search_preview" } }
+            contents = new[]
+            {
+                new
+                {
+                    parts = new[] { new { text = prompt } }
+                }
+            },
+            tools = new object[] { new { google_search = new { } } }
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        var requestUrl = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+        using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+        request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey.Trim());
         request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
         using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _appShutdownCancellation.Token);
         var responseJson = await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token);
         response.EnsureSuccessStatusCode();
 
-        var responseText = ExtractOpenAiResponseText(responseJson);
+        var responseText = ExtractGeminiResponseText(responseJson);
         return ParseSportsEventAiResults(responseText);
     }
 
-    private static string ExtractOpenAiResponseText(string responseJson)
+    private static string ExtractGeminiResponseText(string responseJson)
     {
         using var document = JsonDocument.Parse(responseJson);
-        var root = document.RootElement;
-        if (root.TryGetProperty("output_text", out var directText) && directText.ValueKind == JsonValueKind.String)
+        if (!document.RootElement.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array)
         {
-            return directText.GetString() ?? string.Empty;
+            return string.Empty;
         }
 
-        if (root.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Array)
+        var builder = new StringBuilder();
+        foreach (var candidate in candidates.EnumerateArray())
         {
-            var builder = new StringBuilder();
-            foreach (var outputItem in output.EnumerateArray())
+            if (!candidate.TryGetProperty("content", out var content)
+                || !content.TryGetProperty("parts", out var parts)
+                || parts.ValueKind != JsonValueKind.Array)
             {
-                if (!outputItem.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
-                {
-                    continue;
-                }
-
-                foreach (var contentItem in content.EnumerateArray())
-                {
-                    if (contentItem.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
-                    {
-                        builder.AppendLine(text.GetString());
-                    }
-                }
+                continue;
             }
 
-            return builder.ToString();
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                {
+                    builder.AppendLine(text.GetString());
+                }
+            }
         }
 
-        return string.Empty;
+        return builder.ToString();
     }
 
     private static IReadOnlyList<SportsEventResult> ParseSportsEventAiResults(string responseText)
@@ -12043,6 +12105,7 @@ public sealed class MainForm : Form
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = state.EpgEnabled;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
+            _geminiApiKey = state.GeminiApiKey ?? string.Empty;
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -12364,6 +12427,7 @@ public sealed class MainForm : Form
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
+                GeminiApiKey = _geminiApiKey,
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
                     Name = source.Name,
@@ -13139,6 +13203,7 @@ public sealed class MainForm : Form
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowCurrentProgramInFavorites { get; set; }
+        public string? GeminiApiKey { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
