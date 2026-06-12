@@ -104,6 +104,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis ved opstart");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
+    private readonly ToolStripMenuItem _languageMenu = new("Language");
+    private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
+    private readonly ToolStripMenuItem _languageEnglishButton = new("English");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
@@ -360,6 +363,7 @@ public sealed class MainForm : Form
     private int _statusResetToken;
     private string _recordingsFolderPath;
     private bool _showStartupSplash = true;
+    private AppLanguage _appLanguage = AppLanguage.Danish;
     private bool _refreshAllPlaylistsOnStartup;
     private bool _refreshAllEpgOnStartup = true;
     private bool _showExpiryNotifications = true;
@@ -413,8 +417,6 @@ public sealed class MainForm : Form
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "Afspil";
     private const string PauseIconText = "Pause";
-    private const string VolumeMuteActionText = "Lydløs";
-    private const string VolumeUnmuteActionText = "Lyd til";
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 100;
@@ -436,6 +438,12 @@ public sealed class MainForm : Form
         Small,
         Medium,
         Large
+    }
+
+    private enum AppLanguage
+    {
+        Danish,
+        English
     }
 
     public MainForm()
@@ -485,6 +493,7 @@ public sealed class MainForm : Form
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
         SizeChanged += (_, _) => PositionDownloadProgressDialog();
         LoadState();
+        ApplyLanguage();
         ApplyTheme();
     }
 
@@ -1204,6 +1213,8 @@ public sealed class MainForm : Form
         };
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
+        _languageDanishButton.Click += (_, _) => SetAppLanguage(AppLanguage.Danish);
+        _languageEnglishButton.Click += (_, _) => SetAppLanguage(AppLanguage.English);
         _appIconButton.Click += (_, _) => ChooseAppIconImage();
         _appLogoButton.Click += (_, _) => ChooseAppLogoImage();
         UpdateStartupSplashModeChecks();
@@ -1221,6 +1232,8 @@ public sealed class MainForm : Form
         _appearanceMenu.DropDownItems.Add(_appIconButton);
         _appearanceMenu.DropDownItems.Add(_appLogoButton);
         _appearanceMenu.DropDownItems.Add(_startupSplashMenu);
+        _languageMenu.DropDownItems.Add(_languageDanishButton);
+        _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
@@ -1261,6 +1274,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_appearanceMenu);
+        _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
@@ -7107,8 +7121,8 @@ public sealed class MainForm : Form
         var playButtonBounds = GetFavoritePlayButtonBounds(new Rectangle(0, 0, width, rowHeight));
         var playButton = new Button
         {
-            Text = PlayIconText,
-            AccessibleName = "Afspil",
+            Text = L("Afspil", "Play"),
+            AccessibleName = L("Afspil", "Play"),
             Width = playButtonBounds.Width,
             Height = playButtonBounds.Height,
             Location = playButtonBounds.Location,
@@ -7661,7 +7675,7 @@ public sealed class MainForm : Form
         using var playButtonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
-            PlayIconText,
+            L("Afspil", "Play"),
             playButtonFont,
             bounds,
             text,
@@ -8612,7 +8626,7 @@ public sealed class MainForm : Form
 
     private void UpdateFullscreenButtonText()
     {
-        _fullscreenButton.Text = _fullscreenForm is null ? "Fuld skærm" : "Luk fuld skærm";
+        _fullscreenButton.Text = _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen");
         ConfigureFullscreenButton();
         RecenterPlaybackButtons();
     }
@@ -9219,8 +9233,8 @@ public sealed class MainForm : Form
     private void ConfigureFullscreenButton()
     {
         ConfigurePlaybackControlButton(_fullscreenButton);
-        var normalWidth = GetPlaybackTextButtonWidth(_fullscreenButton, "Fuld skærm");
-        var fullscreenWidth = GetPlaybackTextButtonWidth(_fullscreenButton, "Luk fuld skærm");
+        var normalWidth = GetPlaybackTextButtonWidth(_fullscreenButton, L("Fuld skærm", "Fullscreen"));
+        var fullscreenWidth = GetPlaybackTextButtonWidth(_fullscreenButton, L("Luk fuld skærm", "Exit fullscreen"));
         var buttonWidth = Math.Max(normalWidth, fullscreenWidth);
         _fullscreenButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         _fullscreenButton.Width = buttonWidth;
@@ -9248,7 +9262,7 @@ public sealed class MainForm : Form
     private void ConfigureRecordButton()
     {
         ConfigurePlaybackControlButton(_recordButton);
-        var textSize = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(_recordButton.Text) ? "Optag" : _recordButton.Text, _recordButton.Font);
+        var textSize = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(_recordButton.Text) ? L("Optag", "Record") : _recordButton.Text, _recordButton.Font);
         var buttonWidth = Math.Max(PlaybackControlButtonMinWidth, textSize.Width + _recordButton.Padding.Horizontal + 12);
         _recordButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         _recordButton.Width = buttonWidth;
@@ -9300,8 +9314,8 @@ public sealed class MainForm : Form
 
     private void UpdateMuteButtonIcon()
     {
-        _muteButton.Text = _isMuted ? VolumeUnmuteActionText : VolumeMuteActionText;
-        _muteButton.AccessibleName = _isMuted ? "Slå lyd til" : "Lydløs";
+        _muteButton.Text = _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute");
+        _muteButton.AccessibleName = _isMuted ? L("Slå lyd til", "Turn sound on") : L("Lydløs", "Mute");
         ApplyMuteButtonVisualState();
     }
 
@@ -9363,7 +9377,7 @@ public sealed class MainForm : Form
         _vlcButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         _vlcButton.UseVisualStyleBackColor = false;
         _vlcButton.FlatStyle = FlatStyle.Flat;
-        _vlcButton.AccessibleName = "Afspil i VLC";
+        _vlcButton.AccessibleName = L("Afspil i VLC", "Play in VLC");
         _vlcButton.TextAlign = ContentAlignment.MiddleCenter;
         _vlcButton.AutoEllipsis = false;
         ApplyVlcButtonVisualState();
@@ -9371,19 +9385,19 @@ public sealed class MainForm : Form
 
     private int GetReservedVlcButtonWidth()
     {
-        return Math.Max(GetVlcButtonWidth("Afspil i VLC"), GetVlcButtonWidth("Afspil i StreetStream"));
+        return Math.Max(GetVlcButtonWidth(L("Afspil i VLC", "Play in VLC")), GetVlcButtonWidth(L("Afspil i StreetStream", "Play in StreetStream")));
     }
 
     private int GetVlcButtonWidth(string? text)
     {
-        var measured = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(text) ? "Afspil i VLC" : text, _vlcButton.Font);
+        var measured = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(text) ? L("Afspil i VLC", "Play in VLC") : text, _vlcButton.Font);
         return Math.Max(128, measured.Width + _vlcButton.Padding.Horizontal + 12);
     }
 
     private void UpdateVlcButtonState()
     {
         var isPlayingInVlc = IsVlcPlaybackActive();
-        _vlcButton.Text = isPlayingInVlc ? "Afspil i StreetStream" : "Afspil i VLC";
+        _vlcButton.Text = isPlayingInVlc ? L("Afspil i StreetStream", "Play in StreetStream") : L("Afspil i VLC", "Play in VLC");
         _vlcButton.AccessibleName = _vlcButton.Text;
         _vlcButton.Enabled = isPlayingInVlc || (_currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url));
         ConfigureVlcButton();
@@ -9648,8 +9662,8 @@ public sealed class MainForm : Form
     private void UpdatePlayPauseButtonText()
     {
         var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
-        _playPauseButton.Text = isPlaying ? PauseIconText : PlayIconText;
-        _playPauseButton.AccessibleName = isPlaying ? "Pause" : "Afspil";
+        _playPauseButton.Text = isPlaying ? L("Pause", "Pause") : L("Afspil", "Play");
+        _playPauseButton.AccessibleName = _playPauseButton.Text;
         UpdateSeeLiveButtonVisibility();
     }
 
@@ -10262,6 +10276,119 @@ public sealed class MainForm : Form
         _startupSplashImageButton.Checked = !useDefaultSplash;
     }
 
+    private bool IsEnglish => _appLanguage == AppLanguage.English;
+
+    private string L(string danish, string english) => IsEnglish ? english : danish;
+
+    private void SetAppLanguage(AppLanguage language)
+    {
+        if (_appLanguage == language)
+        {
+            return;
+        }
+
+        _appLanguage = language;
+        ApplyLanguage();
+        ApplyTheme();
+        SaveState();
+        ShowTemporaryStatus(L("Sprog ændret.", "Language changed."), 5000);
+    }
+
+    private void ApplyLanguage()
+    {
+        _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
+        _credentialsButton.Text = L("Playliste", "Playlist");
+        _addPlaylistButton.Text = L("Tilføj playliste", "Add playlist");
+        _editPlaylistButton.Text = L("Redigér playliste", "Edit playlist");
+        _deletePlaylistButton.Text = L("Slet playliste", "Delete playlist");
+        _refreshPlaylistMenu.Text = L("Opdatér playliste", "Update playlist");
+        _refreshPlaylistNowButton.Text = L("Opdatér nu", "Update now");
+        _refreshPlaylistOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
+        _refreshEpgMenu.Text = "TV-Guide";
+        _addEpgSourceButton.Text = L("Tilføj TV-Guide", "Add TV Guide");
+        _editEpgSourceButton.Text = L("Redigér TV-Guide", "Edit TV Guide");
+        _refreshEpgRefreshMenu.Text = L("Opdatér TV-Guide", "Update TV Guide");
+        _refreshEpgNowButton.Text = L("Opdatér nu", "Update now");
+        _refreshEpgOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
+        _sportsEventsButton.Text = L("Se sportsbegivenheder", "View sports events");
+        _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
+        _bufferSizeMenu.Text = L("Buffer size", "Buffer size");
+        _bufferSizeSmallButton.Text = L("Lille", "Small");
+        _bufferSizeMediumButton.Text = L("Mellem", "Medium");
+        _bufferSizeLargeButton.Text = L("Stor", "Large");
+        _toggleSidebarButton.Text = L("Skjul sidebjælke", "Hide sidebar");
+        _recordingMenu.Text = L("Optagelse og download", "Recording and download");
+        _scheduledRecordingsButton.Text = L("Planlagte optagelser", "Scheduled recordings");
+        _recordingFolderButton.Text = L("Vælg mappe...", "Choose folder...");
+        _notificationsMenu.Text = L("Notifikationer", "Notifications");
+        _expiryNotificationButton.Text = L("3,2,1 dag(e) inden udløb", "3,2,1 day(s) before expiry");
+        _favoritesTransferMenu.Text = L("Favoritter", "Favorites");
+        _importFavoritesButton.Text = L("Importer...", "Import...");
+        _exportFavoritesButton.Text = L("Eksporter...", "Export...");
+        _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
+        _clearChannelFavoritesButton.Text = L("Kanaler", "Channels");
+        _clearMovieFavoritesButton.Text = L("Film", "Movies");
+        _clearSeriesFavoritesButton.Text = L("Serier", "Series");
+        _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
+        _hideMenu.Text = L("Skjul", "Hide");
+        _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
+        _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
+        _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
+        _showChannelsTabButton.Text = L("Vis Kanaler", "Show Channels");
+        _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
+        _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
+        _enableEpgButton.Text = L("TV-Guide visning", "TV Guide view");
+        _startupTabMenu.Text = L("Startfane", "Startup tab");
+        _startupChannels.Text = L("Kanaler", "Channels");
+        _startupMovies.Text = L("Film", "Movies");
+        _startupSeries.Text = L("Serier", "Series");
+        _startupFavorites.Text = L("Favoritter", "Favorites");
+        _startupFavoritesChannels.Text = L("Kanaler", "Channels");
+        _startupFavoritesMovies.Text = L("Film", "Movies");
+        _startupFavoritesSeries.Text = L("Serier", "Series");
+        _appearanceMenu.Text = L("Udseende", "Appearance");
+        _appIconButton.Text = L("App-ikon", "App icon");
+        _appLogoButton.Text = L("App-banner", "App banner");
+        _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
+        _startupSplashEnabledButton.Text = L("Vis ved opstart", "Show on startup");
+        _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
+        _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
+        _languageMenu.Text = "Language";
+        _languageDanishButton.Text = "Dansk";
+        _languageEnglishButton.Text = "English";
+        _clearCacheButton.Text = L("Ryd cache", "Clear cache");
+        _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
+        _downloadButton.Text = L("Download", "Download");
+        _subtitleButton.Text = L("Undertekster", "Subtitles");
+        _audioButton.Text = L("Lydspor", "Audio tracks");
+        _recordButton.Text = _recordButton.Text == "Stop optagelse" || _recordButton.Text == "Stop recording"
+            ? L("Stop optagelse", "Stop recording")
+            : L("Optag", "Record");
+        _tvGuideButton.Text = "TV-Guide";
+        _seeLiveButton.Text = L("Se LIVE", "Watch LIVE");
+        _fullscreenButton.Text = _isFullscreen
+            ? L("Luk fuld skærm", "Exit fullscreen")
+            : L("Fuld skærm", "Fullscreen");
+        _castButton.Text = L("Cast", "Cast");
+        UpdatePlayPauseButtonText();
+        UpdateMuteButtonIcon();
+        UpdateVlcButtonState();
+        UpdateRecordingFolderMenuText();
+        _cancelDownloadButton.Text = L("Annuller", "Cancel");
+        _channelsBackButton.Text = L("◀ Tilbage", "◀ Back");
+        _seriesBackButton.Text = L("◀ Tilbage", "◀ Back");
+        _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
+        _searchLabel.Text = L("Søg:", "Search:");
+        _clearSearchButton.Text = L("Ryd", "Clear");
+        _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
+        _languageDanishButton.Checked = _appLanguage == AppLanguage.Danish;
+        _languageEnglishButton.Checked = _appLanguage == AppLanguage.English;
+        _languageDanishButton.CheckOnClick = false;
+        _languageEnglishButton.CheckOnClick = false;
+        ConfigureFullscreenButton();
+        ApplyRefreshMenuTextColor();
+    }
+
     private void EditHiddenCategories()
     {
         using var scopeDialog = new Form
@@ -10520,7 +10647,7 @@ public sealed class MainForm : Form
 
     private void UpdateRecordingFolderMenuText()
     {
-        _recordingFolderButton.Text = $"Vælg mappe... ({_recordingsFolderPath})";
+        _recordingFolderButton.Text = $"{L("Vælg mappe", "Choose folder")}... ({_recordingsFolderPath})";
     }
 
     private static TimeZoneInfo? GetCopenhagenTimeZone()
@@ -10647,7 +10774,10 @@ public sealed class MainForm : Form
             _editEpgSourceButton,
             _refreshEpgRefreshMenu,
             _refreshEpgNowButton,
-            _refreshEpgOnStartupButton
+            _refreshEpgOnStartupButton,
+            _languageMenu,
+            _languageDanishButton,
+            _languageEnglishButton
         })
         {
             item.ForeColor = foreColor;
@@ -10661,11 +10791,11 @@ public sealed class MainForm : Form
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripMenuItem("Ingen playlister") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
+            _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen playlister", "No playlists")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
-        _refreshPlaylistNowButton.DropDownItems.Add(CreateMenuItem("Alle", async () => await RefreshAsync(profiles)));
+        _refreshPlaylistNowButton.DropDownItems.Add(CreateMenuItem(L("Alle", "All"), async () => await RefreshAsync(profiles)));
         _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripSeparator());
         foreach (var profile in profiles)
         {
@@ -10680,11 +10810,11 @@ public sealed class MainForm : Form
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripMenuItem("Ingen playlister") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
+            _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen playlister", "No playlists")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
-        var allItem = new ToolStripMenuItem("Alle") { CheckOnClick = true, Checked = _refreshAllPlaylistsOnStartup, ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
+        var allItem = new ToolStripMenuItem(L("Alle", "All")) { CheckOnClick = true, Checked = _refreshAllPlaylistsOnStartup, ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
         allItem.CheckedChanged += (_, _) =>
         {
             _refreshAllPlaylistsOnStartup = allItem.Checked;
@@ -10737,11 +10867,11 @@ public sealed class MainForm : Form
         var epgItems = GetEpgRefreshMenuItems().ToList();
         if (epgItems.Count == 0)
         {
-            _refreshEpgNowButton.DropDownItems.Add(new ToolStripMenuItem("Ingen TV-Guide") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
+            _refreshEpgNowButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen TV-Guide", "No TV Guide")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
-        _refreshEpgNowButton.DropDownItems.Add(CreateMenuItem("Alle", async () => await RefreshEpgAsync(GetEpgLoadProfilesForKeys(null))));
+        _refreshEpgNowButton.DropDownItems.Add(CreateMenuItem(L("Alle", "All"), async () => await RefreshEpgAsync(GetEpgLoadProfilesForKeys(null))));
         _refreshEpgNowButton.DropDownItems.Add(new ToolStripSeparator());
         foreach (var item in epgItems)
         {
@@ -10756,11 +10886,11 @@ public sealed class MainForm : Form
         var epgItems = GetEpgRefreshMenuItems().ToList();
         if (epgItems.Count == 0)
         {
-            _refreshEpgOnStartupButton.DropDownItems.Add(new ToolStripMenuItem("Ingen TV-Guide") { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
+            _refreshEpgOnStartupButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen TV-Guide", "No TV Guide")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
-        var allItem = new ToolStripMenuItem("Alle") { CheckOnClick = true, Checked = _refreshAllEpgOnStartup, ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
+        var allItem = new ToolStripMenuItem(L("Alle", "All")) { CheckOnClick = true, Checked = _refreshAllEpgOnStartup, ForeColor = _darkMode ? Color.White : SystemColors.ControlText };
         allItem.CheckedChanged += (_, _) =>
         {
             _refreshAllEpgOnStartup = allItem.Checked;
@@ -11445,7 +11575,7 @@ public sealed class MainForm : Form
             && GetActiveRecordingCount() == 0
             && _scheduledRecordings.Count == 0;
 
-        _recordButton.Text = isCurrentChannelRecording ? "Stop optagelse" : "Optag";
+        _recordButton.Text = isCurrentChannelRecording ? L("Stop optagelse", "Stop recording") : L("Optag", "Record");
         ConfigureRecordButton();
         ConfigureRecordingIndicator(isCurrentChannelRecording);
         _recordButton.Enabled = isCurrentChannelRecording || canStartRecording;
@@ -12084,6 +12214,9 @@ public sealed class MainForm : Form
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = state.EpgEnabled;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
+            _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
+                ? AppLanguage.English
+                : AppLanguage.Danish;
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -12416,6 +12549,7 @@ public sealed class MainForm : Form
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 EpgEnabled = _epgEnabled,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
+                Language = _appLanguage == AppLanguage.English ? "English" : "Dansk",
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
                     Name = source.Name,
@@ -13191,6 +13325,7 @@ public sealed class MainForm : Form
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool ShowCurrentProgramInFavorites { get; set; }
+        public string? Language { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
