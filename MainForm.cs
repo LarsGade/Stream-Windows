@@ -57,8 +57,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
-    private readonly ToolStripMenuItem _sportsEventSearchButton = new("Søg sportsbegivenhed");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
+    private readonly ToolStripMenuItem _editEpgSourceButton = new("Redigér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
@@ -1049,6 +1049,7 @@ public sealed class MainForm : Form
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistOnStartupButton);
 
         _addEpgSourceButton.Click += (_, _) => AddTvGuideSource();
+        _editEpgSourceButton.Click += (_, _) => EditTvGuideSources();
         _refreshEpgNowButton.Text = "Opdatér nu";
         _refreshEpgNowButton.DropDownOpening += (_, _) => PopulateRefreshEpgNowMenu();
         _refreshEpgOnStartupButton.Text = "Opdatér ved opstart";
@@ -1056,6 +1057,7 @@ public sealed class MainForm : Form
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
         _refreshEpgMenu.DropDownItems.Add(_addEpgSourceButton);
+        _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
@@ -1207,8 +1209,6 @@ public sealed class MainForm : Form
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
-        _sportsEventSearchButton.Click += (_, _) => ShowSportsEventSearchDialog();
-        _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
@@ -2717,130 +2717,6 @@ public sealed class MainForm : Form
             dialog.IncludeSeries);
     }
 
-    private void ShowSportsEventSearchDialog()
-    {
-        using var dialog = new SportsEventSearchDialog(SearchSportsEventsAsync, async channel => await PlayItemAsync(channel));
-        CenterButtonTextRecursive(dialog);
-        ApplyDialogTheme(dialog);
-        dialog.ShowDialog(this);
-    }
-
-    private Task<IReadOnlyList<SportsEventResult>> SearchSportsEventsAsync(string query, CancellationToken cancellationToken)
-    {
-        if (_epgRefreshInProgress)
-        {
-            throw new InvalidOperationException("TV-Guide opdateres. Prøv igen, når opdateringen er færdig.");
-        }
-
-        if (!GetPlaylistProfiles().Any(profile => GetEpgUrlsForProfile(profile).Count > 0))
-        {
-            throw new InvalidOperationException("Der er ikke tilføjet nogen TV-Guide-links.");
-        }
-
-        if (_epgEntriesByChannel.Count == 0)
-        {
-            throw new InvalidOperationException("TV-Guide er ikke indlæst endnu.");
-        }
-
-        var searchText = query.Trim();
-        if (searchText.Length < 2)
-        {
-            throw new InvalidOperationException("Skriv mindst 2 tegn for at søge.");
-        }
-
-        var tokens = searchText
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(NormalizeEpgLookupKey)
-            .Where(token => token.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (tokens.Count == 0)
-        {
-            throw new InvalidOperationException("Skriv mindst 2 tegn for at søge.");
-        }
-
-        var channelEntries = new List<(PlaylistItem Channel, List<EpgEntry> Entries)>();
-        foreach (var channel in _allChannels.Where(channel => channel.ItemType == PlaylistItemType.Live))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var channelId = ResolveEpgChannelId(channel);
-            if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries) || entries.Count == 0)
-            {
-                continue;
-            }
-
-            channelEntries.Add((channel, entries.ToList()));
-        }
-
-        return Task.Run<IReadOnlyList<SportsEventResult>>(() =>
-        {
-            var grouped = new Dictionary<string, SportsEventResultBuilder>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (channel, entries) in channelEntries)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                foreach (var entry in entries)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!SportsEventMatches(entry, channel, tokens))
-                    {
-                        continue;
-                    }
-
-                    var displayStart = ConvertUtcToCopenhagenTime(entry.StartUtc);
-                    var displayTitle = CreateSportsEventDisplayTitle(entry.Title);
-                    var groupKey = NormalizeEpgLookupKey(displayTitle);
-                    if (groupKey.Length == 0)
-                    {
-                        groupKey = NormalizeEpgLookupKey(entry.Title);
-                    }
-
-                    if (!grouped.TryGetValue(groupKey, out var builder))
-                    {
-                        builder = new SportsEventResultBuilder(displayTitle);
-                        grouped[groupKey] = builder;
-                    }
-
-                    builder.Airings.Add(new SportsEventAiring(channel, displayStart, entry.StartUtc));
-                }
-            }
-
-            return grouped.Values
-                .Select(builder => builder.Build())
-                .OrderBy(result => result.FirstStartUtc)
-                .ThenBy(result => result.EventTitle, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
-        }, cancellationToken);
-    }
-
-    private static bool SportsEventMatches(EpgEntry entry, PlaylistItem channel, IReadOnlyList<string> tokens)
-    {
-        var searchable = NormalizeEpgLookupKey($"{entry.Title} {channel.Name} {channel.OriginalName} {channel.CategoryName}");
-        return tokens.All(searchable.Contains);
-    }
-
-    private static string CreateSportsEventDisplayTitle(string title)
-    {
-        var trimmed = string.IsNullOrWhiteSpace(title) ? "Ukendt begivenhed" : title.Trim();
-        return trimmed.Replace(" - ", ": ", StringComparison.Ordinal);
-    }
-
-    private static bool IsLikelyDanishChannel(string channelName)
-    {
-        var normalized = NormalizeEpgLookupKey(channelName);
-        if (normalized.Length == 0)
-        {
-            return false;
-        }
-
-        string[] danishPrefixes =
-        [
-            "DR", "TV2", "TV3", "TVMIDTVEST", "KTV", "KANAL", "SPORTLIVE", "VIAPLAY", "EUROSPORT", "DISCOVERY", "DK4", "6EREN", "3PLUS", "3PULS", "MAXDK"
-        ];
-        return danishPrefixes.Any(prefix => normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            || normalized.Contains("DANMARK", StringComparison.OrdinalIgnoreCase)
-            || normalized.EndsWith("DK", StringComparison.OrdinalIgnoreCase);
-    }
-
     private void AddTvGuideSource()
     {
         using var dialog = new TvGuideSourceDialog();
@@ -2851,17 +2727,77 @@ public sealed class MainForm : Form
             return;
         }
 
-        var source = new TvGuideSource(dialog.SourceName, dialog.Urls);
-        if (source.Urls.Count == 0)
-        {
-            MessageBox.Show("Indsæt mindst ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
+        var source = new TvGuideSource(dialog.SourceName, new[] { dialog.SourceUrl });
         var name = CreateUniqueTvGuideSourceName(source.Name);
         _tvGuideSources.Add(source with { Name = name });
         SaveState();
         ShowTemporaryStatus("TV-Guide tilføjet.", 5000);
+    }
+
+    private void EditTvGuideSources()
+    {
+        if (_tvGuideSources.Count == 0)
+        {
+            MessageBox.Show("Der er ingen TV-Guides at redigere endnu.", "Redigér TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new TvGuideSourceManagerDialog(_tvGuideSources);
+        CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        ApplyTvGuideSourceChanges(dialog.UrlReplacements, dialog.RemovedUrls);
+        _tvGuideSources.Clear();
+        _tvGuideSources.AddRange(dialog.Sources);
+        ClearEpgData();
+        SaveState();
+        ShowTemporaryStatus("TV-Guide ændringer gemt.", 5000);
+    }
+
+    private void ApplyTvGuideSourceChanges(IReadOnlyDictionary<string, string> replacements, IReadOnlySet<string> removedUrls)
+    {
+        if (replacements.Count == 0 && removedUrls.Count == 0)
+        {
+            return;
+        }
+
+        if (_playlistProfiles.Count == 0 && _activeProfile is not null)
+        {
+            _playlistProfiles.Add(_activeProfile);
+        }
+
+        for (var i = 0; i < _playlistProfiles.Count; i++)
+        {
+            _playlistProfiles[i] = UpdatePlaylistProfileTvGuides(_playlistProfiles[i], replacements, removedUrls);
+        }
+
+        SyncActiveProfile();
+    }
+
+    private static PlaylistProfile UpdatePlaylistProfileTvGuides(PlaylistProfile profile, IReadOnlyDictionary<string, string> replacements, IReadOnlySet<string> removedUrls)
+    {
+        var urls = profile.EpgUrls
+            .Select(url => replacements.TryGetValue(url, out var replacement) ? replacement : url)
+            .Where(url => !removedUrls.Contains(url))
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new PlaylistProfile(
+            profile.Name,
+            profile.SourceType,
+            profile.ServerUrl,
+            profile.Username,
+            profile.Password,
+            profile.M3uUrl,
+            urls,
+            profile.IncludeChannels,
+            profile.IncludeMovies,
+            profile.IncludeSeries);
     }
 
     private string CreateUniqueTvGuideSourceName(string name)
@@ -10619,6 +10555,8 @@ public sealed class MainForm : Form
             _refreshPlaylistNowButton,
             _refreshPlaylistOnStartupButton,
             _refreshEpgMenu,
+            _addEpgSourceButton,
+            _editEpgSourceButton,
             _refreshEpgRefreshMenu,
             _refreshEpgNowButton,
             _refreshEpgOnStartupButton
@@ -13208,43 +13146,6 @@ public sealed class MainForm : Form
         public string? Title { get; set; }
     }
 
-    private sealed record SportsEventAiring(PlaylistItem Channel, DateTime DisplayStart, DateTime StartUtc)
-    {
-        public string DetailText => $"D. {FormatEpgDate(DisplayStart)} Kl. {DisplayStart:HH.mm}: {Channel.Name}";
-    }
-
-    private sealed record SportsEventResult(string EventTitle, IReadOnlyList<SportsEventAiring> Airings)
-    {
-        public DateTime FirstStartUtc => Airings.Count == 0 ? DateTime.MaxValue : Airings.Min(airing => airing.StartUtc);
-        public IReadOnlyList<SportsEventAiring> SortedAirings => Airings
-            .OrderByDescending(airing => IsLikelyDanishChannel(airing.Channel.Name))
-            .ThenBy(airing => airing.DisplayStart)
-            .ThenBy(airing => airing.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-
-        public override string ToString() => EventTitle;
-    }
-
-    private sealed class SportsEventResultBuilder(string eventTitle)
-    {
-        public List<SportsEventAiring> Airings { get; } = [];
-
-        public SportsEventResult Build()
-        {
-            var uniqueAirings = Airings
-                .GroupBy(airing => new
-                {
-                    airing.Channel.Url,
-                    airing.StartUtc
-                })
-                .Select(group => group.First())
-                .OrderBy(airing => airing.StartUtc)
-                .ThenBy(airing => airing.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
-            return new SportsEventResult(eventTitle, uniqueAirings);
-        }
-    }
-
     private sealed class TvGuideSelectorItem(PlaylistItem? channel, string text, bool showAllChannels)
     {
         public static TvGuideSelectorItem AllChannels { get; } = new(null, "Alle favoritkanaler", true);
@@ -13669,233 +13570,24 @@ public sealed class MainForm : Form
         }
     }
 
-    private sealed class SportsEventSearchDialog : Form
-    {
-        private readonly Func<string, CancellationToken, Task<IReadOnlyList<SportsEventResult>>> _search;
-        private readonly Func<PlaylistItem, Task> _playChannel;
-        private readonly TextBox _query = new();
-        private readonly Button _searchButton = new();
-        private readonly ListBox _results = new();
-        private readonly DataGridView _details = new();
-        private readonly Label _status = new();
-        private readonly ProgressBar _progress = new();
-        private CancellationTokenSource? _searchCancellation;
-        private bool _isSearching;
-
-        public SportsEventSearchDialog(
-            Func<string, CancellationToken, Task<IReadOnlyList<SportsEventResult>>> search,
-            Func<PlaylistItem, Task> playChannel)
-        {
-            _search = search;
-            _playChannel = playChannel;
-            Text = "Søg sportsbegivenhed";
-            Width = 860;
-            Height = 580;
-            MinimumSize = new Size(760, 500);
-            StartPosition = FormStartPosition.CenterParent;
-
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
-
-            var controls = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 3,
-                RowCount = 1,
-                Margin = Padding.Empty
-            };
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
-
-            controls.Controls.Add(new Label { Text = "Søg", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-            _query.Dock = DockStyle.Fill;
-            _query.Margin = new Padding(0, 5, 8, 5);
-            controls.Controls.Add(_query, 1, 0);
-
-            _searchButton.Text = "Søg";
-            _searchButton.Dock = DockStyle.Fill;
-            _searchButton.Margin = new Padding(0, 5, 0, 5);
-            _searchButton.Click += async (_, _) => await SearchOrStopAsync();
-            controls.Controls.Add(_searchButton, 2, 0);
-            root.Controls.Add(controls, 0, 0);
-
-            var statusRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
-            _status.Dock = DockStyle.Fill;
-            _status.TextAlign = ContentAlignment.MiddleLeft;
-            _status.Text = "Søg efter en sportsbegivenhed i de indlæste TV-Guides.";
-            statusRow.Controls.Add(_status, 0, 0);
-            _progress.Dock = DockStyle.Fill;
-            _progress.Margin = new Padding(8, 6, 0, 6);
-            _progress.Minimum = 0;
-            _progress.Maximum = 100;
-            _progress.Value = 0;
-            _progress.Visible = false;
-            statusRow.Controls.Add(_progress, 1, 0);
-            root.Controls.Add(statusRow, 0, 1);
-
-            _results.Dock = DockStyle.Fill;
-            _results.HorizontalScrollbar = true;
-            _results.SelectedIndexChanged += (_, _) => ShowSelectedDetails();
-            root.Controls.Add(_results, 0, 2);
-
-            ConfigureDetailsGrid();
-            root.Controls.Add(_details, 0, 3);
-
-            Controls.Add(root);
-            AcceptButton = _searchButton;
-            FormClosed += (_, _) => _searchCancellation?.Cancel();
-        }
-
-        private void ConfigureDetailsGrid()
-        {
-            _details.Dock = DockStyle.Fill;
-            _details.AllowUserToAddRows = false;
-            _details.AllowUserToDeleteRows = false;
-            _details.AllowUserToResizeRows = false;
-            _details.AutoGenerateColumns = false;
-            _details.BackgroundColor = SystemColors.Window;
-            _details.BorderStyle = BorderStyle.FixedSingle;
-            _details.ColumnHeadersVisible = false;
-            _details.MultiSelect = false;
-            _details.ReadOnly = true;
-            _details.RowHeadersVisible = false;
-            _details.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            _details.CellContentClick += async (_, e) => await PlayDetailRowAsync(e.RowIndex, e.ColumnIndex);
-            _details.CellDoubleClick += async (_, e) => await PlayDetailRowAsync(e.RowIndex, e.ColumnIndex);
-
-            var textColumn = new DataGridViewTextBoxColumn
-            {
-                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
-                DataPropertyName = nameof(SportsEventAiring.DetailText),
-                HeaderText = "Kanal"
-            };
-            var playColumn = new DataGridViewButtonColumn
-            {
-                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                HeaderText = "Afspil",
-                Text = "Afspil",
-                UseColumnTextForButtonValue = true,
-                Width = 90
-            };
-            _details.Columns.Add(textColumn);
-            _details.Columns.Add(playColumn);
-        }
-
-        private async Task SearchOrStopAsync()
-        {
-            if (_isSearching)
-            {
-                _searchCancellation?.Cancel();
-                SetSearchProgress("Søgningen stoppes...", inProgress: true);
-                return;
-            }
-
-            _isSearching = true;
-            _searchButton.Text = "Stop søgning";
-            _searchCancellation?.Dispose();
-            _searchCancellation = new CancellationTokenSource();
-            _results.Items.Clear();
-            _details.Rows.Clear();
-            SetSearchProgress("Søger efter sportsbegivenheder...", inProgress: true);
-            try
-            {
-                var results = await _search(_query.Text.Trim(), _searchCancellation.Token);
-                foreach (var result in results)
-                {
-                    _results.Items.Add(result);
-                }
-
-                SetSearchProgress(results.Count == 0
-                    ? "Ingen sportsbegivenheder fundet."
-                    : $"Fandt {results.Count} sportsbegivenhed(er).", inProgress: false, complete: true);
-                if (_results.Items.Count > 0)
-                {
-                    _results.SelectedIndex = 0;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                SetSearchProgress("Søgningen blev stoppet.", inProgress: false);
-            }
-            catch (Exception ex)
-            {
-                SetSearchProgress(ex.Message, inProgress: false);
-            }
-            finally
-            {
-                _isSearching = false;
-                _searchButton.Text = "Søg";
-            }
-        }
-
-        private void SetSearchProgress(string text, bool inProgress, bool complete = false)
-        {
-            _status.Text = text;
-            _progress.Visible = inProgress || complete;
-            _progress.Style = inProgress ? ProgressBarStyle.Marquee : ProgressBarStyle.Blocks;
-            _progress.MarqueeAnimationSpeed = inProgress ? 30 : 0;
-            _progress.Value = complete ? 100 : 0;
-        }
-
-        private void ShowSelectedDetails()
-        {
-            _details.Rows.Clear();
-            if (_results.SelectedItem is not SportsEventResult result)
-            {
-                return;
-            }
-
-            foreach (var airing in result.SortedAirings)
-            {
-                var rowIndex = _details.Rows.Add(airing.DetailText, "Afspil");
-                _details.Rows[rowIndex].Tag = airing;
-            }
-        }
-
-        private async Task PlayDetailRowAsync(int rowIndex, int columnIndex)
-        {
-            if (rowIndex < 0 || rowIndex >= _details.Rows.Count)
-            {
-                return;
-            }
-
-            if (columnIndex >= 0 && columnIndex != 1)
-            {
-                return;
-            }
-
-            if (_details.Rows[rowIndex].Tag is not SportsEventAiring airing)
-            {
-                return;
-            }
-
-            await _playChannel(airing.Channel);
-        }
-    }
-
     private sealed class TvGuideSourceDialog : Form
     {
         private readonly TextBox _name = new();
-        private readonly TextBox _urls = new();
+        private readonly TextBox _url = new();
 
         public string SourceName => _name.Text.Trim();
-        public IReadOnlyList<string> Urls => _urls.Lines
-            .Select(url => url.Trim())
-            .Where(url => !string.IsNullOrWhiteSpace(url))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        public string SourceUrl => _url.Text.Trim();
 
         public TvGuideSourceDialog()
+            : this(null)
         {
-            Text = "Tilføj TV-Guide";
+        }
+
+        public TvGuideSourceDialog(TvGuideSource? existing)
+        {
+            Text = existing is null ? "Tilføj TV-Guide" : "Redigér TV-Guide";
             Width = 560;
-            Height = 300;
+            Height = 220;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -13905,22 +13597,25 @@ public sealed class MainForm : Form
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
 
             grid.Controls.Add(new Label { Text = "Navn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            _name.Text = existing?.Name ?? string.Empty;
+            _name.Dock = DockStyle.Fill;
             grid.Controls.Add(_name, 1, 0);
-            grid.Controls.Add(new Label { Text = "TV-Guide-links", Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft }, 0, 1);
-            _urls.Multiline = true;
-            _urls.ScrollBars = ScrollBars.Vertical;
-            _urls.Dock = DockStyle.Fill;
-            grid.Controls.Add(_urls, 1, 1);
+
+            grid.Controls.Add(new Label { Text = "TV-Guide-link", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            _url.Text = existing?.Urls.FirstOrDefault() ?? string.Empty;
+            _url.Dock = DockStyle.Fill;
+            grid.Controls.Add(_url, 1, 1);
+
             var help = new Label
             {
-                Text = "Indsæt ét eller flere links - ét link pr. linje.",
+                Text = "Indsæt ét TV-Guide-link og tryk Gem.",
                 Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft
+                TextAlign = ContentAlignment.TopLeft
             };
             grid.Controls.Add(help, 1, 2);
 
@@ -13948,13 +13643,173 @@ public sealed class MainForm : Form
                     return;
                 }
 
-                if (Urls.Count == 0)
+                if (string.IsNullOrWhiteSpace(SourceUrl))
                 {
-                    MessageBox.Show("Indsæt mindst ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Indsæt ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                 }
             };
         }
     }
+
+    private sealed class TvGuideSourceManagerDialog : Form
+    {
+        private readonly ListBox _sourcesList = new();
+        private readonly Button _editButton = new();
+        private readonly Button _deleteButton = new();
+        private readonly List<TvGuideSourceEditItem> _sources;
+        private readonly IReadOnlyList<TvGuideSource> _originalSources;
+
+        public IReadOnlyList<TvGuideSource> Sources => _sources.Select(item => item.Source).ToList();
+        public IReadOnlyDictionary<string, string> UrlReplacements => _sources
+            .Where(item => !string.IsNullOrWhiteSpace(item.OriginalUrl)
+                && !string.Equals(item.OriginalUrl, item.Source.Urls.FirstOrDefault(), StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(item => item.OriginalUrl!, item => item.Source.Urls.First(), StringComparer.OrdinalIgnoreCase);
+        public IReadOnlySet<string> RemovedUrls
+        {
+            get
+            {
+                var remainingOriginalUrls = _sources
+                    .Select(item => item.OriginalUrl)
+                    .Where(url => !string.IsNullOrWhiteSpace(url))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                return _originalSources
+                    .Select(source => source.Urls.FirstOrDefault())
+                    .Where(url => !string.IsNullOrWhiteSpace(url) && !remainingOriginalUrls.Contains(url))
+                    .Select(url => url!)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        public TvGuideSourceManagerDialog(IReadOnlyList<TvGuideSource> sources)
+        {
+            _originalSources = sources.ToList();
+            _sources = sources
+                .Select(source => new TvGuideSourceEditItem(source))
+                .ToList();
+
+            Text = "Redigér TV-Guide";
+            Width = 620;
+            Height = 420;
+            MinimumSize = new Size(520, 320);
+            StartPosition = FormStartPosition.CenterParent;
+
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+
+            root.Controls.Add(new Label
+            {
+                Text = "Vælg en TV-Guide for at redigere eller slette den.",
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            }, 0, 0);
+
+            _sourcesList.Dock = DockStyle.Fill;
+            _sourcesList.HorizontalScrollbar = true;
+            _sourcesList.SelectedIndexChanged += (_, _) => UpdateButtonState();
+            root.Controls.Add(_sourcesList, 0, 1);
+
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
+            var close = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
+            var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+            _deleteButton.Text = "Slet";
+            _deleteButton.Width = 90;
+            _deleteButton.Click += (_, _) => DeleteSelectedSource();
+            _editButton.Text = "Redigér";
+            _editButton.Width = 90;
+            _editButton.Click += (_, _) => EditSelectedSource();
+            buttons.Controls.Add(close);
+            buttons.Controls.Add(cancel);
+            buttons.Controls.Add(_deleteButton);
+            buttons.Controls.Add(_editButton);
+            root.Controls.Add(buttons, 0, 2);
+
+            Controls.Add(root);
+            AcceptButton = close;
+            CancelButton = cancel;
+            RefreshSourceList();
+        }
+
+        private void RefreshSourceList()
+        {
+            var selectedIndex = Math.Max(0, _sourcesList.SelectedIndex);
+            _sourcesList.Items.Clear();
+            foreach (var item in _sources)
+            {
+                var source = item.Source;
+                var url = source.Urls.FirstOrDefault() ?? string.Empty;
+                _sourcesList.Items.Add($"{source.Name} - {url}");
+            }
+
+            if (_sourcesList.Items.Count > 0)
+            {
+                _sourcesList.SelectedIndex = Math.Min(selectedIndex, _sourcesList.Items.Count - 1);
+            }
+
+            UpdateButtonState();
+        }
+
+        private void UpdateButtonState()
+        {
+            var hasSelection = _sourcesList.SelectedIndex >= 0 && _sourcesList.SelectedIndex < _sources.Count;
+            _editButton.Enabled = hasSelection;
+            _deleteButton.Enabled = hasSelection;
+        }
+
+        private void EditSelectedSource()
+        {
+            var index = _sourcesList.SelectedIndex;
+            if (index < 0 || index >= _sources.Count)
+            {
+                return;
+            }
+
+            using var dialog = new TvGuideSourceDialog(_sources[index].Source);
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            _sources[index].Source = new TvGuideSource(dialog.SourceName, new[] { dialog.SourceUrl });
+            RefreshSourceList();
+        }
+
+        private void DeleteSelectedSource()
+        {
+            var index = _sourcesList.SelectedIndex;
+            if (index < 0 || index >= _sources.Count)
+            {
+                return;
+            }
+
+            var result = MessageBox.Show(
+                $"Vil du slette TV-Guiden '{_sources[index].Source.Name}'?",
+                "Slet TV-Guide",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (result != DialogResult.Yes)
+            {
+                return;
+            }
+
+            _sources.RemoveAt(index);
+            RefreshSourceList();
+        }
+
+        private sealed class TvGuideSourceEditItem
+        {
+            public TvGuideSourceEditItem(TvGuideSource source)
+            {
+                OriginalUrl = source.Urls.FirstOrDefault();
+                Source = new TvGuideSource(source.Name, source.Urls.Take(1).ToList());
+            }
+
+            public string? OriginalUrl { get; }
+            public TvGuideSource Source { get; set; }
+        }
+    }
+
 
 }
