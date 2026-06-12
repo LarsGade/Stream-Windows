@@ -1201,6 +1201,8 @@ public sealed class MainForm : Form
         _appearanceMenu.DropDownItems.Add(_appIconButton);
         _appearanceMenu.DropDownItems.Add(_appLogoButton);
         _appearanceMenu.DropDownItems.Add(_startupSplashMenu);
+        _apiKeyButton.Click += (_, _) => ShowApiKeyDialog();
+        _appearanceMenu.DropDownItems.Add(_apiKeyButton);
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
@@ -1208,8 +1210,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _sportsEventSearchButton.Click += (_, _) => ShowSportsEventSearchDialog();
         _settingsMenu.DropDownItems.Add(_sportsEventSearchButton);
-        _apiKeyButton.Click += (_, _) => ShowApiKeyDialog();
-        _settingsMenu.DropDownItems.Add(_apiKeyButton);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
@@ -2798,9 +2798,10 @@ public sealed class MainForm : Form
 
         var searchText = string.IsNullOrWhiteSpace(query) ? "ingen ekstra søgetekst" : query.Trim();
         var prompt =
-            "Find sportsbegivenheder der vises på dansk TV/streaming. " +
+            "Find sportsbegivenheder der vises på TV eller streaming. Medtag internationale kanaler og ikke kun danske kanaler. " +
             "Brug aktuelle online oplysninger. Returner KUN en JSON-array uden markdown. " +
             "Hvert element skal have felterne begivenhed, turnering, kanal og klokkeslaet. " +
+            "Hvis der er flere kanaler, skal kanal-feltet indeholde alle kanaler adskilt med komma. " +
             $"Sportsgren: {sport}. Dato: {date:yyyy-MM-dd}. Ekstra søgning: {searchText}.";
 
         var requestBody = new
@@ -13295,7 +13296,32 @@ public sealed class MainForm : Form
 
     private sealed record SportsEventResult(string EventName, string Tournament, string Channel, string Time)
     {
-        public override string ToString() => $"Begivenhed: {EventName}    Turnering: {Tournament}    Kanal: {Channel}    Klokkeslæt: {Time}";
+        public override string ToString()
+        {
+            return string.IsNullOrWhiteSpace(Tournament) || Tournament == "Ukendt turnering"
+                ? EventName
+                : $"{Tournament}: {EventName}";
+        }
+
+        public string GetChannelDetails()
+        {
+            var channels = SplitChannels(Channel).ToList();
+            if (channels.Count == 0)
+            {
+                channels.Add("Ukendt kanal");
+            }
+
+            var time = string.IsNullOrWhiteSpace(Time) ? "ukendt tidspunkt" : Time.Replace(':', '.');
+            return string.Join(Environment.NewLine, channels.Select(channel => $"Kl. {time} på {channel}"));
+        }
+
+        private static IEnumerable<string> SplitChannels(string channels)
+        {
+            return (channels ?? string.Empty)
+                .Split(new[] { ',', ';', '/', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(channel => channel.Trim())
+                .Where(channel => channel.Length > 0);
+        }
     }
 
     private sealed class TvGuideSelectorItem(PlaylistItem? channel, string text, bool showAllChannels)
@@ -13730,21 +13756,24 @@ public sealed class MainForm : Form
         private readonly TextBox _query = new();
         private readonly Button _searchButton = new();
         private readonly ListBox _results = new();
+        private readonly TextBox _details = new();
         private readonly Label _status = new();
+        private readonly ProgressBar _progress = new();
 
         public SportsEventSearchDialog(Func<string, DateTime, string, Task<IReadOnlyList<SportsEventResult>>> search)
         {
             _search = search;
             Text = "Søg sportsbegivenhed";
             Width = 860;
-            Height = 520;
-            MinimumSize = new Size(760, 460);
+            Height = 580;
+            MinimumSize = new Size(760, 500);
             StartPosition = FormStartPosition.CenterParent;
 
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
 
             var controls = new TableLayoutPanel
             {
@@ -13790,14 +13819,32 @@ public sealed class MainForm : Form
             controls.SetColumnSpan(_query, 4);
             root.Controls.Add(controls, 0, 0);
 
+            var statusRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
             _status.Dock = DockStyle.Fill;
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.Text = "Vælg sportsgren og dato. Brug søgefeltet til at indsnævre søgningen.";
-            root.Controls.Add(_status, 0, 1);
+            statusRow.Controls.Add(_status, 0, 0);
+            _progress.Dock = DockStyle.Fill;
+            _progress.Margin = new Padding(8, 6, 0, 6);
+            _progress.Minimum = 0;
+            _progress.Maximum = 100;
+            _progress.Value = 0;
+            _progress.Visible = false;
+            statusRow.Controls.Add(_progress, 1, 0);
+            root.Controls.Add(statusRow, 0, 1);
 
             _results.Dock = DockStyle.Fill;
             _results.HorizontalScrollbar = true;
+            _results.SelectedIndexChanged += (_, _) => ShowSelectedDetails();
             root.Controls.Add(_results, 0, 2);
+
+            _details.Dock = DockStyle.Fill;
+            _details.Multiline = true;
+            _details.ReadOnly = true;
+            _details.ScrollBars = ScrollBars.Vertical;
+            root.Controls.Add(_details, 0, 3);
 
             Controls.Add(root);
             AcceptButton = _searchButton;
@@ -13807,7 +13854,8 @@ public sealed class MainForm : Form
         {
             _searchButton.Enabled = false;
             _results.Items.Clear();
-            _status.Text = "AI søger efter sportsbegivenheder...";
+            _details.Clear();
+            SetSearchProgress("Søger efter sportsbegivenheder...", inProgress: true);
             try
             {
                 var sport = _sport.SelectedItem?.ToString() ?? "Alle";
@@ -13817,22 +13865,42 @@ public sealed class MainForm : Form
                     _results.Items.Add(result);
                 }
 
-                _status.Text = results.Count == 0
+                SetSearchProgress(results.Count == 0
                     ? "Ingen sportsbegivenheder fundet."
-                    : $"Fandt {results.Count} sportsbegivenhed(er).";
+                    : $"Fandt {results.Count} sportsbegivenhed(er).", inProgress: false, complete: true);
+                if (_results.Items.Count > 0)
+                {
+                    _results.SelectedIndex = 0;
+                }
             }
             catch (OperationCanceledException)
             {
-                _status.Text = "Søgningen blev annulleret.";
+                SetSearchProgress("Søgningen blev annulleret.", inProgress: false);
             }
             catch (Exception ex)
             {
-                _status.Text = $"AI-søgningen fejlede: {ex.Message}";
+                SetSearchProgress($"AI-søgningen fejlede: {ex.Message}", inProgress: false);
             }
             finally
             {
                 _searchButton.Enabled = true;
             }
+        }
+
+        private void SetSearchProgress(string text, bool inProgress, bool complete = false)
+        {
+            _status.Text = text;
+            _progress.Visible = inProgress || complete;
+            _progress.Style = inProgress ? ProgressBarStyle.Marquee : ProgressBarStyle.Blocks;
+            _progress.MarqueeAnimationSpeed = inProgress ? 30 : 0;
+            _progress.Value = complete ? 100 : 0;
+        }
+
+        private void ShowSelectedDetails()
+        {
+            _details.Text = _results.SelectedItem is SportsEventResult result
+                ? result.GetChannelDetails()
+                : string.Empty;
         }
     }
 
