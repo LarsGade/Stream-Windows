@@ -10276,9 +10276,205 @@ public sealed class MainForm : Form
         _startupSplashImageButton.Checked = !useDefaultSplash;
     }
 
+    private static readonly IReadOnlyDictionary<string, string> EnglishUiTranslations = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Playliste"] = "Playlist",
+        ["Tilføj playliste"] = "Add playlist",
+        ["Redigér playliste"] = "Edit playlist",
+        ["Slet playliste"] = "Delete playlist",
+        ["Opdatér playliste"] = "Update playlist",
+        ["Opdatér playliste nu"] = "Update playlist now",
+        ["Opdatér ved opstart"] = "Update on startup",
+        ["Se sportsbegivenheder"] = "View sports events",
+        ["Tilføj TV-Guide"] = "Add TV Guide",
+        ["Redigér TV-Guide"] = "Edit TV Guide",
+        ["Opdatér TV-Guide"] = "Update TV Guide",
+        ["Opdatér TV-Guide nu"] = "Update TV Guide now",
+        ["Tidszone"] = "Time zone",
+        ["Lille"] = "Small",
+        ["Mellem"] = "Medium",
+        ["Stor"] = "Large",
+        ["Skjul sidebjælke"] = "Hide sidebar",
+        ["Optagelse og download"] = "Recording and download",
+        ["Planlagte optagelser"] = "Scheduled recordings",
+        ["Vælg mappe..."] = "Choose folder...",
+        ["Notifikationer"] = "Notifications",
+        ["3,2,1 dag(e) inden udløb"] = "3,2,1 day(s) before expiry",
+        ["Favoritter"] = "Favorites",
+        ["Importer..."] = "Import...",
+        ["Eksporter..."] = "Export...",
+        ["Ryd favoritter"] = "Clear favorites",
+        ["Kanaler"] = "Channels",
+        ["Film"] = "Movies",
+        ["Serier"] = "Series",
+        ["Vis aktuel udsendelse"] = "Show current program",
+        ["Skjul"] = "Hide",
+        ["Skjul kategorier"] = "Hide categories",
+        ["Skjul faner"] = "Hide tabs",
+        ["Skjul kanallogoer"] = "Hide channel logos",
+        ["Vis Kanaler"] = "Show Channels",
+        ["Vis Film"] = "Show Movies",
+        ["Vis Serier"] = "Show Series",
+        ["TV-Guide visning"] = "TV Guide view",
+        ["Udseende"] = "Appearance",
+        ["App-ikon"] = "App icon",
+        ["App-banner"] = "App banner",
+        ["Ryd cache"] = "Clear cache",
+        ["Tilføj favorit"] = "Add favorite",
+        ["Tilføj til favoritter"] = "Add to favorites",
+        ["Fjern fra favoritter"] = "Remove from favorites",
+        ["Tilføj alle til favoritter"] = "Add all to favorites",
+        ["Download alle episoder"] = "Download all episodes",
+        ["Startfane"] = "Startup tab",
+        ["Opstartsskærm"] = "Startup screen",
+        ["Vis ved opstart"] = "Show on startup",
+        ["Vælg billede..."] = "Choose image...",
+        ["Brug standard"] = "Use default",
+        ["Indsæt TV-Guide"] = "Insert TV Guide",
+        ["Nulstil TV-Guide"] = "Reset TV Guide",
+        ["Se originalt navn"] = "Show original name",
+        ["Tilbage"] = "Back",
+        ["◀ Tilbage"] = "◀ Back",
+        ["Søg:"] = "Search:",
+        ["Søg"] = "Search",
+        ["Ryd"] = "Clear",
+        ["Optagelse i gang"] = "Recording in progress",
+        ["Undertekster"] = "Subtitles",
+        ["Lydspor"] = "Audio tracks",
+        ["Optag"] = "Record",
+        ["Stop optagelse"] = "Stop recording",
+        ["Annuller optagelse"] = "Cancel recording",
+        ["Optag fra nu"] = "Record from now",
+        ["Optag udsendelse"] = "Record program",
+        ["TV-Guide"] = "TV Guide",
+        ["Se LIVE"] = "Watch LIVE",
+        ["Fuld skærm"] = "Fullscreen",
+        ["Luk fuld skærm"] = "Exit fullscreen",
+        ["Lydløs"] = "Mute",
+        ["Lyd til"] = "Sound on",
+        ["Slå lyd til"] = "Turn sound on",
+        ["Afspil"] = "Play",
+        ["Pause"] = "Pause",
+        ["Afspil i VLC"] = "Play in VLC",
+        ["Afspil i StreetStream"] = "Play in StreetStream",
+        ["Annuller"] = "Cancel",
+        ["Gem"] = "Save",
+        ["OK"] = "OK",
+        ["Vælg"] = "Select",
+        ["Næste"] = "Next",
+        ["Annuller download"] = "Cancel download",
+        ["Pause download"] = "Pause download",
+        ["Genoptag download"] = "Resume download",
+        ["Ryd downloads"] = "Clear downloads",
+        ["Færdig"] = "Done",
+        ["Annulleret"] = "Canceled",
+        ["Fejlede"] = "Failed",
+        ["Downloader"] = "Downloading",
+        ["Ingen playlister"] = "No playlists",
+        ["Ingen TV-Guide"] = "No TV Guide",
+        ["Ingen favoritkanaler fundet."] = "No favorite channels found.",
+        ["Ingen TV-Guide fundet for denne kanal."] = "No TV Guide found for this channel.",
+        ["Ingen TV-Guide de næste 48 timer for denne kanal"] = "No TV Guide for the next 48 hours for this channel",
+        ["Ingen kanaler med TV-Guide fundet."] = "No channels with TV Guide found.",
+        ["Klar"] = "Ready",
+        ["Klar."] = "Ready.",
+        ["Standard loadingskærm valgt."] = "Default loading screen selected.",
+        ["TV-Guide tilføjet."] = "TV Guide added.",
+        ["TV-Guide ændringer gemt."] = "TV Guide changes saved.",
+        ["TV-Guide opdateres 100%"] = "TV Guide updating 100%",
+        ["Favoritter eksporteret."] = "Favorites exported.",
+        ["Favoritter importeret."] = "Favorites imported.",
+        ["Download færdig"] = "Download complete",
+        ["Downloads færdige"] = "Downloads complete",
+        ["Download annulleret."] = "Download canceled.",
+        ["Optagelse gemt"] = "Recording saved",
+        ["Tilbage på LIVE"] = "Back to LIVE",
+        ["Udviklet af Lars Gade"] = "Developed by Lars Gade"
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> DanishUiTranslations = EnglishUiTranslations
+        .GroupBy(pair => pair.Value, StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => group.First().Key, StringComparer.Ordinal);
+
     private bool IsEnglish => _appLanguage == AppLanguage.English;
 
     private string L(string danish, string english) => IsEnglish ? english : danish;
+
+    private string TranslateUiText(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return text;
+        }
+
+        var dictionary = IsEnglish ? EnglishUiTranslations : DanishUiTranslations;
+        if (dictionary.TryGetValue(text, out var translated))
+        {
+            return translated;
+        }
+
+        return TranslateDynamicUiText(text);
+    }
+
+    private string TranslateDynamicUiText(string text)
+    {
+        if (IsEnglish)
+        {
+            if (text.StartsWith("Vælg mappe... (", StringComparison.Ordinal)) return text.Replace("Vælg mappe", "Choose folder");
+            if (text.StartsWith("TV-Guide opdateres ", StringComparison.Ordinal)) return text.Replace("TV-Guide opdateres ", "TV Guide updating ");
+            if (text.StartsWith("Caster til: ", StringComparison.Ordinal)) return text.Replace("Caster til: ", "Casting to: ");
+            if (text.StartsWith("Afspiller: ", StringComparison.Ordinal)) return text.Replace("Afspiller: ", "Playing: ");
+            if (text.StartsWith("Downloader ", StringComparison.Ordinal)) return text.Replace("Downloader ", "Downloading ").Replace(" af ", " of ");
+            if (text.StartsWith("Downloader: ", StringComparison.Ordinal)) return text.Replace("Downloader: ", "Downloading: ");
+            if (text.StartsWith("Side ", StringComparison.Ordinal)) return text.Replace("Side ", "Page ");
+        }
+        else
+        {
+            if (text.StartsWith("Choose folder... (", StringComparison.Ordinal)) return text.Replace("Choose folder", "Vælg mappe");
+            if (text.StartsWith("TV Guide updating ", StringComparison.Ordinal)) return text.Replace("TV Guide updating ", "TV-Guide opdateres ");
+            if (text.StartsWith("Casting to: ", StringComparison.Ordinal)) return text.Replace("Casting to: ", "Caster til: ");
+            if (text.StartsWith("Playing: ", StringComparison.Ordinal)) return text.Replace("Playing: ", "Afspiller: ");
+            if (text.StartsWith("Downloading ", StringComparison.Ordinal)) return text.Replace("Downloading ", "Downloader ").Replace(" of ", " af ");
+            if (text.StartsWith("Downloading: ", StringComparison.Ordinal)) return text.Replace("Downloading: ", "Downloader: ");
+            if (text.StartsWith("Page ", StringComparison.Ordinal)) return text.Replace("Page ", "Side ");
+        }
+
+        return text;
+    }
+
+    private void ApplyLanguageRecursive(Control parent)
+    {
+        foreach (Control control in parent.Controls)
+        {
+            if (control is not TabPage && !string.IsNullOrEmpty(control.Text))
+            {
+                control.Text = TranslateUiText(control.Text);
+            }
+
+            if (control.ContextMenuStrip is not null)
+            {
+                ApplyLanguageToToolStripItems(control.ContextMenuStrip.Items);
+            }
+
+            ApplyLanguageRecursive(control);
+        }
+    }
+
+    private void ApplyLanguageToToolStripItems(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (!string.IsNullOrEmpty(item.Text))
+            {
+                item.Text = TranslateUiText(item.Text);
+            }
+
+            if (item is ToolStripMenuItem menuItem)
+            {
+                ApplyLanguageToToolStripItems(menuItem.DropDownItems);
+            }
+        }
+    }
 
     private void SetAppLanguage(AppLanguage language)
     {
@@ -10385,6 +10581,8 @@ public sealed class MainForm : Form
         _languageEnglishButton.Checked = _appLanguage == AppLanguage.English;
         _languageDanishButton.CheckOnClick = false;
         _languageEnglishButton.CheckOnClick = false;
+        ApplyLanguageRecursive(this);
+        ApplyLanguageToToolStripItems(_settingsMenu.DropDownItems);
         ConfigureFullscreenButton();
         ApplyRefreshMenuTextColor();
     }
@@ -11912,7 +12110,7 @@ public sealed class MainForm : Form
         _suppressStatusTextChanged = true;
         try
         {
-            _statusLabel.Text = text;
+            _statusLabel.Text = TranslateUiText(text);
         }
         finally
         {
@@ -11962,12 +12160,12 @@ public sealed class MainForm : Form
         _statusLabel.Clear();
         _statusLabel.SelectionColor = Color.White;
         _statusLabel.SelectionFont = _statusLabel.Font;
-        _statusLabel.AppendText("Nu afspilles: ");
+        _statusLabel.AppendText(L("Nu afspilles: ", "Now playing: "));
         using var italicFont = new Font(_statusLabel.Font, FontStyle.Italic);
         _statusLabel.SelectionFont = italicFont;
         _statusLabel.AppendText(playingTitle);
         _statusLabel.SelectionFont = _statusLabel.Font;
-        _statusLabel.AppendText(suffix);
+        _statusLabel.AppendText(IsEnglish ? suffix.Replace(" på ", " on ") : suffix);
         _statusLabel.SelectionStart = 0;
         _statusLabel.SelectionLength = 0;
         _statusLabel.ResumeLayout();
@@ -12070,10 +12268,16 @@ public sealed class MainForm : Form
         var back = _darkMode ? DarkSurface : SystemColors.Control;
         var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
+        if (!string.IsNullOrEmpty(dialog.Text))
+        {
+            dialog.Text = TranslateUiText(dialog.Text);
+        }
+
         dialog.BackColor = back;
         dialog.ForeColor = fore;
         dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog);
         ApplyTitleBarTheme(dialog);
+        ApplyLanguageRecursive(dialog);
         ApplyThemeRecursive(dialog, back, fore);
         ApplyContextMenuThemesRecursive(dialog);
     }
