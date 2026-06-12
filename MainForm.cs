@@ -10562,7 +10562,7 @@ public sealed class MainForm : Form
             : L("Optag", "Record");
         _tvGuideButton.Text = "TV-Guide";
         _seeLiveButton.Text = L("Se LIVE", "Watch LIVE");
-        _fullscreenButton.Text = _isFullscreen
+        _fullscreenButton.Text = _fullscreenForm is not null
             ? L("Luk fuld skærm", "Exit fullscreen")
             : L("Fuld skærm", "Fullscreen");
         _castButton.Text = L("Cast", "Cast");
