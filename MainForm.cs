@@ -2787,6 +2787,11 @@ public sealed class MainForm : Form
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        return UpdatePlaylistProfileTvGuideUrls(profile, urls);
+    }
+
+    private static PlaylistProfile UpdatePlaylistProfileTvGuideUrls(PlaylistProfile profile, IReadOnlyList<string> tvGuideUrls)
+    {
         return new PlaylistProfile(
             profile.Name,
             profile.SourceType,
@@ -2794,7 +2799,7 @@ public sealed class MainForm : Form
             profile.Username,
             profile.Password,
             profile.M3uUrl,
-            urls,
+            tvGuideUrls,
             profile.IncludeChannels,
             profile.IncludeMovies,
             profile.IncludeSeries);
@@ -2813,20 +2818,42 @@ public sealed class MainForm : Form
         return candidate;
     }
 
-    private void EnsureTvGuideSourcesForProfileUrls()
+    private void RemovePlaylistTvGuideLinksWithoutSavedSource()
     {
-        var knownUrls = new HashSet<string>(_tvGuideSources.SelectMany(source => source.Urls), StringComparer.OrdinalIgnoreCase);
-        foreach (var url in GetPlaylistProfiles().SelectMany(profile => profile.EpgUrls).Where(url => !string.IsNullOrWhiteSpace(url)).Distinct(StringComparer.OrdinalIgnoreCase))
+        var allowedUrls = GetSavedTvGuideUrls();
+        if (allowedUrls.Count == 0)
         {
-            if (knownUrls.Contains(url))
+            for (var i = 0; i < _playlistProfiles.Count; i++)
             {
-                continue;
+                if (_playlistProfiles[i].EpgUrls.Count > 0)
+                {
+                    _playlistProfiles[i] = UpdatePlaylistProfileTvGuideUrls(_playlistProfiles[i], Array.Empty<string>());
+                }
             }
 
-            var source = new TvGuideSource(CreateUniqueTvGuideSourceName(GetShortDisplayUrl(url)), new[] { url });
-            _tvGuideSources.Add(source);
-            knownUrls.Add(url);
+            return;
         }
+
+        for (var i = 0; i < _playlistProfiles.Count; i++)
+        {
+            var selectedTvGuideUrls = _playlistProfiles[i].EpgUrls
+                .Where(allowedUrls.Contains)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (!_playlistProfiles[i].EpgUrls.SequenceEqual(selectedTvGuideUrls, StringComparer.OrdinalIgnoreCase))
+            {
+                _playlistProfiles[i] = UpdatePlaylistProfileTvGuideUrls(_playlistProfiles[i], selectedTvGuideUrls);
+            }
+        }
+    }
+
+    private HashSet<string> GetSavedTvGuideUrls()
+    {
+        return _tvGuideSources
+            .SelectMany(source => source.Urls)
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private string GetTvGuideDisplayLabel(PlaylistProfile profile, string url)
@@ -12068,7 +12095,7 @@ public sealed class MainForm : Form
             {
                 _playlistProfiles.Add(CreatePlaylistProfile(state.ActiveProfile));
             }
-            EnsureTvGuideSourcesForProfileUrls();
+            RemovePlaylistTvGuideLinksWithoutSavedSource();
             SyncActiveProfile();
 
             _favorites.Clear();
@@ -12170,11 +12197,22 @@ public sealed class MainForm : Form
     }
 
 
-    private static PlaylistProfile CreatePlaylistProfile(SavedProfile profile)
+    private PlaylistProfile CreatePlaylistProfile(SavedProfile profile)
     {
-        IReadOnlyList<string> epgUrls = profile.EpgUrls is { Count: > 0 }
-            ? profile.EpgUrls
-            : string.IsNullOrWhiteSpace(profile.EpgUrl) ? Array.Empty<string>() : new[] { profile.EpgUrl! };
+        var savedTvGuideUrls = GetSavedTvGuideUrls();
+        var epgUrls = new List<string>();
+        if (profile.EpgUrls is { Count: > 0 })
+        {
+            epgUrls.AddRange(profile.EpgUrls
+                .Where(url => !string.IsNullOrWhiteSpace(url) && savedTvGuideUrls.Contains(url.Trim()))
+                .Select(url => url.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        else if (!string.IsNullOrWhiteSpace(profile.EpgUrl) && savedTvGuideUrls.Contains(profile.EpgUrl.Trim()))
+        {
+            epgUrls.Add(profile.EpgUrl.Trim());
+        }
+
         return new PlaylistProfile(
             profile.Name ?? "Liste",
             profile.SourceType ?? PlaylistSourceType.Xtream,
