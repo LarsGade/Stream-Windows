@@ -57,6 +57,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
+    private readonly ToolStripMenuItem _sportsEventsButton = new("Se sportsbegivenheder");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _editEpgSourceButton = new("Redigér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
@@ -1074,6 +1075,7 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_addEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
+        _sportsEventsButton.Click += (_, _) => OpenSportsEventsWebsite();
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
@@ -1224,6 +1226,7 @@ public sealed class MainForm : Form
         _credentialsButton.DropDownItems.Add(_deletePlaylistButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
+        _settingsMenu.DropDownItems.Add(_sportsEventsButton);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
@@ -2730,6 +2733,22 @@ public sealed class MainForm : Form
             dialog.IncludeChannels,
             dialog.IncludeMovies,
             dialog.IncludeSeries);
+    }
+
+    private void OpenSportsEventsWebsite()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "https://www.tvsporten.dk",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Kunne ikke åbne sportsbegivenheder.\n\n{ex.Message}", "Se sportsbegivenheder", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void AddTvGuideSource()
@@ -10623,6 +10642,7 @@ public sealed class MainForm : Form
             _refreshPlaylistNowButton,
             _refreshPlaylistOnStartupButton,
             _refreshEpgMenu,
+            _sportsEventsButton,
             _addEpgSourceButton,
             _editEpgSourceButton,
             _refreshEpgRefreshMenu,
