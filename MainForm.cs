@@ -3602,7 +3602,7 @@ public sealed class MainForm : Form
 
     private void SetPlaylistRefreshProgressStatus(int percent)
     {
-        var message = $"Playliste(r) opdateres {Math.Max(0, Math.Min(100, percent))}% indlæst";
+        var message = $"Playliste(r) opdateres {Math.Max(0, Math.Min(100, percent))}%";
         if (InvokeRequired)
         {
             BeginInvokeIfReady(() => SetStatusLabelPlainText(message));
