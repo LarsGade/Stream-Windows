@@ -4173,7 +4173,7 @@ public sealed class MainForm : Form
 
     private bool IsFavoriteTvGuideViewReady()
     {
-        return _epgLoadedFromUrl && _epgEntriesByChannel.Count > 0;
+        return _epgLoadedFromUrl;
     }
 
 
@@ -7560,6 +7560,9 @@ public sealed class MainForm : Form
         }
 
         _isBuildingEpgTimeline = true;
+        _epgChannelRows.SuspendLayout();
+        _epgProgramRows.SuspendLayout();
+        _epgTimelineContent.SuspendLayout();
         try
         {
         _epgChannelRows.Controls.Clear();
@@ -7580,7 +7583,7 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
 
         var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
-        if (!_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
+        if (!_epgLoadedFromUrl)
         {
             BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
             return;
@@ -7724,6 +7727,9 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _epgTimelineContent.ResumeLayout(performLayout: false);
+            _epgProgramRows.ResumeLayout(performLayout: false);
+            _epgChannelRows.ResumeLayout(performLayout: false);
             _isBuildingEpgTimeline = false;
         }
     }
