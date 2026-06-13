@@ -2785,25 +2785,19 @@ public sealed class MainForm : Form
             ColumnCount = 5
         };
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var sportLabel = new Label { Text = L("Sportsgren", "Sport"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
-        var sportBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
-        foreach (var sport in EpgSportsSearchOptions)
-        {
-            sportBox.Items.Add(sport);
-        }
-        sportBox.SelectedIndex = 0;
-
+        var searchLabel = new Label { Text = L("Søg", "Search"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
+        var sportsSearchBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
         var dateLabel = new Label { Text = L("Dato", "Date"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
         var datePicker = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
         var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, MinimumSize = new Size(90, 32) };
 
-        filters.Controls.Add(sportLabel, 0, 0);
-        filters.Controls.Add(sportBox, 1, 0);
+        filters.Controls.Add(searchLabel, 0, 0);
+        filters.Controls.Add(sportsSearchBox, 1, 0);
         filters.Controls.Add(dateLabel, 2, 0);
         filters.Controls.Add(datePicker, 3, 0);
         filters.Controls.Add(searchButton, 4, 0);
@@ -2812,7 +2806,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            Text = L("Vælg sportsgren og dato og tryk Søg.", "Choose sport and date, then press Search."),
+            Text = L("Skriv en sportsbegivenhed, vælg dato og tryk Søg.", "Enter a sports event, choose a date, then press Search."),
             Margin = new Padding(0, 8, 0, 8)
         };
 
@@ -2845,20 +2839,23 @@ public sealed class MainForm : Form
 
         searchButton.Click += async (_, _) =>
         {
-            if (sportBox.SelectedItem is not SportsLookupOption selectedSport)
+            var query = sportsSearchBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(query))
             {
+                statusLabel.Text = L("Skriv en sportsbegivenhed før søgning.", "Enter a sports event before searching.");
+                sportsSearchBox.Focus();
                 return;
             }
 
             searchButton.Enabled = false;
-            sportBox.Enabled = false;
+            sportsSearchBox.Enabled = false;
             datePicker.Enabled = false;
             resultsList.Items.Clear();
             statusLabel.Text = L("Søger i valgte EPG-kilder...", "Searching selected EPG sources...");
 
             try
             {
-                var results = await SearchSportsEpgEventsAsync(selectedSport, datePicker.Value.Date, _appShutdownCancellation.Token);
+                var results = await SearchSportsEpgEventsAsync(query, datePicker.Value.Date, _appShutdownCancellation.Token);
                 if (dialog.IsDisposed)
                 {
                     return;
@@ -2892,7 +2889,7 @@ public sealed class MainForm : Form
                 if (!dialog.IsDisposed)
                 {
                     searchButton.Enabled = true;
-                    sportBox.Enabled = true;
+                    sportsSearchBox.Enabled = true;
                     datePicker.Enabled = true;
                 }
             }
@@ -2900,6 +2897,7 @@ public sealed class MainForm : Form
 
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
+        dialog.Shown += (_, _) => sportsSearchBox.Focus();
         dialog.ShowDialog(this);
     }
 
@@ -2959,7 +2957,7 @@ public sealed class MainForm : Form
         SaveState();
     }
 
-    private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(SportsLookupOption sport, DateTime date, CancellationToken cancellationToken)
+    private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, CancellationToken cancellationToken)
     {
         if (_sportsSearchEpgUrls.Count == 0)
         {
@@ -2975,7 +2973,7 @@ public sealed class MainForm : Form
             {
                 var xml = await DownloadEpgXmlAsync(client, epgUrl, cancellationToken);
                 var doc = XDocument.Parse(xml, LoadOptions.None);
-                results.AddRange(ParseSportsEpgEvents(doc, sport, date));
+                results.AddRange(ParseSportsEpgEvents(doc, query, date));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -2992,7 +2990,7 @@ public sealed class MainForm : Form
             .ToList();
     }
 
-    private static IEnumerable<SportsEventSearchResult> ParseSportsEpgEvents(XDocument doc, SportsLookupOption sport, DateTime date)
+    private static IEnumerable<SportsEventSearchResult> ParseSportsEpgEvents(XDocument doc, string query, DateTime date)
     {
         var channels = doc.Descendants()
             .Where(element => element.Name.LocalName == "channel")
@@ -3004,7 +3002,7 @@ public sealed class MainForm : Form
             .Where(channel => !string.IsNullOrWhiteSpace(channel.Id))
             .ToDictionary(channel => channel.Id!, channel => string.IsNullOrWhiteSpace(channel.Name) ? channel.Id! : channel.Name!, StringComparer.OrdinalIgnoreCase);
 
-        var terms = sport.SearchTerms;
+        var terms = BuildSportsSearchTerms(query);
         foreach (var programme in doc.Descendants().Where(element => element.Name.LocalName == "programme"))
         {
             var startRaw = programme.Attribute("start")?.Value;
@@ -3022,7 +3020,7 @@ public sealed class MainForm : Form
             var title = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "title")?.Value.Trim() ?? string.Empty;
             var description = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "desc")?.Value.Trim() ?? string.Empty;
             var searchable = $"{title} {description}";
-            if (string.IsNullOrWhiteSpace(title) || !terms.Any(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            if (string.IsNullOrWhiteSpace(title) || !MatchesSportsSearch(searchable, query, terms))
             {
                 continue;
             }
@@ -3033,29 +3031,26 @@ public sealed class MainForm : Form
         }
     }
 
-    private sealed record SportsLookupOption(string Name, string[] SearchTerms)
+    private static string[] BuildSportsSearchTerms(string query)
     {
-        public override string ToString() => Name;
+        return query.Split(new[] { ' ', '\t', '\r', '\n', '-', ':', ',', '.', '/', '\\' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(term => term.Trim())
+            .Where(term => term.Length >= 2)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static bool MatchesSportsSearch(string searchable, string query, IReadOnlyList<string> terms)
+    {
+        if (searchable.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return terms.Count > 0 && terms.All(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
     private sealed record SportsEventSearchResult(string Event, string Time, string Channel);
-
-    private static readonly IReadOnlyList<SportsLookupOption> EpgSportsSearchOptions = new[]
-    {
-        new SportsLookupOption("Fodbold", new[] { "fodbold", "football", "soccer" }),
-        new SportsLookupOption("Håndbold", new[] { "håndbold", "haandbold", "handball" }),
-        new SportsLookupOption("Ishockey", new[] { "ishockey", "ice hockey", "hockey" }),
-        new SportsLookupOption("Tennis", new[] { "tennis" }),
-        new SportsLookupOption("Basketball", new[] { "basketball", "nba" }),
-        new SportsLookupOption("Am. Fodbold", new[] { "american football", "nfl" }),
-        new SportsLookupOption("Baseball", new[] { "baseball", "mlb" }),
-        new SportsLookupOption("Golf", new[] { "golf" }),
-        new SportsLookupOption("Motorsport", new[] { "motorsport", "formula 1", "f1", "racing" }),
-        new SportsLookupOption("Cykling", new[] { "cykling", "cycling", "tour de france", "giro", "vuelta" }),
-        new SportsLookupOption("Volleyball", new[] { "volleyball" }),
-        new SportsLookupOption("Dart", new[] { "dart", "darts" }),
-        new SportsLookupOption("Snooker", new[] { "snooker" })
-    };
 
     private void AddTvGuideSource()
     {
