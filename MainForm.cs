@@ -1030,7 +1030,7 @@ public sealed class MainForm : Form
 
         if (safe >= _layout.Panel1MinSize)
         {
-            _layout.SplitterDistance = safe;
+            SetSplitterDistanceSafely(_layout, safe);
             _splitConfigured = true;
             EnsureVideoPanelFullyVisible();
         }
@@ -1052,7 +1052,7 @@ public sealed class MainForm : Form
         var maxLeft = Math.Max(_layout.Panel1MinSize, _layout.Width - requiredWidth);
         if (_layout.SplitterDistance > maxLeft)
         {
-            _layout.SplitterDistance = maxLeft;
+            SetSplitterDistanceSafely(_layout, maxLeft);
         }
     }
 
@@ -1187,14 +1187,7 @@ public sealed class MainForm : Form
         {
             _epgEnabled = _enableEpgButton.Checked;
             SaveState();
-            try
-            {
-                await HandleTabChangedAsync();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"TV-Guide visningen kunne ikke vises.\n\n{ex.Message}", "TV-Guide visning", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            await HandleTabChangedSafelyAsync();
         };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
@@ -1410,7 +1403,7 @@ public sealed class MainForm : Form
         {
             _tabs.TabPages.Add(_favoritesTabPage);
         }
-        _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedAsync();
+        _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedSafelyAsync();
 
         foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
         {
@@ -4072,7 +4065,7 @@ public sealed class MainForm : Form
         UpdateTabButtonStates();
         UpdateFavoritesViewMode();
         SaveState();
-        _ = HandleTabChangedAsync();
+        _ = HandleTabChangedSafelyAsync();
         if (_hideTabsShowFavoritesOnly)
         {
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
@@ -4172,6 +4165,58 @@ public sealed class MainForm : Form
         _enableEpgButton.Checked = _epgEnabled;
     }
 
+
+    private async Task HandleTabChangedSafelyAsync()
+    {
+        try
+        {
+            await HandleTabChangedAsync();
+        }
+        catch (ObjectDisposedException ex)
+        {
+            Debug.WriteLine(ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Debug.WriteLine(ex);
+            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
+            EnsurePlaybackControlsVisible();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
+            EnsurePlaybackControlsVisible();
+        }
+    }
+
+    private static void SetSplitterDistanceSafely(SplitContainer splitContainer, int requestedDistance)
+    {
+        if (splitContainer.IsDisposed)
+        {
+            return;
+        }
+
+        var totalLength = splitContainer.Orientation == Orientation.Horizontal
+            ? splitContainer.ClientSize.Height
+            : splitContainer.ClientSize.Width;
+        var maxDistance = totalLength - splitContainer.Panel2MinSize - splitContainer.SplitterWidth;
+        if (maxDistance < splitContainer.Panel1MinSize)
+        {
+            return;
+        }
+
+        var safeDistance = Math.Max(splitContainer.Panel1MinSize, Math.Min(requestedDistance, maxDistance));
+        try
+        {
+            splitContainer.SplitterDistance = safeDistance;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
     private async Task HandleTabChangedAsync()
     {
         UpdateTabButtonStates();
@@ -4201,7 +4246,7 @@ public sealed class MainForm : Form
                     if (maxTop >= _layout.Panel1MinSize)
                     {
                         var safeTop = Math.Max(_layout.Panel1MinSize, Math.Min(Math.Max(260, _layout.Height / 2), maxTop));
-                        _layout.SplitterDistance = safeTop;
+                        SetSplitterDistanceSafely(_layout, safeTop);
                     }
                 }
                 else
@@ -4218,7 +4263,7 @@ public sealed class MainForm : Form
                     if (maxLeft >= _layout.Panel1MinSize)
                     {
                         var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
-                        _layout.SplitterDistance = safeLeft;
+                        SetSplitterDistanceSafely(_layout, safeLeft);
                     }
                 }
 
@@ -4243,7 +4288,7 @@ public sealed class MainForm : Form
                 if (maxLeft >= _layout.Panel1MinSize)
                 {
                     var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
-                    _layout.SplitterDistance = safeLeft;
+                    SetSplitterDistanceSafely(_layout, safeLeft);
                 }
             }
 
@@ -4750,7 +4795,7 @@ public sealed class MainForm : Form
 
         var targetWidth = Math.Max(1, Math.Min(desiredWidth, maxWidth));
         _layout.Panel1MinSize = targetWidth;
-        _layout.SplitterDistance = targetWidth;
+        SetSplitterDistanceSafely(_layout, targetWidth);
     }
 
     private int MeasureListTextWidth(ListBox list)
@@ -7354,9 +7399,29 @@ public sealed class MainForm : Form
 
     private void BuildEpgTimelineSafely()
     {
+        if (IsDisposed || Disposing)
+        {
+            return;
+        }
+
+        if (InvokeRequired)
+        {
+            BeginInvokeIfReady(BuildEpgTimelineSafely);
+            return;
+        }
+
         try
         {
             BuildEpgTimeline();
+        }
+        catch (ObjectDisposedException ex)
+        {
+            Debug.WriteLine(ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Debug.WriteLine(ex);
+            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
         }
         catch (Exception ex)
         {
