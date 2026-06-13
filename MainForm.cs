@@ -67,7 +67,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
     private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
-    private readonly ToolStripMenuItem _bufferSizeMenu = new("Buffer size");
+    private readonly ToolStripMenuItem _bufferSizeMenu = new("Bufferstørrelse");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
@@ -104,7 +104,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis ved opstart");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
-    private readonly ToolStripMenuItem _languageMenu = new("Language");
+    private readonly ToolStripMenuItem _languageMenu = new("Sprog/Language");
     private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
@@ -971,7 +971,7 @@ public sealed class MainForm : Form
         _bufferSizePreset = preset;
         UpdateBufferSizeChecks();
         SaveState();
-        ShowTemporaryStatus($"Buffer size: {GetBufferSizeLabel(_bufferSizePreset)}", 2000);
+        ShowTemporaryStatus($"{L("Bufferstørrelse", "Buffer size")}: {GetBufferSizeLabel(_bufferSizePreset)}", 2000);
     }
 
     private void UpdateBufferSizeChecks()
@@ -1240,13 +1240,10 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_sportsEventsButton);
-        _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
-        _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
-        _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _clearChannelFavoritesButton.Click += (_, _) => ClearFavoritesByType("kanaler", IsChannelFavorite);
         _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("film", item => item.ItemType == PlaylistItemType.Movie);
         _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("serier", item => item.ItemType == PlaylistItemType.Series);
@@ -1275,6 +1272,9 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_appearanceMenu);
         _settingsMenu.DropDownItems.Add(_languageMenu);
+        _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
+        _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
+        _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
@@ -9245,7 +9245,7 @@ public sealed class MainForm : Form
     private static int GetPlaybackTextButtonWidth(Button button, string text)
     {
         var measured = TextRenderer.MeasureText(text, button.Font);
-        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 12);
+        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 4);
     }
 
     private static void ConfigurePlaybackControlButton(Button button)
@@ -9391,7 +9391,7 @@ public sealed class MainForm : Form
     private int GetVlcButtonWidth(string? text)
     {
         var measured = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(text) ? L("Afspil i VLC", "Play in VLC") : text, _vlcButton.Font);
-        return Math.Max(128, measured.Width + _vlcButton.Padding.Horizontal + 12);
+        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + _vlcButton.Padding.Horizontal + 4);
     }
 
     private void UpdateVlcButtonState()
@@ -10291,6 +10291,7 @@ public sealed class MainForm : Form
         ["Opdatér TV-Guide"] = "Update TV Guide",
         ["Opdatér TV-Guide nu"] = "Update TV Guide now",
         ["Tidszone"] = "Time zone",
+        ["Bufferstørrelse"] = "Buffer size",
         ["Lille"] = "Small",
         ["Mellem"] = "Medium",
         ["Stor"] = "Large",
@@ -10508,7 +10509,7 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
         _sportsEventsButton.Text = L("Se sportsbegivenheder", "View sports events");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
-        _bufferSizeMenu.Text = L("Buffer size", "Buffer size");
+        _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
         _bufferSizeLargeButton.Text = L("Stor", "Large");
@@ -10549,7 +10550,7 @@ public sealed class MainForm : Form
         _startupSplashEnabledButton.Text = L("Vis ved opstart", "Show on startup");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
-        _languageMenu.Text = "Language";
+        _languageMenu.Text = "Sprog/Language";
         _languageDanishButton.Text = "Dansk";
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
