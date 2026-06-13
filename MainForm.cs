@@ -13585,7 +13585,7 @@ public sealed class MainForm : Form
     private void ResetAppAndRestart()
     {
         var result = MessageBox.Show(
-            "Vil du nulstille StreetStream helt?\n\nAlle playlister, favoritter, TV-Guide-kilder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
+            "Vil du nulstille StreetStream helt?\n\nAlle playlister, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
             "Nulstil app",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
@@ -13654,17 +13654,28 @@ public sealed class MainForm : Form
         _downloadListPanel.Controls.Clear();
         _refreshPlaylistOnStartupSourceKeys.Clear();
         _refreshEpgOnStartupKeys.Clear();
-        _appIconIcoBase64 = null;
-        _appLogoPngBase64 = null;
-        _startupSplashImagePath = null;
-        _showStartupSplash = true;
+        ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
         _startupTab = "Kanaler";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "StreetStream Optagelser");
+    }
+
+    private void ResetIconAndImageSettings()
+    {
+        _favoriteChannelImages.Clear();
+        ClearFavoriteChannelImageCache();
+        _appIconIcoBase64 = null;
+        _appLogoPngBase64 = null;
+        _startupSplashImagePath = null;
+        _showStartupSplash = true;
+        _hideChannelLogos = false;
+        _startupSplashEnabledButton.Checked = true;
+        _hideChannelLogosButton.Checked = false;
         DisposeAppIcon();
         DisposeAppLogoImage();
+        ApplyBundledBrandingAssets();
     }
 
     private void DeleteAppStateDirectories()
