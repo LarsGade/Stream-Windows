@@ -12835,12 +12835,33 @@ public sealed class MainForm : Form
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.AutoEllipsis = false;
 
-        if (button.Dock == DockStyle.None && !button.AutoSize && !string.IsNullOrWhiteSpace(button.Text))
+        EnsureButtonTextFits(button);
+    }
+
+    private static void EnsureButtonTextFits(Button button)
+    {
+        if (button.AutoSize || button.Dock != DockStyle.None || string.IsNullOrWhiteSpace(button.Text))
         {
-            var preferred = button.GetPreferredSize(Size.Empty);
-            button.Width = Math.Max(button.Width, preferred.Width);
-            button.Height = Math.Max(button.Height, preferred.Height);
+            return;
         }
+
+        var preferred = button.GetPreferredSize(Size.Empty);
+        var minimumWidth = Math.Max(button.MinimumSize.Width, preferred.Width);
+        var minimumHeight = Math.Max(button.MinimumSize.Height, preferred.Height);
+
+        if (button.MaximumSize.Width > 0 && button.MaximumSize.Width < minimumWidth)
+        {
+            button.MaximumSize = new Size(minimumWidth, button.MaximumSize.Height);
+        }
+
+        if (button.MaximumSize.Height > 0 && button.MaximumSize.Height < minimumHeight)
+        {
+            button.MaximumSize = new Size(button.MaximumSize.Width, minimumHeight);
+        }
+
+        button.MinimumSize = new Size(minimumWidth, minimumHeight);
+        button.Width = Math.Max(button.Width, minimumWidth);
+        button.Height = Math.Max(button.Height, minimumHeight);
     }
 
     private void ApplyThemeRecursive(Control parent, Color back, Color fore)
