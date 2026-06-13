@@ -7421,13 +7421,94 @@ public sealed class MainForm : Form
         catch (InvalidOperationException ex)
         {
             Debug.WriteLine(ex);
-            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
+            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
-            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
+            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
         }
+    }
+
+    private void BuildEpgTimelinePlaceholder(string message)
+    {
+        try
+        {
+            _epgChannelRows.Controls.Clear();
+            _epgProgramRows.Controls.Clear();
+
+            const int rowHeight = 64;
+            const int placeholderWidth = 1200;
+            _epgRowHeight = rowHeight;
+            _epgPixelsPerMinute = 4;
+            _epgTimelineStartUtc = GetCurrentEpgTime();
+            _epgNowLineX = 0;
+
+            var liveFavorites = _favorites
+                .Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite)
+                .ToList();
+            var channelLabelWidth = MeasureFavoriteTimelineChannelLabelWidth(liveFavorites);
+            ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
+
+            if (liveFavorites.Count == 0)
+            {
+                _epgVisibleRowCount = 1;
+                _epgChannelRows.Controls.Add(new Label
+                {
+                    Text = L("Favoritter", "Favorites"),
+                    Width = channelLabelWidth,
+                    Height = rowHeight,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Padding = new Padding(8, 0, 0, 0)
+                });
+                _epgProgramRows.Controls.Add(CreateEpgPlaceholderRow(message, placeholderWidth, rowHeight));
+            }
+            else
+            {
+                _epgVisibleRowCount = liveFavorites.Count;
+                foreach (var favorite in liveFavorites)
+                {
+                    _epgChannelRows.Controls.Add(CreateFavoriteChannelLabel(favorite, channelLabelWidth));
+                    _epgProgramRows.Controls.Add(CreateEpgPlaceholderRow(message, placeholderWidth, rowHeight));
+                }
+            }
+
+            _epgProgramRows.Width = placeholderWidth;
+            _epgChannelRows.Height = _epgVisibleRowCount * rowHeight;
+            _epgProgramRows.Height = _epgVisibleRowCount * rowHeight;
+            _epgTimelineContent.Height = _epgVisibleRowCount * rowHeight;
+            _epgTimelineContent.Width = placeholderWidth + 20;
+            ConfigureTimelineScrollBar(placeholderWidth, true);
+            ConfigureVerticalScroll();
+            _epgTimelineScroll.Invalidate();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
+    private static Control CreateEpgPlaceholderRow(string message, int width, int height)
+    {
+        var rowHost = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoSize = false,
+            Width = width,
+            Height = height,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        rowHost.Controls.Add(new Label
+        {
+            Text = message,
+            Width = width,
+            Height = height,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 0, 0)
+        });
+        return rowHost;
     }
 
     private void BuildEpgTimeline()
@@ -7466,6 +7547,12 @@ public sealed class MainForm : Form
         _selectedFavoriteTimelineItem = null;
 
         var liveFavorites = _favorites.Where(x => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite).ToList();
+        if (!_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
+        {
+            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+            return;
+        }
+
         var channelLabelWidth = MeasureFavoriteTimelineChannelLabelWidth(liveFavorites);
         ApplyFavoriteTimelineChannelLabelWidth(channelLabelWidth);
         _epgVisibleRowCount = liveFavorites.Count;
@@ -7506,7 +7593,7 @@ public sealed class MainForm : Form
             {
                 var channelLabelNoEpg = CreateFavoriteChannelLabel(favorite, channelLabelWidth);
                 _epgChannelRows.Controls.Add(channelLabelNoEpg);
-                rowHost.Controls.Add(new Label { Text = "Ingen TV-Guide", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = _epgLoadedFromUrl ? "Ingen TV-Guide" : "TV-Guide ikke klar", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
@@ -7521,7 +7608,7 @@ public sealed class MainForm : Form
 
             if (dayEntries.Count == 0)
             {
-                rowHost.Controls.Add(new Label { Text = "Ingen TV-Guide", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
+                rowHost.Controls.Add(new Label { Text = _epgLoadedFromUrl ? "Ingen TV-Guide" : "TV-Guide ikke klar", Width = axisWidth, Height = rowHeight, TextAlign = ContentAlignment.MiddleLeft });
                 _epgProgramRows.Controls.Add(rowHost);
                 continue;
             }
