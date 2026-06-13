@@ -2833,7 +2833,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            Text = L("Skriv en udsendelse eller søgetekst, vælg dato eller Alle datoer og tryk Søg.", "Enter a programme or search text, choose a date or All dates, then press Search."),
+            Text = string.Empty,
             Margin = Padding.Empty
         };
         var searchProgress = new ProgressBar
@@ -2972,7 +2972,7 @@ public sealed class MainForm : Form
             searchProgress.Visible = true;
             searchButton.Text = L("Stop søgning", "Stop search");
             searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
-            statusLabel.Text = L("Søger i valgte kanalers TV-Guide...", "Searching selected channels TV Guide...");
+            statusLabel.Text = L("Søger efter udsendelser. Det kan godt tage et par minutter...", "Searching for programmes. This can take a couple of minutes...");
             searchProgress.Refresh();
             statusPanel.Refresh();
             await Task.Yield();
@@ -3042,7 +3042,7 @@ public sealed class MainForm : Form
 
     private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, bool allDates, TvGuideSearchScopes scopes, CancellationToken cancellationToken)
     {
-        await EnsureEpgLoadedAsync();
+        await EnsureEpgLoadedAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return await Task.Run(() => SearchSportsEpgEventsCore(query, date, allDates, scopes, cancellationToken), cancellationToken);
     }
@@ -4154,9 +4154,9 @@ public sealed class MainForm : Form
                     SetLayoutPanelContent(_layout.Panel1, _videoHost);
                     SetLayoutPanelContent(_layout.Panel2, _tabHost);
                     var maxTop = _layout.Height - _layout.Panel2MinSize;
-                    var safeTop = Math.Max(_layout.Panel1MinSize, Math.Min(Math.Max(260, _layout.Height / 2), maxTop));
-                    if (safeTop >= _layout.Panel1MinSize)
+                    if (maxTop >= _layout.Panel1MinSize)
                     {
+                        var safeTop = Math.Max(_layout.Panel1MinSize, Math.Min(Math.Max(260, _layout.Height / 2), maxTop));
                         _layout.SplitterDistance = safeTop;
                     }
                 }
@@ -4171,9 +4171,9 @@ public sealed class MainForm : Form
                     SetLayoutPanelContent(_layout.Panel1, _tabHost);
                     SetLayoutPanelContent(_layout.Panel2, _videoHost);
                     var maxLeft = _layout.Width - _layout.Panel2MinSize;
-                    var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
-                    if (safeLeft >= _layout.Panel1MinSize)
+                    if (maxLeft >= _layout.Panel1MinSize)
                     {
+                        var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
                         _layout.SplitterDistance = safeLeft;
                     }
                 }
@@ -4196,9 +4196,9 @@ public sealed class MainForm : Form
                 SetLayoutPanelContent(_layout.Panel1, _tabHost);
                 SetLayoutPanelContent(_layout.Panel2, _videoHost);
                 var maxLeft = _layout.Width - _layout.Panel2MinSize;
-                var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
-                if (safeLeft >= _layout.Panel1MinSize)
+                if (maxLeft >= _layout.Panel1MinSize)
                 {
+                    var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
                     _layout.SplitterDistance = safeLeft;
                 }
             }
@@ -7007,20 +7007,22 @@ public sealed class MainForm : Form
         return epg;
     }
 
-    private async Task EnsureEpgLoadedAsync()
+    private async Task EnsureEpgLoadedAsync(CancellationToken cancellationToken = default)
     {
         if (_epgLoadedFromUrl)
         {
             return;
         }
 
-        ApplyEpgLoadResult(await LoadConfiguredEpgDataInBackgroundAsync());
+        var token = cancellationToken == default ? _appShutdownCancellation.Token : cancellationToken;
+        ApplyEpgLoadResult(await LoadConfiguredEpgDataInBackgroundAsync(cancellationToken: token));
     }
 
-    private Task<EpgLoadResult> LoadConfiguredEpgDataInBackgroundAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, IProgress<int>? progress = null)
+    private Task<EpgLoadResult> LoadConfiguredEpgDataInBackgroundAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
         var epgProfiles = selectedProfiles?.ToList() ?? GetEpgLoadProfilesForKeys(null).ToList();
-        return Task.Run(async () => await LoadEpgDataAsync(epgProfiles, _appShutdownCancellation.Token, progress), _appShutdownCancellation.Token);
+        var token = cancellationToken == default ? _appShutdownCancellation.Token : cancellationToken;
+        return Task.Run(async () => await LoadEpgDataAsync(epgProfiles, token, progress), token);
     }
 
     private static IReadOnlyList<string> GetEpgUrlsForProfile(PlaylistProfile profile)
