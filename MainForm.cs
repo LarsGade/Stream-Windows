@@ -4153,17 +4153,18 @@ public sealed class MainForm : Form
     private void UpdateFavoritesViewMode()
     {
         var tvGuideReady = IsFavoriteTvGuideViewReady();
-        var showSimpleFavorites = !_epgEnabled || !tvGuideReady;
-        _favoritesEpgHost.Visible = !showSimpleFavorites;
+        var waitForTvGuide = _epgEnabled && !tvGuideReady;
+        var showSimpleFavorites = !_epgEnabled;
+        _favoritesEpgHost.Visible = _epgEnabled && tvGuideReady;
         _favoritesSimpleHost.Visible = showSimpleFavorites;
         if (showSimpleFavorites)
         {
             UpdateFavoritesSimpleListWidth();
         }
-        _epgBackButton.Visible = !showSimpleFavorites;
-        _epgForwardButton.Visible = !showSimpleFavorites;
-        _epgWindowLabel.Text = showSimpleFavorites ? "Favoritter" : _epgWindowLabel.Text;
-        if (_epgEnabled && !tvGuideReady)
+        _epgBackButton.Visible = _favoritesEpgHost.Visible;
+        _epgForwardButton.Visible = _favoritesEpgHost.Visible;
+        _epgWindowLabel.Text = _favoritesEpgHost.Visible ? _epgWindowLabel.Text : "Favoritter";
+        if (waitForTvGuide)
         {
             _statusLabel.Text = "TV-Guide visning indlæses...";
         }
@@ -4191,7 +4192,7 @@ public sealed class MainForm : Form
             Debug.WriteLine(ex);
             _statusLabel.Text = "TV-Guide ikke klar";
             _favoritesEpgHost.Visible = false;
-            _favoritesSimpleHost.Visible = true;
+            _favoritesSimpleHost.Visible = false;
             EnsurePlaybackControlsVisible();
         }
         catch (Exception ex)
@@ -4199,7 +4200,7 @@ public sealed class MainForm : Form
             Debug.WriteLine(ex);
             _statusLabel.Text = "TV-Guide ikke klar";
             _favoritesEpgHost.Visible = false;
-            _favoritesSimpleHost.Visible = true;
+            _favoritesSimpleHost.Visible = false;
             EnsurePlaybackControlsVisible();
         }
     }
@@ -7055,8 +7056,7 @@ public sealed class MainForm : Form
             {
                 _statusLabel.Text = "TV-Guide visning indlæses...";
                 _favoritesEpgHost.Visible = false;
-                _favoritesSimpleHost.Visible = true;
-                UpdateFavoritesSimpleListWidth();
+                _favoritesSimpleHost.Visible = false;
             }
 
             if (loadEpgDetails && HasPlaylistProfiles())
