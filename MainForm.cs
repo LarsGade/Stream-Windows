@@ -7566,21 +7566,13 @@ public sealed class MainForm : Form
         _epgProgramRows.Controls.Clear();
 
         const int rowHeight = 64;
-        const int windowMinutes = 48 * 60;
+        const int windowMinutes = 24 * 60;
         _epgRowHeight = rowHeight;
         _epgPixelsPerMinute = 4;
         var axisWidth = windowMinutes * _epgPixelsPerMinute;
 
         var nowEpgTime = GetCurrentEpgTime();
-        var alignedNowEpgTime = new DateTime(
-            nowEpgTime.Year,
-            nowEpgTime.Month,
-            nowEpgTime.Day,
-            nowEpgTime.Hour,
-            nowEpgTime.Minute < 30 ? 0 : 30,
-            0,
-            DateTimeKind.Utc);
-        var windowStartUtc = alignedNowEpgTime;
+        var windowStartUtc = nowEpgTime.Date;
         var windowEndUtc = windowStartUtc.AddMinutes(windowMinutes);
         _epgTimelineStartUtc = windowStartUtc;
         _epgNowLineX = 0;
