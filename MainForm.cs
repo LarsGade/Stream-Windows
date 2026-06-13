@@ -3602,7 +3602,14 @@ public sealed class MainForm : Form
 
     private void SetPlaylistRefreshProgressStatus(int percent)
     {
-        var message = $"Playliste(r) opdateres {Math.Max(0, Math.Min(100, percent))}%";
+        var safePercent = Math.Max(0, Math.Min(100, percent));
+        if (safePercent >= 100)
+        {
+            SetStatusLabelSuccessText("Playliste(r) er opdateret");
+            return;
+        }
+
+        var message = $"Playliste(r) opdateres {safePercent}%";
         if (InvokeRequired)
         {
             BeginInvokeIfReady(() => SetStatusLabelPlainText(message));
@@ -3985,6 +3992,12 @@ public sealed class MainForm : Form
         IProgress<int> progress = new Progress<int>(percent =>
         {
             var safePercent = Math.Max(0, Math.Min(100, percent));
+            if (safePercent >= 100)
+            {
+                SetStatusLabelSuccessText("TV-Guide er opdateret");
+                return;
+            }
+
             SetStatusLabelPlainText($"TV-Guide opdateres {safePercent}%");
         });
         progress.Report(0);
@@ -4012,7 +4025,6 @@ public sealed class MainForm : Form
             RefreshCurrentProgramFavoriteTextRows();
             SaveState();
             progress.Report(100);
-            ShowTemporaryStatus("TV-Guide opdateres 100%", 5000);
         }
         catch (Exception ex)
         {
@@ -11094,7 +11106,8 @@ public sealed class MainForm : Form
         ["Standard loadingskærm valgt."] = "Default loading screen selected.",
         ["TV-Guide tilføjet."] = "TV Guide added.",
         ["TV-Guide ændringer gemt."] = "TV Guide changes saved.",
-        ["TV-Guide opdateres 100%"] = "TV Guide updating 100%",
+        ["TV-Guide er opdateret"] = "TV Guide updated",
+        ["Playliste(r) er opdateret"] = "Playlist(s) updated",
         ["Favoritter eksporteret."] = "Favorites exported.",
         ["Favoritter importeret."] = "Favorites imported.",
         ["Download færdig"] = "Download complete",
@@ -12818,10 +12831,32 @@ public sealed class MainForm : Form
 
     private void SetStatusLabelPlainText(string text)
     {
+        SetStatusLabelPlainText(text, null);
+    }
+
+    private void SetStatusLabelSuccessText(string text)
+    {
+        var successColor = Color.FromArgb(76, 175, 80);
+        if (InvokeRequired)
+        {
+            BeginInvokeIfReady(() => SetStatusLabelPlainText(text, successColor));
+            return;
+        }
+
+        SetStatusLabelPlainText(text, successColor);
+    }
+
+    private void SetStatusLabelPlainText(string text, Color? color)
+    {
         _suppressStatusTextChanged = true;
         try
         {
-            _statusLabel.Text = TranslateUiText(text);
+            _statusLabel.Clear();
+            _statusLabel.SelectionColor = color ?? _statusLabel.ForeColor;
+            _statusLabel.SelectionFont = _statusLabel.Font;
+            _statusLabel.AppendText(TranslateUiText(text));
+            _statusLabel.SelectionStart = 0;
+            _statusLabel.SelectionLength = 0;
         }
         finally
         {
@@ -13400,6 +13435,10 @@ public sealed class MainForm : Form
         }
 
         ClearRuntimeCache();
+        _refreshAllPlaylistsOnStartup = true;
+        _refreshPlaylistOnStartupSourceKeys.Clear();
+        _refreshAllEpgOnStartup = true;
+        _refreshEpgOnStartupKeys.Clear();
         SaveState();
         Application.Restart();
     }
