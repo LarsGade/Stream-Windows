@@ -103,7 +103,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
-    private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis ved opstart");
+    private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis opstartsbillede");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
     private readonly ToolStripMenuItem _languageMenu = new("Sprog/Language");
@@ -1331,9 +1331,6 @@ public sealed class MainForm : Form
         _startupFavorites.DropDownItems.Add(_startupFavoritesChannels);
         _startupFavorites.DropDownItems.Add(_startupFavoritesMovies);
         _startupFavorites.DropDownItems.Add(_startupFavoritesSeries);
-        _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
-        _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
-        _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
@@ -1377,6 +1374,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
+        _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -11176,7 +11174,7 @@ public sealed class MainForm : Form
         ["Download alle episoder"] = "Download all episodes",
         ["Startfane"] = "Startup tab",
         ["Opstartsskærm"] = "Startup screen",
-        ["Vis ved opstart"] = "Show on startup",
+        ["Vis opstartsbillede"] = "Show startup image",
         ["Vælg billede..."] = "Choose image...",
         ["Brug standard"] = "Use default",
         ["Indsæt TV-Guide"] = "Insert TV Guide",
@@ -11393,7 +11391,7 @@ public sealed class MainForm : Form
         _appIconButton.Text = L("App-ikon", "App icon");
         _appLogoButton.Text = L("App-banner", "App banner");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
-        _startupSplashEnabledButton.Text = L("Vis ved opstart", "Show on startup");
+        _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _languageMenu.Text = "Sprog/Language";
