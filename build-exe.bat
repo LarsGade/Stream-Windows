@@ -11,6 +11,7 @@ set "LOG_PATH=%SCRIPT_DIR%build.log"
 set "APP_NAME=StreetStream"
 set "START_MENU_SHORTCUT=%APPDATA%\Microsoft\Windows\Start Menu\Programs\%APP_NAME%.lnk"
 set "DESKTOP_SHORTCUT=%USERPROFILE%\Desktop\%APP_NAME%.lnk"
+set "RESET_HELPER_PATH=%OUT_DIR%\Fjern alt.bat"
 
 pushd "%SCRIPT_DIR%"
 if errorlevel 1 (
@@ -18,7 +19,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [1/6] Resetting app state before build...
+echo [1/7] Resetting app state before build...
 for %%D in ("StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer") do (
   if exist "%APPDATA%\%%~D" (
     rmdir /s /q "%APPDATA%\%%~D"
@@ -30,7 +31,7 @@ for %%D in ("StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer")
   )
 )
 
-echo [2/6] Checking .NET SDK...
+echo [2/7] Checking .NET SDK...
 where dotnet >nul 2>&1
 if errorlevel 1 (
   echo ERROR: .NET SDK blev ikke fundet.
@@ -48,17 +49,17 @@ if not exist "%PROJECT_PATH%" (
 
 if exist "%LOG_PATH%" del /f /q "%LOG_PATH%"
 
-echo [3/6] Restoring NuGet packages...
+echo [3/7] Restoring NuGet packages...
 dotnet restore "%PROJECT_PATH%" > "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
-echo [4/6] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
+echo [4/7] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 
 dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%" >> "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
-echo [5/6] Verifying output...
+echo [5/7] Verifying output...
 if not exist "%EXE_PATH%" (
   echo ERROR: EXE blev ikke fundet i output-mappen.
   echo Forventet fil: %EXE_PATH%
@@ -75,7 +76,7 @@ if not exist "%LEGACY_EXE_PATH%" (
   exit /b 1
 )
 
-echo [6/6] Creating Start Menu shortcut and pinning...
+echo [6/7] Creating Start Menu shortcut and pinning...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference = 'Stop';" ^
   "$appName = '%APP_NAME%';" ^
@@ -93,10 +94,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "if (-not $taskbarPinned) { Write-Warning 'Kunne ikke fastgøre StreetStream til proceslinjen automatisk på denne Windows-version.' }"
 if errorlevel 1 goto :error
 
+echo [7/7] Creating reset helper...
+(
+  echo @echo off
+  echo setlocal EnableExtensions
+  echo echo Fjerner StreetStream-genveje og nulstiller appen...
+  echo for %%%%F in ^(
+  echo   "%%USERPROFILE%%\Desktop\StreetStream.lnk"
+  echo   "%%PUBLIC%%\Desktop\StreetStream.lnk"
+  echo   "%%APPDATA%%\Microsoft\Windows\Start Menu\Programs\StreetStream.lnk"
+  echo   "%%ProgramData%%\Microsoft\Windows\Start Menu\Programs\StreetStream.lnk"
+  echo   "%%APPDATA%%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\StreetStream.lnk"
+  echo ^) do ^(
+  echo   if exist "%%%%~F" del /f /q "%%%%~F"
+  echo ^)
+  echo for %%%%D in ^("StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer"^) do ^(
+  echo   if exist "%%APPDATA%%\%%%%~D" rmdir /s /q "%%APPDATA%%\%%%%~D"
+  echo ^)
+  echo echo StreetStream er nulstillet, og genveje er fjernet.
+  echo pause
+) > "%RESET_HELPER_PATH%"
+if errorlevel 1 goto :error
+
 echo.
 echo OK: EXE er dannet.
 echo Genvej i Startmenu:
 echo %START_MENU_SHORTCUT%
+echo Nulstil/fjern alt:
+echo %RESET_HELPER_PATH%
 echo Kør denne fil:
 echo %EXE_PATH%
 echo Build log:
