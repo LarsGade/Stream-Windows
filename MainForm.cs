@@ -3397,7 +3397,7 @@ public sealed class MainForm : Form
             ClearEpgData();
             ClearAllPlaylistViews();
             await RefreshFavoritesGridAsync(loadEpgDetails: false);
-            BuildEpgTimeline();
+            BuildEpgTimelineSafely();
             _statusLabel.Text = "Playliste slettet.";
         }
         else
@@ -3538,7 +3538,8 @@ public sealed class MainForm : Form
                 return;
             }
 
-            var result = await LoadPlaylistDataInBackgroundAsync(profiles);
+            var progress = CreatePlaylistRefreshProgressReporter();
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress);
             if (_appShutdownCancellation.IsCancellationRequested)
             {
                 return;
@@ -3560,12 +3561,15 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task<PlaylistRefreshResult> LoadPlaylistDataInBackgroundAsync(IReadOnlyList<PlaylistProfile> profiles)
+    private async Task<PlaylistRefreshResult> LoadPlaylistDataInBackgroundAsync(IReadOnlyList<PlaylistProfile> profiles, IProgress<int>? progress = null)
     {
         var allChannels = new List<PlaylistItem>();
         var allMovies = new List<PlaylistItem>();
         var allSeries = new List<PlaylistItem>();
         var seriesProfileByUrl = new Dictionary<string, PlaylistProfile>(StringComparer.OrdinalIgnoreCase);
+        var processedProfiles = 0;
+        var totalProfiles = Math.Max(1, profiles.Count);
+        progress?.Report(0);
 
         foreach (var profile in profiles)
         {
@@ -3581,9 +3585,30 @@ public sealed class MainForm : Form
                     seriesProfileByUrl[series.Url] = profile;
                 }
             }
+
+            processedProfiles++;
+            progress?.Report(Math.Min(100, processedProfiles * 100 / totalProfiles));
         }
 
+        progress?.Report(100);
         return new PlaylistRefreshResult(allChannels, allMovies, allSeries, seriesProfileByUrl);
+    }
+
+    private IProgress<int> CreatePlaylistRefreshProgressReporter()
+    {
+        return new Progress<int>(SetPlaylistRefreshProgressStatus);
+    }
+
+    private void SetPlaylistRefreshProgressStatus(int percent)
+    {
+        var message = $"Playliste(r) opdaterer... {Math.Max(0, Math.Min(100, percent))}%";
+        if (InvokeRequired)
+        {
+            BeginInvokeIfReady(() => SetStatusLabelPlainText(message));
+            return;
+        }
+
+        SetStatusLabelPlainText(message);
     }
 
     private async Task ApplyPlaylistRefreshResultAsync(PlaylistRefreshResult result, bool refreshVisibleViews, IReadOnlySet<string>? refreshedSourceKeys = null)
@@ -3642,10 +3667,11 @@ public sealed class MainForm : Form
             if (!silent)
             {
                 ToggleLoading(true);
-                _statusLabel.Text = "Henter kanaler, film og serier fra alle playlister...";
+                SetPlaylistRefreshProgressStatus(0);
             }
 
-            var result = await LoadPlaylistDataInBackgroundAsync(profiles);
+            var progress = silent ? null : CreatePlaylistRefreshProgressReporter();
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress);
             var refreshedSourceKeys = profiles.Count == allProfiles.Count
                 ? null
                 : profiles.Select(profile => profile.SourceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -6957,7 +6983,7 @@ public sealed class MainForm : Form
                 }
             }
 
-            BuildEpgTimeline();
+            BuildEpgTimelineSafely();
         }
     }
 
@@ -7301,6 +7327,19 @@ public sealed class MainForm : Form
                 entriesByChannel[channel] = list;
             }
             list.Add(new EpgEntry(startUtc, endUtc, title));
+        }
+    }
+
+    private void BuildEpgTimelineSafely()
+    {
+        try
+        {
+            BuildEpgTimeline();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
         }
     }
 
@@ -11929,7 +11968,7 @@ public sealed class MainForm : Form
         var cancellation = new CancellationTokenSource();
         var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title, channel, startUtc, endUtc);
         _scheduledRecordings[recordingKey] = scheduledRecording;
-        BuildEpgTimeline();
+        BuildEpgTimelineSafely();
 
         _statusLabel.Text = $"Optagelse planlagt: {entry.Title}";
 
@@ -12010,7 +12049,7 @@ public sealed class MainForm : Form
                     {
                         recording.Cancellation.Dispose();
                         _scheduledRecordings.Remove(recordingKey);
-                        BuildEpgTimeline();
+                        BuildEpgTimelineSafely();
                         UpdateRecordingUi();
                     }
                 });
@@ -12031,7 +12070,7 @@ public sealed class MainForm : Form
         {
             recording.Cancellation.Dispose();
             _scheduledRecordings.Remove(recordingKey);
-            BuildEpgTimeline();
+            BuildEpgTimelineSafely();
         }
 
         _statusLabel.Text = $"Annulleret optagelse: {title}";
@@ -12143,7 +12182,7 @@ public sealed class MainForm : Form
                         cancellation.Dispose();
                         ShowTemporaryStatus("Optagelse gemt", 5000);
                         UpdateRecordingUi();
-                        BuildEpgTimeline();
+                        BuildEpgTimelineSafely();
                     }
                 });
             }
@@ -12153,7 +12192,7 @@ public sealed class MainForm : Form
         _activeLiveRecordings.Add(session);
         _statusLabel.Text = $"Optager: {recordingTitle}";
         UpdateRecordingUi();
-        BuildEpgTimeline();
+        BuildEpgTimelineSafely();
     }
 
 
@@ -12209,7 +12248,7 @@ public sealed class MainForm : Form
         recording.Cancellation.Cancel();
         _statusLabel.Text = "Gemmer optagelse i baggrunden...";
         UpdateRecordingUi();
-        BuildEpgTimeline();
+        BuildEpgTimelineSafely();
         _ = CompleteLiveRecordingStopAsync(recording, statusMessage);
         return Task.CompletedTask;
     }
