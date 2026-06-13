@@ -2897,16 +2897,79 @@ public sealed class MainForm : Form
         request.Headers.UserAgent.ParseAdd("Mozilla/5.0 StreetStream");
         request.Headers.AcceptLanguage.ParseAdd("da-DK,da;q=0.9,en;q=0.8");
 
-        using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var html = await response.Content.ReadAsStringAsync(cancellationToken);
-        return ParseLivesportEvents(html, date);
+        try
+        {
+            using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                var html = await response.Content.ReadAsStringAsync(cancellationToken);
+                var results = ParseLivesportEvents(html, date);
+                if (results.Count > 0)
+                {
+                    return results;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug.WriteLine(ex);
+        }
+
+        return await SearchLivesportFeedAsync(sport, date, cancellationToken);
+    }
+
+    private async Task<List<SportsEventSearchResult>> SearchLivesportFeedAsync(SportsLookupOption sport, DateTime date, CancellationToken cancellationToken)
+    {
+        Exception? lastException = null;
+        foreach (var requestUrl in BuildLivesportFeedUrls(sport.SportId, date))
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
+                request.Headers.UserAgent.ParseAdd("Mozilla/5.0 StreetStream");
+                request.Headers.AcceptLanguage.ParseAdd("da-DK,da;q=0.9,en;q=0.8");
+                request.Headers.TryAddWithoutValidation("x-fsign", "SW9D1eZo");
+                request.Headers.Referrer = new Uri(BuildLivesportUrl(sport.Slug, date));
+
+                using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
+                var feed = await response.Content.ReadAsStringAsync(cancellationToken);
+                var results = ParseLivesportFeedEvents(feed, date);
+                if (results.Count > 0)
+                {
+                    return results;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastException = ex;
+            }
+        }
+
+        if (lastException is not null)
+        {
+            Debug.WriteLine(lastException);
+        }
+
+        return new List<SportsEventSearchResult>();
     }
 
     private static string BuildLivesportUrl(string sportSlug, DateTime date)
     {
         var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return $"https://www.livesport.com/dk/{sportSlug}/?d={dateText}";
+    }
+
+    private static IEnumerable<string> BuildLivesportFeedUrls(int sportId, DateTime date)
+    {
+        var dayOffset = (int)(date.Date - DateTime.Today).TotalDays;
+        yield return $"https://www.livesport.com/x/feed/f_{sportId}_{dayOffset}_3_da-dk_1";
+        yield return $"https://local-ruua.flashscore.ninja/46/x/feed/f_{sportId}_{dayOffset}_3_da-dk_1";
+        yield return $"https://global.flashscore.ninja/46/x/feed/f_{sportId}_{dayOffset}_3_da-dk_1";
     }
 
     private static List<SportsEventSearchResult> ParseLivesportEvents(string html, DateTime date)
@@ -2941,6 +3004,64 @@ public sealed class MainForm : Form
             .Select(group => group.First())
             .Take(200)
             .ToList();
+    }
+
+    private static List<SportsEventSearchResult> ParseLivesportFeedEvents(string feed, DateTime date)
+    {
+        var results = new List<SportsEventSearchResult>();
+        foreach (var section in feed.Split('~', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var fields = ParseLivesportFeedFields(section);
+            if (!fields.TryGetValue("AE", out var home) || !fields.TryGetValue("AF", out var away))
+            {
+                continue;
+            }
+
+            var eventName = $"{home} - {away}";
+            if (fields.TryGetValue("ZA", out var tournament) && !string.IsNullOrWhiteSpace(tournament))
+            {
+                eventName = $"{tournament}: {eventName}";
+            }
+
+            var time = date.ToString("HH:mm", CultureInfo.CurrentCulture);
+            if (fields.TryGetValue("AD", out var unixText)
+                && long.TryParse(unixText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unixSeconds))
+            {
+                time = DateTimeOffset.FromUnixTimeSeconds(unixSeconds).LocalDateTime.ToString("HH:mm", CultureInfo.CurrentCulture);
+            }
+
+            var channel = ExtractKnownSportsChannels(section);
+            results.Add(new SportsEventSearchResult(
+                CleanSportsEventName(eventName),
+                time,
+                string.IsNullOrWhiteSpace(channel) ? "Kanal ikke oplyst på Livesport" : channel));
+        }
+
+        return results
+            .Where(result => !string.IsNullOrWhiteSpace(result.Event) && !IsLikelyNonEventText(result.Event))
+            .GroupBy(result => $"{result.Time}|{result.Event}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Take(200)
+            .ToList();
+    }
+
+    private static Dictionary<string, string> ParseLivesportFeedFields(string section)
+    {
+        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in section.Split('¬', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separatorIndex = part.IndexOf('÷');
+            if (separatorIndex <= 0 || separatorIndex >= part.Length - 1)
+            {
+                continue;
+            }
+
+            var key = part[..separatorIndex];
+            var value = part[(separatorIndex + 1)..];
+            fields[key] = WebUtility.HtmlDecode(value);
+        }
+
+        return fields;
     }
 
     private static string StripHtml(string html)
@@ -2982,7 +3103,7 @@ public sealed class MainForm : Form
         return string.Join(", ", channels.Where(channel => text.Contains(channel, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
     }
 
-    private sealed record SportsLookupOption(string Name, string Slug)
+    private sealed record SportsLookupOption(string Name, string Slug, int SportId)
     {
         public override string ToString() => Name;
     }
@@ -2991,19 +3112,19 @@ public sealed class MainForm : Form
 
     private static readonly IReadOnlyList<SportsLookupOption> LivesportSports = new[]
     {
-        new SportsLookupOption("Fodbold", "fodbold"),
-        new SportsLookupOption("Håndbold", "handbold"),
-        new SportsLookupOption("Ishockey", "ishockey"),
-        new SportsLookupOption("Tennis", "tennis"),
-        new SportsLookupOption("Basketball", "basketball"),
-        new SportsLookupOption("Am. Fodbold", "am-fodbold"),
-        new SportsLookupOption("Baseball", "baseball"),
-        new SportsLookupOption("Golf", "golf"),
-        new SportsLookupOption("Motorsport", "motorsport"),
-        new SportsLookupOption("Cykling", "cykling"),
-        new SportsLookupOption("Volleyball", "volleyball"),
-        new SportsLookupOption("Dart", "dart"),
-        new SportsLookupOption("Snooker", "snooker")
+        new SportsLookupOption("Fodbold", "fodbold", 1),
+        new SportsLookupOption("Håndbold", "handbold", 6),
+        new SportsLookupOption("Ishockey", "ishockey", 4),
+        new SportsLookupOption("Tennis", "tennis", 2),
+        new SportsLookupOption("Basketball", "basketball", 3),
+        new SportsLookupOption("Am. Fodbold", "am-fodbold", 5),
+        new SportsLookupOption("Baseball", "baseball", 6),
+        new SportsLookupOption("Golf", "golf", 9),
+        new SportsLookupOption("Motorsport", "motorsport", 11),
+        new SportsLookupOption("Cykling", "cykling", 19),
+        new SportsLookupOption("Volleyball", "volleyball", 12),
+        new SportsLookupOption("Dart", "dart", 14),
+        new SportsLookupOption("Snooker", "snooker", 15)
     };
 
     private void AddTvGuideSource()
