@@ -346,6 +346,7 @@ public sealed class MainForm : Form
     private bool _isMuted;
     private int _lastNonZeroVolume = 50;
     private bool _isClosing;
+    private bool _resettingApp;
     private bool _isScrubbing;
     private bool _isSeekableContent;
     private CancellationTokenSource? _downloadCancellationTokenSource;
@@ -13599,16 +13600,60 @@ public sealed class MainForm : Form
 
         try
         {
+            _resettingApp = true;
+            _stateSaveDebounceTimer.Stop();
             ClearRuntimeCache();
+            ClearAllUserSettingsInMemory();
             DeleteAppStateDirectories();
         }
         catch (Exception ex)
         {
+            _resettingApp = false;
             MessageBox.Show($"Appen kunne ikke nulstilles helt.\n\n{ex.Message}", "Nulstil app", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
         Application.Restart();
+    }
+
+
+    private void ClearAllUserSettingsInMemory()
+    {
+        _playlistProfiles.Clear();
+        _activeProfile = null;
+        _favorites.Clear();
+        _favoriteEpgOverrides.Clear();
+        _favoriteChannelImages.Clear();
+        _hiddenCategoryIds.Clear();
+        _hiddenMovieCategories.Clear();
+        _hiddenSeriesCategories.Clear();
+        _tvGuideSources.Clear();
+        foreach (var recording in _scheduledRecordings.Values)
+        {
+            recording.Cancellation.Cancel();
+        }
+        _scheduledRecordings.Clear();
+        foreach (var recording in _activeLiveRecordings)
+        {
+            recording.Cancellation.Cancel();
+        }
+        _activeLiveRecordings.Clear();
+        _downloadCancellationTokenSource?.Cancel();
+        _downloadListEntries.Clear();
+        _downloadListPanel.Controls.Clear();
+        _refreshPlaylistOnStartupSourceKeys.Clear();
+        _refreshEpgOnStartupKeys.Clear();
+        _appIconIcoBase64 = null;
+        _appLogoPngBase64 = null;
+        _startupSplashImagePath = null;
+        _showStartupSplash = true;
+        _appLanguage = AppLanguage.Danish;
+        _startupTab = "Kanaler";
+        _startupFavoritesSubTab = "Kanaler";
+        _favoritesSubTab = "Kanaler";
+        _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "StreetStream Optagelser");
+        DisposeAppIcon();
+        DisposeAppLogoImage();
     }
 
     private void DeleteAppStateDirectories()
@@ -13666,6 +13711,11 @@ public sealed class MainForm : Form
     }
     private void SaveState()
     {
+        if (_resettingApp)
+        {
+            return;
+        }
+
         try
         {
             var dir = Path.GetDirectoryName(_stateFilePath);
@@ -13971,7 +14021,10 @@ public sealed class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         _stateSaveDebounceTimer.Stop();
-        SaveState();
+        if (!_resettingApp)
+        {
+            SaveState();
+        }
 
         _isClosing = true;
         _appShutdownCancellation.Cancel();
