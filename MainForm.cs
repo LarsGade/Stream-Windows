@@ -2782,31 +2782,49 @@ public sealed class MainForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 3,
-            RowCount = 2
+            RowCount = 3
         };
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         filters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         filters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        filters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var searchLabel = new Label { Text = L("Søg", "Search"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
         var sportsSearchBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 6) };
         var dateLabel = new Label { Text = L("Dato", "Date"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
-        var datePicker = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today, Dock = DockStyle.Left, Width = 160, Margin = new Padding(0, 0, 12, 0) };
+        var datePicker = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today, Width = 160, Margin = new Padding(0, 0, 12, 0) };
+        var allDatesCheck = new CheckBox { Text = L("Alle datoer", "All dates"), AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
+        var dateOptionsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = Padding.Empty };
+        dateOptionsPanel.Controls.Add(datePicker);
+        dateOptionsPanel.Controls.Add(allDatesCheck);
+        var scopeLabel = new Label { Text = L("Søg i", "Search in"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
+        var favoritesScopeCheck = new CheckBox { Text = L("Favoritter", "Favorites"), Checked = true, AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
+        var dkScopeCheck = new CheckBox { Text = "DK", AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
+        var ukScopeCheck = new CheckBox { Text = "UK", AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
+        var usScopeCheck = new CheckBox { Text = "US", AutoSize = true, Margin = new Padding(0, 4, 12, 0) };
+        var scopePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = Padding.Empty };
+        scopePanel.Controls.Add(favoritesScopeCheck);
+        scopePanel.Controls.Add(dkScopeCheck);
+        scopePanel.Controls.Add(ukScopeCheck);
+        scopePanel.Controls.Add(usScopeCheck);
         var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, MinimumSize = new Size(90, 32) };
 
         filters.Controls.Add(searchLabel, 0, 0);
         filters.Controls.Add(sportsSearchBox, 1, 0);
         filters.Controls.Add(searchButton, 2, 0);
         filters.Controls.Add(dateLabel, 0, 1);
-        filters.Controls.Add(datePicker, 1, 1);
+        filters.Controls.Add(dateOptionsPanel, 1, 1);
+        filters.Controls.Add(scopeLabel, 0, 2);
+        filters.Controls.Add(scopePanel, 1, 2);
+        filters.SetColumnSpan(scopePanel, 2);
 
         var statusLabel = new Label
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            Text = L("Skriv en udsendelse eller søgetekst, vælg dato og tryk Søg.", "Enter a programme or search text, choose a date, then press Search."),
+            Text = L("Skriv en udsendelse eller søgetekst, vælg dato eller Alle datoer og tryk Søg.", "Enter a programme or search text, choose a date or All dates, then press Search."),
             Margin = new Padding(0, 8, 0, 8)
         };
 
@@ -2817,28 +2835,52 @@ public sealed class MainForm : Form
             FullRowSelect = true,
             GridLines = true
         };
-        resultsList.Columns.Add(L("Tidspunkt", "Time"), 110);
-        resultsList.Columns.Add(L("Udsendelse", "Programme"), 330);
-        resultsList.Columns.Add(L("Kanal", "Channel"), 230);
+        void ConfigureSearchResultColumns()
+        {
+            resultsList.Columns.Clear();
+            if (allDatesCheck.Checked)
+            {
+                resultsList.Columns.Add(L("Dato", "Date"), 110);
+            }
+            resultsList.Columns.Add(L("Tidspunkt", "Time"), 110);
+            resultsList.Columns.Add(L("Udsendelse", "Programme"), 330);
+            resultsList.Columns.Add(L("Kanal", "Channel"), 230);
+            ResizeSearchResultColumns();
+        }
+
         void ResizeSearchResultColumns()
         {
-            if (resultsList.Columns.Count != 3 || resultsList.ClientSize.Width <= 0)
+            if (resultsList.ClientSize.Width <= 0 || resultsList.Columns.Count is not (3 or 4))
             {
                 return;
             }
 
             const int padding = 4;
             var availableWidth = Math.Max(0, resultsList.ClientSize.Width - padding);
-            var timeWidth = availableWidth < 520 ? 90 : 110;
-            var channelWidth = Math.Max(140, availableWidth - timeWidth - 330);
-            var programmeWidth = Math.Max(180, availableWidth - timeWidth - channelWidth);
-            channelWidth = Math.Max(140, availableWidth - timeWidth - programmeWidth);
-
-            resultsList.Columns[0].Width = timeWidth;
-            resultsList.Columns[1].Width = programmeWidth;
-            resultsList.Columns[2].Width = channelWidth;
+            var dateWidth = allDatesCheck.Checked ? 110 : 0;
+            var timeWidth = availableWidth < 560 ? 90 : 110;
+            var fixedWidth = dateWidth + timeWidth;
+            var channelWidth = Math.Max(140, availableWidth - fixedWidth - 330);
+            var programmeWidth = Math.Max(180, availableWidth - fixedWidth - channelWidth);
+            channelWidth = Math.Max(140, availableWidth - fixedWidth - programmeWidth);
+            var index = 0;
+            if (allDatesCheck.Checked)
+            {
+                resultsList.Columns[index++].Width = dateWidth;
+            }
+            resultsList.Columns[index++].Width = timeWidth;
+            resultsList.Columns[index++].Width = programmeWidth;
+            resultsList.Columns[index].Width = channelWidth;
         }
+
+        ConfigureSearchResultColumns();
         resultsList.Resize += (_, _) => ResizeSearchResultColumns();
+        allDatesCheck.CheckedChanged += (_, _) =>
+        {
+            datePicker.Enabled = !allDatesCheck.Checked;
+            resultsList.Items.Clear();
+            ConfigureSearchResultColumns();
+        };
         dialog.Shown += (_, _) => ResizeSearchResultColumns();
 
         var bottomButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
@@ -2862,15 +2904,27 @@ public sealed class MainForm : Form
                 return;
             }
 
+            var searchScopes = new TvGuideSearchScopes(favoritesScopeCheck.Checked, dkScopeCheck.Checked, ukScopeCheck.Checked, usScopeCheck.Checked);
+            if (!searchScopes.HasSelection)
+            {
+                statusLabel.Text = L("Vælg mindst én kategori før søgning.", "Choose at least one category before searching.");
+                return;
+            }
+
             searchButton.Enabled = false;
             sportsSearchBox.Enabled = false;
             datePicker.Enabled = false;
+            allDatesCheck.Enabled = false;
+            favoritesScopeCheck.Enabled = false;
+            dkScopeCheck.Enabled = false;
+            ukScopeCheck.Enabled = false;
+            usScopeCheck.Enabled = false;
             resultsList.Items.Clear();
-            statusLabel.Text = L("Søger i favoritkanalernes TV-Guide...", "Searching favorite channels TV Guide...");
+            statusLabel.Text = L("Søger i valgte kanalers TV-Guide...", "Searching selected channels TV Guide...");
 
             try
             {
-                var results = await SearchSportsEpgEventsAsync(query, datePicker.Value.Date, _appShutdownCancellation.Token);
+                var results = await SearchSportsEpgEventsAsync(query, datePicker.Value.Date, allDatesCheck.Checked, searchScopes, _appShutdownCancellation.Token);
                 if (dialog.IsDisposed)
                 {
                     return;
@@ -2878,14 +2932,20 @@ public sealed class MainForm : Form
 
                 foreach (var result in results)
                 {
-                    var item = new ListViewItem(result.Time);
+                    var item = allDatesCheck.Checked ? new ListViewItem(result.Date) : new ListViewItem(result.Time);
+                    if (allDatesCheck.Checked)
+                    {
+                        item.SubItems.Add(result.Time);
+                    }
                     item.SubItems.Add(result.Event);
                     item.SubItems.Add(result.Channel);
                     resultsList.Items.Add(item);
                 }
 
                 statusLabel.Text = results.Count == 0
-                    ? L("Ingen resultater fundet for den valgte dato.", "No results found for the selected date.")
+                    ? allDatesCheck.Checked
+                        ? L("Ingen resultater fundet.", "No results found.")
+                        : L("Ingen resultater fundet for den valgte dato.", "No results found for the selected date.")
                     : string.Format(CultureInfo.CurrentCulture, L("{0} resultat(er) fundet.", "{0} result(s) found."), results.Count);
             }
             catch (OperationCanceledException)
@@ -2903,7 +2963,12 @@ public sealed class MainForm : Form
                 {
                     searchButton.Enabled = true;
                     sportsSearchBox.Enabled = true;
-                    datePicker.Enabled = true;
+                    datePicker.Enabled = !allDatesCheck.Checked;
+                    allDatesCheck.Enabled = true;
+                    favoritesScopeCheck.Enabled = true;
+                    dkScopeCheck.Enabled = true;
+                    ukScopeCheck.Enabled = true;
+                    usScopeCheck.Enabled = true;
                 }
             }
         };
@@ -2915,40 +2980,82 @@ public sealed class MainForm : Form
         dialog.ShowDialog(this);
     }
 
-    private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, CancellationToken cancellationToken)
+    private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, bool allDates, TvGuideSearchScopes scopes, CancellationToken cancellationToken)
     {
         await EnsureEpgLoadedAsync();
         cancellationToken.ThrowIfCancellationRequested();
 
         var terms = BuildSportsSearchTerms(query);
         var results = new List<SportsEventSearchResult>();
-        foreach (var favorite in _favorites.Where(item => item.ItemType == PlaylistItemType.Live))
+        foreach (var channel in GetTvGuideSearchChannels(scopes))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var channelId = ResolveEpgChannelId(favorite);
+            var channelId = ResolveEpgChannelId(channel);
             if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
             {
                 continue;
             }
 
-            results.AddRange(ParseFavoriteTvGuideEvents(entries, favorite.Name, query, terms, date));
+            results.AddRange(ParseFavoriteTvGuideEvents(entries, channel.Name, query, terms, date, allDates));
         }
 
         return results
-            .GroupBy(result => $"{result.Time}|{result.Event}|{result.Channel}", StringComparer.OrdinalIgnoreCase)
+            .GroupBy(result => $"{result.StartUtc:O}|{result.Event}|{result.Channel}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
-            .OrderBy(result => result.Time, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(result => result.StartUtc)
             .ThenBy(result => result.Event, StringComparer.OrdinalIgnoreCase)
             .Take(300)
             .ToList();
     }
 
-    private IEnumerable<SportsEventSearchResult> ParseFavoriteTvGuideEvents(IEnumerable<EpgEntry> entries, string channelName, string query, IReadOnlyList<string> terms, DateTime date)
+    private IEnumerable<PlaylistItem> GetTvGuideSearchChannels(TvGuideSearchScopes scopes)
+    {
+        var channels = new List<PlaylistItem>();
+        if (scopes.Favorites)
+        {
+            channels.AddRange(_favorites.Where(item => item.ItemType == PlaylistItemType.Live));
+        }
+        if (scopes.Dk)
+        {
+            channels.AddRange(GetChannelsForSearchCategory("Denmark"));
+        }
+        if (scopes.Uk)
+        {
+            channels.AddRange(GetChannelsForSearchCategory("UK"));
+        }
+        if (scopes.Us)
+        {
+            channels.AddRange(GetChannelsForSearchCategory("US"));
+        }
+
+        return channels
+            .GroupBy(GetTvGuideSearchChannelKey, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First());
+    }
+
+    private IEnumerable<PlaylistItem> GetChannelsForSearchCategory(string categoryPrefix)
+    {
+        return _allChannels.Where(channel =>
+            (!string.IsNullOrWhiteSpace(channel.CategoryName) && channel.CategoryName.StartsWith(categoryPrefix, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(channel.CategoryId) && channel.CategoryId.StartsWith(categoryPrefix, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string GetTvGuideSearchChannelKey(PlaylistItem item)
+    {
+        if (item.ItemId > 0)
+        {
+            return $"{item.SourceKey}|{item.ItemId}";
+        }
+
+        return $"{item.SourceKey}|{item.Url}";
+    }
+
+    private IEnumerable<SportsEventSearchResult> ParseFavoriteTvGuideEvents(IEnumerable<EpgEntry> entries, string channelName, string query, IReadOnlyList<string> terms, DateTime date, bool allDates)
     {
         foreach (var entry in entries)
         {
             var localStart = GetEpgDisplayTime(entry.StartUtc);
-            if (localStart.Date != date.Date)
+            if (!allDates && localStart.Date != date.Date)
             {
                 continue;
             }
@@ -2958,7 +3065,12 @@ public sealed class MainForm : Form
                 continue;
             }
 
-            yield return new SportsEventSearchResult(entry.Title, localStart.ToString("HH:mm", CultureInfo.CurrentCulture), channelName);
+            yield return new SportsEventSearchResult(
+                entry.StartUtc,
+                localStart.ToString("dd-MM-yyyy", CultureInfo.CurrentCulture),
+                localStart.ToString("HH:mm", CultureInfo.CurrentCulture),
+                entry.Title,
+                channelName);
         }
     }
 
@@ -2981,7 +3093,12 @@ public sealed class MainForm : Form
         return terms.Count > 0 && terms.Any(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
-    private sealed record SportsEventSearchResult(string Event, string Time, string Channel);
+    private sealed record TvGuideSearchScopes(bool Favorites, bool Dk, bool Uk, bool Us)
+    {
+        public bool HasSelection => Favorites || Dk || Uk || Us;
+    }
+
+    private sealed record SportsEventSearchResult(DateTime StartUtc, string Date, string Time, string Event, string Channel);
 
     private void AddTvGuideSource()
     {
