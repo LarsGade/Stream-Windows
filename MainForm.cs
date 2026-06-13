@@ -95,7 +95,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
-    private readonly ToolStripMenuItem _appearanceMenu = new("Udseende");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
@@ -1335,9 +1334,6 @@ public sealed class MainForm : Form
         _startupSplashMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashImageButton);
         _startupSplashMenu.DropDownItems.Add(_startupSplashUseDefaultButton);
-        _appearanceMenu.DropDownItems.Add(_appIconButton);
-        _appearanceMenu.DropDownItems.Add(_appLogoButton);
-        _appearanceMenu.DropDownItems.Add(_startupSplashMenu);
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
@@ -1374,7 +1370,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
-        _settingsMenu.DropDownItems.Add(_appearanceMenu);
         _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
@@ -2250,10 +2245,14 @@ public sealed class MainForm : Form
         _statusLabel.ScrollBars = RichTextBoxScrollBars.None;
         _statusLabel.TabStop = false;
         _statusLabel.Cursor = Cursors.Default;
+        _statusLabel.ShortcutsEnabled = false;
+        _statusLabel.HideSelection = true;
         _statusLabel.BackColor = Color.Black;
         _statusLabel.ForeColor = Color.White;
-        _statusLabel.Text = "Indtast credentials i menuen for at starte.";
+        _statusLabel.Text = "Tilføj en playliste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
+        _statusLabel.SelectionChanged += (_, _) => ClearStatusLabelSelection();
+        _statusLabel.MouseDown += (_, _) => BeginInvokeIfReady(ClearStatusLabelSelection);
 
         _downloadProgressBar.Dock = DockStyle.Fill;
         _downloadProgressBar.Style = ProgressBarStyle.Continuous;
@@ -3790,7 +3789,7 @@ public sealed class MainForm : Form
         {
             if (!silent)
             {
-                MessageBox.Show("Tilføj credentials først.");
+                MessageBox.Show("Tilføj en playliste først.");
             }
             return;
         }
@@ -8652,7 +8651,7 @@ public sealed class MainForm : Form
         var profile = FindProfileForItem(selected);
         if (profile is null && selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            MessageBox.Show("Vælg credentials først.");
+            MessageBox.Show("Vælg en playliste først.");
             return;
         }
 
@@ -11166,7 +11165,6 @@ public sealed class MainForm : Form
         ["Vis Kanaler"] = "Show Channels",
         ["Vis Film"] = "Show Movies",
         ["Vis Serier"] = "Show Series",
-        ["Udseende"] = "Appearance",
         ["App-ikon"] = "App icon",
         ["App-banner"] = "App banner",
         ["Ryd cache"] = "Clear cache",
@@ -11392,7 +11390,6 @@ public sealed class MainForm : Form
         _startupFavoritesChannels.Text = L("Kanaler", "Channels");
         _startupFavoritesMovies.Text = L("Film", "Movies");
         _startupFavoritesSeries.Text = L("Serier", "Series");
-        _appearanceMenu.Text = L("Udseende", "Appearance");
         _appIconButton.Text = L("App-ikon", "App icon");
         _appLogoButton.Text = L("App-banner", "App banner");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
@@ -12989,6 +12986,22 @@ public sealed class MainForm : Form
         {
             _suppressStatusTextChanged = false;
         }
+    }
+
+    private void ClearStatusLabelSelection()
+    {
+        if (_suppressStatusTextChanged)
+        {
+            return;
+        }
+
+        if (_statusLabel.SelectionLength == 0 && _statusLabel.SelectionStart == 0)
+        {
+            return;
+        }
+
+        _statusLabel.SelectionStart = 0;
+        _statusLabel.SelectionLength = 0;
     }
 
     private void RestorePlaybackStatus()
