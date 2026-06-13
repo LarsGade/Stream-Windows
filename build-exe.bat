@@ -8,6 +8,9 @@ set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
 set "EXE_PATH=%OUT_DIR%\StreetStream.exe"
 set "LEGACY_EXE_PATH=%OUT_DIR%\STREAM.exe"
 set "LOG_PATH=%SCRIPT_DIR%build.log"
+set "APP_NAME=StreetStream"
+set "START_MENU_SHORTCUT=%APPDATA%\Microsoft\Windows\Start Menu\Programs\%APP_NAME%.lnk"
+set "DESKTOP_SHORTCUT=%USERPROFILE%\Desktop\%APP_NAME%.lnk"
 
 pushd "%SCRIPT_DIR%"
 if errorlevel 1 (
@@ -15,7 +18,19 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [1/3] Checking .NET SDK...
+echo [1/6] Resetting app state before build...
+for %%D in ("StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer") do (
+  if exist "%APPDATA%\%%~D" (
+    rmdir /s /q "%APPDATA%\%%~D"
+    if errorlevel 1 (
+      echo ERROR: Kunne ikke nulstille appdata: %APPDATA%\%%~D
+      popd
+      exit /b 1
+    )
+  )
+)
+
+echo [2/6] Checking .NET SDK...
 where dotnet >nul 2>&1
 if errorlevel 1 (
   echo ERROR: .NET SDK blev ikke fundet.
@@ -33,17 +48,17 @@ if not exist "%PROJECT_PATH%" (
 
 if exist "%LOG_PATH%" del /f /q "%LOG_PATH%"
 
-echo [2/4] Restoring NuGet packages...
+echo [3/6] Restoring NuGet packages...
 dotnet restore "%PROJECT_PATH%" > "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
-echo [3/4] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
+echo [4/6] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 
 dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%" >> "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
-echo [4/4] Verifying output...
+echo [5/6] Verifying output...
 if not exist "%EXE_PATH%" (
   echo ERROR: EXE blev ikke fundet i output-mappen.
   echo Forventet fil: %EXE_PATH%
@@ -60,8 +75,28 @@ if not exist "%LEGACY_EXE_PATH%" (
   exit /b 1
 )
 
+echo [6/6] Creating Start Menu shortcut and pinning...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference = 'Stop';" ^
+  "$appName = '%APP_NAME%';" ^
+  "$exePath = '%EXE_PATH%';" ^
+  "$outDir = '%OUT_DIR%';" ^
+  "$startShortcut = '%START_MENU_SHORTCUT%';" ^
+  "$desktopShortcut = '%DESKTOP_SHORTCUT%';" ^
+  "function New-AppShortcut([string]$shortcutPath) { $dir = Split-Path $shortcutPath; if (!(Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }; $wsh = New-Object -ComObject WScript.Shell; $shortcut = $wsh.CreateShortcut($shortcutPath); $shortcut.TargetPath = $exePath; $shortcut.WorkingDirectory = $outDir; $shortcut.IconLocation = $exePath; $shortcut.Description = $appName; $shortcut.Save() }" ^
+  "function Invoke-PinVerb([string]$path, [string[]]$verbMatches) { try { $shell = New-Object -ComObject Shell.Application; $folderPath = Split-Path $path; $fileName = Split-Path $path -Leaf; $folder = $shell.Namespace($folderPath); if ($null -eq $folder) { return $false }; $item = $folder.ParseName($fileName); if ($null -eq $item) { return $false }; foreach ($verb in $item.Verbs()) { $verbName = ($verb.Name -replace '&','').Trim(); foreach ($match in $verbMatches) { if ($verbName -like $match) { $verb.DoIt(); Start-Sleep -Milliseconds 500; return $true } } } } catch { }; return $false }" ^
+  "New-AppShortcut $startShortcut;" ^
+  "New-AppShortcut $desktopShortcut;" ^
+  "$startPinned = Invoke-PinVerb $startShortcut @('*Pin to Start*','*Fastgør til Start*','*Fastgør til start*');" ^
+  "$taskbarPinned = Invoke-PinVerb $desktopShortcut @('*Pin to taskbar*','*Fastgør til proceslinje*','*Fastgør på proceslinjen*');" ^
+  "if (-not $startPinned) { Write-Warning 'Kunne ikke fastgøre StreetStream til Start automatisk på denne Windows-version.' }" ^
+  "if (-not $taskbarPinned) { Write-Warning 'Kunne ikke fastgøre StreetStream til proceslinjen automatisk på denne Windows-version.' }"
+if errorlevel 1 goto :error
+
 echo.
 echo OK: EXE er dannet.
+echo Genvej i Startmenu:
+echo %START_MENU_SHORTCUT%
 echo Kør denne fil:
 echo %EXE_PATH%
 echo Build log:
