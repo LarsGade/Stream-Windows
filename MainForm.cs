@@ -30,6 +30,9 @@ public sealed class MainForm : Form
     private const int WmSetRedraw = 0x000B;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
+    private const string DefaultAppBannerFileName = "banner.png";
+    private const string DefaultAppIconFileName = "ikon.ico";
+    private const string DefaultStartupSplashFileName = "opstart.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -492,6 +495,8 @@ public sealed class MainForm : Form
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
         SizeChanged += (_, _) => PositionDownloadProgressDialog();
         LoadState();
+        ApplyBundledBrandingAssets();
+        CreateDesktopShortcutIfMissing();
         ApplyLanguage();
         ApplyTheme();
     }
@@ -516,6 +521,121 @@ public sealed class MainForm : Form
         catch
         {
             // Keep startup working even if legacy settings cannot be migrated.
+        }
+    }
+
+    private void ApplyBundledBrandingAssets()
+    {
+        if (string.IsNullOrWhiteSpace(_appIconIcoBase64))
+        {
+            _appIconIcoBase64 = TryReadAssetAsBase64(DefaultAppIconFileName);
+            ApplyAppIcon();
+        }
+
+        if (string.IsNullOrWhiteSpace(_appLogoPngBase64))
+        {
+            _appLogoPngBase64 = TryReadAssetAsBase64(DefaultAppBannerFileName);
+            ApplyAppLogo();
+        }
+
+        if (string.IsNullOrWhiteSpace(_startupSplashImagePath) || !File.Exists(_startupSplashImagePath))
+        {
+            _startupSplashImagePath = null;
+            UpdateStartupSplashModeChecks();
+        }
+    }
+
+    private string? GetStartupSplashImagePath()
+    {
+        if (!string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath))
+        {
+            return _startupSplashImagePath;
+        }
+
+        return FindBundledAssetPath(DefaultStartupSplashFileName);
+    }
+
+    private static string? TryReadAssetAsBase64(string fileName)
+    {
+        var path = FindBundledAssetPath(fileName);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Convert.ToBase64String(File.ReadAllBytes(path));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? FindBundledAssetPath(string fileName)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, fileName),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, fileName),
+            Path.Combine(Environment.CurrentDirectory, fileName)
+        };
+
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private static void CreateDesktopShortcutIfMissing()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (string.IsNullOrWhiteSpace(desktop))
+            {
+                return;
+            }
+
+            var shortcutPath = Path.Combine(desktop, "StreetStream.lnk");
+            if (File.Exists(shortcutPath))
+            {
+                return;
+            }
+
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null)
+            {
+                return;
+            }
+
+            var shell = Activator.CreateInstance(shellType);
+            if (shell is null)
+            {
+                return;
+            }
+
+            try
+            {
+                dynamic shortcut = ((dynamic)shell).CreateShortcut(shortcutPath);
+                shortcut.TargetPath = Application.ExecutablePath;
+                shortcut.WorkingDirectory = AppContext.BaseDirectory;
+                shortcut.IconLocation = Application.ExecutablePath;
+                shortcut.Description = "StreetStream";
+                shortcut.Save();
+                Marshal.FinalReleaseComObject(shortcut);
+            }
+            finally
+            {
+                Marshal.FinalReleaseComObject(shell);
+            }
+        }
+        catch
+        {
+            // Genvejen er en bekvemmelighed og må aldrig forhindre appen i at starte.
         }
     }
 
@@ -876,7 +996,8 @@ public sealed class MainForm : Form
             ShowInTaskbar = false
         };
 
-        if (_startupSplashImagePath is { } splashImagePath && !string.IsNullOrWhiteSpace(splashImagePath) && File.Exists(splashImagePath))
+        var splashImagePath = GetStartupSplashImagePath();
+        if (!string.IsNullOrWhiteSpace(splashImagePath) && File.Exists(splashImagePath))
         {
             splash.BackgroundImage = Image.FromFile(splashImagePath);
             splash.BackgroundImageLayout = ImageLayout.Stretch;
