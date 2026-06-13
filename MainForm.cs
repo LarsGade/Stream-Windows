@@ -15,6 +15,7 @@ using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -2846,7 +2847,7 @@ public sealed class MainForm : Form
             sportsSearchBox.Enabled = false;
             datePicker.Enabled = false;
             resultsList.Items.Clear();
-            statusLabel.Text = L("Søger i valgte EPG-kilder...", "Searching selected EPG sources...");
+            statusLabel.Text = L("Søger på meetv.dk...", "Searching meetv.dk...");
 
             try
             {
@@ -2897,15 +2898,20 @@ public sealed class MainForm : Form
 
     private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, CancellationToken cancellationToken)
     {
-        await EnsureEpgLoadedAsync();
-        cancellationToken.ThrowIfCancellationRequested();
-
         var terms = BuildSportsSearchTerms(query);
         var results = new List<SportsEventSearchResult>();
-        foreach (var pair in _epgEntriesByChannel)
+        foreach (var url in BuildMeetvSearchUrls(query, date))
         {
-            var channelName = GetTvGuideSearchChannelName(pair.Key);
-            results.AddRange(ParseSportsEpgEvents(pair.Value, channelName, query, terms, date));
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var html = await DownloadMeetvTvGuidePageAsync(url, cancellationToken);
+                results.AddRange(ParseMeetvTvGuideEvents(html, query, terms, date));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug.WriteLine(ex);
+            }
         }
 
         return results
@@ -2917,34 +2923,212 @@ public sealed class MainForm : Form
             .ToList();
     }
 
-    private IEnumerable<SportsEventSearchResult> ParseSportsEpgEvents(IEnumerable<EpgEntry> entries, string channelName, string query, IReadOnlyList<string> terms, DateTime date)
+    private static IEnumerable<string> BuildMeetvSearchUrls(string query, DateTime date)
     {
-        foreach (var entry in entries)
+        var encodedQuery = Uri.EscapeDataString(query.Trim());
+        var encodedDate = Uri.EscapeDataString(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        return new[]
         {
-            var localStart = GetEpgDisplayTime(entry.StartUtc);
-            if (localStart.Date != date.Date)
-            {
-                continue;
-            }
+            $"https://www.meetv.dk/tvguide/?q={encodedQuery}&date={encodedDate}",
+            $"https://www.meetv.dk/tvguide/?search={encodedQuery}&date={encodedDate}",
+            $"https://www.meetv.dk/tvguide/?dato={encodedDate}&q={encodedQuery}",
+            $"https://www.meetv.dk/tvguide/?date={encodedDate}",
+            "https://www.meetv.dk/tvguide/"
+        }.Distinct(StringComparer.OrdinalIgnoreCase);
+    }
 
-            if (string.IsNullOrWhiteSpace(entry.Title) || !MatchesSportsSearch(entry.Title, query, terms))
-            {
-                continue;
-            }
+    private static async Task<string> DownloadMeetvTvGuidePageAsync(string url, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) StreetStream/1.0");
+        request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
 
-            yield return new SportsEventSearchResult(entry.Title, localStart.ToString("HH:mm", CultureInfo.CurrentCulture), channelName);
+    private static IEnumerable<SportsEventSearchResult> ParseMeetvTvGuideEvents(string html, string query, IReadOnlyList<string> terms, DateTime date)
+    {
+        foreach (var result in ParseMeetvJsonLikeEvents(html, query, terms, date))
+        {
+            yield return result;
+        }
+
+        foreach (var result in ParseMeetvVisibleTextEvents(html, query, terms))
+        {
+            yield return result;
         }
     }
 
-    private string GetTvGuideSearchChannelName(string epgKey)
+    private static IEnumerable<SportsEventSearchResult> ParseMeetvJsonLikeEvents(string html, string query, IReadOnlyList<string> terms, DateTime date)
     {
-        var channel = _allChannels.FirstOrDefault(item => string.Equals(ResolveEpgChannelId(item), epgKey, StringComparison.OrdinalIgnoreCase));
-        if (channel is not null)
+        foreach (Match match in Regex.Matches(html, @"\{[^{}]{0,4000}?(?:title|program|programme|channel|start|time)[^{}]{0,4000}?\}", RegexOptions.IgnoreCase | RegexOptions.Singleline))
         {
-            return channel.Name;
+            var block = WebUtility.HtmlDecode(SafeRegexUnescape(match.Value));
+            var title = GetJsonLikeValue(block, "title", "programTitle", "programmeTitle", "programName", "name");
+            if (string.IsNullOrWhiteSpace(title) || !MatchesSportsSearch(title, query, terms))
+            {
+                continue;
+            }
+
+            var channel = GetJsonLikeValue(block, "channelName", "channel", "stationName", "station", "serviceName");
+            var time = GetMeetvTime(block, date);
+            yield return new SportsEventSearchResult(
+                CleanMeetvText(title),
+                string.IsNullOrWhiteSpace(time) ? "--:--" : time,
+                string.IsNullOrWhiteSpace(channel) ? "Ukendt kanal" : CleanMeetvText(channel));
+        }
+    }
+
+    private static IEnumerable<SportsEventSearchResult> ParseMeetvVisibleTextEvents(string html, string query, IReadOnlyList<string> terms)
+    {
+        var decoded = WebUtility.HtmlDecode(html);
+        var plainText = Regex.Replace(decoded, @"<\s*br\s*/?>", "\n", RegexOptions.IgnoreCase);
+        plainText = Regex.Replace(plainText, @"</(?:div|li|p|section|article|tr|td|span|h\d)>\s*", "\n", RegexOptions.IgnoreCase);
+        plainText = Regex.Replace(plainText, @"<[^>]+>", " ");
+        var lines = plainText
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(CleanMeetvText)
+            .Where(line => line.Length > 0)
+            .ToList();
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (!MatchesSportsSearch(line, query, terms) || IsMeetvNavigationLine(line))
+            {
+                continue;
+            }
+
+            var time = FindNearbyMeetvTime(lines, i);
+            var channel = FindNearbyMeetvChannel(lines, i);
+            yield return new SportsEventSearchResult(line, string.IsNullOrWhiteSpace(time) ? "--:--" : time, channel);
+        }
+    }
+
+    private static string SafeRegexUnescape(string value)
+    {
+        try
+        {
+            return Regex.Unescape(value);
+        }
+        catch (ArgumentException)
+        {
+            return value;
+        }
+    }
+
+    private static string? GetJsonLikeValue(string block, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var pattern = $"[\\\"']{Regex.Escape(name)}[\\\"']\\s*:\\s*(?:[\\\"'](?<value>.*?)[\\\"']|(?<value>[^,}}]+))";
+            var match = Regex.Match(block, pattern, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (match.Success)
+            {
+                var value = CleanMeetvText(match.Groups["value"].Value);
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value;
+                }
+            }
         }
 
-        return GetEpgChannelIdFromKey(epgKey);
+        return null;
+    }
+
+    private static string GetMeetvTime(string block, DateTime date)
+    {
+        var raw = GetJsonLikeValue(block, "startTime", "startsAt", "start", "time", "broadcastTime");
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            if (DateTimeOffset.TryParse(raw, CultureInfo.CurrentCulture, DateTimeStyles.AssumeLocal, out var dto))
+            {
+                if (dto.Date == date.Date)
+                {
+                    return dto.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture);
+                }
+            }
+
+            var timeMatch = Regex.Match(raw, @"\b(?<hour>[0-2]?\d)[:.](?<minute>[0-5]\d)\b");
+            if (timeMatch.Success)
+            {
+                return $"{int.Parse(timeMatch.Groups["hour"].Value, CultureInfo.InvariantCulture):00}:{timeMatch.Groups["minute"].Value}";
+            }
+        }
+
+        var blockTimeMatch = Regex.Match(block, @"\b(?<hour>[0-2]?\d)[:.](?<minute>[0-5]\d)\b");
+        return blockTimeMatch.Success
+            ? $"{int.Parse(blockTimeMatch.Groups["hour"].Value, CultureInfo.InvariantCulture):00}:{blockTimeMatch.Groups["minute"].Value}"
+            : string.Empty;
+    }
+
+    private static string FindNearbyMeetvTime(IReadOnlyList<string> lines, int index)
+    {
+        var start = Math.Max(0, index - 4);
+        var end = Math.Min(lines.Count - 1, index + 2);
+        for (var i = start; i <= end; i++)
+        {
+            var match = Regex.Match(lines[i], @"\b(?<hour>[0-2]?\d)[:.](?<minute>[0-5]\d)\b");
+            if (match.Success)
+            {
+                return $"{int.Parse(match.Groups["hour"].Value, CultureInfo.InvariantCulture):00}:{match.Groups["minute"].Value}";
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string FindNearbyMeetvChannel(IReadOnlyList<string> lines, int index)
+    {
+        var start = Math.Max(0, index - 6);
+        for (var i = index - 1; i >= start; i--)
+        {
+            var candidate = lines[i];
+            if (IsLikelyMeetvChannelName(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return "Ukendt kanal";
+    }
+
+    private static bool IsLikelyMeetvChannelName(string text)
+    {
+        if (text.Length is < 2 or > 40 || Regex.IsMatch(text, @"\b\d{1,2}[:.]\d{2}\b"))
+        {
+            return false;
+        }
+
+        var normalized = text.ToUpperInvariant();
+        return normalized.Contains("TV", StringComparison.Ordinal)
+            || normalized.Contains("DR", StringComparison.Ordinal)
+            || normalized.Contains("KANAL", StringComparison.Ordinal)
+            || normalized.Contains("SPORT", StringComparison.Ordinal)
+            || normalized.Contains("DISCOVERY", StringComparison.Ordinal)
+            || normalized.Contains("EUROSPORT", StringComparison.Ordinal)
+            || normalized.Contains("VIAPLAY", StringComparison.Ordinal)
+            || normalized.Contains("MAX", StringComparison.Ordinal)
+            || normalized.Contains("NRK", StringComparison.Ordinal)
+            || normalized.Contains("SVT", StringComparison.Ordinal);
+    }
+
+    private static bool IsMeetvNavigationLine(string text)
+    {
+        var normalized = text.Trim().ToUpperInvariant();
+        return normalized is "SØG" or "LUK" or "KATEGORIER" or "TV-GUIDEN" or "HJEMMESIDE TV-GUIDEN"
+            || normalized.Contains("VÆLG", StringComparison.Ordinal)
+            || normalized.Contains("REDIGER", StringComparison.Ordinal)
+            || normalized.Contains("COPYRIGHT", StringComparison.Ordinal);
+    }
+
+    private static string CleanMeetvText(string value)
+    {
+        var decoded = WebUtility.HtmlDecode(value).Replace("\\u0026", "&", StringComparison.Ordinal);
+        decoded = Regex.Replace(decoded, @"\\u(?<hex>[0-9a-fA-F]{4})", match => ((char)Convert.ToInt32(match.Groups["hex"].Value, 16)).ToString());
+        decoded = Regex.Replace(decoded, @"\s+", " ");
+        return decoded.Trim().Trim('\"', '\'', ',', ':');
     }
 
     private static string[] BuildSportsSearchTerms(string query)
