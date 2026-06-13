@@ -2973,6 +2973,9 @@ public sealed class MainForm : Form
             searchButton.Text = L("Stop søgning", "Stop search");
             searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             statusLabel.Text = L("Søger i valgte kanalers TV-Guide...", "Searching selected channels TV Guide...");
+            searchProgress.Refresh();
+            statusPanel.Refresh();
+            await Task.Yield();
 
             try
             {
@@ -3041,22 +3044,23 @@ public sealed class MainForm : Form
     {
         await EnsureEpgLoadedAsync();
         cancellationToken.ThrowIfCancellationRequested();
+        return await Task.Run(() => SearchSportsEpgEventsCore(query, date, allDates, scopes, cancellationToken), cancellationToken);
+    }
+
+    private List<SportsEventSearchResult> SearchSportsEpgEventsCore(string query, DateTime date, bool allDates, TvGuideSearchScopes scopes, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var channels = GetTvGuideSearchChannels(scopes)
             .Select(channel => new TvGuideSearchChannel(channel, ResolveEpgChannelId(channel)))
             .Where(channel => !string.IsNullOrWhiteSpace(channel.EpgChannelId))
             .ToList();
         var entriesSnapshot = _epgEntriesByChannel.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
-        return await Task.Run(() => SearchSportsEpgEventsCore(query, date, allDates, channels, entriesSnapshot, cancellationToken), cancellationToken);
-    }
-
-    private List<SportsEventSearchResult> SearchSportsEpgEventsCore(string query, DateTime date, bool allDates, IReadOnlyList<TvGuideSearchChannel> channels, IReadOnlyDictionary<string, List<EpgEntry>> entriesByChannel, CancellationToken cancellationToken)
-    {
         var terms = BuildSportsSearchTerms(query);
         var results = new List<SportsEventSearchResult>();
         foreach (var channel in channels)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(channel.EpgChannelId) || !entriesByChannel.TryGetValue(channel.EpgChannelId, out var entries))
+            if (string.IsNullOrWhiteSpace(channel.EpgChannelId) || !entriesSnapshot.TryGetValue(channel.EpgChannelId, out var entries))
             {
                 continue;
             }
