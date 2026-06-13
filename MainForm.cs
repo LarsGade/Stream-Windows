@@ -57,7 +57,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
-    private readonly ToolStripMenuItem _sportsEventsButton = new("Søg sportsbegivenheder");
+    private readonly ToolStripMenuItem _sportsEventsButton = new("Søg i TV-Guide");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _editEpgSourceButton = new("Redigér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
@@ -2759,7 +2759,7 @@ public sealed class MainForm : Form
     {
         using var dialog = new Form
         {
-            Text = L("Søg sportsbegivenheder", "Search sports events"),
+            Text = L("Søg i TV-Guide", "Search TV Guide"),
             StartPosition = FormStartPosition.CenterParent,
             Width = 760,
             Height = 520,
@@ -2806,7 +2806,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            Text = L("Skriv en sportsbegivenhed, vælg dato og tryk Søg.", "Enter a sports event, choose a date, then press Search."),
+            Text = L("Skriv en udsendelse eller søgetekst, vælg dato og tryk Søg.", "Enter a programme or search text, choose a date, then press Search."),
             Margin = new Padding(0, 8, 0, 8)
         };
 
@@ -2817,8 +2817,8 @@ public sealed class MainForm : Form
             FullRowSelect = true,
             GridLines = true
         };
-        resultsList.Columns.Add(L("Begivenhed", "Event"), 330);
-        resultsList.Columns.Add(L("Klokkeslæt", "Time"), 110);
+        resultsList.Columns.Add(L("Tidspunkt", "Time"), 110);
+        resultsList.Columns.Add(L("Udsendelse", "Programme"), 330);
         resultsList.Columns.Add(L("Kanal", "Channel"), 230);
 
         var bottomButtons = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true };
@@ -2842,7 +2842,7 @@ public sealed class MainForm : Form
             var query = sportsSearchBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(query))
             {
-                statusLabel.Text = L("Skriv en sportsbegivenhed før søgning.", "Enter a sports event before searching.");
+                statusLabel.Text = L("Skriv en søgetekst før søgning.", "Enter search text before searching.");
                 sportsSearchBox.Focus();
                 return;
             }
@@ -2863,8 +2863,8 @@ public sealed class MainForm : Form
 
                 foreach (var result in results)
                 {
-                    var item = new ListViewItem(result.Event);
-                    item.SubItems.Add(result.Time);
+                    var item = new ListViewItem(result.Time);
+                    item.SubItems.Add(result.Event);
                     item.SubItems.Add(result.Channel);
                     resultsList.Items.Add(item);
                 }
@@ -2872,8 +2872,8 @@ public sealed class MainForm : Form
                 statusLabel.Text = _sportsSearchEpgUrls.Count == 0
                     ? L("Tilføj EPG-links under Kilde før søgning.", "Add EPG links under Source before searching.")
                     : results.Count == 0
-                        ? L("Ingen sportsbegivenheder fundet for den valgte dato.", "No sports events found for the selected date.")
-                        : string.Format(CultureInfo.CurrentCulture, L("{0} sportsbegivenhed(er) fundet.", "{0} sports event(s) found."), results.Count);
+                        ? L("Ingen resultater fundet for den valgte dato.", "No results found for the selected date.")
+                        : string.Format(CultureInfo.CurrentCulture, L("{0} resultat(er) fundet.", "{0} result(s) found."), results.Count);
             }
             catch (OperationCanceledException)
             {
@@ -2881,8 +2881,8 @@ public sealed class MainForm : Form
             }
             catch (Exception ex)
             {
-                statusLabel.Text = L("Kunne ikke hente sportsbegivenheder.", "Could not load sports events.");
-                MessageBox.Show(dialog, $"{L("Kunne ikke hente sportsbegivenheder.", "Could not load sports events.")}\n\n{ex.Message}", L("Søg sportsbegivenheder", "Search sports events"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                statusLabel.Text = L("Kunne ikke søge i TV-Guide.", "Could not search TV Guide.");
+                MessageBox.Show(dialog, $"{L("Kunne ikke søge i TV-Guide.", "Could not search TV Guide.")}\n\n{ex.Message}", L("Søg i TV-Guide", "Search TV Guide"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -3047,7 +3047,7 @@ public sealed class MainForm : Form
             return true;
         }
 
-        return terms.Count > 0 && terms.All(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
+        return terms.Count > 0 && terms.Any(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
     private sealed record SportsEventSearchResult(string Event, string Time, string Channel);
@@ -10633,7 +10633,7 @@ public sealed class MainForm : Form
         ["Opdatér playliste"] = "Update playlist",
         ["Opdatér playliste nu"] = "Update playlist now",
         ["Opdatér ved opstart"] = "Update on startup",
-        ["Søg sportsbegivenheder"] = "Search sports events",
+        ["Søg i TV-Guide"] = "Search TV Guide",
         ["Tilføj TV-Guide"] = "Add TV Guide",
         ["Redigér TV-Guide"] = "Edit TV Guide",
         ["Opdatér TV-Guide"] = "Update TV Guide",
@@ -10854,7 +10854,7 @@ public sealed class MainForm : Form
         _refreshEpgRefreshMenu.Text = L("Opdatér TV-Guide", "Update TV Guide");
         _refreshEpgNowButton.Text = L("Opdatér nu", "Update now");
         _refreshEpgOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
-        _sportsEventsButton.Text = L("Søg sportsbegivenheder", "Search sports events");
+        _sportsEventsButton.Text = L("Søg i TV-Guide", "Search TV Guide");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
