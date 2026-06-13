@@ -4152,7 +4152,8 @@ public sealed class MainForm : Form
 
     private void UpdateFavoritesViewMode()
     {
-        var showSimpleFavorites = !_epgEnabled;
+        var tvGuideReady = IsFavoriteTvGuideViewReady();
+        var showSimpleFavorites = !_epgEnabled || !tvGuideReady;
         _favoritesEpgHost.Visible = !showSimpleFavorites;
         _favoritesSimpleHost.Visible = showSimpleFavorites;
         if (showSimpleFavorites)
@@ -4162,7 +4163,16 @@ public sealed class MainForm : Form
         _epgBackButton.Visible = !showSimpleFavorites;
         _epgForwardButton.Visible = !showSimpleFavorites;
         _epgWindowLabel.Text = showSimpleFavorites ? "Favoritter" : _epgWindowLabel.Text;
+        if (_epgEnabled && !tvGuideReady)
+        {
+            _statusLabel.Text = "TV-Guide visning indlæses...";
+        }
         _enableEpgButton.Checked = _epgEnabled;
+    }
+
+    private bool IsFavoriteTvGuideViewReady()
+    {
+        return _epgLoadedFromUrl && _epgEntriesByChannel.Count > 0;
     }
 
 
@@ -4179,13 +4189,17 @@ public sealed class MainForm : Form
         catch (InvalidOperationException ex)
         {
             Debug.WriteLine(ex);
-            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+            _statusLabel.Text = "TV-Guide ikke klar";
+            _favoritesEpgHost.Visible = false;
+            _favoritesSimpleHost.Visible = true;
             EnsurePlaybackControlsVisible();
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
-            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+            _statusLabel.Text = "TV-Guide ikke klar";
+            _favoritesEpgHost.Visible = false;
+            _favoritesSimpleHost.Visible = true;
             EnsurePlaybackControlsVisible();
         }
     }
@@ -7037,9 +7051,12 @@ public sealed class MainForm : Form
 
         if (rebuildTimeline && _epgEnabled)
         {
-            if (!_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
+            if (!IsFavoriteTvGuideViewReady())
             {
-                BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+                _statusLabel.Text = "TV-Guide visning indlæses...";
+                _favoritesEpgHost.Visible = false;
+                _favoritesSimpleHost.Visible = true;
+                UpdateFavoritesSimpleListWidth();
             }
 
             if (loadEpgDetails && HasPlaylistProfiles())
@@ -7051,7 +7068,8 @@ public sealed class MainForm : Form
                 catch (Exception ex)
                 {
                     Debug.WriteLine(ex);
-                    BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+                    _statusLabel.Text = "TV-Guide ikke klar";
+                    UpdateFavoritesViewMode();
                     return;
                 }
 
@@ -7061,6 +7079,14 @@ public sealed class MainForm : Form
                 }
             }
 
+            if (!IsFavoriteTvGuideViewReady())
+            {
+                _statusLabel.Text = "TV-Guide ikke klar";
+                UpdateFavoritesViewMode();
+                return;
+            }
+
+            UpdateFavoritesViewMode();
             BuildEpgTimelineSafely();
         }
     }
