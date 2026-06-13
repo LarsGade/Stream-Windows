@@ -92,7 +92,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
-    private readonly ToolStripMenuItem _enableEpgButton = new("TV-Guide visning");
     private readonly ToolStripMenuItem _appearanceMenu = new("Udseende");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
@@ -297,7 +296,7 @@ public sealed class MainForm : Form
     private int _seriesRootPageBeforeDrilldown;
     private int _seriesSeasonsPageBeforeDrilldown;
     private const int PageSize = 50;
-    private bool _epgEnabled = true;
+    private bool _epgEnabled = false;
     private bool _showCurrentProgramInFavorites;
     private bool _hideChannelLogos;
     private readonly Panel _favoritesSimpleHost = new();
@@ -1181,14 +1180,6 @@ public sealed class MainForm : Form
             ApplyTabVisibility();
             SaveState();
         };
-        _enableEpgButton.CheckOnClick = true;
-        _enableEpgButton.Checked = _epgEnabled;
-        _enableEpgButton.CheckedChanged += async (_, _) =>
-        {
-            _epgEnabled = _enableEpgButton.Checked;
-            SaveState();
-            await HandleTabChangedSafelyAsync();
-        };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -1251,7 +1242,6 @@ public sealed class MainForm : Form
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
-        _favoritesTransferMenu.DropDownItems.Add(_enableEpgButton);
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
@@ -4166,9 +4156,8 @@ public sealed class MainForm : Form
         _epgWindowLabel.Text = _favoritesEpgHost.Visible ? _epgWindowLabel.Text : "Favoritter";
         if (waitForTvGuide)
         {
-            _statusLabel.Text = "TV-Guide visning indlæses...";
+            _statusLabel.Text = "TV-Guide indlæses...";
         }
-        _enableEpgButton.Checked = _epgEnabled;
     }
 
     private bool IsFavoriteTvGuideViewReady()
@@ -7054,7 +7043,7 @@ public sealed class MainForm : Form
         {
             if (!IsFavoriteTvGuideViewReady())
             {
-                _statusLabel.Text = "TV-Guide visning indlæses...";
+                _statusLabel.Text = "TV-Guide indlæses...";
                 _favoritesEpgHost.Visible = false;
                 _favoritesSimpleHost.Visible = false;
             }
@@ -11040,7 +11029,6 @@ public sealed class MainForm : Form
         ["Vis Kanaler"] = "Show Channels",
         ["Vis Film"] = "Show Movies",
         ["Vis Serier"] = "Show Series",
-        ["TV-Guide visning"] = "TV Guide view",
         ["Udseende"] = "Appearance",
         ["App-ikon"] = "App icon",
         ["App-banner"] = "App banner",
@@ -11257,7 +11245,6 @@ public sealed class MainForm : Form
         _showChannelsTabButton.Text = L("Vis Kanaler", "Show Channels");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
-        _enableEpgButton.Text = L("TV-Guide visning", "TV Guide view");
         _startupTabMenu.Text = L("Startfane", "Startup tab");
         _startupChannels.Text = L("Kanaler", "Channels");
         _startupMovies.Text = L("Film", "Movies");
@@ -13140,7 +13127,7 @@ public sealed class MainForm : Form
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
-            _epgEnabled = state.EpgEnabled;
+            _epgEnabled = false;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
@@ -13475,7 +13462,7 @@ public sealed class MainForm : Form
                 FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
-                EpgEnabled = _epgEnabled,
+                EpgEnabled = false,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 Language = _appLanguage == AppLanguage.English ? "English" : "Dansk",
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
