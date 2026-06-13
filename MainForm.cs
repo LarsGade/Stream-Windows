@@ -2820,6 +2820,26 @@ public sealed class MainForm : Form
         resultsList.Columns.Add(L("Tidspunkt", "Time"), 110);
         resultsList.Columns.Add(L("Udsendelse", "Programme"), 330);
         resultsList.Columns.Add(L("Kanal", "Channel"), 230);
+        void ResizeSearchResultColumns()
+        {
+            if (resultsList.Columns.Count != 3 || resultsList.ClientSize.Width <= 0)
+            {
+                return;
+            }
+
+            const int padding = 4;
+            var availableWidth = Math.Max(0, resultsList.ClientSize.Width - padding);
+            var timeWidth = availableWidth < 520 ? 90 : 110;
+            var channelWidth = Math.Max(140, availableWidth - timeWidth - 330);
+            var programmeWidth = Math.Max(180, availableWidth - timeWidth - channelWidth);
+            channelWidth = Math.Max(140, availableWidth - timeWidth - programmeWidth);
+
+            resultsList.Columns[0].Width = timeWidth;
+            resultsList.Columns[1].Width = programmeWidth;
+            resultsList.Columns[2].Width = channelWidth;
+        }
+        resultsList.Resize += (_, _) => ResizeSearchResultColumns();
+        dialog.Shown += (_, _) => ResizeSearchResultColumns();
 
         var bottomButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
         var closeButton = new Button { Text = L("Luk", "Close"), DialogResult = DialogResult.Cancel, AutoSize = true, Anchor = AnchorStyles.Right };
