@@ -99,6 +99,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
+    private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -1379,7 +1380,9 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
+        _resetAppButton.Click += (_, _) => ResetAppAndRestart();
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
+        _settingsMenu.DropDownItems.Add(_resetAppButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
 
@@ -11166,6 +11169,7 @@ public sealed class MainForm : Form
         ["App-ikon"] = "App icon",
         ["App-banner"] = "App banner",
         ["Ryd cache"] = "Clear cache",
+        ["Nulstil app"] = "Reset app",
         ["Tilføj favorit"] = "Add favorite",
         ["Tilføj til favoritter"] = "Add to favorites",
         ["Fjern fra favoritter"] = "Remove from favorites",
@@ -11398,6 +11402,7 @@ public sealed class MainForm : Form
         _languageDanishButton.Text = "Dansk";
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
+        _resetAppButton.Text = L("Nulstil app", "Reset app");
         _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
@@ -13562,6 +13567,61 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupKeys.Clear();
         SaveState();
         Application.Restart();
+    }
+
+
+    private void ResetAppAndRestart()
+    {
+        var result = MessageBox.Show(
+            "Vil du nulstille StreetStream helt?\n\nAlle playlister, favoritter, TV-Guide-kilder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
+            "Nulstil app",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+        if (result != DialogResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            SuppressLiveAutoRestart();
+            _mediaPlayer.Pause();
+            _mediaPlayer.Stop();
+            _mediaPlayer.SetRenderer(null);
+            _activeRendererName = null;
+            _playbackTimer.Stop();
+            _currentPlayingItem = null;
+        }
+        catch
+        {
+            // Nulstilling må ikke blokeres af playback-state.
+        }
+
+        try
+        {
+            ClearRuntimeCache();
+            DeleteAppStateDirectories();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Appen kunne ikke nulstilles helt.\n\n{ex.Message}", "Nulstil app", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        Application.Restart();
+    }
+
+    private void DeleteAppStateDirectories()
+    {
+        var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        foreach (var folderName in new[] { "StreetStream", "GadeStream", "GADE Streaming", "Streamy", "IPTVPlayer" })
+        {
+            var path = Path.Combine(appDataFolder, folderName);
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
     }
 
     private void ClearRuntimeCache()
