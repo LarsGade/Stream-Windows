@@ -348,7 +348,6 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private readonly CancellationTokenSource _appShutdownCancellation = new();
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
-    private readonly List<string> _sportsSearchEpgUrls = [];
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
@@ -2782,25 +2781,26 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Top,
             AutoSize = true,
-            ColumnCount = 5
+            ColumnCount = 3,
+            RowCount = 2
         };
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        filters.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        filters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        filters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var searchLabel = new Label { Text = L("Søg", "Search"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
-        var sportsSearchBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
+        var sportsSearchBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 6) };
         var dateLabel = new Label { Text = L("Dato", "Date"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
-        var datePicker = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
+        var datePicker = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today, Dock = DockStyle.Left, Width = 160, Margin = new Padding(0, 0, 12, 0) };
         var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, MinimumSize = new Size(90, 32) };
 
         filters.Controls.Add(searchLabel, 0, 0);
         filters.Controls.Add(sportsSearchBox, 1, 0);
-        filters.Controls.Add(dateLabel, 2, 0);
-        filters.Controls.Add(datePicker, 3, 0);
-        filters.Controls.Add(searchButton, 4, 0);
+        filters.Controls.Add(searchButton, 2, 0);
+        filters.Controls.Add(dateLabel, 0, 1);
+        filters.Controls.Add(datePicker, 1, 1);
 
         var statusLabel = new Label
         {
@@ -2821,14 +2821,9 @@ public sealed class MainForm : Form
         resultsList.Columns.Add(L("Udsendelse", "Programme"), 330);
         resultsList.Columns.Add(L("Kanal", "Channel"), 230);
 
-        var bottomButtons = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true };
-        bottomButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        bottomButtons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var sourceButton = new Button { Text = L("Kilde", "Source"), AutoSize = true, Anchor = AnchorStyles.Left };
+        var bottomButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
         var closeButton = new Button { Text = L("Luk", "Close"), DialogResult = DialogResult.Cancel, AutoSize = true, Anchor = AnchorStyles.Right };
-        sourceButton.Click += (_, _) => EditSportsSearchSources(dialog);
-        bottomButtons.Controls.Add(sourceButton, 0, 0);
-        bottomButtons.Controls.Add(closeButton, 1, 0);
+        bottomButtons.Controls.Add(closeButton);
         dialog.CancelButton = closeButton;
 
         layout.Controls.Add(filters, 0, 0);
@@ -2869,11 +2864,9 @@ public sealed class MainForm : Form
                     resultsList.Items.Add(item);
                 }
 
-                statusLabel.Text = _sportsSearchEpgUrls.Count == 0
-                    ? L("Tilføj EPG-links under Kilde før søgning.", "Add EPG links under Source before searching.")
-                    : results.Count == 0
-                        ? L("Ingen resultater fundet for den valgte dato.", "No results found for the selected date.")
-                        : string.Format(CultureInfo.CurrentCulture, L("{0} resultat(er) fundet.", "{0} result(s) found."), results.Count);
+                statusLabel.Text = results.Count == 0
+                    ? L("Ingen resultater fundet for den valgte dato.", "No results found for the selected date.")
+                    : string.Format(CultureInfo.CurrentCulture, L("{0} resultat(er) fundet.", "{0} result(s) found."), results.Count);
             }
             catch (OperationCanceledException)
             {
@@ -2897,88 +2890,22 @@ public sealed class MainForm : Form
 
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
+        dialog.AcceptButton = searchButton;
         dialog.Shown += (_, _) => sportsSearchBox.Focus();
         dialog.ShowDialog(this);
     }
 
-    private void EditSportsSearchSources(IWin32Window owner)
-    {
-        using var dialog = new Form
-        {
-            Text = L("Kilde", "Source"),
-            StartPosition = FormStartPosition.CenterParent,
-            Width = 620,
-            Height = 360,
-            MinimumSize = new Size(520, 300)
-        };
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), RowCount = 3, ColumnCount = 1 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var help = new Label
-        {
-            Text = L("Indsæt ét eller flere EPG-links, ét link pr. linje.", "Enter one or more EPG links, one link per line."),
-            AutoSize = true,
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 8)
-        };
-        var linksBox = new TextBox
-        {
-            Multiline = true,
-            ScrollBars = ScrollBars.Vertical,
-            Dock = DockStyle.Fill,
-            Text = string.Join(Environment.NewLine, _sportsSearchEpgUrls)
-        };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
-        var save = new Button { Text = L("Gem", "Save"), DialogResult = DialogResult.OK, AutoSize = true };
-        var cancel = new Button { Text = L("Annuller", "Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true };
-        buttons.Controls.Add(save);
-        buttons.Controls.Add(cancel);
-        layout.Controls.Add(help, 0, 0);
-        layout.Controls.Add(linksBox, 0, 1);
-        layout.Controls.Add(buttons, 0, 2);
-        dialog.Controls.Add(layout);
-        dialog.AcceptButton = save;
-        dialog.CancelButton = cancel;
-        CenterButtonTextRecursive(dialog);
-        ApplyDialogTheme(dialog);
-
-        if (dialog.ShowDialog(owner) != DialogResult.OK)
-        {
-            return;
-        }
-
-        _sportsSearchEpgUrls.Clear();
-        _sportsSearchEpgUrls.AddRange(linksBox.Lines
-            .Select(line => line.Trim())
-            .Where(line => !string.IsNullOrWhiteSpace(line))
-            .Distinct(StringComparer.OrdinalIgnoreCase));
-        SaveState();
-    }
-
     private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, CancellationToken cancellationToken)
     {
-        if (_sportsSearchEpgUrls.Count == 0)
-        {
-            return [];
-        }
+        await EnsureEpgLoadedAsync();
+        cancellationToken.ThrowIfCancellationRequested();
 
+        var terms = BuildSportsSearchTerms(query);
         var results = new List<SportsEventSearchResult>();
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        foreach (var epgUrl in _sportsSearchEpgUrls)
+        foreach (var pair in _epgEntriesByChannel)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                var xml = await DownloadEpgXmlAsync(client, epgUrl, cancellationToken);
-                var doc = XDocument.Parse(xml, LoadOptions.None);
-                results.AddRange(ParseSportsEpgEvents(doc, query, date));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Debug.WriteLine(ex);
-            }
+            var channelName = GetTvGuideSearchChannelName(pair.Key);
+            results.AddRange(ParseSportsEpgEvents(pair.Value, channelName, query, terms, date));
         }
 
         return results
@@ -2990,45 +2917,34 @@ public sealed class MainForm : Form
             .ToList();
     }
 
-    private static IEnumerable<SportsEventSearchResult> ParseSportsEpgEvents(XDocument doc, string query, DateTime date)
+    private IEnumerable<SportsEventSearchResult> ParseSportsEpgEvents(IEnumerable<EpgEntry> entries, string channelName, string query, IReadOnlyList<string> terms, DateTime date)
     {
-        var channels = doc.Descendants()
-            .Where(element => element.Name.LocalName == "channel")
-            .Select(element => new
-            {
-                Id = element.Attribute("id")?.Value?.Trim(),
-                Name = element.Elements().FirstOrDefault(child => child.Name.LocalName == "display-name")?.Value.Trim()
-            })
-            .Where(channel => !string.IsNullOrWhiteSpace(channel.Id))
-            .ToDictionary(channel => channel.Id!, channel => string.IsNullOrWhiteSpace(channel.Name) ? channel.Id! : channel.Name!, StringComparer.OrdinalIgnoreCase);
-
-        var terms = BuildSportsSearchTerms(query);
-        foreach (var programme in doc.Descendants().Where(element => element.Name.LocalName == "programme"))
+        foreach (var entry in entries)
         {
-            var startRaw = programme.Attribute("start")?.Value;
-            if (string.IsNullOrWhiteSpace(startRaw) || !TryParseXmltvTime(startRaw, out var startUtc))
-            {
-                continue;
-            }
-
-            var localStart = startUtc.ToLocalTime();
+            var localStart = GetEpgDisplayTime(entry.StartUtc);
             if (localStart.Date != date.Date)
             {
                 continue;
             }
 
-            var title = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "title")?.Value.Trim() ?? string.Empty;
-            var description = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "desc")?.Value.Trim() ?? string.Empty;
-            var searchable = $"{title} {description}";
-            if (string.IsNullOrWhiteSpace(title) || !MatchesSportsSearch(searchable, query, terms))
+            if (string.IsNullOrWhiteSpace(entry.Title) || !MatchesSportsSearch(entry.Title, query, terms))
             {
                 continue;
             }
 
-            var channelId = programme.Attribute("channel")?.Value?.Trim() ?? string.Empty;
-            var channel = channels.TryGetValue(channelId, out var channelName) ? channelName : channelId;
-            yield return new SportsEventSearchResult(title, localStart.ToString("HH:mm", CultureInfo.CurrentCulture), string.IsNullOrWhiteSpace(channel) ? "Ukendt kanal" : channel);
+            yield return new SportsEventSearchResult(entry.Title, localStart.ToString("HH:mm", CultureInfo.CurrentCulture), channelName);
         }
+    }
+
+    private string GetTvGuideSearchChannelName(string epgKey)
+    {
+        var channel = _allChannels.FirstOrDefault(item => string.Equals(ResolveEpgChannelId(item), epgKey, StringComparison.OrdinalIgnoreCase));
+        if (channel is not null)
+        {
+            return channel.Name;
+        }
+
+        return GetEpgChannelIdFromKey(epgKey);
     }
 
     private static string[] BuildSportsSearchTerms(string query)
@@ -12769,14 +12685,6 @@ public sealed class MainForm : Form
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
                 : AppLanguage.Danish;
-            _sportsSearchEpgUrls.Clear();
-            if (state.SportsSearchEpgUrls is not null)
-            {
-                _sportsSearchEpgUrls.AddRange(state.SportsSearchEpgUrls
-                    .Where(url => !string.IsNullOrWhiteSpace(url))
-                    .Distinct(StringComparer.OrdinalIgnoreCase));
-            }
-
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -13115,7 +13023,6 @@ public sealed class MainForm : Form
                     Name = source.Name,
                     Urls = source.Urls.ToList()
                 }).ToList(),
-                SportsSearchEpgUrls = _sportsSearchEpgUrls.ToList(),
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
@@ -13909,7 +13816,6 @@ public sealed class MainForm : Form
         public bool ShowCurrentProgramInFavorites { get; set; }
         public string? Language { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
-        public List<string>? SportsSearchEpgUrls { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
