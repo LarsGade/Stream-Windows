@@ -348,6 +348,7 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private readonly CancellationTokenSource _appShutdownCancellation = new();
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
+    private readonly List<string> _sportsSearchEpgUrls = [];
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
@@ -2791,7 +2792,7 @@ public sealed class MainForm : Form
 
         var sportLabel = new Label { Text = L("Sportsgren", "Sport"), AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 6, 8, 0) };
         var sportBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
-        foreach (var sport in TheSportsDbSports)
+        foreach (var sport in EpgSportsSearchOptions)
         {
             sportBox.Items.Add(sport);
         }
@@ -2826,13 +2827,20 @@ public sealed class MainForm : Form
         resultsList.Columns.Add(L("Klokkeslæt", "Time"), 110);
         resultsList.Columns.Add(L("Kanal", "Channel"), 230);
 
+        var bottomButtons = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true };
+        bottomButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottomButtons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var sourceButton = new Button { Text = L("Kilde", "Source"), AutoSize = true, Anchor = AnchorStyles.Left };
         var closeButton = new Button { Text = L("Luk", "Close"), DialogResult = DialogResult.Cancel, AutoSize = true, Anchor = AnchorStyles.Right };
+        sourceButton.Click += (_, _) => EditSportsSearchSources(dialog);
+        bottomButtons.Controls.Add(sourceButton, 0, 0);
+        bottomButtons.Controls.Add(closeButton, 1, 0);
         dialog.CancelButton = closeButton;
 
         layout.Controls.Add(filters, 0, 0);
         layout.Controls.Add(statusLabel, 0, 1);
         layout.Controls.Add(resultsList, 0, 2);
-        layout.Controls.Add(closeButton, 0, 3);
+        layout.Controls.Add(bottomButtons, 0, 3);
         dialog.Controls.Add(layout);
 
         searchButton.Click += async (_, _) =>
@@ -2846,11 +2854,11 @@ public sealed class MainForm : Form
             sportBox.Enabled = false;
             datePicker.Enabled = false;
             resultsList.Items.Clear();
-            statusLabel.Text = L("Henter sportsbegivenheder fra TheSportsDB...", "Loading sports events from TheSportsDB...");
+            statusLabel.Text = L("Søger i valgte EPG-kilder...", "Searching selected EPG sources...");
 
             try
             {
-                var results = await SearchTheSportsDbEventsAsync(selectedSport, datePicker.Value.Date, _appShutdownCancellation.Token);
+                var results = await SearchSportsEpgEventsAsync(selectedSport, datePicker.Value.Date, _appShutdownCancellation.Token);
                 if (dialog.IsDisposed)
                 {
                     return;
@@ -2864,9 +2872,11 @@ public sealed class MainForm : Form
                     resultsList.Items.Add(item);
                 }
 
-                statusLabel.Text = results.Count == 0
-                    ? L("Ingen sportsbegivenheder fundet for den valgte dato.", "No sports events found for the selected date.")
-                    : string.Format(CultureInfo.CurrentCulture, L("{0} sportsbegivenhed(er) fundet.", "{0} sports event(s) found."), results.Count);
+                statusLabel.Text = _sportsSearchEpgUrls.Count == 0
+                    ? L("Tilføj EPG-links under Kilde før søgning.", "Add EPG links under Source before searching.")
+                    : results.Count == 0
+                        ? L("Ingen sportsbegivenheder fundet for den valgte dato.", "No sports events found for the selected date.")
+                        : string.Format(CultureInfo.CurrentCulture, L("{0} sportsbegivenhed(er) fundet.", "{0} sports event(s) found."), results.Count);
             }
             catch (OperationCanceledException)
             {
@@ -2893,190 +2903,158 @@ public sealed class MainForm : Form
         dialog.ShowDialog(this);
     }
 
-    private async Task<List<SportsEventSearchResult>> SearchTheSportsDbEventsAsync(SportsLookupOption sport, DateTime date, CancellationToken cancellationToken)
+    private void EditSportsSearchSources(IWin32Window owner)
     {
-        var resultsByKey = new Dictionary<string, SportsEventSearchResult>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var endpoint in BuildTheSportsDbEventUrls(sport.ApiName, date))
+        using var dialog = new Form
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 StreetStream");
-            request.Headers.AcceptLanguage.ParseAdd("da-DK,da;q=0.9,en;q=0.8");
+            Text = L("Kilde", "Source"),
+            StartPosition = FormStartPosition.CenterParent,
+            Width = 620,
+            Height = 360,
+            MinimumSize = new Size(520, 300)
+        };
 
-            using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), RowCount = 3, ColumnCount = 1 };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var help = new Label
+        {
+            Text = L("Indsæt ét eller flere EPG-links, ét link pr. linje.", "Enter one or more EPG links, one link per line."),
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        var linksBox = new TextBox
+        {
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            Dock = DockStyle.Fill,
+            Text = string.Join(Environment.NewLine, _sportsSearchEpgUrls)
+        };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
+        var save = new Button { Text = L("Gem", "Save"), DialogResult = DialogResult.OK, AutoSize = true };
+        var cancel = new Button { Text = L("Annuller", "Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true };
+        buttons.Controls.Add(save);
+        buttons.Controls.Add(cancel);
+        layout.Controls.Add(help, 0, 0);
+        layout.Controls.Add(linksBox, 0, 1);
+        layout.Controls.Add(buttons, 0, 2);
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = save;
+        dialog.CancelButton = cancel;
+        CenterButtonTextRecursive(dialog);
+        ApplyDialogTheme(dialog);
+
+        if (dialog.ShowDialog(owner) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _sportsSearchEpgUrls.Clear();
+        _sportsSearchEpgUrls.AddRange(linksBox.Lines
+            .Select(line => line.Trim())
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+        SaveState();
+    }
+
+    private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(SportsLookupOption sport, DateTime date, CancellationToken cancellationToken)
+    {
+        if (_sportsSearchEpgUrls.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<SportsEventSearchResult>();
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        foreach (var epgUrl in _sportsSearchEpgUrls)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
-                continue;
+                var xml = await DownloadEpgXmlAsync(client, epgUrl, cancellationToken);
+                var doc = XDocument.Parse(xml, LoadOptions.None);
+                results.AddRange(ParseSportsEpgEvents(doc, sport, date));
             }
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            foreach (var result in ParseTheSportsDbEvents(json))
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                var key = $"{result.Time}|{result.Event}";
-                if (!resultsByKey.TryGetValue(key, out var existing))
-                {
-                    resultsByKey[key] = result;
-                    continue;
-                }
-
-                var mergedChannel = MergeSportsChannels(existing.Channel, result.Channel);
-                resultsByKey[key] = existing with { Channel = mergedChannel };
+                Debug.WriteLine(ex);
             }
         }
 
-        return resultsByKey.Values
+        return results
+            .GroupBy(result => $"{result.Time}|{result.Event}|{result.Channel}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
             .OrderBy(result => result.Time, StringComparer.OrdinalIgnoreCase)
             .ThenBy(result => result.Event, StringComparer.OrdinalIgnoreCase)
             .Take(300)
             .ToList();
     }
 
-    private static IEnumerable<string> BuildTheSportsDbEventUrls(string sportName, DateTime date)
+    private static IEnumerable<SportsEventSearchResult> ParseSportsEpgEvents(XDocument doc, SportsLookupOption sport, DateTime date)
     {
-        const string baseUrl = "https://www.thesportsdb.com/api/v1/json/123";
-        var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var sport = Uri.EscapeDataString(sportName);
-        yield return $"{baseUrl}/eventsday.php?d={dateText}&s={sport}";
-        yield return $"{baseUrl}/eventstv.php?d={dateText}&s={sport}";
-    }
+        var channels = doc.Descendants()
+            .Where(element => element.Name.LocalName == "channel")
+            .Select(element => new
+            {
+                Id = element.Attribute("id")?.Value?.Trim(),
+                Name = element.Elements().FirstOrDefault(child => child.Name.LocalName == "display-name")?.Value.Trim()
+            })
+            .Where(channel => !string.IsNullOrWhiteSpace(channel.Id))
+            .ToDictionary(channel => channel.Id!, channel => string.IsNullOrWhiteSpace(channel.Name) ? channel.Id! : channel.Name!, StringComparer.OrdinalIgnoreCase);
 
-    private static List<SportsEventSearchResult> ParseTheSportsDbEvents(string json)
-    {
-        var results = new List<SportsEventSearchResult>();
-        using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        var terms = sport.SearchTerms;
+        foreach (var programme in doc.Descendants().Where(element => element.Name.LocalName == "programme"))
         {
-            return results;
-        }
-
-        foreach (var property in document.RootElement.EnumerateObject())
-        {
-            if (property.Value.ValueKind != JsonValueKind.Array)
+            var startRaw = programme.Attribute("start")?.Value;
+            if (string.IsNullOrWhiteSpace(startRaw) || !TryParseXmltvTime(startRaw, out var startUtc))
             {
                 continue;
             }
 
-            foreach (var item in property.Value.EnumerateArray())
+            var localStart = startUtc.ToLocalTime();
+            if (localStart.Date != date.Date)
             {
-                if (item.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var eventName = FirstJsonString(item, "strEvent", "strEventAlternate", "strFilename");
-                if (string.IsNullOrWhiteSpace(eventName))
-                {
-                    var home = FirstJsonString(item, "strHomeTeam", "strHomeTeamBadge");
-                    var away = FirstJsonString(item, "strAwayTeam", "strAwayTeamBadge");
-                    eventName = string.Join(" - ", new[] { home, away }.Where(value => !string.IsNullOrWhiteSpace(value)));
-                }
-
-                if (string.IsNullOrWhiteSpace(eventName))
-                {
-                    continue;
-                }
-
-                var league = FirstJsonString(item, "strLeague", "strLeagueAlternate", "strSport");
-                var displayEvent = string.IsNullOrWhiteSpace(league) || eventName.Contains(league, StringComparison.OrdinalIgnoreCase)
-                    ? eventName
-                    : $"{league}: {eventName}";
-
-                var time = FormatTheSportsDbTime(item);
-                var channel = FirstJsonString(item,
-                    "strChannel",
-                    "strTVStation",
-                    "strTVChannel",
-                    "strBroadcaster",
-                    "strCountry",
-                    "strNetwork",
-                    "strPoster");
-
-                if (string.IsNullOrWhiteSpace(channel))
-                {
-                    channel = "Kanal ikke oplyst i TheSportsDB";
-                }
-
-                results.Add(new SportsEventSearchResult(displayEvent.Trim(), time, channel.Trim()));
+                continue;
             }
-        }
 
-        return results;
-    }
-
-    private static string FormatTheSportsDbTime(JsonElement item)
-    {
-        var timestamp = FirstJsonString(item, "strTimestamp");
-        if (DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var timestampValue))
-        {
-            return timestampValue.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture);
-        }
-
-        var time = FirstJsonString(item, "strTime", "strTimeLocal");
-        if (!string.IsNullOrWhiteSpace(time))
-        {
-            return time.Length >= 5 ? time[..5] : time;
-        }
-
-        return "Ukendt";
-    }
-
-    private static string FirstJsonString(JsonElement item, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            if (item.TryGetProperty(name, out var value))
+            var title = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "title")?.Value.Trim() ?? string.Empty;
+            var description = programme.Elements().FirstOrDefault(element => element.Name.LocalName == "desc")?.Value.Trim() ?? string.Empty;
+            var searchable = $"{title} {description}";
+            if (string.IsNullOrWhiteSpace(title) || !terms.Any(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase)))
             {
-                if (value.ValueKind == JsonValueKind.String)
-                {
-                    var text = value.GetString();
-                    if (!string.IsNullOrWhiteSpace(text))
-                    {
-                        return WebUtility.HtmlDecode(text.Trim());
-                    }
-                }
-                else if (value.ValueKind == JsonValueKind.Number)
-                {
-                    return value.ToString();
-                }
+                continue;
             }
+
+            var channelId = programme.Attribute("channel")?.Value?.Trim() ?? string.Empty;
+            var channel = channels.TryGetValue(channelId, out var channelName) ? channelName : channelId;
+            yield return new SportsEventSearchResult(title, localStart.ToString("HH:mm", CultureInfo.CurrentCulture), string.IsNullOrWhiteSpace(channel) ? "Ukendt kanal" : channel);
         }
-
-        return string.Empty;
     }
 
-    private static string MergeSportsChannels(string first, string second)
-    {
-        var values = first.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Concat(second.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            .Where(channel => !string.IsNullOrWhiteSpace(channel) && !channel.Contains("ikke oplyst", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        return values.Count == 0 ? first : string.Join(", ", values);
-    }
-
-    private sealed record SportsLookupOption(string Name, string ApiName)
+    private sealed record SportsLookupOption(string Name, string[] SearchTerms)
     {
         public override string ToString() => Name;
     }
 
     private sealed record SportsEventSearchResult(string Event, string Time, string Channel);
 
-    private static readonly IReadOnlyList<SportsLookupOption> TheSportsDbSports = new[]
+    private static readonly IReadOnlyList<SportsLookupOption> EpgSportsSearchOptions = new[]
     {
-        new SportsLookupOption("Fodbold", "Soccer"),
-        new SportsLookupOption("Håndbold", "Handball"),
-        new SportsLookupOption("Ishockey", "Ice Hockey"),
-        new SportsLookupOption("Tennis", "Tennis"),
-        new SportsLookupOption("Basketball", "Basketball"),
-        new SportsLookupOption("Am. Fodbold", "American Football"),
-        new SportsLookupOption("Baseball", "Baseball"),
-        new SportsLookupOption("Golf", "Golf"),
-        new SportsLookupOption("Motorsport", "Motorsport"),
-        new SportsLookupOption("Cykling", "Cycling"),
-        new SportsLookupOption("Volleyball", "Volleyball"),
-        new SportsLookupOption("Dart", "Darts"),
-        new SportsLookupOption("Snooker", "Snooker")
+        new SportsLookupOption("Fodbold", new[] { "fodbold", "football", "soccer" }),
+        new SportsLookupOption("Håndbold", new[] { "håndbold", "haandbold", "handball" }),
+        new SportsLookupOption("Ishockey", new[] { "ishockey", "ice hockey", "hockey" }),
+        new SportsLookupOption("Tennis", new[] { "tennis" }),
+        new SportsLookupOption("Basketball", new[] { "basketball", "nba" }),
+        new SportsLookupOption("Am. Fodbold", new[] { "american football", "nfl" }),
+        new SportsLookupOption("Baseball", new[] { "baseball", "mlb" }),
+        new SportsLookupOption("Golf", new[] { "golf" }),
+        new SportsLookupOption("Motorsport", new[] { "motorsport", "formula 1", "f1", "racing" }),
+        new SportsLookupOption("Cykling", new[] { "cykling", "cycling", "tour de france", "giro", "vuelta" }),
+        new SportsLookupOption("Volleyball", new[] { "volleyball" }),
+        new SportsLookupOption("Dart", new[] { "dart", "darts" }),
+        new SportsLookupOption("Snooker", new[] { "snooker" })
     };
 
     private void AddTvGuideSource()
@@ -12734,6 +12712,14 @@ public sealed class MainForm : Form
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
                 : AppLanguage.Danish;
+            _sportsSearchEpgUrls.Clear();
+            if (state.SportsSearchEpgUrls is not null)
+            {
+                _sportsSearchEpgUrls.AddRange(state.SportsSearchEpgUrls
+                    .Where(url => !string.IsNullOrWhiteSpace(url))
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
+            }
+
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -13072,6 +13058,7 @@ public sealed class MainForm : Form
                     Name = source.Name,
                     Urls = source.Urls.ToList()
                 }).ToList(),
+                SportsSearchEpgUrls = _sportsSearchEpgUrls.ToList(),
                 ShowChannelsTab = _showChannelsTab,
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
@@ -13865,6 +13852,7 @@ public sealed class MainForm : Form
         public bool ShowCurrentProgramInFavorites { get; set; }
         public string? Language { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
+        public List<string>? SportsSearchEpgUrls { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
