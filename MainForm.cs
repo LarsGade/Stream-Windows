@@ -4179,13 +4179,13 @@ public sealed class MainForm : Form
         catch (InvalidOperationException ex)
         {
             Debug.WriteLine(ex);
-            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
+            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
             EnsurePlaybackControlsVisible();
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
-            ShowTemporaryStatus("TV-Guide visning kunne ikke bygges. Prøv igen om lidt.", 5000);
+            BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
             EnsurePlaybackControlsVisible();
         }
     }
@@ -7037,9 +7037,24 @@ public sealed class MainForm : Form
 
         if (rebuildTimeline && _epgEnabled)
         {
+            if (!_epgLoadedFromUrl || _epgEntriesByChannel.Count == 0)
+            {
+                BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+            }
+
             if (loadEpgDetails && HasPlaylistProfiles())
             {
-                await EnsureEpgLoadedAsync();
+                try
+                {
+                    await EnsureEpgLoadedAsync();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(ex);
+                    BuildEpgTimelinePlaceholder("TV-Guide ikke klar");
+                    return;
+                }
+
                 if (refreshVersion != _favoritesRefreshVersion)
                 {
                     return;
