@@ -1258,6 +1258,11 @@ public sealed class MainForm : Form
         _startupSplashEnabledButton.Checked = _showStartupSplash;
         _startupSplashEnabledButton.CheckedChanged += (_, _) =>
         {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
             _showStartupSplash = _startupSplashEnabledButton.Checked;
             SaveState();
         };
@@ -4058,6 +4063,11 @@ public sealed class MainForm : Form
         _epgRefreshInProgress = true;
         IProgress<int> progress = new Progress<int>(percent =>
         {
+            if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
             var safePercent = Math.Max(0, Math.Min(100, percent));
             if (safePercent >= 100)
             {
@@ -4093,9 +4103,13 @@ public sealed class MainForm : Form
             SaveState();
             progress.Report(100);
         }
+        catch (OperationCanceledException)
+        {
+            // Appen kan lukkes, mens TV-Guide opdateres, uden fejlbesked eller fejltone.
+        }
         catch (Exception ex)
         {
-            if (!silent)
+            if (!silent && !_isClosing && !_appShutdownCancellation.IsCancellationRequested)
             {
                 MessageBox.Show($"TV-Guide kunne ikke opdateres.\n\n{ex.Message}", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -11064,6 +11078,7 @@ public sealed class MainForm : Form
 
     private void UpdateStartupSplashModeChecks()
     {
+        _startupSplashEnabledButton.Checked = _showStartupSplash;
         var useDefaultSplash = string.IsNullOrWhiteSpace(_startupSplashImagePath) || !File.Exists(_startupSplashImagePath);
         _startupSplashUseDefaultButton.Checked = useDefaultSplash;
         _startupSplashImageButton.Checked = !useDefaultSplash;
