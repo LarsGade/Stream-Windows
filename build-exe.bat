@@ -13,6 +13,13 @@ set "START_MENU_SHORTCUT=%APPDATA%\Microsoft\Windows\Start Menu\Programs\%APP_NA
 set "DESKTOP_SHORTCUT=%USERPROFILE%\Desktop\%APP_NAME%.lnk"
 set "RESET_HELPER_PATH=%OUT_DIR%\Fjern alt.bat"
 
+net session >nul 2>&1
+if errorlevel 1 (
+  echo Anmoder om administratorrettigheder...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -WorkingDirectory '%SCRIPT_DIR%' -Verb RunAs"
+  exit /b 0
+)
+
 pushd "%SCRIPT_DIR%"
 if errorlevel 1 (
   echo ERROR: Kunne ikke skifte til projektmappen: %SCRIPT_DIR%
@@ -80,7 +87,7 @@ if not exist "%LEGACY_EXE_PATH%" (
   exit /b 1
 )
 
-echo [6/7] Creating Start Menu shortcut and pinning...
+echo [6/7] Creating Desktop and Start Menu shortcuts...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference = 'Stop';" ^
   "$appName = '%APP_NAME%';" ^
@@ -89,13 +96,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$startShortcut = '%START_MENU_SHORTCUT%';" ^
   "$desktopShortcut = '%DESKTOP_SHORTCUT%';" ^
   "function New-AppShortcut([string]$shortcutPath) { $dir = Split-Path $shortcutPath; if (!(Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }; $wsh = New-Object -ComObject WScript.Shell; $shortcut = $wsh.CreateShortcut($shortcutPath); $shortcut.TargetPath = $exePath; $shortcut.WorkingDirectory = $outDir; $shortcut.IconLocation = $exePath; $shortcut.Description = $appName; $shortcut.Save() }" ^
-  "function Invoke-PinVerb([string]$path, [string[]]$verbMatches) { try { $shell = New-Object -ComObject Shell.Application; $folderPath = Split-Path $path; $fileName = Split-Path $path -Leaf; $folder = $shell.Namespace($folderPath); if ($null -eq $folder) { return $false }; $item = $folder.ParseName($fileName); if ($null -eq $item) { return $false }; foreach ($verb in $item.Verbs()) { $verbName = ($verb.Name -replace '&','').Trim(); foreach ($match in $verbMatches) { if ($verbName -like $match) { $verb.DoIt(); Start-Sleep -Milliseconds 500; return $true } } } } catch { }; return $false }" ^
   "New-AppShortcut $startShortcut;" ^
-  "New-AppShortcut $desktopShortcut;" ^
-  "$startPinned = Invoke-PinVerb $startShortcut @('*Pin to Start*','*Fastgør til Start*','*Fastgør til start*');" ^
-  "$taskbarPinned = Invoke-PinVerb $desktopShortcut @('*Pin to taskbar*','*Fastgør til proceslinje*','*Fastgør på proceslinjen*');" ^
-  "if (-not $startPinned) { Write-Warning 'Kunne ikke fastgøre StreetStream til Start automatisk på denne Windows-version.' }" ^
-  "if (-not $taskbarPinned) { Write-Warning 'Kunne ikke fastgøre StreetStream til proceslinjen automatisk på denne Windows-version.' }"
+  "New-AppShortcut $desktopShortcut;"
 if errorlevel 1 goto :error
 
 echo [7/7] Creating reset helper...
