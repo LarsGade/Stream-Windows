@@ -5,16 +5,23 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Streamy</AssemblyName>
+    <AssemblyName>StreetStream</AssemblyName>
     <RootNamespace>IPTVPlayer</RootNamespace>
-    <Title>Streamy</Title>
-    <Product>Streamy</Product>
+    <Title>StreetStream</Title>
+    <Product>StreetStream</Product>
 
     <!-- Reliable publish defaults for LibVLC (folder publish, not single-file) -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
+    <ApplicationIcon Condition="Exists('ikon.ico')">ikon.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
+    <Content Include="ikon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon.ico')" />
+    <Content Include="opstart.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart.png')" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.8.5" />
@@ -22,8 +29,9 @@
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
   </ItemGroup>
 
-  <Target Name="CreateLegacyStreamExecutableCopy" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe') And '$(AssemblyName)' != 'STREAM'">
-    <!-- Keep CI/deployment checks that still look for STREAM.exe working while Streamy.exe is the primary app executable. -->
+
+  <Target Name="CreateLegacyStreamExecutableCopy" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe')">
+    <!-- CI/deployment checks still require STREAM.exe; keep StreetStream.exe as the primary executable and publish STREAM.exe as a compatibility copy. -->
     <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)STREAM.exe" SkipUnchangedFiles="true" />
   </Target>
 
