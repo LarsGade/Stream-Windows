@@ -6126,11 +6126,12 @@ public sealed class MainForm : Form
             return [];
         }
 
-        var now = DateTime.UtcNow;
+        var now = GetCurrentEpgTime();
         var end = now.AddHours(hours);
         return entries
-            .Where(x => x.EndUtc > now && x.StartUtc < end)
-            .OrderBy(x => x.StartUtc)
+            .Where(x => GetEpgDisplayTime(x.EndUtc) > now && GetEpgDisplayTime(x.StartUtc) < end)
+            .OrderBy(x => GetEpgDisplayTime(x.StartUtc))
+            .ThenBy(x => GetEpgDisplayTime(x.EndUtc))
             .ToList();
     }
 
@@ -6282,11 +6283,12 @@ public sealed class MainForm : Form
             return;
         }
 
-        var now = DateTime.UtcNow;
+        var now = GetCurrentEpgTime();
         var nextFortyEightHours = now.AddHours(48);
         var upcoming = entries
-            .Where(x => x.EndUtc > now && x.StartUtc < nextFortyEightHours)
-            .OrderBy(x => x.StartUtc)
+            .Where(x => GetEpgDisplayTime(x.EndUtc) > now && GetEpgDisplayTime(x.StartUtc) < nextFortyEightHours)
+            .OrderBy(x => GetEpgDisplayTime(x.StartUtc))
+            .ThenBy(x => GetEpgDisplayTime(x.EndUtc))
             .ToList();
         if (upcoming.Count == 0)
         {
@@ -8380,11 +8382,12 @@ public sealed class MainForm : Form
             return FavoriteProgramInfo.Empty;
         }
 
-        var now = DateTime.UtcNow;
-        var currentEntry = entries.FirstOrDefault(entry => entry.StartUtc <= now && entry.EndUtc > now);
+        var now = GetCurrentEpgTime();
+        var currentEntry = entries.FirstOrDefault(entry => GetEpgDisplayTime(entry.StartUtc) <= now && GetEpgDisplayTime(entry.EndUtc) > now);
+        var currentEntryEnd = currentEntry is null ? (DateTime?)null : GetEpgDisplayTime(currentEntry.EndUtc);
         var nextEntry = entries
-            .Where(entry => entry.StartUtc > now && (currentEntry is null || entry.StartUtc >= currentEntry.EndUtc))
-            .OrderBy(entry => entry.StartUtc)
+            .Where(entry => GetEpgDisplayTime(entry.StartUtc) > now && (currentEntryEnd is null || GetEpgDisplayTime(entry.StartUtc) >= currentEntryEnd.Value))
+            .OrderBy(entry => GetEpgDisplayTime(entry.StartUtc))
             .FirstOrDefault();
 
         return new FavoriteProgramInfo(
@@ -13026,8 +13029,8 @@ public sealed class MainForm : Form
             return null;
         }
 
-        var now = DateTime.UtcNow;
-        return entries.FirstOrDefault(entry => entry.StartUtc <= now && entry.EndUtc > now);
+        var now = GetCurrentEpgTime();
+        return entries.FirstOrDefault(entry => GetEpgDisplayTime(entry.StartUtc) <= now && GetEpgDisplayTime(entry.EndUtc) > now);
     }
 
     private void RestartCurrentLivePlayback()
