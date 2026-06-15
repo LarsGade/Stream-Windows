@@ -3644,10 +3644,28 @@ public sealed class MainForm : Form
         var totalProfiles = Math.Max(1, profiles.Count);
         progress?.Report(0);
 
-        foreach (var profile in profiles)
+        var maxConcurrency = Math.Min(Math.Max(1, Environment.ProcessorCount), 4);
+        using var concurrency = new SemaphoreSlim(maxConcurrency);
+        var loadTasks = profiles.Select(async profile =>
         {
             _appShutdownCancellation.Token.ThrowIfCancellationRequested();
-            var catalog = await LoadPlaylistCatalogAsync(profile).ConfigureAwait(false);
+            await concurrency.WaitAsync(_appShutdownCancellation.Token).ConfigureAwait(false);
+            try
+            {
+                var catalog = await LoadPlaylistCatalogAsync(profile).ConfigureAwait(false);
+                return (Profile: profile, Catalog: catalog);
+            }
+            finally
+            {
+                concurrency.Release();
+                var processed = Interlocked.Increment(ref processedProfiles);
+                progress?.Report(Math.Min(100, processed * 100 / totalProfiles));
+            }
+        }).ToList();
+
+        var profileCatalogs = await Task.WhenAll(loadTasks).ConfigureAwait(false);
+        foreach (var (profile, catalog) in profileCatalogs)
+        {
             allChannels.AddRange(catalog.Channels.Select(item => item with { SourceKey = profile.SourceKey }));
             allMovies.AddRange(catalog.Movies.Select(item => item with { SourceKey = profile.SourceKey }));
             allSeries.AddRange(catalog.Series.Select(item => item with { SourceKey = profile.SourceKey }));
@@ -3658,9 +3676,6 @@ public sealed class MainForm : Form
                     seriesProfileByUrl[series.Url] = profile;
                 }
             }
-
-            processedProfiles++;
-            progress?.Report(Math.Min(100, processedProfiles * 100 / totalProfiles));
         }
 
         progress?.Report(100);
@@ -3677,7 +3692,7 @@ public sealed class MainForm : Form
         var safePercent = Math.Max(0, Math.Min(100, percent));
         if (safePercent >= 100)
         {
-            SetStatusLabelSuccessText("Playliste(r) er opdateret");
+            SetStatusLabelSuccessText("Playliste er opdateret");
             return;
         }
 
@@ -3759,7 +3774,7 @@ public sealed class MainForm : Form
 
             if (!silent)
             {
-                _statusLabel.Text = $"Opdateret: {_allChannels.Count} kanaler, {_allMovies.Count} film, {_allSeries.Count} serier fra {profiles.Count} playliste(r).";
+                SetStatusLabelSuccessText("Playliste er opdateret");
             }
 
             QueueEpgRefreshInBackground();
@@ -7263,62 +7278,106 @@ public sealed class MainForm : Form
             return new EpgLoadResult(entriesByChannel, aliases, false);
         }
 
+        var maxConcurrency = Math.Min(Math.Max(1, Environment.ProcessorCount), 4);
+        using var concurrency = new SemaphoreSlim(maxConcurrency);
+        var profileTasks = profiles.Select(profile => LoadEpgProfileDataAsync(profile, concurrency, totalFeeds, () => Interlocked.Increment(ref processedFeeds), progress, cancellationToken)).ToList();
+        var profileResults = await Task.WhenAll(profileTasks).ConfigureAwait(false);
         var loadedAnyFeed = false;
-        using var client = new HttpClient();
-        foreach (var profile in profiles)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var profileEntriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
-            var profileAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var loadedProfileFeed = false;
-            foreach (var epgUrl in profile.EpgUrls)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    var xml = await DownloadEpgXmlAsync(client, epgUrl, cancellationToken);
-                    var doc = XDocument.Parse(xml, LoadOptions.None);
-                    AddEpgChannelAliases(doc, profileAliases);
-                    AddEpgProgrammeEntries(doc, profileEntriesByChannel);
-                    loadedAnyFeed = true;
-                    loadedProfileFeed = true;
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch
-                {
-                    // Fortsæt med de øvrige TV-Guide-links, så ét ugyldigt feed ikke slår hele TV-Guiden fra.
-                }
-                finally
-                {
-                    processedFeeds++;
-                    progress?.Report(Math.Min(99, processedFeeds * 100 / totalFeeds));
-                }
-            }
 
-            if (!loadedProfileFeed)
+        foreach (var result in profileResults)
+        {
+            if (!result.LoadedProfileFeed)
             {
                 continue;
             }
 
-            var visibleEpgChannelIds = profileEntriesByChannel.Keys
-                .Where(key => IsEpgChannelVisibleForProfile(key, profileAliases, profile.VisibleChannelLookupKeys, profile.FilterToVisibleChannels))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var key in visibleEpgChannelIds)
+            loadedAnyFeed = true;
+            foreach (var pair in result.EntriesByChannel)
             {
-                entriesByChannel[CreateScopedEpgKey(profile.SourceKey, key)] = DeduplicateEpgEntries(profileEntriesByChannel[key]);
+                entriesByChannel[pair.Key] = pair.Value;
             }
 
-            foreach (var alias in profileAliases.Where(alias => visibleEpgChannelIds.Contains(alias.Value)))
+            foreach (var alias in result.ChannelAliases)
             {
-                aliases[CreateScopedEpgKey(profile.SourceKey, alias.Key)] = CreateScopedEpgKey(profile.SourceKey, alias.Value);
+                aliases[alias.Key] = alias.Value;
             }
         }
 
         progress?.Report(100);
         return new EpgLoadResult(entriesByChannel, aliases, loadedAnyFeed && entriesByChannel.Count > 0);
+    }
+
+    private static async Task<EpgProfileLoadResult> LoadEpgProfileDataAsync(
+        EpgLoadProfile profile,
+        SemaphoreSlim concurrency,
+        int totalFeeds,
+        Func<int> incrementProcessedFeeds,
+        IProgress<int>? progress,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var profileEntriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
+        var profileAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var loadedProfileFeed = false;
+
+        foreach (var epgUrl in profile.EpgUrls)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await concurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    var xml = await DownloadEpgXmlAsync(SharedHttpClient, epgUrl, cancellationToken).ConfigureAwait(false);
+                    var doc = XDocument.Parse(xml, LoadOptions.None);
+                    AddEpgChannelAliases(doc, profileAliases);
+                    AddEpgProgrammeEntries(doc, profileEntriesByChannel);
+                    loadedProfileFeed = true;
+                }
+                finally
+                {
+                    concurrency.Release();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Fortsæt med de øvrige TV-Guide-links, så ét ugyldigt feed ikke slår hele TV-Guiden fra.
+            }
+            finally
+            {
+                var processedFeeds = incrementProcessedFeeds();
+                progress?.Report(Math.Min(99, processedFeeds * 100 / totalFeeds));
+            }
+        }
+
+        if (!loadedProfileFeed)
+        {
+            return new EpgProfileLoadResult(
+                new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase),
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                false);
+        }
+
+        var entriesByChannel = new Dictionary<string, List<EpgEntry>>(StringComparer.OrdinalIgnoreCase);
+        var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var visibleEpgChannelIds = profileEntriesByChannel.Keys
+            .Where(key => IsEpgChannelVisibleForProfile(key, profileAliases, profile.VisibleChannelLookupKeys, profile.FilterToVisibleChannels))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in visibleEpgChannelIds)
+        {
+            entriesByChannel[CreateScopedEpgKey(profile.SourceKey, key)] = DeduplicateEpgEntries(profileEntriesByChannel[key]);
+        }
+
+        foreach (var alias in profileAliases.Where(alias => visibleEpgChannelIds.Contains(alias.Value)))
+        {
+            aliases[CreateScopedEpgKey(profile.SourceKey, alias.Key)] = CreateScopedEpgKey(profile.SourceKey, alias.Value);
+        }
+
+        return new EpgProfileLoadResult(entriesByChannel, aliases, true);
     }
 
     private static bool IsEpgChannelVisibleForProfile(string channelId, IReadOnlyDictionary<string, string> aliases, IReadOnlySet<string> visibleChannelLookupKeys, bool filterToVisibleChannels)
@@ -11195,6 +11254,7 @@ public sealed class MainForm : Form
         ["TV-Guide ændringer gemt."] = "TV Guide changes saved.",
         ["TV-Guide er opdateret"] = "TV Guide updated",
         ["Playliste(r) er opdateret"] = "Playlist(s) updated",
+        ["Playliste er opdateret"] = "Playlist updated",
         ["Favoritter eksporteret."] = "Favorites exported.",
         ["Favoritter importeret."] = "Favorites imported.",
         ["Download færdig"] = "Download complete",
@@ -12870,9 +12930,14 @@ public sealed class MainForm : Form
 
     private void ShowTemporaryStatus(string message, int milliseconds)
     {
+        ShowTemporaryStatus(message, milliseconds, null);
+    }
+
+    private void ShowTemporaryStatus(string message, int milliseconds, Color? color)
+    {
         _statusMessageToken++;
         var token = _statusMessageToken;
-        SetStatusLabelPlainText(message);
+        SetStatusLabelPlainText(message, color);
         _statusResetTimer.Stop();
         _statusResetTimer.Interval = Math.Max(250, milliseconds);
         _statusResetTimer.Tick -= HandleStatusResetTimerTick;
@@ -12894,15 +12959,16 @@ public sealed class MainForm : Form
 
     private void HandleStatusLabelTextChanged()
     {
-        if (_suppressStatusTextChanged || _currentPlayingItem is null || !_mediaPlayer.IsPlaying)
+        if (_suppressStatusTextChanged)
         {
             return;
         }
 
         var text = _statusLabel.Text ?? string.Empty;
-        if (text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
+        if ((_currentPlayingItem is not null && _mediaPlayer.IsPlaying)
+            && (text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("Afspiller:", StringComparison.OrdinalIgnoreCase)
-            || text.StartsWith("Caster til:", StringComparison.OrdinalIgnoreCase))
+            || text.StartsWith("Caster til:", StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
@@ -12926,11 +12992,11 @@ public sealed class MainForm : Form
         var successColor = Color.FromArgb(76, 175, 80);
         if (InvokeRequired)
         {
-            BeginInvokeIfReady(() => SetStatusLabelPlainText(text, successColor));
+            BeginInvokeIfReady(() => ShowTemporaryStatus(text, 5000, successColor));
             return;
         }
 
-        SetStatusLabelPlainText(text, successColor);
+        ShowTemporaryStatus(text, 5000, successColor);
     }
 
     private void SetStatusLabelPlainText(string text, Color? color)
@@ -14596,6 +14662,11 @@ public sealed class MainForm : Form
         Dictionary<string, List<EpgEntry>> EntriesByChannel,
         Dictionary<string, string> ChannelAliases,
         bool LoadedFromUrl);
+
+    private sealed record EpgProfileLoadResult(
+        Dictionary<string, List<EpgEntry>> EntriesByChannel,
+        Dictionary<string, string> ChannelAliases,
+        bool LoadedProfileFeed);
 
     private sealed class EpgEntry(DateTime startUtc, DateTime endUtc, string title)
     {
