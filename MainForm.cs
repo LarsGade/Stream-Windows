@@ -98,6 +98,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
+    private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -265,6 +266,7 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, FavoriteProgramInfo> _favoriteCurrentProgramTitleCache = [];
     private bool _epgLoadedFromUrl;
     private bool _epgRefreshInProgress;
+    private bool _playlistRefreshInProgress;
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
@@ -1247,6 +1249,8 @@ public sealed class MainForm : Form
             ApplyTabVisibility();
             SaveState();
         };
+        _refreshAllButton.Font = new Font(_refreshAllButton.Font, FontStyle.Bold);
+        _refreshAllButton.Click += async (_, _) => await RefreshAllAsync();
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -1324,6 +1328,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
+        _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
@@ -3692,11 +3697,11 @@ public sealed class MainForm : Form
         var safePercent = Math.Max(0, Math.Min(100, percent));
         if (safePercent >= 100)
         {
-            SetStatusLabelSuccessText("Playliste er opdateret");
+            SetStatusLabelSuccessText("Playliste opdateret");
             return;
         }
 
-        var message = $"Playliste(r) opdateres {safePercent}%";
+        var message = "Playliste opdateres...";
         if (InvokeRequired)
         {
             BeginInvokeIfReady(() => SetStatusLabelPlainText(message));
@@ -3744,7 +3749,49 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task RefreshAsync(IReadOnlyList<PlaylistProfile>? selectedProfiles = null, bool silent = false)
+    private async Task RefreshAllAsync()
+    {
+        if (_playlistRefreshInProgress || _epgRefreshInProgress)
+        {
+            return;
+        }
+
+        var profiles = GetPlaylistProfiles();
+        var epgProfiles = GetEpgLoadProfilesForKeys(null);
+        if (profiles.Count == 0 && epgProfiles.Count == 0)
+        {
+            ShowTemporaryStatus("Der er ingen playlister eller TV-Guides at opdatere.", 5000);
+            return;
+        }
+
+        try
+        {
+            ToggleLoading(true);
+            SetStatusLabelPlainText("Alt opdateres...");
+            if (profiles.Count > 0)
+            {
+                await RefreshAsync(profiles, silent: true, refreshEpgAfterwards: false, throwOnError: true);
+            }
+
+            if (epgProfiles.Count > 0)
+            {
+                await RefreshEpgAsync(epgProfiles, silent: true, updateStatus: false, throwOnError: true);
+            }
+
+            SetStatusLabelSuccessText("Alt er opdateret");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowTemporaryStatus("Opdatering fejlede.", 5000);
+        }
+        finally
+        {
+            ToggleLoading(false);
+        }
+    }
+
+    private async Task RefreshAsync(IReadOnlyList<PlaylistProfile>? selectedProfiles = null, bool silent = false, bool refreshEpgAfterwards = true, bool throwOnError = false)
     {
         var allProfiles = GetPlaylistProfiles();
         var profiles = selectedProfiles ?? allProfiles;
@@ -3757,6 +3804,12 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (_playlistRefreshInProgress)
+        {
+            return;
+        }
+
+        _playlistRefreshInProgress = true;
         try
         {
             if (!silent)
@@ -3774,14 +3827,22 @@ public sealed class MainForm : Form
 
             if (!silent)
             {
-                SetStatusLabelSuccessText("Playliste er opdateret");
+                SetStatusLabelSuccessText("Playliste opdateret");
             }
 
-            QueueEpgRefreshInBackground();
+            if (refreshEpgAfterwards)
+            {
+                QueueEpgRefreshInBackground();
+            }
             _ = CheckAndShowExpiryWarningsAsync();
         }
         catch (Exception ex)
         {
+            if (throwOnError)
+            {
+                throw;
+            }
+
             if (!silent)
             {
                 MessageBox.Show($"Kunne ikke hente data fra playliste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -3790,6 +3851,7 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _playlistRefreshInProgress = false;
             if (!silent)
             {
                 ToggleLoading(false);
@@ -4055,9 +4117,9 @@ public sealed class MainForm : Form
         return line[index..end].Trim();
     }
 
-    private async Task RefreshEpgAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, bool silent = false)
+    private async Task RefreshEpgAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, bool silent = false, bool updateStatus = true, bool throwOnError = false)
     {
-        await RefreshEpgInBackgroundAsync(silent, selectedProfiles);
+        await RefreshEpgInBackgroundAsync(silent, selectedProfiles, updateStatus, throwOnError);
     }
 
     private async Task RefreshEpgAtStartupInBackgroundAsync()
@@ -4065,7 +4127,7 @@ public sealed class MainForm : Form
         await RefreshEpgInBackgroundAsync(silent: true, selectedProfiles: GetSelectedStartupEpgProfiles());
     }
 
-    private async Task RefreshEpgInBackgroundAsync(bool silent = true, IReadOnlyList<EpgLoadProfile>? selectedProfiles = null)
+    private async Task RefreshEpgInBackgroundAsync(bool silent = true, IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, bool updateStatus = true, bool throwOnError = false)
     {
         if (_appShutdownCancellation.IsCancellationRequested)
         {
@@ -4088,13 +4150,22 @@ public sealed class MainForm : Form
             var safePercent = Math.Max(0, Math.Min(100, percent));
             if (safePercent >= 100)
             {
-                SetStatusLabelSuccessText("TV-Guide er opdateret");
+                if (updateStatus)
+                {
+                    SetStatusLabelSuccessText("TV-Guide opdateret");
+                }
                 return;
             }
 
-            SetStatusLabelPlainText($"TV-Guide opdateres {safePercent}%");
+            if (updateStatus)
+            {
+                SetStatusLabelPlainText("TV-Guide opdateres...");
+            }
         });
-        progress.Report(0);
+        if (updateStatus)
+        {
+            progress.Report(0);
+        }
 
         try
         {
@@ -4126,6 +4197,11 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
+            if (throwOnError)
+            {
+                throw;
+            }
+
             if (!silent && !_isClosing && !_appShutdownCancellation.IsCancellationRequested)
             {
                 MessageBox.Show($"TV-Guide kunne ikke opdateres.\n\n{ex.Message}", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -4141,7 +4217,7 @@ public sealed class MainForm : Form
     {
         if (GetPlaylistProfiles().Any(profile => GetEpgUrlsForProfile(profile).Count > 0))
         {
-            _ = RefreshEpgInBackgroundAsync(silent: true);
+            _ = RefreshEpgInBackgroundAsync(silent: true, updateStatus: false);
         }
     }
 
@@ -11253,8 +11329,17 @@ public sealed class MainForm : Form
         ["TV-Guide tilføjet."] = "TV Guide added.",
         ["TV-Guide ændringer gemt."] = "TV Guide changes saved.",
         ["TV-Guide er opdateret"] = "TV Guide updated",
+        ["TV-Guide opdateret"] = "TV Guide updated",
+        ["TV-Guide opdateres..."] = "TV Guide updating...",
         ["Playliste(r) er opdateret"] = "Playlist(s) updated",
         ["Playliste er opdateret"] = "Playlist updated",
+        ["Playliste opdateret"] = "Playlist updated",
+        ["Playliste opdateres..."] = "Playlist updating...",
+        ["Opdatér alt"] = "Update all",
+        ["Alt opdateres..."] = "Updating all...",
+        ["Alt er opdateret"] = "All updated",
+        ["Der er ingen playlister eller TV-Guides at opdatere."] = "There are no playlists or TV Guides to update.",
+        ["Opdatering fejlede."] = "Update failed.",
         ["Favoritter eksporteret."] = "Favorites exported.",
         ["Favoritter importeret."] = "Favorites imported.",
         ["Download færdig"] = "Download complete",
@@ -11294,7 +11379,6 @@ public sealed class MainForm : Form
         if (IsEnglish)
         {
             if (text.StartsWith("Vælg mappe... (", StringComparison.Ordinal)) return text.Replace("Vælg mappe", "Choose folder");
-            if (text.StartsWith("TV-Guide opdateres ", StringComparison.Ordinal)) return text.Replace("TV-Guide opdateres ", "TV Guide updating ");
             if (text.StartsWith("Caster til: ", StringComparison.Ordinal)) return text.Replace("Caster til: ", "Casting to: ");
             if (text.StartsWith("Afspiller: ", StringComparison.Ordinal)) return text.Replace("Afspiller: ", "Playing: ");
             if (text.StartsWith("Downloader ", StringComparison.Ordinal)) return text.Replace("Downloader ", "Downloading ").Replace(" af ", " of ");
@@ -11304,7 +11388,6 @@ public sealed class MainForm : Form
         else
         {
             if (text.StartsWith("Choose folder... (", StringComparison.Ordinal)) return text.Replace("Choose folder", "Vælg mappe");
-            if (text.StartsWith("TV Guide updating ", StringComparison.Ordinal)) return text.Replace("TV Guide updating ", "TV-Guide opdateres ");
             if (text.StartsWith("Casting to: ", StringComparison.Ordinal)) return text.Replace("Casting to: ", "Caster til: ");
             if (text.StartsWith("Playing: ", StringComparison.Ordinal)) return text.Replace("Playing: ", "Afspiller: ");
             if (text.StartsWith("Downloading ", StringComparison.Ordinal)) return text.Replace("Downloading ", "Downloader ").Replace(" of ", " af ");
@@ -11405,6 +11488,7 @@ public sealed class MainForm : Form
         _showChannelsTabButton.Text = L("Vis Kanaler", "Show Channels");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
+        _refreshAllButton.Text = L("Opdatér alt", "Update all");
         _startupTabMenu.Text = L("Startfane", "Startup tab");
         _startupChannels.Text = L("Kanaler", "Channels");
         _startupMovies.Text = L("Film", "Movies");
