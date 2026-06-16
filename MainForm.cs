@@ -255,6 +255,8 @@ public sealed class MainForm : Form
     private readonly Panel _expiryPopupPanel = new();
     private readonly Label _expiryPopupLabel = new();
     private readonly Button _expiryPopupCloseButton = new();
+    private readonly Panel _inAppDialogOverlay = new();
+    private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
 
     private readonly LibVLC _libVlc;
@@ -641,6 +643,7 @@ public sealed class MainForm : Form
 
         Controls.Add(root);
         InitializeInAppExpiryPopup();
+        InitializeInAppDialogHost();
     }
 
     private Control BuildFooter()
@@ -2845,7 +2848,7 @@ public sealed class MainForm : Form
         var dialog = new CredentialsDialog(null, null, _tvGuideSources);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (ShowInMainWindowDialog(dialog) != DialogResult.OK)
         {
             return;
         }
@@ -2883,7 +2886,7 @@ public sealed class MainForm : Form
         var dialog = new CredentialsDialog(profileToEdit, playlistExpiry, _tvGuideSources);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        var dialogResult = dialog.ShowDialog(this);
+        var dialogResult = ShowInMainWindowDialog(dialog);
         if (dialog.DeleteRequested)
         {
             await DeletePlaylistAsync(profileToEdit);
@@ -3240,7 +3243,7 @@ public sealed class MainForm : Form
         ApplyDialogTheme(dialog);
         dialog.AcceptButton = searchButton;
         dialog.Shown += (_, _) => sportsSearchBox.Focus();
-        dialog.ShowDialog(this);
+        ShowInMainWindowDialog(dialog);
     }
 
     private async Task<List<SportsEventSearchResult>> SearchSportsEpgEventsAsync(string query, DateTime date, bool allDates, TvGuideSearchScopes scopes, CancellationToken cancellationToken)
@@ -3395,7 +3398,7 @@ public sealed class MainForm : Form
         using var dialog = new TvGuideSourceDialog();
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (ShowInMainWindowDialog(dialog) != DialogResult.OK)
         {
             return;
         }
@@ -3418,7 +3421,7 @@ public sealed class MainForm : Form
         using var dialog = new TvGuideSourceManagerDialog(_tvGuideSources);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (ShowInMainWindowDialog(dialog) != DialogResult.OK)
         {
             return;
         }
@@ -3676,7 +3679,7 @@ public sealed class MainForm : Form
         dialog.CancelButton = cancel;
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        return dialog.ShowDialog(this) == DialogResult.OK ? combo.SelectedItem as PlaylistProfile : null;
+        return ShowInMainWindowDialog(dialog) == DialogResult.OK ? combo.SelectedItem as PlaylistProfile : null;
     }
 
     private void ClearEpgData()
@@ -4129,6 +4132,110 @@ public sealed class MainForm : Form
             Math.Max(0, (_expiryPopupPanel.ClientSize.Width - _expiryPopupCloseButton.Width) / 2),
             Math.Max(0, _expiryPopupPanel.ClientSize.Height - _expiryPopupCloseButton.Height - 12));
         _expiryPopupCloseButton.BringToFront();
+    }
+
+    private void InitializeInAppDialogHost()
+    {
+        _inAppDialogOverlay.Visible = false;
+        _inAppDialogOverlay.Dock = DockStyle.Fill;
+        _inAppDialogOverlay.BackColor = Color.FromArgb(22, 24, 28);
+
+        _inAppDialogHost.Visible = false;
+        _inAppDialogHost.BorderStyle = BorderStyle.FixedSingle;
+        _inAppDialogHost.BackColor = BackColor;
+
+        _inAppDialogOverlay.Controls.Add(_inAppDialogHost);
+        Controls.Add(_inAppDialogOverlay);
+        PositionInAppDialogHost();
+    }
+
+    private DialogResult ShowInMainWindowDialog(Form dialog)
+    {
+        if (_inAppDialogOverlay.Visible)
+        {
+            return dialog.ShowDialog(this);
+        }
+
+        var result = DialogResult.None;
+        var dialogSize = dialog.Size;
+        if (dialogSize.Width <= 0 || dialogSize.Height <= 0)
+        {
+            dialogSize = new Size(480, 320);
+        }
+
+        dialog.ShowInTaskbar = false;
+        dialog.TopLevel = false;
+        dialog.FormBorderStyle = FormBorderStyle.None;
+        dialog.Dock = DockStyle.Fill;
+        WireEmbeddedDialogResultButtons(dialog, dialog);
+
+        _inAppDialogHost.Size = GetInAppDialogHostSize(dialogSize);
+        _inAppDialogHost.Controls.Add(dialog);
+        _inAppDialogHost.Visible = true;
+        _inAppDialogOverlay.Visible = true;
+        _inAppDialogOverlay.BringToFront();
+        PositionInAppDialogHost();
+
+        dialog.FormClosed += (_, _) => result = dialog.DialogResult;
+        dialog.Show();
+
+        while (!dialog.IsDisposed && dialog.Visible)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+
+        if (!dialog.IsDisposed)
+        {
+            result = dialog.DialogResult;
+            dialog.Dispose();
+        }
+
+        _inAppDialogHost.Controls.Clear();
+        _inAppDialogHost.Visible = false;
+        _inAppDialogOverlay.Visible = false;
+        return result;
+    }
+
+    private void WireEmbeddedDialogResultButtons(Control parent, Form dialog)
+    {
+        foreach (Control control in parent.Controls)
+        {
+            if (control is Button { DialogResult: not DialogResult.None } button)
+            {
+                button.Click += (_, _) =>
+                {
+                    dialog.DialogResult = button.DialogResult;
+                    dialog.Close();
+                };
+            }
+
+            if (control.HasChildren)
+            {
+                WireEmbeddedDialogResultButtons(control, dialog);
+            }
+        }
+    }
+
+    private Size GetInAppDialogHostSize(Size preferredSize)
+    {
+        var maxWidth = Math.Max(320, ClientSize.Width - 32);
+        var maxHeight = Math.Max(240, ClientSize.Height - 32);
+        return new Size(
+            Math.Min(Math.Max(320, preferredSize.Width), maxWidth),
+            Math.Min(Math.Max(180, preferredSize.Height), maxHeight));
+    }
+
+    private void PositionInAppDialogHost()
+    {
+        if (_inAppDialogHost.Parent is null)
+        {
+            return;
+        }
+
+        _inAppDialogHost.Location = new Point(
+            Math.Max(0, (_inAppDialogOverlay.ClientSize.Width - _inAppDialogHost.Width) / 2),
+            Math.Max(0, (_inAppDialogOverlay.ClientSize.Height - _inAppDialogHost.Height) / 2));
     }
 
     private void ShowExpiryWarningImage(int daysLeft, int milliseconds)
@@ -5762,7 +5869,7 @@ public sealed class MainForm : Form
         CenterButtonTextRecursive(editor);
         ApplyDialogTheme(editor);
 
-        if (editor.ShowDialog(this) != DialogResult.OK)
+        if (ShowInMainWindowDialog(editor) != DialogResult.OK)
         {
             return null;
         }
@@ -6400,7 +6507,7 @@ public sealed class MainForm : Form
 
         channelSelector.SelectedIndexChanged += (_, _) => PopulateGuide();
         PopulateGuide();
-        dialog.ShowDialog(this);
+        ShowInMainWindowDialog(dialog);
     }
 
     private PlaylistItem? GetCurrentTvGuideChannel()
@@ -6680,7 +6787,7 @@ public sealed class MainForm : Form
         dialog.Controls.Add(list);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
-        dialog.ShowDialog(this);
+        ShowInMainWindowDialog(dialog);
     }
 
     private void InsertSelectedFavoriteEpg()
@@ -7360,7 +7467,7 @@ public sealed class MainForm : Form
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
 
-        return form.ShowDialog(this) == DialogResult.OK ? txt.Text : null;
+        return ShowInMainWindowDialog(form) == DialogResult.OK ? txt.Text : null;
     }
 
 
@@ -9263,7 +9370,7 @@ public sealed class MainForm : Form
         CenterButtonTextRecursive(picker);
         ApplyDialogTheme(picker);
 
-        return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
+        return ShowInMainWindowDialog(picker) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
 
     private PlaylistItem? PickChannelDialog(string title, IReadOnlyList<PlaylistItem> channels)
@@ -9296,7 +9403,7 @@ public sealed class MainForm : Form
         picker.Controls.Add(buttonPanel);
         CenterButtonTextRecursive(picker);
         ApplyDialogTheme(picker);
-        return picker.ShowDialog(this) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
+        return ShowInMainWindowDialog(picker) == DialogResult.OK ? list.SelectedItem as PlaylistItem : null;
     }
 
     private void ShowDownloadProgress(int percent, string text, string statusText, DownloadListEntry? entry = null)
@@ -12147,7 +12254,7 @@ public sealed class MainForm : Form
         CenterButtonTextRecursive(scopeDialog);
         ApplyDialogTheme(scopeDialog);
 
-        if (scopeDialog.ShowDialog(this) != DialogResult.OK)
+        if (ShowInMainWindowDialog(scopeDialog) != DialogResult.OK)
         {
             return;
         }
@@ -12315,7 +12422,7 @@ public sealed class MainForm : Form
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
 
-        return dialog.ShowDialog(this) == DialogResult.OK;
+        return ShowInMainWindowDialog(dialog) == DialogResult.OK;
     }
 
     private static bool IsHiddenByNamedCategory(string name, HashSet<string> hiddenCategories, Func<string, string?> categorySelector)
@@ -12872,7 +12979,7 @@ public sealed class MainForm : Form
         dialog.AcceptButton = startButton;
         dialog.CancelButton = cancelButton;
         ApplyDialogTheme(dialog);
-        return dialog.ShowDialog(this) == DialogResult.OK;
+        return ShowInMainWindowDialog(dialog) == DialogResult.OK;
     }
 
     private void ShowRecordingOverlapMessage()
@@ -12919,7 +13026,7 @@ public sealed class MainForm : Form
         dialog.AcceptButton = closeButton;
         ApplyDialogTheme(dialog);
         message.ForeColor = Color.Red;
-        dialog.ShowDialog(this);
+        ShowInMainWindowDialog(dialog);
     }
 
     private bool HasOverlappingScheduledRecording(DateTime startUtc, DateTime endUtc, string? excludedRecordingKey = null)
@@ -13475,7 +13582,7 @@ public sealed class MainForm : Form
             goToButton.Enabled = false;
         }
 
-        dialog.ShowDialog(this);
+        ShowInMainWindowDialog(dialog);
     }
 
     private List<ScheduledRecordingListItem> GetScheduledRecordingListItems()
@@ -13573,7 +13680,7 @@ public sealed class MainForm : Form
             goToButton.Enabled = false;
         }
 
-        dialog.ShowDialog(this);
+        ShowInMainWindowDialog(dialog);
     }
 
     private void UpdatePlaybackControlVisibility()
@@ -14759,6 +14866,7 @@ public sealed class MainForm : Form
     {
         base.OnResize(e);
         PositionExpiryPopup();
+        PositionInAppDialogHost();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
