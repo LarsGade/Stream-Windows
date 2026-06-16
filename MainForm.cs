@@ -2024,10 +2024,14 @@ public sealed class MainForm : Form
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _playbackButtonsContainer.Controls.Add(_fullscreenButton);
         _playbackButtonsContainer.Controls.Add(_castButton);
+        _playbackButtonsContainer.Controls.Add(_recordButton);
+        _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
         _playbackButtonsContainer.Controls.Add(_vlcButton);
         _tvGuideButton.BringToFront();
         _fullscreenButton.BringToFront();
         _castButton.BringToFront();
+        _recordButton.BringToFront();
+        _recordButtonIndicatorLabel.BringToFront();
         _vlcButton.BringToFront();
 
         _playbackButtonsFlow.SizeChanged += (_, _) => RecenterPlaybackButtons();
@@ -2041,11 +2045,13 @@ public sealed class MainForm : Form
 
         _subtitleButton.Text = "Undertekster";
         ConfigurePlaybackControlButton(_subtitleButton);
+        _subtitleButton.Enabled = false;
         _subtitleButton.Click += (_, _) => ShowSubtitleMenu();
 
         _audioButton.Text = "Lydspor";
         ConfigurePlaybackControlButton(_audioButton);
-        _audioButton.Visible = false;
+        _audioButton.Visible = true;
+        _audioButton.Enabled = false;
         _audioButton.Click += (_, _) => ShowAudioMenu();
 
         _recordButton.Text = "Optag";
@@ -2220,8 +2226,6 @@ public sealed class MainForm : Form
         _playbackButtonsFlow.Controls.Add(_castButton);
         _playbackButtonsFlow.Controls.Add(_subtitleButton);
         _playbackButtonsFlow.Controls.Add(_audioButton);
-        _playbackButtonsFlow.Controls.Add(_recordButton);
-        _playbackButtonsFlow.Controls.Add(_recordButtonIndicatorLabel);
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -10011,6 +10015,7 @@ public sealed class MainForm : Form
 
         _subtitleTracks = [new TrackOption(-1, "Ingen"), .. subtitleTracks.Select(track => new TrackOption(track.Id, track.Name))];
         _audioTracks = [.. audioTracks.Select(track => new TrackOption(track.Id, track.Name))];
+        UpdatePlaybackControlVisibility();
     }
 
     private void ShowSubtitleMenu()
@@ -10821,8 +10826,11 @@ public sealed class MainForm : Form
 
     private int GetRightPlaybackButtonsReservedWidth()
     {
+        var indicatorWidth = _recordButtonIndicatorLabel.Visible ? _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal : 0;
         return _fullscreenButton.Width + _fullscreenButton.Margin.Horizontal
             + _castButton.Width + _castButton.Margin.Horizontal
+            + _recordButton.Width + _recordButton.Margin.Horizontal
+            + indicatorWidth
             + _vlcButton.Width + _vlcButton.Margin.Horizontal
             + 16;
     }
@@ -10832,6 +10840,15 @@ public sealed class MainForm : Form
         var x = Math.Max(8, containerWidth - 8 - _vlcButton.Width);
         var y = Math.Max(0, (containerHeight - _vlcButton.Height) / 2);
         SetControlLocationIfChanged(_vlcButton, new Point(x, y));
+
+        if (_recordButtonIndicatorLabel.Visible)
+        {
+            x -= _recordButtonIndicatorLabel.Width + Math.Max(4, _recordButtonIndicatorLabel.Margin.Horizontal);
+            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _recordButtonIndicatorLabel.Height) / 2)));
+        }
+
+        x -= _recordButton.Width + Math.Max(4, _recordButton.Margin.Horizontal);
+        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _recordButton.Height) / 2)));
 
         x -= _castButton.Width + Math.Max(4, _castButton.Margin.Horizontal);
         SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _castButton.Height) / 2)));
@@ -10877,6 +10894,8 @@ public sealed class MainForm : Form
     {
         MoveControlToPlaybackFlow(_fullscreenButton);
         MoveControlToPlaybackFlow(_castButton);
+        MoveControlToPlaybackFlow(_recordButton);
+        MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
         MoveControlToPlaybackFlow(_vlcButton);
     }
 
@@ -10884,9 +10903,13 @@ public sealed class MainForm : Form
     {
         MoveControlToPlaybackContainer(_fullscreenButton);
         MoveControlToPlaybackContainer(_castButton);
+        MoveControlToPlaybackContainer(_recordButton);
+        MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
         MoveControlToPlaybackContainer(_vlcButton);
         _fullscreenButton.BringToFront();
         _castButton.BringToFront();
+        _recordButton.BringToFront();
+        _recordButtonIndicatorLabel.BringToFront();
         _vlcButton.BringToFront();
     }
 
@@ -10923,6 +10946,7 @@ public sealed class MainForm : Form
         _castButton.Visible = true;
         _muteButton.Visible = true;
         _subtitleButton.Visible = true;
+        _audioButton.Visible = true;
         _recordButton.Visible = true;
         foreach (Control child in _playerControls.Controls)
         {
@@ -10932,7 +10956,6 @@ public sealed class MainForm : Form
         foreach (Control child in _playbackButtonsFlow.Controls)
         {
             if (!ReferenceEquals(child, _seeLiveButton)
-                && !ReferenceEquals(child, _audioButton)
                 && !ReferenceEquals(child, _recordButtonIndicatorLabel))
             {
                 child.Visible = true;
@@ -13234,11 +13257,10 @@ public sealed class MainForm : Form
 
     private void UpdatePlaybackControlVisibility()
     {
-        var showAudioTrackButton = _currentPlayingItem is not null
-            && _currentPlayingItem.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series
-            && _mediaPlayer.IsPlaying;
-
-        _audioButton.Visible = showAudioTrackButton;
+        _subtitleButton.Visible = true;
+        _audioButton.Visible = true;
+        _subtitleButton.Enabled = _mediaPlayer.IsPlaying && _subtitleTracks.Count > 1;
+        _audioButton.Enabled = _mediaPlayer.IsPlaying && _audioTracks.Count > 1;
     }
 
     private void ShowTemporaryStatus(string message, int milliseconds)
