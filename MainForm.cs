@@ -1250,6 +1250,12 @@ public sealed class MainForm : Form
         _expiryNotificationButton.CheckedChanged += (_, _) =>
         {
             _showExpiryNotifications = _expiryNotificationButton.Checked;
+            if (!_showExpiryNotifications)
+            {
+                HideExpiryWarningImage();
+                HideSubscriptionExpiryPopup();
+            }
+
             SaveState();
         };
         _testExpiryNotificationButton.Click += (_, _) =>
@@ -4015,8 +4021,12 @@ public sealed class MainForm : Form
     {
         if (!_showExpiryNotifications)
         {
+            HideExpiryWarningImage();
+            HideSubscriptionExpiryPopup();
             return;
         }
+
+        var warningShown = false;
 
         foreach (var profile in GetPlaylistProfiles().Where(x => x.SourceType == PlaylistSourceType.Xtream))
         {
@@ -4035,7 +4045,7 @@ public sealed class MainForm : Form
 
                 if (expiry.HasValue)
                 {
-                    ShowSubscriptionExpiryWarning(expiry.Value);
+                    warningShown |= ShowSubscriptionExpiryWarning(expiry.Value);
                 }
             }
             catch
@@ -4043,18 +4053,24 @@ public sealed class MainForm : Form
                 // Ignorer fejl ved opslag af udløbsdato.
             }
         }
+
+        if (!warningShown)
+        {
+            HideExpiryWarningImage();
+        }
     }
 
-    private void ShowSubscriptionExpiryWarning(DateTimeOffset expiryDate)
+    private bool ShowSubscriptionExpiryWarning(DateTimeOffset expiryDate)
     {
         var daysLeft = (int)Math.Ceiling((expiryDate.ToLocalTime().Date - DateTime.Now.Date).TotalDays);
-        if (daysLeft < 0 || daysLeft > 3)
+        if (daysLeft > 3)
         {
-            return;
+            return false;
         }
 
-        ShowExpiryWarningImage(daysLeft, 10000);
+        ShowExpiryWarningImage(daysLeft);
         ShowSubscriptionExpiryPopup(daysLeft);
+        return true;
     }
 
     private void InitializeInAppExpiryPopup()
@@ -4096,6 +4112,7 @@ public sealed class MainForm : Form
     {
         _expiryPopupLabel.Text = daysLeft switch
         {
+            < 0 => "Abonnementet er udløbet",
             0 => "Abonnementet udløber i dag",
             1 => "Abonnementet udløber om 1 dag",
             _ => $"Abonnementet udløber om {daysLeft} dage"
@@ -4249,17 +4266,18 @@ public sealed class MainForm : Form
             Math.Max(0, (_inAppDialogOverlay.ClientSize.Height - _inAppDialogHost.Height) / 2));
     }
 
-    private void ShowExpiryWarningImage(int daysLeft, int milliseconds)
+    private void ShowExpiryWarningImage(int daysLeft, int? milliseconds = null)
     {
-        if (daysLeft < 0 || daysLeft > 3)
+        if (daysLeft > 3)
         {
             return;
         }
 
-        var path = Path.Combine(AppContext.BaseDirectory, $"{daysLeft}.png");
+        var imageFileName = daysLeft < 0 ? "er.png" : $"{daysLeft}.png";
+        var path = Path.Combine(AppContext.BaseDirectory, imageFileName);
         if (!File.Exists(path))
         {
-            path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"{daysLeft}.png");
+            path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, imageFileName);
         }
 
         if (!File.Exists(path))
@@ -4275,8 +4293,11 @@ public sealed class MainForm : Form
         _expiryWarningImageBox.BringToFront();
         PositionAppLogo();
         _expiryWarningImageTimer.Stop();
-        _expiryWarningImageTimer.Interval = Math.Max(1000, milliseconds);
-        _expiryWarningImageTimer.Start();
+        if (milliseconds.HasValue)
+        {
+            _expiryWarningImageTimer.Interval = Math.Max(1000, milliseconds.Value);
+            _expiryWarningImageTimer.Start();
+        }
     }
 
     private void HideExpiryWarningImage()
