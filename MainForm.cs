@@ -4112,10 +4112,10 @@ public sealed class MainForm : Form
     {
         _expiryPopupLabel.Text = daysLeft switch
         {
-            < 0 => "Abonnementet er udløbet",
-            0 => "Abonnementet udløber i dag",
-            1 => "Abonnementet udløber om 1 dag",
-            _ => $"Abonnementet udløber om {daysLeft} dage"
+            < 0 => "Streamingtjeneste er udløbet",
+            0 => "Streamingtjeneste udløber i dag",
+            1 => "Streamingtjeneste udløber om 1 dag",
+            _ => $"Streamingtjeneste udløber om {daysLeft} dage"
         };
         PositionExpiryPopup();
         _expiryPopupPanel.Visible = true;
