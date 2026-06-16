@@ -4070,10 +4070,10 @@ public sealed class MainForm : Form
         _expiryPopupLabel.ForeColor = Color.White;
         _expiryPopupLabel.BackColor = Color.Transparent;
 
-        _expiryPopupCloseButton.Text = "Luk";
-        _expiryPopupCloseButton.Width = 72;
-        _expiryPopupCloseButton.Height = 30;
-        _expiryPopupCloseButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _expiryPopupCloseButton.Text = "OK";
+        _expiryPopupCloseButton.Width = 100;
+        _expiryPopupCloseButton.Height = 34;
+        _expiryPopupCloseButton.Anchor = AnchorStyles.Bottom;
         _expiryPopupCloseButton.BackColor = Color.DarkRed;
         _expiryPopupCloseButton.ForeColor = Color.White;
         _expiryPopupCloseButton.FlatStyle = FlatStyle.Flat;
@@ -4126,8 +4126,8 @@ public sealed class MainForm : Form
     private void PositionExpiryPopupChildren()
     {
         _expiryPopupCloseButton.Location = new Point(
-            Math.Max(0, _expiryPopupPanel.ClientSize.Width - _expiryPopupCloseButton.Width - 8),
-            8);
+            Math.Max(0, (_expiryPopupPanel.ClientSize.Width - _expiryPopupCloseButton.Width) / 2),
+            Math.Max(0, _expiryPopupPanel.ClientSize.Height - _expiryPopupCloseButton.Height - 12));
         _expiryPopupCloseButton.BringToFront();
     }
 
@@ -12093,7 +12093,7 @@ public sealed class MainForm : Form
         _castButton.Text = L("Cast", "Cast");
         _stopPlaybackButton.Text = L("Stop", "Stop");
         _sportsBrowserCloseButton.Text = L("Luk", "Close");
-        _expiryPopupCloseButton.Text = L("Luk", "Close");
+        _expiryPopupCloseButton.Text = "OK";
         UpdatePlayPauseButtonText();
         UpdateMuteButtonIcon();
         UpdateVlcButtonState();
@@ -14601,6 +14601,29 @@ public sealed class MainForm : Form
                 _activeRecordingsStatusLink.VisitedLinkColor = Color.White;
                 _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
                 _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
+            }
+            else if (ReferenceEquals(c, _expiryPopupPanel))
+            {
+                c.BackColor = Color.FromArgb(180, 0, 0);
+                c.ForeColor = Color.White;
+            }
+            else if (ReferenceEquals(c, _expiryPopupLabel))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = Color.White;
+            }
+            else if (ReferenceEquals(c, _expiryPopupCloseButton))
+            {
+                var b = (Button)c;
+                b.UseVisualStyleBackColor = false;
+                b.FlatStyle = FlatStyle.Flat;
+                b.FlatAppearance.BorderColor = Color.White;
+                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
+                b.FlatAppearance.MouseDownBackColor = Color.DarkRed;
+                b.BackColor = Color.DarkRed;
+                b.ForeColor = Color.White;
+                b.Text = "OK";
+                CenterButtonText(b);
             }
             else if (c is Button b)
             {
