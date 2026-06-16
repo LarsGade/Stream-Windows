@@ -3424,7 +3424,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        using var dialog = new TvGuideSourceManagerDialog(_tvGuideSources);
+        using var dialog = new TvGuideSourceManagerDialog(
+            _tvGuideSources,
+            editDialog =>
+            {
+                CenterButtonTextRecursive(editDialog);
+                ApplyDialogTheme(editDialog);
+            });
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
         if (ShowInMainWindowDialog(dialog) != DialogResult.OK)
@@ -4213,11 +4219,7 @@ public sealed class MainForm : Form
             Thread.Sleep(10);
         }
 
-        if (!dialog.IsDisposed)
-        {
-            result = dialog.DialogResult;
-            dialog.Dispose();
-        }
+        result = dialog.IsDisposed ? result : dialog.DialogResult;
 
         _inAppDialogHost.Controls.Clear();
         _inAppDialogHost.Visible = false;
@@ -15850,7 +15852,7 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
-            grid.Controls.Add(new Label { Text = "Listenavn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            grid.Controls.Add(new Label { Text = "Navn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_name, 1, 0);
             grid.Controls.Add(new Label { Text = "Type", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
             _sourceType.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -16077,6 +16079,7 @@ public sealed class MainForm : Form
         private readonly Button _deleteButton = new();
         private readonly List<TvGuideSourceEditItem> _sources;
         private readonly IReadOnlyList<TvGuideSource> _originalSources;
+        private readonly Action<Form>? _prepareEditDialog;
 
         public IReadOnlyList<TvGuideSource> Sources => _sources.Select(item => item.Source).ToList();
         public IReadOnlyDictionary<string, string> UrlReplacements => _sources
@@ -16099,9 +16102,10 @@ public sealed class MainForm : Form
             }
         }
 
-        public TvGuideSourceManagerDialog(IReadOnlyList<TvGuideSource> sources)
+        public TvGuideSourceManagerDialog(IReadOnlyList<TvGuideSource> sources, Action<Form>? prepareEditDialog = null)
         {
             _originalSources = sources.ToList();
+            _prepareEditDialog = prepareEditDialog;
             _sources = sources
                 .Select(source => new TvGuideSourceEditItem(source))
                 .ToList();
@@ -16185,6 +16189,7 @@ public sealed class MainForm : Form
             }
 
             using var dialog = new TvGuideSourceDialog(_sources[index].Source);
+            _prepareEditDialog?.Invoke(dialog);
             if (dialog.ShowDialog(this) != DialogResult.OK)
             {
                 return;
