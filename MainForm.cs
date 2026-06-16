@@ -80,7 +80,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _scheduledRecordingsButton = new("Planlagte optagelser");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
     private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
-    private readonly ToolStripMenuItem _expiryNotificationButton = new("3,2,1 dag(e) inden udløb");
+    private readonly ToolStripMenuItem _expiryNotificationButton = new("3,2,1,0 dag(e) inden udløb");
+    private readonly ToolStripMenuItem _testExpiryNotificationButton = new("Test notifikation");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
@@ -169,6 +170,7 @@ public sealed class MainForm : Form
     private readonly Label _dateLabel = new FlickerFreeLabel();
     private readonly Panel _appLogoHost = new();
     private readonly PictureBox _appLogoBox = new();
+    private readonly PictureBox _expiryWarningImageBox = new();
     private readonly Panel _epgTimelineScroll = new();
     private readonly Panel _epgChannelsPanel = new();
     private readonly TableLayoutPanel _epgTimelineContent = new();
@@ -246,6 +248,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _fullscreenPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _playbackPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
+    private readonly System.Windows.Forms.Timer _expiryWarningImageTimer = new();
     private readonly ToolTip _playlistItemToolTip = new();
 
     private readonly LibVLC _libVlc;
@@ -714,6 +717,15 @@ public sealed class MainForm : Form
         _appLogoHost.Padding = Padding.Empty;
         _appLogoHost.Resize += (_, _) => PositionAppLogo();
 
+        _expiryWarningImageBox.SizeMode = PictureBoxSizeMode.Zoom;
+        _expiryWarningImageBox.Size = new Size(48, 48);
+        _expiryWarningImageBox.Margin = Padding.Empty;
+        _expiryWarningImageBox.BackColor = Color.Transparent;
+        _expiryWarningImageBox.Visible = false;
+        _appLogoHost.Controls.Add(_expiryWarningImageBox);
+
+        _expiryWarningImageTimer.Tick += (_, _) => HideExpiryWarningImage();
+
         _appLogoBox.SizeMode = PictureBoxSizeMode.Zoom;
         _appLogoBox.Size = AppLogoDisplaySize;
         _appLogoBox.Margin = Padding.Empty;
@@ -780,7 +792,16 @@ public sealed class MainForm : Form
         }
 
         var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth);
-        var logoWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(0, availableWidth - AppLogoHorizontalPadding));
+        var expiryImageRight = 0;
+        if (_expiryWarningImageBox.Visible)
+        {
+            var imageSize = Math.Min(48, Math.Max(24, _appLogoHost.ClientSize.Height - 8));
+            _expiryWarningImageBox.Size = new Size(imageSize, imageSize);
+            _expiryWarningImageBox.Location = new Point(4, Math.Max(0, (_appLogoHost.ClientSize.Height - imageSize) / 2));
+            expiryImageRight = _expiryWarningImageBox.Right + 8;
+        }
+
+        var logoWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(0, availableWidth - expiryImageRight - AppLogoHorizontalPadding));
         var logoHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
         if (logoWidth <= 0 || logoHeight <= 0)
         {
@@ -792,7 +813,7 @@ public sealed class MainForm : Form
 
         _appLogoBox.Size = new Size(logoWidth, logoHeight);
         _appLogoBox.Location = new Point(
-            Math.Max(0, (availableWidth - logoWidth) / 2),
+            Math.Max(expiryImageRight, expiryImageRight + Math.Max(0, (availableWidth - expiryImageRight - logoWidth) / 2)),
             0);
         _appLogoBox.Visible = _appLogoBox.Image is not null;
         PositionDownloadMinimizedButton();
@@ -1220,6 +1241,7 @@ public sealed class MainForm : Form
             _showExpiryNotifications = _expiryNotificationButton.Checked;
             SaveState();
         };
+        _testExpiryNotificationButton.Click += (_, _) => ShowExpiryWarningImage(3, 10000);
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _showCurrentProgramInFavoritesButton.CheckOnClick = true;
@@ -1336,12 +1358,14 @@ public sealed class MainForm : Form
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
+        _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_sportsEventsButton);
         _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
+        _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
         _clearChannelFavoritesButton.Click += (_, _) => ClearFavoritesByType("kanaler", IsChannelFavorite);
         _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("film", item => item.ItemType == PlaylistItemType.Movie);
         _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("serier", item => item.ItemType == PlaylistItemType.Series);
@@ -1375,7 +1399,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
-        _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
@@ -3984,7 +4007,7 @@ public sealed class MainForm : Form
 
                 if (expiry.HasValue)
                 {
-                    ShowSubscriptionExpiryPopup(expiry.Value);
+                    ShowSubscriptionExpiryWarning(expiry.Value);
                 }
             }
             catch
@@ -3994,7 +4017,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private void ShowSubscriptionExpiryPopup(DateTimeOffset expiryDate)
+    private void ShowSubscriptionExpiryWarning(DateTimeOffset expiryDate)
     {
         var daysLeft = (int)Math.Ceiling((expiryDate.ToLocalTime().Date - DateTime.Now.Date).TotalDays);
         if (daysLeft < 0 || daysLeft > 3)
@@ -4002,6 +4025,12 @@ public sealed class MainForm : Form
             return;
         }
 
+        ShowExpiryWarningImage(daysLeft, 10000);
+        ShowSubscriptionExpiryPopup(daysLeft);
+    }
+
+    private void ShowSubscriptionExpiryPopup(int daysLeft)
+    {
         using var popup = new Form
         {
             Text = "Abonnement udløber snart",
@@ -4022,7 +4051,12 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(Font.FontFamily, 14, FontStyle.Bold),
-            Text = $"Dit TV-abonnement udløber om {daysLeft} dage."
+            Text = daysLeft switch
+            {
+                0 => "Abonnementet udløber i dag",
+                1 => "Abonnementet udløber om 1 dag",
+                _ => $"Abonnementet udløber om {daysLeft} dage"
+            }
         };
 
         var okButton = new Button
@@ -4048,6 +4082,43 @@ public sealed class MainForm : Form
         CenterButtonTextRecursive(popup);
         ApplyDialogTheme(popup);
         popup.ShowDialog(this);
+    }
+
+    private void ShowExpiryWarningImage(int daysLeft, int milliseconds)
+    {
+        if (daysLeft < 0 || daysLeft > 3)
+        {
+            return;
+        }
+
+        var path = Path.Combine(AppContext.BaseDirectory, $"{daysLeft}.png");
+        if (!File.Exists(path))
+        {
+            path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"{daysLeft}.png");
+        }
+
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        using var image = Image.FromFile(path);
+        var oldImage = _expiryWarningImageBox.Image;
+        _expiryWarningImageBox.Image = new Bitmap(image);
+        oldImage?.Dispose();
+        _expiryWarningImageBox.Visible = true;
+        _expiryWarningImageBox.BringToFront();
+        PositionAppLogo();
+        _expiryWarningImageTimer.Stop();
+        _expiryWarningImageTimer.Interval = Math.Max(1000, milliseconds);
+        _expiryWarningImageTimer.Start();
+    }
+
+    private void HideExpiryWarningImage()
+    {
+        _expiryWarningImageTimer.Stop();
+        _expiryWarningImageBox.Visible = false;
+        PositionAppLogo();
     }
 
     private sealed record M3uCatalog(
@@ -10798,6 +10869,7 @@ public sealed class MainForm : Form
         RestorePlaybackControlVisibility();
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
+        ApplyCompactPlaybackControlSizing(containerWidth);
         var centerSingleLineWidth = GetVisiblePlaybackFlowControlsWidth();
         var outsideWidth = (_tvGuideButton.Visible && !ReferenceEquals(_tvGuideButton.Parent, _playbackButtonsFlow) ? _tvGuideButton.Width + 24 : 0)
             + GetRightPlaybackButtonsReservedWidth();
@@ -10852,6 +10924,48 @@ public sealed class MainForm : Form
         }
 
         UpdateNormalVideoSurfaceBounds();
+    }
+
+    private void ApplyCompactPlaybackControlSizing(int containerWidth)
+    {
+        var buttons = new[]
+        {
+            _seeLiveButton, _playPauseButton, _stopPlaybackButton, _muteButton, _subtitleButton, _audioButton,
+            _fullscreenButton, _castButton, _recordButton, _vlcButton
+        };
+        var naturalWidths = buttons.ToDictionary(button => button, GetNaturalPlaybackButtonWidth);
+        var totalNaturalWidth = naturalWidths.Sum(pair => pair.Value + pair.Key.Margin.Horizontal) + _volumeSlider.Width + 80;
+        var scale = totalNaturalWidth <= containerWidth
+            ? 1.0
+            : Math.Max(0.62, Math.Min(1.0, containerWidth / (double)Math.Max(1, totalNaturalWidth)));
+
+        foreach (var button in buttons)
+        {
+            var compactWidth = Math.Max(44, (int)Math.Round(naturalWidths[button] * scale));
+            if (button.Width != compactWidth)
+            {
+                button.Width = compactWidth;
+                button.MinimumSize = new Size(compactWidth, PlaybackIconButtonSize.Height);
+                button.MaximumSize = new Size(compactWidth, PlaybackIconButtonSize.Height);
+            }
+        }
+    }
+
+    private int GetNaturalPlaybackButtonWidth(Button button)
+    {
+        var text = string.IsNullOrWhiteSpace(button.Text) ? button.AccessibleName : button.Text;
+        if (ReferenceEquals(button, _playPauseButton) || ReferenceEquals(button, _stopPlaybackButton) || ReferenceEquals(button, _muteButton))
+        {
+            return PlaybackIconButtonSize.Width;
+        }
+
+        if (ReferenceEquals(button, _vlcButton))
+        {
+            return GetVlcButtonWidth(string.IsNullOrWhiteSpace(text) ? L("Afspil i VLC", "Play in VLC") : text);
+        }
+
+        var measured = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(text) ? " " : text, button.Font);
+        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 10);
     }
 
     private int GetVisiblePlaybackFlowControlsWidth()
@@ -11592,6 +11706,8 @@ public sealed class MainForm : Form
         ["Vælg mappe..."] = "Choose folder...",
         ["Notifikationer"] = "Notifications",
         ["3,2,1 dag(e) inden udløb"] = "3,2,1 day(s) before expiry",
+        ["3,2,1,0 dag(e) inden udløb"] = "3,2,1,0 day(s) before expiry",
+        ["Test notifikation"] = "Test notification",
         ["Favoritter"] = "Favorites",
         ["Importer..."] = "Import...",
         ["Eksporter..."] = "Export...",
@@ -11818,7 +11934,8 @@ public sealed class MainForm : Form
         _scheduledRecordingsButton.Text = L("Planlagte optagelser", "Scheduled recordings");
         _recordingFolderButton.Text = L("Vælg mappe...", "Choose folder...");
         _notificationsMenu.Text = L("Notifikationer", "Notifications");
-        _expiryNotificationButton.Text = L("3,2,1 dag(e) inden udløb", "3,2,1 day(s) before expiry");
+        _expiryNotificationButton.Text = L("3,2,1,0 dag(e) inden udløb", "3,2,1,0 day(s) before expiry");
+        _testExpiryNotificationButton.Text = L("Test notifikation", "Test notification");
         _favoritesTransferMenu.Text = L("Favoritter", "Favorites");
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
@@ -14609,6 +14726,8 @@ public sealed class MainForm : Form
             _playbackPointerPollTimer.Dispose();
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
+            _expiryWarningImageTimer.Stop();
+            _expiryWarningImageTimer.Dispose();
             _stateSaveDebounceTimer.Stop();
             _stateSaveDebounceTimer.Dispose();
             _epgProgramToolTip.Dispose();
@@ -14617,6 +14736,8 @@ public sealed class MainForm : Form
             DisposeAppLogoImage();
             DisposeAppIcon();
             _sportsBrowser.Dispose();
+            _expiryWarningImageBox.Image?.Dispose();
+            _expiryWarningImageBox.Image = null;
             _screenImageBox.Image?.Dispose();
             _screenImageBox.Image = null;
             _mediaPlayer.Dispose();
