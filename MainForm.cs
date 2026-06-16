@@ -720,7 +720,7 @@ public sealed class MainForm : Form
         _appLogoHost.Resize += (_, _) => PositionAppLogo();
 
         _expiryWarningImageBox.SizeMode = PictureBoxSizeMode.Zoom;
-        _expiryWarningImageBox.Size = new Size(48, 48);
+        _expiryWarningImageBox.Size = AppLogoDisplaySize;
         _expiryWarningImageBox.Margin = Padding.Empty;
         _expiryWarningImageBox.BackColor = Color.Transparent;
         _expiryWarningImageBox.Visible = false;
@@ -797,9 +797,10 @@ public sealed class MainForm : Form
         var expiryImageRight = 0;
         if (_expiryWarningImageBox.Visible)
         {
-            var imageSize = Math.Min(48, Math.Max(24, _appLogoHost.ClientSize.Height - 8));
-            _expiryWarningImageBox.Size = new Size(imageSize, imageSize);
-            _expiryWarningImageBox.Location = new Point(4, Math.Max(0, (_appLogoHost.ClientSize.Height - imageSize) / 2));
+            var imageWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(80, availableWidth / 3));
+            var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(24, _appLogoHost.ClientSize.Height));
+            _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
+            _expiryWarningImageBox.Location = new Point(4, Math.Max(0, (_appLogoHost.ClientSize.Height - imageHeight) / 2));
             expiryImageRight = _expiryWarningImageBox.Right + 8;
         }
 
@@ -1243,7 +1244,11 @@ public sealed class MainForm : Form
             _showExpiryNotifications = _expiryNotificationButton.Checked;
             SaveState();
         };
-        _testExpiryNotificationButton.Click += (_, _) => ShowExpiryWarningImage(3, 10000);
+        _testExpiryNotificationButton.Click += (_, _) =>
+        {
+            ShowExpiryWarningImage(3, 10000);
+            ShowSubscriptionExpiryPopup(3);
+        };
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _showCurrentProgramInFavoritesButton.CheckOnClick = true;
@@ -2364,6 +2369,7 @@ public sealed class MainForm : Form
         _sportsBrowser.Dock = DockStyle.Fill;
         _sportsBrowser.AllowExternalDrop = false;
         _sportsBrowser.NavigationStarting += HandleSportsBrowserNavigationStarting;
+        _sportsBrowser.NavigationCompleted += async (_, _) => await CompactSportsBrowserPageAsync();
         _sportsBrowser.CoreWebView2InitializationCompleted += (_, e) =>
         {
             if (!e.IsSuccess || _sportsBrowser.CoreWebView2 is null)
@@ -2380,9 +2386,13 @@ public sealed class MainForm : Form
         _sportsBrowserCloseButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _sportsBrowserCloseButton.Width = 72;
         _sportsBrowserCloseButton.Height = 30;
-        _sportsBrowserCloseButton.Location = new Point(Math.Max(0, _sportsBrowserPanel.Width - 80), 8);
+        _sportsBrowserCloseButton.BackColor = Color.Red;
+        _sportsBrowserCloseButton.ForeColor = Color.White;
+        _sportsBrowserCloseButton.FlatStyle = FlatStyle.Flat;
+        _sportsBrowserCloseButton.FlatAppearance.BorderColor = Color.DarkRed;
+        PositionSportsBrowserCloseButton();
         _sportsBrowserCloseButton.Click += (_, _) => CloseSportsStreamBrowser();
-        _sportsBrowserPanel.Resize += (_, _) => _sportsBrowserCloseButton.Location = new Point(Math.Max(0, _sportsBrowserPanel.Width - _sportsBrowserCloseButton.Width - 8), 8);
+        _sportsBrowserPanel.Resize += (_, _) => PositionSportsBrowserCloseButton();
         _sportsBrowserPanel.Controls.Add(_sportsBrowser);
         _sportsBrowserPanel.Controls.Add(_sportsBrowserCloseButton);
         _sportsBrowserCloseButton.BringToFront();
@@ -10879,7 +10889,6 @@ public sealed class MainForm : Form
         RestorePlaybackControlVisibility();
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
-        ApplyCompactPlaybackControlSizing(containerWidth);
         var centerSingleLineWidth = GetVisiblePlaybackFlowControlsWidth();
         var outsideWidth = (_tvGuideButton.Visible && !ReferenceEquals(_tvGuideButton.Parent, _playbackButtonsFlow) ? _tvGuideButton.Width + 24 : 0)
             + GetRightPlaybackButtonsReservedWidth();
@@ -11179,6 +11188,44 @@ public sealed class MainForm : Form
     private bool IsCurrentLiveChannel()
     {
         return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private void PositionSportsBrowserCloseButton()
+    {
+        _sportsBrowserCloseButton.Location = new Point(
+            Math.Max(0, _sportsBrowserPanel.Width - _sportsBrowserCloseButton.Width - 28),
+            8);
+    }
+
+    private async Task CompactSportsBrowserPageAsync()
+    {
+        if (_sportsBrowser.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        const string script = """
+            (() => {
+                const style = document.getElementById('streetstream-compact-sports-style') || document.createElement('style');
+                style.id = 'streetstream-compact-sports-style';
+                style.textContent = `
+                    html, body { margin-top: 0 !important; padding-top: 0 !important; }
+                    body { zoom: .92; }
+                    header, main, section, article { margin-top: 4px !important; margin-bottom: 6px !important; }
+                    .container, .wrapper, .content, [class*=container], [class*=wrapper] { padding-top: 4px !important; padding-bottom: 4px !important; }
+                    [class*=ad], [id*=ad], [class*=banner] { margin-top: 4px !important; margin-bottom: 4px !important; }
+                `;
+                if (!style.parentElement) document.head.appendChild(style);
+            })();
+            """;
+        try
+        {
+            await _sportsBrowser.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+            // Ignore pages that reject style injection.
+        }
     }
 
     private async Task ShowSportsStreamBrowserAsync()
