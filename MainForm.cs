@@ -55,11 +55,11 @@ public sealed class MainForm : Form
     }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
-    private readonly ToolStripMenuItem _credentialsButton = new("Playliste");
-    private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj playliste");
-    private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér playliste");
-    private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Opdatér playliste");
-    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér playliste nu");
+    private readonly ToolStripMenuItem _credentialsButton = new("Streamingtjeneste");
+    private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj streamingtjeneste");
+    private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér streamingtjeneste");
+    private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Opdatér streamingtjeneste");
+    private readonly ToolStripMenuItem _refreshPlaylistNowButton = new("Opdatér streamingtjeneste nu");
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
     private readonly ToolStripMenuItem _sportsEventsButton = new("Søg i TV-Guide");
@@ -1377,9 +1377,9 @@ public sealed class MainForm : Form
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
+        _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
-        _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_sportsEventsButton);
         _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
@@ -2307,7 +2307,7 @@ public sealed class MainForm : Form
         _statusLabel.HideSelection = true;
         _statusLabel.BackColor = Color.Black;
         _statusLabel.ForeColor = Color.White;
-        _statusLabel.Text = "Tilføj en playliste for at starte";
+        _statusLabel.Text = "Tilføj en streamingtjeneste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
         _statusLabel.SelectionChanged += (_, _) => ClearStatusLabelSelection();
         _statusLabel.MouseDown += (_, _) => BeginInvokeIfReady(ClearStatusLabelSelection);
@@ -2862,7 +2862,7 @@ public sealed class MainForm : Form
         var newProfile = CreatePlaylistProfileFromDialog(dialog);
         if (HasPlaylistWithSameUsername(newProfile))
         {
-            MessageBox.Show("Der findes allerede en playliste med samme brugernavn.", "Playliste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("Der findes allerede en streamingtjeneste med samme brugernavn.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -2878,11 +2878,11 @@ public sealed class MainForm : Form
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            MessageBox.Show("Der er ingen playliste at redigere endnu.");
+            MessageBox.Show("Der er ingen streamingtjeneste at redigere endnu.");
             return;
         }
 
-        var profileToEdit = profiles.Count == 1 ? profiles[0] : SelectPlaylistProfile(profiles, "Redigér playliste", "Vælg playliste:");
+        var profileToEdit = profiles.Count == 1 ? profiles[0] : SelectPlaylistProfile(profiles, "Redigér streamingtjeneste", "Vælg streamingtjeneste:");
         if (profileToEdit is null)
         {
             return;
@@ -2912,7 +2912,7 @@ public sealed class MainForm : Form
         var updatedProfile = CreatePlaylistProfileFromDialog(dialog);
         if (HasPlaylistWithSameUsername(updatedProfile, profileToEdit))
         {
-            MessageBox.Show("Der findes allerede en playliste med samme brugernavn.", "Playliste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("Der findes allerede en streamingtjeneste med samme brugernavn.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -2930,7 +2930,7 @@ public sealed class MainForm : Form
         ClearEpgData();
         await RefreshAsync();
         SaveState();
-        _statusLabel.Text = "Playliste redigeret og opdateret.";
+        _statusLabel.Text = "Streamingtjeneste redigeret og opdateret.";
     }
 
     private bool HasPlaylistWithSameUsername(PlaylistProfile profileToCheck, PlaylistProfile? ignoredProfile = null)
@@ -3573,21 +3573,21 @@ public sealed class MainForm : Form
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            MessageBox.Show("Der er ingen playliste at slette endnu.");
+            MessageBox.Show("Der er ingen streamingtjeneste at slette endnu.");
             return;
         }
 
-        var profileToDelete = preselectedProfile ?? (profiles.Count == 1 ? profiles[0] : SelectPlaylistProfile(profiles, "Slet playliste", "Vælg playliste:"));
+        var profileToDelete = preselectedProfile ?? (profiles.Count == 1 ? profiles[0] : SelectPlaylistProfile(profiles, "Slet streamingtjeneste", "Vælg streamingtjeneste:"));
         if (profileToDelete is null)
         {
             return;
         }
 
-        var confirmationText = $"Vil du slette playlisten '{profileToDelete.Name}'?"
-            + "\n\nDette fjerner også cachede kanaler, film, serier og TV-Guide-data for alle viste lister, og de resterende playlister hentes igen.";
+        var confirmationText = $"Vil du slette streamingtjenesten '{profileToDelete.Name}'?"
+            + "\n\nDette fjerner også cachede kanaler, film, serier og TV-Guide-data for alle viste lister, og de resterende streamingtjenester hentes igen.";
         var result = MessageBox.Show(
             confirmationText,
-            "Slet playliste",
+            "Slet streamingtjeneste",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
 
@@ -3624,12 +3624,12 @@ public sealed class MainForm : Form
             ClearAllPlaylistViews();
             await RefreshFavoritesGridAsync(loadEpgDetails: false);
             BuildEpgTimelineSafely();
-            _statusLabel.Text = "Playliste slettet.";
+            _statusLabel.Text = "Streamingtjeneste slettet.";
         }
         else
         {
             await RefreshAsync();
-            _statusLabel.Text = "Playliste slettet. Resterende playlister er opdateret.";
+            _statusLabel.Text = "Streamingtjeneste slettet. Resterende streamingtjenester er opdateret.";
         }
 
         SaveState();
@@ -3733,7 +3733,7 @@ public sealed class MainForm : Form
     {
         foreach (var recording in _activeLiveRecordings.ToArray())
         {
-            await StopLiveRecordingAsync(recording, "Optagelse stoppet, fordi playlisten blev slettet.");
+            await StopLiveRecordingAsync(recording, "Optagelse stoppet, fordi streamingtjenesten blev slettet.");
         }
 
         SuppressLiveAutoRestart();
@@ -3845,11 +3845,11 @@ public sealed class MainForm : Form
         var safePercent = Math.Max(0, Math.Min(100, percent));
         if (safePercent >= 100)
         {
-            SetStatusLabelSuccessText("Playliste opdateret");
+            SetStatusLabelSuccessText("Streamingtjeneste opdateret");
             return;
         }
 
-        var message = "Playliste opdateres...";
+        var message = "Streamingtjeneste opdateres...";
         if (InvokeRequired)
         {
             BeginInvokeIfReady(() => SetStatusLabelPlainText(message));
@@ -3908,7 +3908,7 @@ public sealed class MainForm : Form
         var epgProfiles = GetEpgLoadProfilesForKeys(null);
         if (profiles.Count == 0 && epgProfiles.Count == 0)
         {
-            ShowTemporaryStatus("Der er ingen playlister eller TV-Guides at opdatere.", 5000);
+            ShowTemporaryStatus("Der er ingen streamingtjenester eller TV-Guides at opdatere.", 5000);
             return;
         }
 
@@ -3942,7 +3942,7 @@ public sealed class MainForm : Form
         {
             if (!silent)
             {
-                MessageBox.Show("Tilføj en playliste først.");
+                MessageBox.Show("Tilføj en streamingtjeneste først.");
             }
             return;
         }
@@ -3969,7 +3969,7 @@ public sealed class MainForm : Form
 
             if (!silent)
             {
-                SetStatusLabelSuccessText("Playliste opdateret");
+                SetStatusLabelSuccessText("Streamingtjeneste opdateret");
             }
 
             if (refreshEpgAfterwards)
@@ -3987,7 +3987,7 @@ public sealed class MainForm : Form
 
             if (!silent)
             {
-                MessageBox.Show($"Kunne ikke hente data fra playliste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"Kunne ikke hente data fra streamingtjeneste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 _statusLabel.Text = "Opdatering fejlede.";
             }
         }
@@ -9090,7 +9090,7 @@ public sealed class MainForm : Form
         var profile = FindProfileForItem(selected);
         if (profile is null && selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            MessageBox.Show("Vælg en playliste først.");
+            MessageBox.Show("Vælg en streamingtjeneste først.");
             return;
         }
 
@@ -11927,11 +11927,11 @@ public sealed class MainForm : Form
 
     private static readonly IReadOnlyDictionary<string, string> EnglishUiTranslations = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["Playliste"] = "Playlist",
-        ["Tilføj playliste"] = "Add playlist",
-        ["Redigér playliste"] = "Edit playlist",
-        ["Opdatér playliste"] = "Update playlist",
-        ["Opdatér playliste nu"] = "Update playlist now",
+        ["Streamingtjeneste"] = "Streaming service",
+        ["Tilføj streamingtjeneste"] = "Add streaming service",
+        ["Redigér streamingtjeneste"] = "Edit streaming service",
+        ["Opdatér streamingtjeneste"] = "Update streaming service",
+        ["Opdatér streamingtjeneste nu"] = "Update streaming service now",
         ["Opdatér ved opstart"] = "Update on startup",
         ["Afspil ved opstart"] = "Play on startup",
         ["Søg i TV-Guide"] = "Search TV Guide",
@@ -12023,7 +12023,7 @@ public sealed class MainForm : Form
         ["Annulleret"] = "Canceled",
         ["Fejlede"] = "Failed",
         ["Downloader"] = "Downloading",
-        ["Ingen playlister"] = "No playlists",
+        ["Ingen streamingtjenester"] = "No streaming services",
         ["Ingen TV-Guide"] = "No TV Guide",
         ["Ingen favoritkanaler fundet."] = "No favorite channels found.",
         ["Ingen TV-Guide fundet for denne kanal."] = "No TV Guide found for this channel.",
@@ -12037,14 +12037,14 @@ public sealed class MainForm : Form
         ["TV-Guide er opdateret"] = "TV Guide updated",
         ["TV-Guide opdateret"] = "TV Guide updated",
         ["TV-Guide opdateres..."] = "TV Guide updating...",
-        ["Playliste(r) er opdateret"] = "Playlist(s) updated",
-        ["Playliste er opdateret"] = "Playlist updated",
-        ["Playliste opdateret"] = "Playlist updated",
-        ["Playliste opdateres..."] = "Playlist updating...",
+        ["Streamingtjeneste(r) er opdateret"] = "Streaming service(s) updated",
+        ["Streamingtjeneste er opdateret"] = "Streaming service updated",
+        ["Streamingtjeneste opdateret"] = "Streaming service updated",
+        ["Streamingtjeneste opdateres..."] = "Streaming service updating...",
         ["Opdatér alt"] = "Update all",
         ["Alt opdateres..."] = "Updating all...",
         ["Alt er opdateret"] = "All updated",
-        ["Der er ingen playlister eller TV-Guides at opdatere."] = "There are no playlists or TV Guides to update.",
+        ["Der er ingen streamingtjenester eller TV-Guides at opdatere."] = "There are no streaming services or TV Guides to update.",
         ["Opdatering fejlede."] = "Update failed.",
         ["Favoritter eksporteret."] = "Favorites exported.",
         ["Favoritter importeret."] = "Favorites imported.",
@@ -12155,10 +12155,10 @@ public sealed class MainForm : Form
     private void ApplyLanguage()
     {
         _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
-        _credentialsButton.Text = L("Playliste", "Playlist");
-        _addPlaylistButton.Text = L("Tilføj playliste", "Add playlist");
-        _editPlaylistButton.Text = L("Redigér playliste", "Edit playlist");
-        _refreshPlaylistMenu.Text = L("Opdatér playliste", "Update playlist");
+        _credentialsButton.Text = L("Streamingtjeneste", "Streaming service");
+        _addPlaylistButton.Text = L("Tilføj streamingtjeneste", "Add streaming service");
+        _editPlaylistButton.Text = L("Redigér streamingtjeneste", "Edit streaming service");
+        _refreshPlaylistMenu.Text = L("Opdatér streamingtjeneste", "Update streaming service");
         _refreshPlaylistNowButton.Text = L("Opdatér nu", "Update now");
         _refreshPlaylistOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
         _refreshEpgMenu.Text = "TV-Guide";
@@ -12317,7 +12317,7 @@ public sealed class MainForm : Form
 
         if (categories.Count == 0)
         {
-            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en playliste først.");
+            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først.");
             return;
         }
 
@@ -12368,7 +12368,7 @@ public sealed class MainForm : Form
 
         if (categories.Count == 0)
         {
-            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en playliste først.");
+            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først.");
             return;
         }
 
@@ -12656,7 +12656,7 @@ public sealed class MainForm : Form
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen playlister", "No playlists")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
+            _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen streamingtjenester", "No streaming services")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
@@ -12675,7 +12675,7 @@ public sealed class MainForm : Form
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen playlister", "No playlists")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
+            _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripMenuItem(L("Ingen streamingtjenester", "No streaming services")) { Enabled = false, ForeColor = _darkMode ? Color.White : SystemColors.ControlText });
             return;
         }
 
@@ -14374,7 +14374,7 @@ public sealed class MainForm : Form
     private void ClearAppCacheAndRestart()
     {
         var result = MessageBox.Show(
-            "Vil du rydde appens cache og genstarte StreetStream?\n\nPlaylister, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
+            "Vil du rydde appens cache og genstarte StreetStream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
@@ -14413,7 +14413,7 @@ public sealed class MainForm : Form
     private void ResetAppAndRestart()
     {
         var result = MessageBox.Show(
-            "Vil du nulstille StreetStream helt?\n\nAlle playlister, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
+            "Vil du nulstille StreetStream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
             "Nulstil app",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
@@ -15828,7 +15828,7 @@ public sealed class MainForm : Form
 
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry, IReadOnlyList<TvGuideSource> tvGuideSources)
         {
-            Text = "Playliste";
+            Text = "Streamingtjeneste";
             Width = 560;
             Height = 480;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -15916,7 +15916,7 @@ public sealed class MainForm : Form
             buttons.Controls.Add(cancel);
             if (existing is not null)
             {
-                var delete = new Button { Text = "Slet playliste", DialogResult = DialogResult.Abort, AutoSize = true };
+                var delete = new Button { Text = "Slet streamingtjeneste", DialogResult = DialogResult.Abort, AutoSize = true };
                 delete.Click += (_, _) => _deleteRequested = true;
                 buttons.Controls.Add(delete);
             }
@@ -15944,7 +15944,7 @@ public sealed class MainForm : Form
             {
                 if (DialogResult == DialogResult.OK && !IncludeChannels && !IncludeMovies && !IncludeSeries)
                 {
-                    MessageBox.Show("Vælg mindst én indholdstype: Kanaler, Film eller Serier.", "Playliste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Vælg mindst én indholdstype: Kanaler, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                 }
             };

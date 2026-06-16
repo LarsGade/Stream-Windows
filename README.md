@@ -5,7 +5,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 ## Funktioner
 
 - Menulinjen i toppen har én samlet fane: **Indstillinger**
-- Under **Indstillinger** findes: playlisteopsætning, **TV-Guide** (Tilføj/Redigér/Opdatér), **Opdatér playliste**, valg af startfane, Dark mode og Skjul/vis sidebjælke
+- Under **Indstillinger** findes: streamingtjenesteopsætning, **TV-Guide** (Tilføj/Redigér/Opdatér), **Opdatér streamingtjeneste**, valg af startfane, Dark mode og Skjul/vis sidebjælke
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
 - Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
@@ -27,7 +27,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Den udsendelse der er i gang markeres med mørkegrøn baggrund i TV-Guide
 - Favoritter-TV-Guide viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)
 - Vandret scrolling sker via scrollbaren i bunden af TV-Guide-området og påvirker ikke kanalisten til venstre
-- TV-Guide-links tilføjes separat under **Indstillinger > TV-Guide > Tilføj TV-Guide**, og playlister kan derefter vælge én eller flere af disse TV-Guides
+- TV-Guide-links tilføjes separat under **Indstillinger > TV-Guide > Tilføj TV-Guide**, og streamingtjenester kan derefter vælge én eller flere af disse TV-Guides
 - Nederst til højre vises teksten: **Udviklet af Lars Gade**
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
