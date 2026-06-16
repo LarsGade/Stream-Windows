@@ -4067,7 +4067,8 @@ public sealed class MainForm : Form
         _expiryPopupPanel.Padding = new Padding(18);
         _expiryPopupPanel.BorderStyle = BorderStyle.FixedSingle;
 
-        _expiryPopupLabel.Dock = DockStyle.Fill;
+        _expiryPopupLabel.AutoSize = false;
+        _expiryPopupLabel.Dock = DockStyle.None;
         _expiryPopupLabel.TextAlign = ContentAlignment.MiddleCenter;
         _expiryPopupLabel.Font = new Font(Font.FontFamily, 14, FontStyle.Bold);
         _expiryPopupLabel.ForeColor = Color.White;
@@ -4076,7 +4077,7 @@ public sealed class MainForm : Form
         _expiryPopupCloseButton.Text = "OK";
         _expiryPopupCloseButton.Width = 100;
         _expiryPopupCloseButton.Height = 34;
-        _expiryPopupCloseButton.Anchor = AnchorStyles.Bottom;
+        _expiryPopupCloseButton.Anchor = AnchorStyles.None;
         _expiryPopupCloseButton.BackColor = Color.DarkRed;
         _expiryPopupCloseButton.ForeColor = Color.White;
         _expiryPopupCloseButton.FlatStyle = FlatStyle.Flat;
@@ -4128,9 +4129,19 @@ public sealed class MainForm : Form
 
     private void PositionExpiryPopupChildren()
     {
+        var buttonBottomMargin = 12;
+        var contentPadding = 18;
+        var buttonY = Math.Max(contentPadding, _expiryPopupPanel.ClientSize.Height - _expiryPopupCloseButton.Height - buttonBottomMargin);
+
+        _expiryPopupLabel.Bounds = new Rectangle(
+            contentPadding,
+            contentPadding,
+            Math.Max(0, _expiryPopupPanel.ClientSize.Width - (contentPadding * 2)),
+            Math.Max(0, buttonY - contentPadding - 8));
+
         _expiryPopupCloseButton.Location = new Point(
             Math.Max(0, (_expiryPopupPanel.ClientSize.Width - _expiryPopupCloseButton.Width) / 2),
-            Math.Max(0, _expiryPopupPanel.ClientSize.Height - _expiryPopupCloseButton.Height - 12));
+            buttonY);
         _expiryPopupCloseButton.BringToFront();
     }
 
