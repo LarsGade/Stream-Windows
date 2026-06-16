@@ -10192,29 +10192,46 @@ public sealed class MainForm : Form
             _lastPlayableItem = _currentPlayingItem;
         }
 
-        SuppressLiveAutoRestart();
-        _stopRequestedByUser = true;
-        _mediaPlayer.Pause();
-        _mediaPlayer.Stop();
-        _mediaPlayer.SetRenderer(null);
-        _activeRendererName = null;
-        _playbackTimer.Stop();
-        _currentPlayingItem = null;
-        _livePlaybackBehindLiveEdge = false;
-        _mutedForInstantPause = false;
-        _isSeekableContent = false;
-        _progressSlider.Visible = false;
-        _progressLabel.Visible = false;
-        _progressRow.Visible = false;
-        _progressSlider.Value = 0;
-        _progressLabel.Text = "00:00 / 00:00";
-        UpdateRecordingUi();
-        UpdatePlaybackControlVisibility();
-        UpdateVlcButtonState();
-        UpdatePlayPauseButtonText();
-        ShowStartupScreenImage();
-        RestorePlaybackStatus();
-        SaveState();
+        _suppressPlaybackControlLayout = true;
+        SuspendPlaybackControlRedraw();
+        _playerControls.SuspendLayout();
+        _playbackButtonsContainer.SuspendLayout();
+        _playbackButtonsFlow.SuspendLayout();
+        try
+        {
+            SuppressLiveAutoRestart();
+            _stopRequestedByUser = true;
+            _mediaPlayer.Pause();
+            _mediaPlayer.Stop();
+            _mediaPlayer.SetRenderer(null);
+            _activeRendererName = null;
+            _playbackTimer.Stop();
+            _currentPlayingItem = null;
+            _livePlaybackBehindLiveEdge = false;
+            _mutedForInstantPause = false;
+            _isSeekableContent = false;
+            _progressSlider.Visible = false;
+            _progressLabel.Visible = false;
+            _progressRow.Visible = false;
+            _progressSlider.Value = 0;
+            _progressLabel.Text = "00:00 / 00:00";
+            UpdateRecordingUi();
+            UpdatePlaybackControlVisibility();
+            UpdateVlcButtonState();
+            UpdatePlayPauseButtonText();
+            ShowStartupScreenImage();
+            RestorePlaybackStatus();
+            SaveState();
+        }
+        finally
+        {
+            _playbackButtonsFlow.ResumeLayout(performLayout: false);
+            _playbackButtonsContainer.ResumeLayout(performLayout: false);
+            _playerControls.ResumeLayout(performLayout: false);
+            _suppressPlaybackControlLayout = false;
+            EnsurePlaybackControlsVisible();
+            ResumePlaybackControlRedraw();
+        }
     }
 
     private void PausePlaybackImmediately()
