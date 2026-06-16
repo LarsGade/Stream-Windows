@@ -1,5 +1,7 @@
 using LibVLCSharp.Shared;
 using LibVLCSharp.WinForms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -202,7 +204,7 @@ public sealed class MainForm : Form
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly Panel _sportsBrowserPanel = new();
-    private readonly WebBrowser _sportsBrowser = new();
+    private readonly WebView2 _sportsBrowser = new();
     private readonly Button _sportsBrowserCloseButton = new();
     private readonly RichTextBox _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
@@ -1201,7 +1203,7 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
         _sportsEventsButton.Click += (_, _) => ShowSportsEventsSearchDialog();
-        _findSportsStreamButton.Click += (_, _) => ShowSportsStreamBrowser();
+        _findSportsStreamButton.Click += async (_, _) => await ShowSportsStreamBrowserAsync();
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
@@ -2359,13 +2361,21 @@ public sealed class MainForm : Form
         _sportsBrowserPanel.Dock = DockStyle.Fill;
         _sportsBrowserPanel.Visible = false;
         _sportsBrowserPanel.BackColor = Color.Black;
-        _sportsBrowser.ScriptErrorsSuppressed = true;
         _sportsBrowser.Dock = DockStyle.Fill;
-        _sportsBrowser.AllowWebBrowserDrop = false;
-        _sportsBrowser.IsWebBrowserContextMenuEnabled = false;
-        _sportsBrowser.WebBrowserShortcutsEnabled = false;
-        _sportsBrowser.Navigating += HandleSportsBrowserNavigating;
-        _sportsBrowser.NewWindow += (_, e) => e.Cancel = true;
+        _sportsBrowser.AllowExternalDrop = false;
+        _sportsBrowser.NavigationStarting += HandleSportsBrowserNavigationStarting;
+        _sportsBrowser.CoreWebView2InitializationCompleted += (_, e) =>
+        {
+            if (!e.IsSuccess || _sportsBrowser.CoreWebView2 is null)
+            {
+                return;
+            }
+
+            _sportsBrowser.CoreWebView2.NewWindowRequested += HandleSportsBrowserNewWindowRequested;
+            _sportsBrowser.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            _sportsBrowser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+            _sportsBrowser.CoreWebView2.Settings.AreDevToolsEnabled = false;
+        };
         _sportsBrowserCloseButton.Text = "Luk";
         _sportsBrowserCloseButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _sportsBrowserCloseButton.Width = 72;
@@ -11171,7 +11181,7 @@ public sealed class MainForm : Form
         return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
     }
 
-    private void ShowSportsStreamBrowser()
+    private async Task ShowSportsStreamBrowserAsync()
     {
         _sportsBrowserPanel.Visible = true;
         _sportsBrowserPanel.BringToFront();
@@ -11182,9 +11192,22 @@ public sealed class MainForm : Form
         EnsurePlaybackControlsVisible();
 
         var target = new Uri("https://www.tvsporten.dk/");
-        if (_sportsBrowser.Url is null || !IsAllowedSportsStreamUri(_sportsBrowser.Url))
+        try
         {
-            _sportsBrowser.Navigate(target);
+            await _sportsBrowser.EnsureCoreWebView2Async();
+            if (_sportsBrowser.CoreWebView2 is not null)
+            {
+                var current = string.IsNullOrWhiteSpace(_sportsBrowser.Source?.AbsoluteUri) ? null : _sportsBrowser.Source;
+                if (current is null || !IsAllowedSportsStreamUri(current))
+                {
+                    _sportsBrowser.CoreWebView2.Navigate(target.AbsoluteUri);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _sportsBrowserPanel.Visible = false;
+            MessageBox.Show($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -11195,7 +11218,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        _sportsBrowser.Stop();
+        _sportsBrowser.CoreWebView2?.Stop();
         _sportsBrowserPanel.Visible = false;
         if (!_screenImageBox.Visible)
         {
@@ -11203,11 +11226,20 @@ public sealed class MainForm : Form
         }
     }
 
-    private void HandleSportsBrowserNavigating(object? sender, WebBrowserNavigatingEventArgs e)
+    private void HandleSportsBrowserNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (e.Url is null || !IsAllowedSportsStreamUri(e.Url))
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !IsAllowedSportsStreamUri(uri))
         {
             e.Cancel = true;
+        }
+    }
+
+    private void HandleSportsBrowserNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && IsAllowedSportsStreamUri(uri))
+        {
+            _sportsBrowser.CoreWebView2?.Navigate(uri.AbsoluteUri);
         }
     }
 
