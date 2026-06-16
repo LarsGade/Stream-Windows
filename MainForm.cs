@@ -61,6 +61,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _refreshPlaylistOnStartupButton = new("Opdatér ved opstart");
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
     private readonly ToolStripMenuItem _sportsEventsButton = new("Søg i TV-Guide");
+    private readonly ToolStripMenuItem _findSportsStreamButton = new("Find sport-stream");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _editEpgSourceButton = new("Redigér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
@@ -198,6 +199,9 @@ public sealed class MainForm : Form
     private readonly Panel _videoSurfacePanel = new();
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
+    private readonly Panel _sportsBrowserPanel = new();
+    private readonly WebBrowser _sportsBrowser = new();
+    private readonly Button _sportsBrowserCloseButton = new();
     private readonly RichTextBox _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
@@ -1176,6 +1180,7 @@ public sealed class MainForm : Form
         _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
         _sportsEventsButton.Click += (_, _) => ShowSportsEventsSearchDialog();
+        _findSportsStreamButton.Click += (_, _) => ShowSportsStreamBrowser();
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
@@ -1332,6 +1337,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
         _settingsMenu.DropDownItems.Add(_sportsEventsButton);
+        _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
@@ -2327,8 +2333,30 @@ public sealed class MainForm : Form
         _screenImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _screenImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
+        _sportsBrowserPanel.Dock = DockStyle.Fill;
+        _sportsBrowserPanel.Visible = false;
+        _sportsBrowserPanel.BackColor = Color.Black;
+        _sportsBrowser.ScriptErrorsSuppressed = true;
+        _sportsBrowser.Dock = DockStyle.Fill;
+        _sportsBrowser.AllowWebBrowserDrop = false;
+        _sportsBrowser.IsWebBrowserContextMenuEnabled = false;
+        _sportsBrowser.WebBrowserShortcutsEnabled = false;
+        _sportsBrowser.Navigating += HandleSportsBrowserNavigating;
+        _sportsBrowser.NewWindow += (_, e) => e.Cancel = true;
+        _sportsBrowserCloseButton.Text = "Luk";
+        _sportsBrowserCloseButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _sportsBrowserCloseButton.Width = 72;
+        _sportsBrowserCloseButton.Height = 30;
+        _sportsBrowserCloseButton.Location = new Point(Math.Max(0, _sportsBrowserPanel.Width - 80), 8);
+        _sportsBrowserCloseButton.Click += (_, _) => CloseSportsStreamBrowser();
+        _sportsBrowserPanel.Resize += (_, _) => _sportsBrowserCloseButton.Location = new Point(Math.Max(0, _sportsBrowserPanel.Width - _sportsBrowserCloseButton.Width - 8), 8);
+        _sportsBrowserPanel.Controls.Add(_sportsBrowser);
+        _sportsBrowserPanel.Controls.Add(_sportsBrowserCloseButton);
+        _sportsBrowserCloseButton.BringToFront();
+
         _videoSurfacePanel.Controls.Add(_videoView);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
+        _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
         _videoHost.Controls.Add(_videoSurfacePanel);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
@@ -5204,6 +5232,7 @@ public sealed class MainForm : Form
         _progressSlider.Value = 0;
         _progressLabel.Text = "00:00 / 00:00";
         ApplyVolumeState();
+        CloseSportsStreamBrowser();
         HideStartupScreenImage();
         var started = _mediaPlayer.Play(media);
         if (!started)
@@ -9894,7 +9923,7 @@ public sealed class MainForm : Form
 
     private bool IsCursorOverVideoSurface()
     {
-        if (IsPlaybackInputSuppressedByModalWindow())
+        if (IsPlaybackInputSuppressedByModalWindow() || _sportsBrowserPanel.Visible)
         {
             return false;
         }
@@ -10178,6 +10207,7 @@ public sealed class MainForm : Form
             return;
         }
 
+        CloseSportsStreamBrowser();
         HideStartupScreenImage();
         _mediaPlayer.SetPause(false);
         RestoreMuteAfterInstantPause();
@@ -11003,7 +11033,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (!_screenImageBox.Visible)
+        if (!_screenImageBox.Visible && !_sportsBrowserPanel.Visible)
         {
             _videoSurfacePanel.SendToBack();
         }
@@ -11025,6 +11055,53 @@ public sealed class MainForm : Form
     private bool IsCurrentLiveChannel()
     {
         return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private void ShowSportsStreamBrowser()
+    {
+        _sportsBrowserPanel.Visible = true;
+        _sportsBrowserPanel.BringToFront();
+        _sportsBrowserCloseButton.BringToFront();
+        _videoSurfacePanel.BringToFront();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        EnsurePlaybackControlsVisible();
+
+        var target = new Uri("https://www.tvsporten.dk/");
+        if (_sportsBrowser.Url is null || !IsAllowedSportsStreamUri(_sportsBrowser.Url))
+        {
+            _sportsBrowser.Navigate(target);
+        }
+    }
+
+    private void CloseSportsStreamBrowser()
+    {
+        if (!_sportsBrowserPanel.Visible)
+        {
+            return;
+        }
+
+        _sportsBrowser.Stop();
+        _sportsBrowserPanel.Visible = false;
+        if (!_screenImageBox.Visible)
+        {
+            _videoView.BringToFront();
+        }
+    }
+
+    private void HandleSportsBrowserNavigating(object? sender, WebBrowserNavigatingEventArgs e)
+    {
+        if (e.Url is null || !IsAllowedSportsStreamUri(e.Url))
+        {
+            e.Cancel = true;
+        }
+    }
+
+    private static bool IsAllowedSportsStreamUri(Uri uri)
+    {
+        return uri.Scheme is "https" or "http"
+            && (string.Equals(uri.Host, "tvsporten.dk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Host, "www.tvsporten.dk", StringComparison.OrdinalIgnoreCase));
     }
 
     private void ShowStartupScreenImage()
@@ -11499,6 +11576,7 @@ public sealed class MainForm : Form
         ["Opdatér ved opstart"] = "Update on startup",
         ["Afspil ved opstart"] = "Play on startup",
         ["Søg i TV-Guide"] = "Search TV Guide",
+        ["Find sport-stream"] = "Find sports stream",
         ["Tilføj TV-Guide"] = "Add TV Guide",
         ["Redigér TV-Guide"] = "Edit TV Guide",
         ["Opdatér TV-Guide"] = "Update TV Guide",
@@ -11729,6 +11807,7 @@ public sealed class MainForm : Form
         _refreshEpgNowButton.Text = L("Opdatér nu", "Update now");
         _refreshEpgOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
         _sportsEventsButton.Text = L("Søg i TV-Guide", "Search TV Guide");
+        _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
@@ -11790,6 +11869,7 @@ public sealed class MainForm : Form
             : L("Fuld skærm", "Fullscreen");
         _castButton.Text = L("Cast", "Cast");
         _stopPlaybackButton.Text = L("Stop", "Stop");
+        _sportsBrowserCloseButton.Text = L("Luk", "Close");
         UpdatePlayPauseButtonText();
         UpdateMuteButtonIcon();
         UpdateVlcButtonState();
@@ -14536,6 +14616,7 @@ public sealed class MainForm : Form
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
             DisposeAppIcon();
+            _sportsBrowser.Dispose();
             _screenImageBox.Image?.Dispose();
             _screenImageBox.Image = null;
             _mediaPlayer.Dispose();
