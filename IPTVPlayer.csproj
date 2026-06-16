@@ -21,6 +21,7 @@
     <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
     <Content Include="ikon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon.ico')" />
     <Content Include="opstart.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart.png')" />
+    <Content Include="Screen.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Screen.png')" />
   </ItemGroup>
 
   <ItemGroup>

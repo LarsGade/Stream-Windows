@@ -103,6 +103,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
+    private readonly ToolStripMenuItem _playOnStartupButton = new("Afspil ved opstart");
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis opstartsbillede");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
@@ -196,6 +197,7 @@ public sealed class MainForm : Form
     private readonly Panel _videoHost = new();
     private readonly Panel _videoSurfacePanel = new();
     private readonly VideoView _videoView = new();
+    private readonly PictureBox _screenImageBox = new();
     private readonly RichTextBox _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
@@ -225,6 +227,7 @@ public sealed class MainForm : Form
     private readonly Button _tvGuideButton = new();
     private readonly Button _seeLiveButton = new();
     private readonly Button _playPauseButton = new();
+    private readonly Button _stopPlaybackButton = new();
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
     private readonly Button _vlcButton = new();
@@ -359,6 +362,7 @@ public sealed class MainForm : Form
     private bool _suppressPlaybackControlLayout;
     private int _playbackControlRedrawSuspendCount;
     private PlaylistItem? _lastPlayedItemFromState;
+    private PlaylistItem? _lastPlayableItem;
     private string? _appIconIcoBase64;
     private Icon? _appIcon;
     private string? _appLogoPngBase64;
@@ -374,6 +378,8 @@ public sealed class MainForm : Form
     private bool _showExpiryNotifications = true;
     private string? _startupSplashImagePath;
     private bool _startupFlowCompleted;
+    private bool _playOnStartup = true;
+    private bool _stopRequestedByUser;
     private PlaylistItem? _selectedFavoriteTimelineItem;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
@@ -922,8 +928,21 @@ public sealed class MainForm : Form
 
         if (_lastPlayedItemFromState is not null)
         {
-            await PlayItemAsync(_lastPlayedItemFromState);
+            _lastPlayableItem = _lastPlayedItemFromState;
+            if (_playOnStartup)
+            {
+                await PlayItemAsync(_lastPlayedItemFromState);
+            }
+            else
+            {
+                ShowStartupScreenImage();
+                UpdatePlayPauseButtonText();
+            }
             _lastPlayedItemFromState = null;
+        }
+        else
+        {
+            ShowStartupScreenImage();
         }
     }
 
@@ -1251,6 +1270,22 @@ public sealed class MainForm : Form
         };
         _refreshAllButton.Font = new Font(_refreshAllButton.Font, FontStyle.Bold);
         _refreshAllButton.Click += async (_, _) => await RefreshAllAsync();
+        _playOnStartupButton.CheckOnClick = true;
+        _playOnStartupButton.Checked = _playOnStartup;
+        _playOnStartupButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _playOnStartup = _playOnStartupButton.Checked;
+            if (!_playOnStartup && !_mediaPlayer.IsPlaying)
+            {
+                ShowStartupScreenImage();
+            }
+            SaveState();
+        };
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
@@ -1321,6 +1356,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
+        _settingsMenu.DropDownItems.Add(_playOnStartupButton);
         _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
@@ -1981,9 +2017,7 @@ public sealed class MainForm : Form
         _playbackButtonsContainer.Padding = new Padding(0);
         _playbackButtonsContainer.Controls.Add(_playbackButtonsFlow);
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
-        _playbackButtonsContainer.Controls.Add(_vlcButton);
         _tvGuideButton.BringToFront();
-        _vlcButton.BringToFront();
 
         _playbackButtonsFlow.SizeChanged += (_, _) => RecenterPlaybackButtons();
         _playbackButtonsContainer.Resize += (_, _) => RecenterPlaybackButtons();
@@ -2025,6 +2059,11 @@ public sealed class MainForm : Form
         _playPauseButton.Text = PlayIconText;
         ConfigurePlaybackIconButton();
         _playPauseButton.Click += (_, _) => TogglePlayPause();
+
+        _stopPlaybackButton.Text = "Stop";
+        ConfigurePlaybackControlButton(_stopPlaybackButton);
+        _stopPlaybackButton.Enabled = false;
+        _stopPlaybackButton.Click += (_, _) => StopPlaybackFromButton();
 
         _fullscreenButton.Text = "Fuld skærm";
         ConfigureFullscreenButton();
@@ -2145,8 +2184,7 @@ public sealed class MainForm : Form
 
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
-        _playbackButtonsFlow.Controls.Add(_fullscreenButton);
-        _playbackButtonsFlow.Controls.Add(_castButton);
+        _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
         var volumePanel = new TableLayoutPanel
         {
@@ -2167,6 +2205,9 @@ public sealed class MainForm : Form
         volumePanel.Controls.Add(_volumeSlider, 0, 0);
         volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
         _playbackButtonsFlow.Controls.Add(volumePanel);
+        _playbackButtonsFlow.Controls.Add(_fullscreenButton);
+        _playbackButtonsFlow.Controls.Add(_castButton);
+        _playbackButtonsFlow.Controls.Add(_vlcButton);
         _playbackButtonsFlow.Controls.Add(_subtitleButton);
         _playbackButtonsFlow.Controls.Add(_audioButton);
         _playbackButtonsFlow.Controls.Add(_recordButton);
@@ -2265,7 +2306,15 @@ public sealed class MainForm : Form
         _playbackPointerPollTimer.Tick += (_, _) => DetectPlaybackMouseClicks();
         _playbackPointerPollTimer.Start();
 
+        _screenImageBox.Dock = DockStyle.Fill;
+        _screenImageBox.BackColor = Color.Black;
+        _screenImageBox.SizeMode = PictureBoxSizeMode.Zoom;
+        _screenImageBox.Visible = false;
+        _screenImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _screenImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+
         _videoSurfacePanel.Controls.Add(_videoView);
+        _videoSurfacePanel.Controls.Add(_screenImageBox);
         _videoHost.Controls.Add(_videoSurfacePanel);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
@@ -3766,7 +3815,6 @@ public sealed class MainForm : Form
 
         try
         {
-            ToggleLoading(true);
             SetStatusLabelPlainText("Alt opdateres...");
             if (profiles.Count > 0)
             {
@@ -3784,10 +3832,6 @@ public sealed class MainForm : Form
         {
             MessageBox.Show($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
             ShowTemporaryStatus("Opdatering fejlede.", 5000);
-        }
-        finally
-        {
-            ToggleLoading(false);
         }
     }
 
@@ -3814,7 +3858,6 @@ public sealed class MainForm : Form
         {
             if (!silent)
             {
-                ToggleLoading(true);
                 SetPlaylistRefreshProgressStatus(0);
             }
 
@@ -3852,10 +3895,6 @@ public sealed class MainForm : Form
         finally
         {
             _playlistRefreshInProgress = false;
-            if (!silent)
-            {
-                ToggleLoading(false);
-            }
         }
     }
 
@@ -5151,6 +5190,7 @@ public sealed class MainForm : Form
         _progressSlider.Value = 0;
         _progressLabel.Text = "00:00 / 00:00";
         ApplyVolumeState();
+        HideStartupScreenImage();
         var started = _mediaPlayer.Play(media);
         if (!started)
         {
@@ -5164,6 +5204,8 @@ public sealed class MainForm : Form
         }
         BeginInvoke(() => ApplyVolumeState());
         _currentPlayingItem = playable;
+        _lastPlayableItem = playable;
+        _stopRequestedByUser = false;
         UpdateVlcButtonState();
         UpdateTvGuideButtonVisibility();
         UpdateRecordingUi();
@@ -10022,6 +10064,11 @@ public sealed class MainForm : Form
     private void HandleUnexpectedPlaybackStopOrEnd()
     {
         _playbackTimer.Stop();
+        if (_stopRequestedByUser)
+        {
+            _stopRequestedByUser = false;
+            return;
+        }
         UpdateRecordingUi();
         UpdatePlaybackControlVisibility();
         UpdatePlayPauseButtonText();
@@ -10061,7 +10108,7 @@ public sealed class MainForm : Form
         _suppressLiveAutoRestartUntilUtc = DateTime.UtcNow.AddSeconds(4);
     }
 
-    private void TogglePlayPause()
+    private async void TogglePlayPause()
     {
         if (_mediaPlayer.IsPlaying)
         {
@@ -10071,10 +10118,54 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (_currentPlayingItem is null)
+        {
+            if (_lastPlayableItem is null || string.IsNullOrWhiteSpace(_lastPlayableItem.Url))
+            {
+                return;
+            }
+
+            await PlayItemAsync(_lastPlayableItem);
+            return;
+        }
+
+        HideStartupScreenImage();
         _mediaPlayer.SetPause(false);
         RestoreMuteAfterInstantPause();
         UpdatePlayPauseButtonText();
         EnsurePlaybackControlsVisible();
+    }
+
+    private void StopPlaybackFromButton()
+    {
+        if (_currentPlayingItem is not null)
+        {
+            _lastPlayableItem = _currentPlayingItem;
+        }
+
+        SuppressLiveAutoRestart();
+        _stopRequestedByUser = true;
+        _mediaPlayer.Pause();
+        _mediaPlayer.Stop();
+        _mediaPlayer.SetRenderer(null);
+        _activeRendererName = null;
+        _playbackTimer.Stop();
+        _currentPlayingItem = null;
+        _livePlaybackBehindLiveEdge = false;
+        _mutedForInstantPause = false;
+        _isSeekableContent = false;
+        _progressSlider.Visible = false;
+        _progressLabel.Visible = false;
+        _progressRow.Visible = false;
+        _progressSlider.Value = 0;
+        _progressLabel.Text = "00:00 / 00:00";
+        UpdateRecordingUi();
+        UpdatePlaybackControlVisibility();
+        UpdateVlcButtonState();
+        UpdatePlayPauseButtonText();
+        ShowStartupScreenImage();
+        RestorePlaybackStatus();
+        SaveState();
     }
 
     private void PausePlaybackImmediately()
@@ -10549,6 +10640,7 @@ public sealed class MainForm : Form
         var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
         _playPauseButton.Text = isPlaying ? L("Pause", "Pause") : L("Afspil", "Play");
         _playPauseButton.AccessibleName = _playPauseButton.Text;
+        _stopPlaybackButton.Enabled = _currentPlayingItem is not null || _mediaPlayer.IsPlaying;
         UpdateSeeLiveButtonVisibility();
     }
 
@@ -10611,8 +10703,7 @@ public sealed class MainForm : Form
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
         var centerSingleLineWidth = GetVisiblePlaybackFlowControlsWidth();
-        var outsideWidth = (_tvGuideButton.Visible && !ReferenceEquals(_tvGuideButton.Parent, _playbackButtonsFlow) ? _tvGuideButton.Width + 24 : 0)
-            + (_vlcButton.Visible && !ReferenceEquals(_vlcButton.Parent, _playbackButtonsFlow) ? GetReservedVlcButtonWidth() + 16 : 0);
+        var outsideWidth = _tvGuideButton.Visible && !ReferenceEquals(_tvGuideButton.Parent, _playbackButtonsFlow) ? _tvGuideButton.Width + 24 : 0;
         var useWrappedLayout = centerSingleLineWidth + outsideWidth + 8 > containerWidth;
 
         _playbackButtonsContainer.SuspendLayout();
@@ -10621,7 +10712,7 @@ public sealed class MainForm : Form
             ConfigurePlaybackWrapMode(useWrappedLayout);
 
             var leftReserved = useWrappedLayout ? 0 : (_tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0);
-            var rightReserved = useWrappedLayout ? 0 : (_vlcButton.Visible ? GetReservedVlcButtonWidth() + 16 : 0);
+            var rightReserved = 0;
             var availableCenterWidth = Math.Max(80, containerWidth - leftReserved - rightReserved - 8);
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
@@ -10650,15 +10741,9 @@ public sealed class MainForm : Form
             if (!useWrappedLayout)
             {
                 var tvGuideLocation = new Point(8, Math.Max(0, (containerHeight - _tvGuideButton.Height) / 2));
-                var vlcLocation = new Point(Math.Max(8, containerWidth - _vlcButton.Width - 8), Math.Max(0, (containerHeight - _vlcButton.Height) / 2));
                 if (_tvGuideButton.Location != tvGuideLocation)
                 {
                     _tvGuideButton.Location = tvGuideLocation;
-                }
-
-                if (_vlcButton.Location != vlcLocation)
-                {
-                    _vlcButton.Location = vlcLocation;
                 }
             }
         }
@@ -10698,12 +10783,6 @@ public sealed class MainForm : Form
                 _playbackButtonsFlow.Controls.SetChildIndex(_tvGuideButton, 0);
             }
 
-            if (!ReferenceEquals(_vlcButton.Parent, _playbackButtonsFlow))
-            {
-                _vlcButton.Parent?.Controls.Remove(_vlcButton);
-                _playbackButtonsFlow.Controls.Add(_vlcButton);
-            }
-
             return;
         }
 
@@ -10713,13 +10792,6 @@ public sealed class MainForm : Form
             _playbackButtonsContainer.Controls.Add(_tvGuideButton);
             _tvGuideButton.BringToFront();
         }
-
-        if (!ReferenceEquals(_vlcButton.Parent, _playbackButtonsContainer))
-        {
-            _vlcButton.Parent?.Controls.Remove(_vlcButton);
-            _playbackButtonsContainer.Controls.Add(_vlcButton);
-            _vlcButton.BringToFront();
-        }
     }
 
     private void RestorePlaybackControlVisibility()
@@ -10728,6 +10800,7 @@ public sealed class MainForm : Form
         _playbackButtonsContainer.Visible = true;
         _playbackButtonsFlow.Visible = true;
         _playPauseButton.Visible = true;
+        _stopPlaybackButton.Visible = true;
         _fullscreenButton.Visible = true;
         _castButton.Visible = true;
         _muteButton.Visible = true;
@@ -10772,7 +10845,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        _videoSurfacePanel.SendToBack();
+        if (!_screenImageBox.Visible)
+        {
+            _videoSurfacePanel.SendToBack();
+        }
         UpdateNormalVideoSurfaceBounds();
     }
 
@@ -10791,6 +10867,37 @@ public sealed class MainForm : Form
     private bool IsCurrentLiveChannel()
     {
         return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+    }
+
+    private void ShowStartupScreenImage()
+    {
+        if (_screenImageBox.Image is null)
+        {
+            var screenPath = Path.Combine(AppContext.BaseDirectory, "Screen.png");
+            if (!File.Exists(screenPath))
+            {
+                screenPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Screen.png");
+            }
+
+            if (File.Exists(screenPath))
+            {
+                using var image = Image.FromFile(screenPath);
+                _screenImageBox.Image = new Bitmap(image);
+            }
+        }
+
+        _screenImageBox.Visible = true;
+        _screenImageBox.BringToFront();
+        _videoSurfacePanel.BringToFront();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        EnsurePlaybackControlsVisible();
+    }
+
+    private void HideStartupScreenImage()
+    {
+        _screenImageBox.Visible = false;
+        _videoView.BringToFront();
     }
 
     private void ConfigureVideoFitMode()
@@ -11232,6 +11339,7 @@ public sealed class MainForm : Form
         ["Opdatér playliste"] = "Update playlist",
         ["Opdatér playliste nu"] = "Update playlist now",
         ["Opdatér ved opstart"] = "Update on startup",
+        ["Afspil ved opstart"] = "Play on startup",
         ["Søg i TV-Guide"] = "Search TV Guide",
         ["Tilføj TV-Guide"] = "Add TV Guide",
         ["Redigér TV-Guide"] = "Edit TV Guide",
@@ -11303,6 +11411,7 @@ public sealed class MainForm : Form
         ["Afspil"] = "Play",
         ["Pause"] = "Pause",
         ["Afspil i VLC"] = "Play in VLC",
+        ["Stop"] = "Stop",
         ["Afspil i StreetStream"] = "Play in StreetStream",
         ["Annuller"] = "Cancel",
         ["Gem"] = "Save",
@@ -11490,6 +11599,7 @@ public sealed class MainForm : Form
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
         _refreshAllButton.Text = L("Opdatér alt", "Update all");
         _startupTabMenu.Text = L("Startfane", "Startup tab");
+        _playOnStartupButton.Text = L("Afspil ved opstart", "Play on startup");
         _startupChannels.Text = L("Kanaler", "Channels");
         _startupMovies.Text = L("Film", "Movies");
         _startupSeries.Text = L("Serier", "Series");
@@ -11521,6 +11631,7 @@ public sealed class MainForm : Form
             ? L("Luk fuld skærm", "Exit fullscreen")
             : L("Fuld skærm", "Fullscreen");
         _castButton.Text = L("Cast", "Cast");
+        _stopPlaybackButton.Text = L("Stop", "Stop");
         UpdatePlayPauseButtonText();
         UpdateMuteButtonIcon();
         UpdateVlcButtonState();
@@ -13450,6 +13561,8 @@ public sealed class MainForm : Form
                 ? _recordingsFolderPath
                 : state.RecordingsFolderPath;
             _showStartupSplash = state.ShowStartupSplash;
+            _playOnStartup = state.PlayOnStartup ?? true;
+            _playOnStartupButton.Checked = _playOnStartup;
             _startupSplashImagePath = state.StartupSplashImagePath;
             _appIconIcoBase64 = state.AppIconIcoBase64;
             ApplyAppIcon();
@@ -13786,6 +13899,8 @@ public sealed class MainForm : Form
         _startupSplashImagePath = null;
         _showStartupSplash = true;
         _hideChannelLogos = false;
+        _playOnStartup = true;
+        _playOnStartupButton.Checked = true;
         _startupSplashEnabledButton.Checked = true;
         _hideChannelLogosButton.Checked = false;
         DisposeAppIcon();
@@ -13894,6 +14009,7 @@ public sealed class MainForm : Form
                 ShowExpiryNotifications = _showExpiryNotifications,
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
+                PlayOnStartup = _playOnStartup,
                 StartupSplashImagePath = _startupSplashImagePath,
                 AppIconIcoBase64 = _appIconIcoBase64,
                 AppLogoPngBase64 = _appLogoPngBase64,
@@ -13906,7 +14022,7 @@ public sealed class MainForm : Form
                 CachedChannels = _allChannels.ToList(),
                 CachedMovies = _allMovies.ToList(),
                 CachedSeries = _allSeries.ToList(),
-                LastPlayedItem = _currentPlayingItem,
+                LastPlayedItem = _currentPlayingItem ?? _lastPlayableItem,
                 CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
                 CachedEpgChannelAliases = _epgChannelAliases.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
@@ -14263,6 +14379,8 @@ public sealed class MainForm : Form
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
             DisposeAppIcon();
+            _screenImageBox.Image?.Dispose();
+            _screenImageBox.Image = null;
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -14690,6 +14808,7 @@ public sealed class MainForm : Form
         public bool ShowExpiryNotifications { get; set; } = true;
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
+        public bool? PlayOnStartup { get; set; }
         public string? StartupSplashImagePath { get; set; }
         public string? AppIconIcoBase64 { get; set; }
         public string? AppLogoPngBase64 { get; set; }
