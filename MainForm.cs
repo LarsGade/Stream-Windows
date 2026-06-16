@@ -251,6 +251,10 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _playbackPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly System.Windows.Forms.Timer _expiryWarningImageTimer = new();
+    private readonly System.Windows.Forms.Timer _expiryPopupTimer = new();
+    private readonly Panel _expiryPopupPanel = new();
+    private readonly Label _expiryPopupLabel = new();
+    private readonly Button _expiryPopupCloseButton = new();
     private readonly ToolTip _playlistItemToolTip = new();
 
     private readonly LibVLC _libVlc;
@@ -636,6 +640,7 @@ public sealed class MainForm : Form
         root.Controls.Add(BuildFooter(), 0, 2);
 
         Controls.Add(root);
+        InitializeInAppExpiryPopup();
     }
 
     private Control BuildFooter()
@@ -800,7 +805,7 @@ public sealed class MainForm : Form
             var imageWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(80, availableWidth / 3));
             var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(24, _appLogoHost.ClientSize.Height));
             _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
-            _expiryWarningImageBox.Location = new Point(4, Math.Max(0, (_appLogoHost.ClientSize.Height - imageHeight) / 2));
+            _expiryWarningImageBox.Location = new Point(4, 0);
             expiryImageRight = _expiryWarningImageBox.Right + 8;
         }
 
@@ -4049,59 +4054,81 @@ public sealed class MainForm : Form
         ShowSubscriptionExpiryPopup(daysLeft);
     }
 
+    private void InitializeInAppExpiryPopup()
+    {
+        _expiryPopupPanel.Visible = false;
+        _expiryPopupPanel.BackColor = Color.FromArgb(180, 0, 0);
+        _expiryPopupPanel.ForeColor = Color.White;
+        _expiryPopupPanel.Width = 520;
+        _expiryPopupPanel.Height = 160;
+        _expiryPopupPanel.Padding = new Padding(18);
+        _expiryPopupPanel.BorderStyle = BorderStyle.FixedSingle;
+
+        _expiryPopupLabel.Dock = DockStyle.Fill;
+        _expiryPopupLabel.TextAlign = ContentAlignment.MiddleCenter;
+        _expiryPopupLabel.Font = new Font(Font.FontFamily, 14, FontStyle.Bold);
+        _expiryPopupLabel.ForeColor = Color.White;
+        _expiryPopupLabel.BackColor = Color.Transparent;
+
+        _expiryPopupCloseButton.Text = "Luk";
+        _expiryPopupCloseButton.Width = 72;
+        _expiryPopupCloseButton.Height = 30;
+        _expiryPopupCloseButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _expiryPopupCloseButton.BackColor = Color.DarkRed;
+        _expiryPopupCloseButton.ForeColor = Color.White;
+        _expiryPopupCloseButton.FlatStyle = FlatStyle.Flat;
+        _expiryPopupCloseButton.FlatAppearance.BorderColor = Color.White;
+        _expiryPopupCloseButton.Click += (_, _) => HideSubscriptionExpiryPopup();
+
+        _expiryPopupPanel.Controls.Add(_expiryPopupLabel);
+        _expiryPopupPanel.Controls.Add(_expiryPopupCloseButton);
+        _expiryPopupPanel.Resize += (_, _) => PositionExpiryPopupChildren();
+        _expiryPopupTimer.Tick += (_, _) => HideSubscriptionExpiryPopup();
+        Controls.Add(_expiryPopupPanel);
+        PositionExpiryPopup();
+    }
+
     private void ShowSubscriptionExpiryPopup(int daysLeft)
     {
-        using var popup = new Form
+        _expiryPopupLabel.Text = daysLeft switch
         {
-            Text = "Abonnement udløber snart",
-            StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MinimizeBox = false,
-            MaximizeBox = false,
-            ShowInTaskbar = false,
-            TopMost = true,
-            BackColor = Color.FromArgb(180, 0, 0),
-            ForeColor = Color.White,
-            Width = 500,
-            Height = 220
+            0 => "Abonnementet udløber i dag",
+            1 => "Abonnementet udløber om 1 dag",
+            _ => $"Abonnementet udløber om {daysLeft} dage"
         };
+        PositionExpiryPopup();
+        _expiryPopupPanel.Visible = true;
+        _expiryPopupPanel.BringToFront();
+        _expiryPopupTimer.Stop();
+        _expiryPopupTimer.Interval = 10000;
+        _expiryPopupTimer.Start();
+    }
 
-        var message = new Label
+    private void HideSubscriptionExpiryPopup()
+    {
+        _expiryPopupTimer.Stop();
+        _expiryPopupPanel.Visible = false;
+    }
+
+    private void PositionExpiryPopup()
+    {
+        if (_expiryPopupPanel.Parent is null)
         {
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font(Font.FontFamily, 14, FontStyle.Bold),
-            Text = daysLeft switch
-            {
-                0 => "Abonnementet udløber i dag",
-                1 => "Abonnementet udløber om 1 dag",
-                _ => $"Abonnementet udløber om {daysLeft} dage"
-            }
-        };
+            return;
+        }
 
-        var okButton = new Button
-        {
-            Text = "OK",
-            Width = 100,
-            Height = 36,
-            Anchor = AnchorStyles.None,
-            DialogResult = DialogResult.OK
-        };
+        _expiryPopupPanel.Location = new Point(
+            Math.Max(0, (ClientSize.Width - _expiryPopupPanel.Width) / 2),
+            Math.Max(0, (ClientSize.Height - _expiryPopupPanel.Height) / 2));
+        PositionExpiryPopupChildren();
+    }
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Padding = new Padding(16) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-        layout.Controls.Add(message, 0, 0);
-
-        var buttonHost = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        buttonHost.Controls.Add(okButton);
-        layout.Controls.Add(buttonHost, 0, 1);
-
-        popup.Controls.Add(layout);
-        popup.AcceptButton = okButton;
-        CenterButtonTextRecursive(popup);
-        ApplyDialogTheme(popup);
-        popup.ShowDialog(this);
+    private void PositionExpiryPopupChildren()
+    {
+        _expiryPopupCloseButton.Location = new Point(
+            Math.Max(0, _expiryPopupPanel.ClientSize.Width - _expiryPopupCloseButton.Width - 8),
+            8);
+        _expiryPopupCloseButton.BringToFront();
     }
 
     private void ShowExpiryWarningImage(int daysLeft, int milliseconds)
@@ -12066,6 +12093,7 @@ public sealed class MainForm : Form
         _castButton.Text = L("Cast", "Cast");
         _stopPlaybackButton.Text = L("Stop", "Stop");
         _sportsBrowserCloseButton.Text = L("Luk", "Close");
+        _expiryPopupCloseButton.Text = L("Luk", "Close");
         UpdatePlayPauseButtonText();
         UpdateMuteButtonIcon();
         UpdateVlcButtonState();
@@ -14704,6 +14732,12 @@ public sealed class MainForm : Form
         Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        PositionExpiryPopup();
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         _stateSaveDebounceTimer.Stop();
@@ -14807,6 +14841,8 @@ public sealed class MainForm : Form
             _statusResetTimer.Dispose();
             _expiryWarningImageTimer.Stop();
             _expiryWarningImageTimer.Dispose();
+            _expiryPopupTimer.Stop();
+            _expiryPopupTimer.Dispose();
             _stateSaveDebounceTimer.Stop();
             _stateSaveDebounceTimer.Dispose();
             _epgProgramToolTip.Dispose();
