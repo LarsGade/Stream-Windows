@@ -4235,8 +4235,13 @@ public sealed class MainForm : Form
             {
                 button.Click += (_, _) =>
                 {
+                    if (button.DialogResult == DialogResult.OK && !CanAcceptEmbeddedDialog(dialog))
+                    {
+                        return;
+                    }
+
                     dialog.DialogResult = button.DialogResult;
-                    dialog.Close();
+                    dialog.Hide();
                 };
             }
 
@@ -4244,6 +4249,27 @@ public sealed class MainForm : Form
             {
                 WireEmbeddedDialogResultButtons(control, dialog);
             }
+        }
+    }
+
+    private static bool CanAcceptEmbeddedDialog(Form dialog)
+    {
+        switch (dialog)
+        {
+            case CredentialsDialog credentials when !credentials.IncludeChannels && !credentials.IncludeMovies && !credentials.IncludeSeries:
+                MessageBox.Show("Vælg mindst én indholdstype: Kanaler, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+
+            case TvGuideSourceDialog tvGuideSource when string.IsNullOrWhiteSpace(tvGuideSource.SourceName):
+                MessageBox.Show("Indtast et navn til TV-Guiden.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+
+            case TvGuideSourceDialog tvGuideSource when string.IsNullOrWhiteSpace(tvGuideSource.SourceUrl):
+                MessageBox.Show("Indsæt ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+
+            default:
+                return true;
         }
     }
 
