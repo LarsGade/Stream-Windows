@@ -9234,15 +9234,21 @@ public sealed class MainForm : Form
 
     private bool HasPartialEpisodeProgress(PlaylistItem item)
     {
-        return item.ItemType == PlaylistItemType.Series
+        return item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie
             && !IsWatchedEpisode(item)
             && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(item), out var position)
             && position > 0;
     }
 
+    private bool CanShowResumeRestartButtons(PlaylistItem item)
+    {
+        return (ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2 && item.ItemType == PlaylistItemType.Series)
+            || (ActiveFavoritesTab == "Film" && item.ItemType == PlaylistItemType.Movie);
+    }
+
     private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
     {
-        if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
+        if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
         {
             return (FavoritePlayButtonWidth * 2) + (FavoritePlayButtonHorizontalMargin * 3);
         }
@@ -9269,7 +9275,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (HasPartialEpisodeProgress(item) && ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
+        if (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item))
         {
             DrawFavoriteActionButton(graphics, GetFavoriteActionButtonBounds(bounds, 1), "Afspil forfra");
             DrawFavoriteActionButton(graphics, GetFavoriteActionButtonBounds(bounds, 0), "Fortsæt");
@@ -9311,7 +9317,7 @@ public sealed class MainForm : Form
         }
 
         var bounds = _favoritesSimpleList.GetItemRectangle(index);
-        if (HasPartialEpisodeProgress(item) && ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
+        if (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item))
         {
             if (GetFavoriteActionButtonBounds(bounds, 0).Contains(location))
             {
@@ -9341,12 +9347,12 @@ public sealed class MainForm : Form
 
     private bool IsWatchedEpisode(PlaylistItem item)
     {
-        return item.ItemType == PlaylistItemType.Series && _watchedEpisodeKeys.Contains(GetEpisodeWatchKey(item));
+        return item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie && _watchedEpisodeKeys.Contains(GetEpisodeWatchKey(item));
     }
 
     private void MarkCurrentEpisodeWatched()
     {
-        if (_currentPlayingItem?.ItemType != PlaylistItemType.Series || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
             return;
         }
@@ -9363,7 +9369,7 @@ public sealed class MainForm : Form
 
     private void TrackCurrentEpisodeProgress(long time, long length)
     {
-        if (_currentPlayingItem?.ItemType != PlaylistItemType.Series || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
+        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
         {
             return;
         }
