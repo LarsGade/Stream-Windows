@@ -21,11 +21,18 @@
     <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
     <Content Include="ikon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon.ico')" />
     <Content Include="opstart.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart.png')" />
+    <Content Include="Screen.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Screen.png')" />
+    <Content Include="0.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('0.png')" />
+    <Content Include="1.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('1.png')" />
+    <Content Include="2.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('2.png')" />
+    <Content Include="3.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('3.png')" />
+    <Content Include="er.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('er.png')" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.8.5" />
     <PackageReference Include="LibVLCSharp.WinForms" Version="3.8.5" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
   </ItemGroup>
 
