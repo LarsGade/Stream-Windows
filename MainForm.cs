@@ -5495,7 +5495,7 @@ public sealed class MainForm : Form
 
         if (_favoritesSimpleList.SelectedItem is PlaylistItem episode)
         {
-            await PlaySelectionAsync(episode);
+            await PlayFavoriteAsync(episode);
         }
     }
 
