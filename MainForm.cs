@@ -5447,8 +5447,9 @@ public sealed class MainForm : Form
         var cacheKey = GetSeriesCacheKey(favoriteSeries);
         if (!_seriesSeasonsCache.TryGetValue(cacheKey, out var seasons))
         {
-            seasons = await XtreamClient.ResolveSeriesSeasonsAsync(profile.ServerUrl, profile.Username, profile.Password, favoriteSeries);
-            _seriesSeasonsCache[cacheKey] = seasons.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+            var resolvedSeasons = await XtreamClient.ResolveSeriesSeasonsAsync(profile.ServerUrl, profile.Username, profile.Password, favoriteSeries);
+            seasons = resolvedSeasons.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+            _seriesSeasonsCache[cacheKey] = seasons;
         }
 
         foreach (var pair in seasons.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
