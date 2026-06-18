@@ -410,6 +410,10 @@ public sealed class MainForm : Form
     private readonly HashSet<string> _watchedEpisodeKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _episodePlaybackPositions = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastEpisodeProgressSaveUtc = DateTime.MinValue;
+    private bool _pendingFavoritePlayback;
+    private bool _currentPlaybackFromFavorites;
+    private PlaylistItem? _pendingResumeItem;
+    private long _pendingResumePositionMs;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesSimplePlayButtonHoverIndex = -1;
@@ -445,6 +449,7 @@ public sealed class MainForm : Form
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 96;
+    private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 32;
     private const int FavoriteChannelImageMargin = 6;
@@ -5522,7 +5527,15 @@ public sealed class MainForm : Form
     private async Task PlayFavoriteAsync(PlaylistItem favorite)
     {
         SelectFavoriteTimelineItem(favorite);
-        await PlaySelectionAsync(favorite);
+        _pendingFavoritePlayback = true;
+        try
+        {
+            await PlaySelectionAsync(favorite);
+        }
+        finally
+        {
+            _pendingFavoritePlayback = false;
+        }
     }
 
     private async Task PlaySelectionAsync(PlaylistItem selected)
@@ -5603,6 +5616,8 @@ public sealed class MainForm : Form
         }
         BeginInvoke(() => ApplyVolumeState());
         _currentPlayingItem = playable;
+        _currentPlaybackFromFavorites = _pendingFavoritePlayback;
+        _pendingFavoritePlayback = false;
         _lastPlayableItem = playable;
         _stopRequestedByUser = false;
         UpdateVlcButtonState();
@@ -8990,6 +9005,7 @@ public sealed class MainForm : Form
         }
 
         var showWatchedIndicator = item is not null && IsWatchedEpisode(item);
+        var emphasizeProgress = item is not null && (showWatchedIndicator || HasPartialEpisodeProgress(item));
         if (showWatchedIndicator)
         {
             const int eyeWidth = 28;
@@ -8999,12 +9015,12 @@ public sealed class MainForm : Form
                 "👁",
                 e.Font ?? _favoritesSimpleList.Font,
                 eyeBounds,
-                foreColor,
+                Color.Gold,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             textBounds = new Rectangle(textBounds.Left, textBounds.Top, Math.Max(0, textBounds.Width - eyeWidth), textBounds.Height);
         }
 
-        var itemFont = GetFavoritesSimpleItemFont(e.Font ?? _favoritesSimpleList.Font, showWatchedIndicator);
+        var itemFont = GetFavoritesSimpleItemFont(e.Font ?? _favoritesSimpleList.Font, emphasizeProgress);
         try
         {
             if (item is null)
@@ -9250,7 +9266,7 @@ public sealed class MainForm : Form
     {
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
         {
-            return (FavoritePlayButtonWidth * 2) + (FavoritePlayButtonHorizontalMargin * 3);
+            return FavoritePlayButtonWidth + FavoriteRestartButtonWidth + (FavoritePlayButtonHorizontalMargin * 3);
         }
 
         return ShouldShowFavoritesSimplePlayButton(item)
@@ -9261,11 +9277,17 @@ public sealed class MainForm : Form
     private Rectangle GetFavoriteActionButtonBounds(Rectangle itemBounds, int buttonIndexFromRight)
     {
         var buttonHeight = Math.Min(32, Math.Max(20, itemBounds.Height - 6));
-        var right = itemBounds.Right - FavoritePlayButtonHorizontalMargin - ((FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin) * buttonIndexFromRight);
+        var buttonWidth = buttonIndexFromRight == 1 ? FavoriteRestartButtonWidth : FavoritePlayButtonWidth;
+        var right = itemBounds.Right - FavoritePlayButtonHorizontalMargin;
+        if (buttonIndexFromRight > 0)
+        {
+            right -= FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin;
+        }
+
         return new Rectangle(
-            right - FavoritePlayButtonWidth,
+            right - buttonWidth,
             itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
-            FavoritePlayButtonWidth,
+            buttonWidth,
             buttonHeight);
     }
 
@@ -9353,7 +9375,7 @@ public sealed class MainForm : Form
 
     private void MarkCurrentEpisodeWatched()
     {
-        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        if (!_currentPlaybackFromFavorites || _currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
             return;
         }
@@ -9370,7 +9392,7 @@ public sealed class MainForm : Form
 
     private void TrackCurrentEpisodeProgress(long time, long length)
     {
-        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
+        if (!_currentPlaybackFromFavorites || _currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
         {
             return;
         }
@@ -9412,16 +9434,32 @@ public sealed class MainForm : Form
             SaveState();
         }
 
-        await PlayFavoriteAsync(episode);
         if (resumePosition > 0)
         {
-            await Task.Delay(250);
-            if (_currentPlayingItem is not null && IsSamePlaylistItem(_currentPlayingItem, episode) && _mediaPlayer.Length > resumePosition)
-            {
-                _mediaPlayer.Time = resumePosition;
-                UpdatePlaybackProgress();
-            }
+            _pendingResumeItem = episode;
+            _pendingResumePositionMs = resumePosition;
         }
+
+        await PlayFavoriteAsync(episode);
+    }
+
+    private void ApplyPendingResumePosition(long length)
+    {
+        if (_pendingResumeItem is null || _pendingResumePositionMs <= 0 || _currentPlayingItem is null || length <= _pendingResumePositionMs)
+        {
+            return;
+        }
+
+        if (!IsSamePlaylistItem(_currentPlayingItem, _pendingResumeItem))
+        {
+            _pendingResumeItem = null;
+            _pendingResumePositionMs = 0;
+            return;
+        }
+
+        _mediaPlayer.Time = _pendingResumePositionMs;
+        _pendingResumeItem = null;
+        _pendingResumePositionMs = 0;
     }
 
     private void ResetWatchedEpisodes()
@@ -10476,8 +10514,9 @@ public sealed class MainForm : Form
             _progressSlider.Value = progress;
         }
 
+        ApplyPendingResumePosition(length);
         TrackCurrentEpisodeProgress(time, length);
-        _progressLabel.Text = $"{FormatTime(time)} / {FormatTime(length)}";
+        _progressLabel.Text = $"{FormatTime(_mediaPlayer.Time)} / {FormatTime(length)}";
     }
 
     private static string FormatTime(long milliseconds)
