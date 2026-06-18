@@ -9260,12 +9260,13 @@ public sealed class MainForm : Form
 
     private Rectangle GetFavoriteActionButtonBounds(Rectangle itemBounds, int buttonIndexFromRight)
     {
+        var buttonHeight = Math.Min(32, Math.Max(20, itemBounds.Height - 6));
         var right = itemBounds.Right - FavoritePlayButtonHorizontalMargin - ((FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin) * buttonIndexFromRight);
         return new Rectangle(
             right - FavoritePlayButtonWidth,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - FavoritePlayButtonHeight) / 2),
+            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
             FavoritePlayButtonWidth,
-            Math.Min(FavoritePlayButtonHeight, Math.Max(1, itemBounds.Height - 4)));
+            buttonHeight);
     }
 
     private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item)
