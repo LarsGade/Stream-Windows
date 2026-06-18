@@ -401,6 +401,11 @@ public sealed class MainForm : Form
     private bool _playOnStartup = true;
     private bool _stopRequestedByUser;
     private PlaylistItem? _selectedFavoriteTimelineItem;
+    private readonly Button _favoritesSeriesBackButton = new();
+    private int _favoriteSeriesNavigationLevel;
+    private PlaylistItem? _activeFavoriteSeriesItem;
+    private string? _activeFavoriteSeriesSeason;
+    private readonly Dictionary<string, List<PlaylistItem>> _favoriteSeriesEpisodesBySeason = new(StringComparer.OrdinalIgnoreCase);
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesSimplePlayButtonHoverIndex = -1;
@@ -925,18 +930,22 @@ public sealed class MainForm : Form
     {
         base.OnShown(e);
 
+        Task startupSplashTask = Task.CompletedTask;
+        var showMainWindowAfterSplash = false;
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
+            if (_showStartupSplash)
+            {
+                Hide();
+                showMainWindowAfterSplash = true;
+                startupSplashTask = ShowStartupSplashAsync();
+            }
         }
 
         Opacity = 1;
 
         ConfigureSplitterSafe();
-        if (_showStartupSplash)
-        {
-            ShowStartupScreenImage();
-        }
         ApplyStartupTabSelection();
         ApplySidebarHiddenState();
         if (_searchBar is not null)
@@ -958,6 +967,18 @@ public sealed class MainForm : Form
             {
                 _ = RefreshEpgAtStartupInBackgroundAsync();
             }
+        }
+
+        if (showMainWindowAfterSplash)
+        {
+            await startupSplashTask;
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            Show();
+            Activate();
         }
 
         if (_lastPlayedItemFromState is not null)
@@ -1029,7 +1050,7 @@ public sealed class MainForm : Form
             splash.Controls.Add(subtitle);
         }
         splash.Show();
-        await Task.Delay(TimeSpan.FromSeconds(5));
+        await Task.Delay(TimeSpan.FromSeconds(4));
         splash.Close();
     }
 
@@ -2812,14 +2833,16 @@ public sealed class MainForm : Form
         _favoritesSimpleList.DragLeave += (_, _) => ClearFavoritesSimpleDropIndicator();
         _favoritesSimpleList.Paint += FavoritesSimpleListPaintDropIndicator;
         _favoritesSimpleList.AllowDrop = true;
-        _favoritesSimpleList.DoubleClick += async (_, _) =>
-        {
-            if (_favoritesSimpleList.SelectedItem is PlaylistItem favorite)
-            {
-                await PlayFavoriteAsync(favorite);
-            }
-        };
+        _favoritesSimpleList.DoubleClick += async (_, _) => await HandleFavoritesSimpleListActionAsync();
+
+        _favoritesSeriesBackButton.Text = "Tilbage";
+        _favoritesSeriesBackButton.Dock = DockStyle.Top;
+        _favoritesSeriesBackButton.Height = 36;
+        _favoritesSeriesBackButton.Visible = false;
+        _favoritesSeriesBackButton.Cursor = Cursors.Hand;
+        _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
         _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList));
+        _favoritesSimpleHost.Controls.Add(_favoritesSeriesBackButton);
 
         page.Controls.Add(_favoritesSimpleHost);
         page.Controls.Add(_favoritesEpgHost);
@@ -4538,6 +4561,11 @@ public sealed class MainForm : Form
 
     private void SelectFavoritesSubTab(string tabName, bool refresh = true)
     {
+        if (!string.Equals(tabName, "Serier", StringComparison.OrdinalIgnoreCase))
+        {
+            ResetFavoriteSeriesNavigation();
+        }
+
         _favoritesSubTab = tabName;
         _suppressFavoritesSubTabChanged = true;
         try
@@ -5370,6 +5398,114 @@ public sealed class MainForm : Form
         }
 
         await PlaySelectionAsync(selected);
+    }
+
+    private async Task HandleFavoritesSimpleListActionAsync()
+    {
+        if (ActiveFavoritesTab != "Serier")
+        {
+            if (_favoritesSimpleList.SelectedItem is PlaylistItem favorite)
+            {
+                await PlayFavoriteAsync(favorite);
+            }
+            return;
+        }
+
+        if (_favoriteSeriesNavigationLevel == 0 && _favoritesSimpleList.SelectedItem is PlaylistItem favoriteSeries)
+        {
+            await OpenFavoriteSeriesSeasonsAsync(favoriteSeries);
+            return;
+        }
+
+        if (_favoriteSeriesNavigationLevel == 1 && _favoritesSimpleList.SelectedItem is string season)
+        {
+            _activeFavoriteSeriesSeason = season;
+            _favoriteSeriesNavigationLevel = 2;
+            RefreshFavoriteSeriesNavigationList();
+            return;
+        }
+
+        if (_favoritesSimpleList.SelectedItem is PlaylistItem episode)
+        {
+            await PlaySelectionAsync(episode);
+        }
+    }
+
+    private async Task OpenFavoriteSeriesSeasonsAsync(PlaylistItem favoriteSeries)
+    {
+        var profile = FindProfileForItem(favoriteSeries);
+        if (profile is null)
+        {
+            return;
+        }
+
+        _activeFavoriteSeriesItem = favoriteSeries;
+        _activeFavoriteSeriesSeason = null;
+        _favoriteSeriesNavigationLevel = 1;
+        _favoriteSeriesEpisodesBySeason.Clear();
+
+        var cacheKey = GetSeriesCacheKey(favoriteSeries);
+        if (!_seriesSeasonsCache.TryGetValue(cacheKey, out var seasons))
+        {
+            seasons = await XtreamClient.ResolveSeriesSeasonsAsync(profile.ServerUrl, profile.Username, profile.Password, favoriteSeries);
+            _seriesSeasonsCache[cacheKey] = seasons.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+        }
+
+        foreach (var pair in seasons.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            _favoriteSeriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+        }
+
+        RefreshFavoriteSeriesNavigationList();
+    }
+
+    private void RefreshFavoriteSeriesNavigationList()
+    {
+        _favoritesSeriesBackButton.Visible = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
+        if (_favoriteSeriesNavigationLevel == 1)
+        {
+            UpdateFavoritesSimpleListItemHeight([]);
+            BindObjectList(_favoritesSimpleList, _favoriteSeriesEpisodesBySeason.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Cast<object>().ToList());
+            return;
+        }
+
+        if (_favoriteSeriesNavigationLevel == 2
+            && !string.IsNullOrWhiteSpace(_activeFavoriteSeriesSeason)
+            && _favoriteSeriesEpisodesBySeason.TryGetValue(_activeFavoriteSeriesSeason, out var episodes))
+        {
+            UpdateFavoritesSimpleListItemHeight(episodes);
+            BindList(_favoritesSimpleList, episodes.OrderBy(episode => episode.Name, StringComparer.OrdinalIgnoreCase).ToList());
+            return;
+        }
+
+        ResetFavoriteSeriesNavigation();
+        UpdateFavoritesSimpleListItemHeight(GetScopedFavorites().ToList());
+        BindList(_favoritesSimpleList, GetScopedFavorites().ToList());
+    }
+
+    private void NavigateFavoriteSeriesBack()
+    {
+        if (_favoriteSeriesNavigationLevel == 2)
+        {
+            _activeFavoriteSeriesSeason = null;
+            _favoriteSeriesNavigationLevel = 1;
+            RefreshFavoriteSeriesNavigationList();
+            return;
+        }
+
+        ResetFavoriteSeriesNavigation();
+        var scopedFavorites = GetScopedFavorites().ToList();
+        UpdateFavoritesSimpleListItemHeight(scopedFavorites);
+        BindList(_favoritesSimpleList, scopedFavorites);
+    }
+
+    private void ResetFavoriteSeriesNavigation()
+    {
+        _favoriteSeriesNavigationLevel = 0;
+        _activeFavoriteSeriesItem = null;
+        _activeFavoriteSeriesSeason = null;
+        _favoriteSeriesEpisodesBySeason.Clear();
+        _favoritesSeriesBackButton.Visible = false;
     }
 
     private async Task PlayFavoriteAsync(PlaylistItem favorite)
@@ -6220,7 +6356,6 @@ public sealed class MainForm : Form
             }
 
             await PlayItemAsync(selectedPlaybackChannel);
-            dialog.Close();
         };
 
         TvGuideEpgListItem? selectedRecordingItem = null;
@@ -6446,8 +6581,9 @@ public sealed class MainForm : Form
                 inlinePlayButton.Click += async (_, _) =>
                 {
                     SelectPlaybackChannel(channel, channelLabel, inlinePlayButton);
+                    channelLabel.Invalidate(true);
                     await PlayItemAsync(channel);
-                    dialog.Close();
+                    channelLabel.Invalidate(true);
                 };
                 channelLabel.Controls.Add(inlinePlayButton);
                 inlinePlayButton.BringToFront();
@@ -7634,8 +7770,21 @@ public sealed class MainForm : Form
 
         if (updateSimpleList)
         {
-            UpdateFavoritesSimpleListItemHeight(scopedFavorites);
-            BindList(_favoritesSimpleList, scopedFavorites);
+            if (ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0)
+            {
+                RefreshFavoriteSeriesNavigationList();
+            }
+            else
+            {
+                if (ActiveFavoritesTab != "Serier")
+                {
+                    ResetFavoriteSeriesNavigation();
+                }
+
+                _favoritesSeriesBackButton.Visible = false;
+                UpdateFavoritesSimpleListItemHeight(scopedFavorites);
+                BindList(_favoritesSimpleList, scopedFavorites);
+            }
         }
 
         if (updateGrid)
@@ -8820,9 +8969,22 @@ public sealed class MainForm : Form
             textBounds = new Rectangle(textBounds.Left + offset, textBounds.Top, Math.Max(0, textBounds.Width - offset), textBounds.Height);
         }
 
-        DrawFavoriteListText(e.Graphics, item, e.Font ?? _favoritesSimpleList.Font, textBounds, foreColor);
+        if (item is null)
+        {
+            TextRenderer.DrawText(
+                e.Graphics,
+                _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
+                e.Font ?? _favoritesSimpleList.Font,
+                textBounds,
+                foreColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+        else
+        {
+            DrawFavoriteListText(e.Graphics, item, e.Font ?? _favoritesSimpleList.Font, textBounds, foreColor);
+        }
 
-        if (selected)
+        if (selected && item is not null)
         {
             DrawFavoritePlayButton(e.Graphics, GetFavoritePlayButtonBounds(e.Bounds));
         }
@@ -9023,7 +9185,8 @@ public sealed class MainForm : Form
             return false;
         }
 
-        return GetFavoritePlayButtonBounds(_favoritesSimpleList.GetItemRectangle(index)).Contains(location);
+        return _favoritesSimpleList.Items[index] is PlaylistItem
+            && GetFavoritePlayButtonBounds(_favoritesSimpleList.GetItemRectangle(index)).Contains(location);
     }
 
     private async void FavoritesSimpleListMouseDown(object? sender, MouseEventArgs e)
