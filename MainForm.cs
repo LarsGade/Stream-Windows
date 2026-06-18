@@ -2837,7 +2837,7 @@ public sealed class MainForm : Form
 
         _favoritesSeriesBackButton.Text = "Tilbage";
         _favoritesSeriesBackButton.Dock = DockStyle.Top;
-        _favoritesSeriesBackButton.Height = 36;
+        _favoritesSeriesBackButton.Height = 40;
         _favoritesSeriesBackButton.Visible = false;
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
@@ -6315,7 +6315,17 @@ public sealed class MainForm : Form
             FlatStyle = FlatStyle.Flat
         };
         playSelectedChannelButton.FlatAppearance.BorderSize = 1;
+        var closeTvGuideButton = new Button
+        {
+            Text = "Luk",
+            Width = 80,
+            Height = 30,
+            Margin = new Padding(8, 0, 0, 0),
+            Cursor = Cursors.Hand
+        };
+        closeTvGuideButton.Click += (_, _) => dialog.Close();
         headerPanel.Controls.Add(channelSelector);
+        headerPanel.Controls.Add(closeTvGuideButton);
         headerPanel.Controls.Add(playSelectedChannelButton);
 
         void SelectPlaybackChannel(PlaylistItem channel, Control? markerControl = null, Button? inlinePlayButton = null)
@@ -6582,9 +6592,7 @@ public sealed class MainForm : Form
                 inlinePlayButton.Click += async (_, _) =>
                 {
                     SelectPlaybackChannel(channel, channelLabel, inlinePlayButton);
-                    channelLabel.Invalidate(true);
                     await PlayItemAsync(channel);
-                    channelLabel.Invalidate(true);
                 };
                 channelLabel.Controls.Add(inlinePlayButton);
                 inlinePlayButton.BringToFront();
@@ -8970,22 +8978,33 @@ public sealed class MainForm : Form
             textBounds = new Rectangle(textBounds.Left + offset, textBounds.Top, Math.Max(0, textBounds.Width - offset), textBounds.Height);
         }
 
-        if (item is null)
+        var itemFont = GetFavoritesSimpleItemFont(e.Font ?? _favoritesSimpleList.Font);
+        try
         {
-            TextRenderer.DrawText(
-                e.Graphics,
-                _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
-                e.Font ?? _favoritesSimpleList.Font,
-                textBounds,
-                foreColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (item is null)
+            {
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
+                    itemFont,
+                    textBounds,
+                    foreColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+            else
+            {
+                DrawFavoriteListText(e.Graphics, item, itemFont, textBounds, foreColor);
+            }
         }
-        else
+        finally
         {
-            DrawFavoriteListText(e.Graphics, item, e.Font ?? _favoritesSimpleList.Font, textBounds, foreColor);
+            if (!ReferenceEquals(itemFont, e.Font) && !ReferenceEquals(itemFont, _favoritesSimpleList.Font))
+            {
+                itemFont.Dispose();
+            }
         }
 
-        if (selected && item is not null)
+        if (selected && ShouldShowFavoritesSimplePlayButton(item))
         {
             DrawFavoritePlayButton(e.Graphics, GetFavoritePlayButtonBounds(e.Bounds));
         }
@@ -9179,6 +9198,23 @@ public sealed class MainForm : Form
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
+    private bool ShouldShowFavoritesSimplePlayButton(object? item)
+    {
+        if (item is not PlaylistItem)
+        {
+            return false;
+        }
+
+        return ActiveFavoritesTab != "Serier" || _favoriteSeriesNavigationLevel >= 2;
+    }
+
+    private Font GetFavoritesSimpleItemFont(Font baseFont)
+    {
+        return ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2
+            ? new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style)
+            : baseFont;
+    }
+
     private bool IsFavoritePlayButtonHit(Point location, int index)
     {
         if (index < 0 || index >= _favoritesSimpleList.Items.Count || index != _favoritesSimpleList.SelectedIndex)
@@ -9186,7 +9222,7 @@ public sealed class MainForm : Form
             return false;
         }
 
-        return _favoritesSimpleList.Items[index] is PlaylistItem
+        return ShouldShowFavoritesSimplePlayButton(_favoritesSimpleList.Items[index])
             && GetFavoritePlayButtonBounds(_favoritesSimpleList.GetItemRectangle(index)).Contains(location);
     }
 
