@@ -1649,12 +1649,14 @@ public sealed class MainForm : Form
             _seriesDownloadAllMenuItem.Visible = true;
             if (_seriesList.SelectedItem is string selectedSeason)
             {
-                var hasEpisodes = !string.IsNullOrWhiteSpace(selectedSeason)
-                    && _seriesEpisodesBySeason.TryGetValue(selectedSeason, out var seasonEpisodes)
-                    && seasonEpisodes.Count > 0;
+                IReadOnlyList<PlaylistItem> seasonEpisodes = !string.IsNullOrWhiteSpace(selectedSeason)
+                    && _seriesEpisodesBySeason.TryGetValue(selectedSeason, out var foundEpisodes)
+                    ? foundEpisodes
+                    : Array.Empty<PlaylistItem>();
+                var hasEpisodes = seasonEpisodes.Count > 0;
                 _toggleSeriesFavoriteMenuItem.Visible = true;
                 _toggleSeriesFavoriteMenuItem.Text = "Tilføj sæson til favoritter";
-                _toggleSeriesFavoriteMenuItem.Enabled = hasEpisodes && seasonEpisodes!.Any(x => !IsFavorite(x));
+                _toggleSeriesFavoriteMenuItem.Enabled = seasonEpisodes.Any(x => !IsFavorite(x));
                 _seriesDownloadMenuItem.Visible = false;
                 _seriesDownloadAllMenuItem.Text = "Download sæson";
                 _seriesDownloadAllMenuItem.Enabled = hasEpisodes;
