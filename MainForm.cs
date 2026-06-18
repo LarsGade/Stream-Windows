@@ -6168,6 +6168,59 @@ public sealed class MainForm : Form
             Padding = Padding.Empty
         };
 
+        PlaylistItem? selectedPlaybackChannel = null;
+        Control? selectedPlaybackChannelControl = null;
+        var headerPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        var playSelectedChannelButton = new Button
+        {
+            Text = "Afspil",
+            Width = 96,
+            Height = 30,
+            Margin = new Padding(8, 0, 0, 0),
+            Visible = false,
+            Enabled = false,
+            Cursor = Cursors.Hand
+        };
+        headerPanel.Controls.Add(channelSelector);
+        headerPanel.Controls.Add(playSelectedChannelButton);
+
+        void SelectPlaybackChannel(PlaylistItem channel, Control? markerControl = null)
+        {
+            if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
+            {
+                selectedPlaybackChannelControl.BackColor = _darkMode ? DarkPanel : Color.White;
+            }
+
+            selectedPlaybackChannel = channel;
+            selectedPlaybackChannelControl = markerControl;
+            if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
+            {
+                selectedPlaybackChannelControl.BackColor = _darkMode ? Color.FromArgb(54, 70, 95) : Color.FromArgb(220, 235, 255);
+            }
+
+            playSelectedChannelButton.Visible = true;
+            playSelectedChannelButton.Enabled = true;
+            playSelectedChannelButton.Cursor = Cursors.Hand;
+        }
+
+        playSelectedChannelButton.Click += async (_, _) =>
+        {
+            if (selectedPlaybackChannel is null)
+            {
+                return;
+            }
+
+            await PlayItemAsync(selectedPlaybackChannel);
+            dialog.Close();
+        };
+
         TvGuideEpgListItem? selectedRecordingItem = null;
         var recordingMenu = new ContextMenuStrip();
         ApplyContextMenuTheme(recordingMenu);
@@ -6217,6 +6270,7 @@ public sealed class MainForm : Form
 
         void ShowChannelList(PlaylistItem channel)
         {
+            SelectPlaybackChannel(channel);
             var list = new ListBox
             {
                 Dock = DockStyle.Fill,
@@ -6371,6 +6425,13 @@ public sealed class MainForm : Form
                 var rowTop = row * rowHeight;
                 var channelLabel = CreateTvGuideChannelLabel(channel, channelColumnWidth, rowHeight);
                 channelLabel.Location = new Point(0, rowTop);
+                channelLabel.Cursor = Cursors.Default;
+                channelLabel.Click += (_, _) => SelectPlaybackChannel(channel, channelLabel);
+                foreach (Control child in channelLabel.Controls)
+                {
+                    child.Cursor = Cursors.Default;
+                    child.Click += (_, _) => SelectPlaybackChannel(channel, channelLabel);
+                }
                 AttachFrozenChannelMouseWheelRelay(channelLabel);
                 channelStack.Controls.Add(channelLabel);
 
@@ -6508,6 +6569,9 @@ public sealed class MainForm : Form
         void PopulateGuide()
         {
             selectedRecordingItem = null;
+            selectedPlaybackChannelControl = null;
+            playSelectedChannelButton.Visible = false;
+            playSelectedChannelButton.Enabled = false;
             contentHost.Controls.Clear();
             if (channelSelector.SelectedItem is TvGuideSelectorItem { ShowAllChannels: false, Channel: { } selectedChannel })
             {
@@ -6519,7 +6583,7 @@ public sealed class MainForm : Form
             }
         }
 
-        root.Controls.Add(channelSelector, 0, 0);
+        root.Controls.Add(headerPanel, 0, 0);
         root.Controls.Add(contentHost, 0, 1);
         dialog.Controls.Add(root);
         CenterButtonTextRecursive(dialog);
@@ -9539,7 +9603,8 @@ public sealed class MainForm : Form
         _downloadDialogStatusLabel.Dock = DockStyle.Fill;
         _downloadDialogStatusLabel.Text = "Downloads";
         _downloadDialogStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _downloadDialogStatusLabel.AutoEllipsis = true;
+        _downloadDialogStatusLabel.AutoEllipsis = false;
+        _downloadDialogStatusLabel.AutoSize = false;
         _downloadDialogStatusLabel.Margin = new Padding(0, 0, 8, 4);
 
         _downloadDialogMinimizeButton.Text = "Skjul";
@@ -9554,6 +9619,7 @@ public sealed class MainForm : Form
         _downloadListPanel.WrapContents = false;
         _downloadListPanel.AutoScroll = true;
         _downloadListPanel.Margin = new Padding(0, 6, 0, 6);
+        _downloadListPanel.Resize += (_, _) => ResizeDownloadRows();
 
         var buttonPanel = new FlowLayoutPanel
         {
@@ -9642,26 +9708,27 @@ public sealed class MainForm : Form
     private DownloadListEntry AddDownloadListEntry(string title)
     {
         EnsureDownloadProgressDialog();
+        var titleWidth = GetDownloadTitleColumnWidth(title);
         var row = new TableLayoutPanel
         {
             ColumnCount = 4,
             RowCount = 1,
-            Height = 34,
-            Width = Math.Max(700, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8),
+            Height = 40,
+            Width = GetDownloadRowWidth(titleWidth),
             Margin = new Padding(0, 0, 0, 6),
             Padding = Padding.Empty
         };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, titleWidth));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DownloadProgressBarWidth));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
 
         var nameLabel = new Label
         {
             Text = title,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true
+            AutoEllipsis = false
         };
         var progressBar = new ProgressBar
         {
@@ -9683,7 +9750,7 @@ public sealed class MainForm : Form
             Text = "Venter",
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true
+            AutoEllipsis = false
         };
 
         row.Controls.Add(nameLabel, 0, 0);
@@ -9691,7 +9758,7 @@ public sealed class MainForm : Form
         row.Controls.Add(percentLabel, 2, 0);
         row.Controls.Add(statusLabel, 3, 0);
         _downloadListPanel.Controls.Add(row);
-        var entry = new DownloadListEntry(row, progressBar, percentLabel, statusLabel);
+        var entry = new DownloadListEntry(row, nameLabel, progressBar, percentLabel, statusLabel);
         row.Click += (_, _) => SelectDownloadEntry(entry);
         foreach (Control child in row.Controls)
         {
@@ -9703,6 +9770,31 @@ public sealed class MainForm : Form
         _downloadMinimizedButton.Visible = true;
         _downloadDialogClearButton.Enabled = _downloadCancellationTokenSource is null;
         return entry;
+    }
+
+    private int GetDownloadTitleColumnWidth(string title)
+    {
+        var measured = TextRenderer.MeasureText(title, _downloadDialogStatusLabel.Font).Width;
+        return Math.Max(280, measured + 24);
+    }
+
+    private int GetDownloadRowWidth(int titleWidth)
+    {
+        var minimumVisibleWidth = Math.Max(700, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
+        return Math.Max(minimumVisibleWidth, titleWidth + DownloadProgressBarWidth + 64 + 120 + 8);
+    }
+
+    private void ResizeDownloadRows()
+    {
+        foreach (var entry in _downloadListEntries)
+        {
+            var titleWidth = GetDownloadTitleColumnWidth(entry.TitleLabel.Text);
+            if (entry.Row is TableLayoutPanel row && row.ColumnStyles.Count > 0)
+            {
+                row.ColumnStyles[0].Width = titleWidth;
+                row.Width = GetDownloadRowWidth(titleWidth);
+            }
+        }
     }
 
     private static void UpdateDownloadListEntry(DownloadListEntry entry, int percent, string percentText, string statusText)
@@ -15722,9 +15814,10 @@ public sealed class MainForm : Form
     }
 
 
-    private sealed class DownloadListEntry(Control row, ProgressBar progressBar, Label percentLabel, Label statusLabel)
+    private sealed class DownloadListEntry(Control row, Label titleLabel, ProgressBar progressBar, Label percentLabel, Label statusLabel)
     {
         public Control Row { get; } = row;
+        public Label TitleLabel { get; } = titleLabel;
         public ProgressBar ProgressBar { get; } = progressBar;
         public Label PercentLabel { get; } = percentLabel;
         public Label StatusLabel { get; } = statusLabel;
