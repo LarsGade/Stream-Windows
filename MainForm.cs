@@ -925,22 +925,18 @@ public sealed class MainForm : Form
     {
         base.OnShown(e);
 
-        Task startupSplashTask = Task.CompletedTask;
-        var showMainWindowAfterSplash = false;
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
-            if (_showStartupSplash)
-            {
-                Hide();
-                showMainWindowAfterSplash = true;
-                startupSplashTask = ShowStartupSplashAsync();
-            }
         }
 
         Opacity = 1;
 
         ConfigureSplitterSafe();
+        if (_showStartupSplash)
+        {
+            ShowStartupScreenImage();
+        }
         ApplyStartupTabSelection();
         ApplySidebarHiddenState();
         if (_searchBar is not null)
@@ -962,18 +958,6 @@ public sealed class MainForm : Form
             {
                 _ = RefreshEpgAtStartupInBackgroundAsync();
             }
-        }
-
-        if (showMainWindowAfterSplash)
-        {
-            await startupSplashTask;
-            if (IsDisposed)
-            {
-                return;
-            }
-
-            Show();
-            Activate();
         }
 
         if (_lastPlayedItemFromState is not null)
@@ -2953,7 +2937,7 @@ public sealed class MainForm : Form
         ClearEpgData();
         await RefreshAsync();
         SaveState();
-        _statusLabel.Text = "Streamingtjeneste redigeret og opdateret.";
+        SetStatusLabelSuccessText("Streamingtjeneste redigeret og opdateret");
     }
 
     private bool HasPlaylistWithSameUsername(PlaylistProfile profileToCheck, PlaylistProfile? ignoredProfile = null)
@@ -3466,7 +3450,7 @@ public sealed class MainForm : Form
         _tvGuideSources.AddRange(dialog.Sources);
         ClearEpgData();
         SaveState();
-        ShowTemporaryStatus("TV-Guide ændringer gemt.", 5000);
+        SetStatusLabelSuccessText("TV-Guide redigeret og opdateret");
     }
 
     private void ApplyTvGuideSourceChanges(IReadOnlyDictionary<string, string> replacements, IReadOnlySet<string> removedUrls)
@@ -6170,6 +6154,7 @@ public sealed class MainForm : Form
 
         PlaylistItem? selectedPlaybackChannel = null;
         Control? selectedPlaybackChannelControl = null;
+        Button? selectedPlaybackChannelInlineButton = null;
         var headerPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -6186,27 +6171,44 @@ public sealed class MainForm : Form
             Margin = new Padding(8, 0, 0, 0),
             Visible = false,
             Enabled = false,
-            Cursor = Cursors.Hand
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            BackColor = Color.FromArgb(0, 96, 190),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
         };
+        playSelectedChannelButton.FlatAppearance.BorderSize = 1;
         headerPanel.Controls.Add(channelSelector);
         headerPanel.Controls.Add(playSelectedChannelButton);
 
-        void SelectPlaybackChannel(PlaylistItem channel, Control? markerControl = null)
+        void SelectPlaybackChannel(PlaylistItem channel, Control? markerControl = null, Button? inlinePlayButton = null)
         {
             if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
             {
-                selectedPlaybackChannelControl.BackColor = _darkMode ? DarkPanel : Color.White;
+                selectedPlaybackChannelControl.BackColor = _darkMode ? DarkInput : Color.White;
+            }
+
+            if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
+            {
+                selectedPlaybackChannelInlineButton.Visible = false;
             }
 
             selectedPlaybackChannel = channel;
             selectedPlaybackChannelControl = markerControl;
+            selectedPlaybackChannelInlineButton = inlinePlayButton;
             if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
             {
                 selectedPlaybackChannelControl.BackColor = _darkMode ? Color.FromArgb(54, 70, 95) : Color.FromArgb(220, 235, 255);
             }
 
-            playSelectedChannelButton.Visible = true;
-            playSelectedChannelButton.Enabled = true;
+            if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
+            {
+                selectedPlaybackChannelInlineButton.Visible = true;
+                selectedPlaybackChannelInlineButton.BringToFront();
+            }
+
+            playSelectedChannelButton.Visible = inlinePlayButton is null;
+            playSelectedChannelButton.Enabled = inlinePlayButton is null;
             playSelectedChannelButton.Cursor = Cursors.Hand;
         }
 
@@ -6426,11 +6428,39 @@ public sealed class MainForm : Form
                 var channelLabel = CreateTvGuideChannelLabel(channel, channelColumnWidth, rowHeight);
                 channelLabel.Location = new Point(0, rowTop);
                 channelLabel.Cursor = Cursors.Default;
-                channelLabel.Click += (_, _) => SelectPlaybackChannel(channel, channelLabel);
+                var inlinePlayButton = new Button
+                {
+                    Text = "Afspil",
+                    Width = 74,
+                    Height = 30,
+                    Location = new Point(Math.Max(4, channelColumnWidth - 82), Math.Max(4, (rowHeight - 30) / 2)),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                    Visible = false,
+                    Cursor = Cursors.Hand,
+                    UseVisualStyleBackColor = false,
+                    BackColor = Color.FromArgb(0, 96, 190),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat
+                };
+                inlinePlayButton.FlatAppearance.BorderSize = 1;
+                inlinePlayButton.Click += async (_, _) =>
+                {
+                    SelectPlaybackChannel(channel, channelLabel, inlinePlayButton);
+                    await PlayItemAsync(channel);
+                    dialog.Close();
+                };
+                channelLabel.Controls.Add(inlinePlayButton);
+                inlinePlayButton.BringToFront();
+                channelLabel.Click += (_, _) => SelectPlaybackChannel(channel, channelLabel, inlinePlayButton);
                 foreach (Control child in channelLabel.Controls)
                 {
+                    if (ReferenceEquals(child, inlinePlayButton))
+                    {
+                        continue;
+                    }
+
                     child.Cursor = Cursors.Default;
-                    child.Click += (_, _) => SelectPlaybackChannel(channel, channelLabel);
+                    child.Click += (_, _) => SelectPlaybackChannel(channel, channelLabel, inlinePlayButton);
                 }
                 AttachFrozenChannelMouseWheelRelay(channelLabel);
                 channelStack.Controls.Add(channelLabel);
@@ -6570,6 +6600,11 @@ public sealed class MainForm : Form
         {
             selectedRecordingItem = null;
             selectedPlaybackChannelControl = null;
+            if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
+            {
+                selectedPlaybackChannelInlineButton.Visible = false;
+            }
+            selectedPlaybackChannelInlineButton = null;
             playSelectedChannelButton.Visible = false;
             playSelectedChannelButton.Enabled = false;
             contentHost.Controls.Clear();
