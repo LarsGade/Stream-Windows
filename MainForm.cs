@@ -1583,7 +1583,7 @@ public sealed class MainForm : Form
             list.DoubleClick += async (_, _) => await PlaySelectedAsync();
         }
         _channelsList.DoubleClick += async (_, _) => await HandleChannelsListActionAsync();
-        _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
+        _seriesList.DoubleClick += async (_, _) => await HandleSeriesDoubleClickAsync();
 
         _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addChannelCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedChannelCategoryToFavorites();
@@ -5055,6 +5055,23 @@ public sealed class MainForm : Form
             _activeSeriesSeason = season;
             _seriesPageIndex = 0;
             RefreshSeriesEpisodes();
+            return;
+        }
+
+        if (_seriesList.SelectedItem is PlaylistItem)
+        {
+            await PlaySelectedAsync();
+        }
+    }
+
+    private async Task HandleSeriesDoubleClickAsync()
+    {
+        if (_seriesBrowserMode == BrowserMode.Child
+            && _activeSeriesItem is not null
+            && string.IsNullOrWhiteSpace(_activeSeriesSeason)
+            && _seriesList.SelectedItem is string)
+        {
+            await HandleSeriesListActionAsync();
             return;
         }
 
