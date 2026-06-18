@@ -221,12 +221,14 @@ public sealed class MainForm : Form
     private readonly Button _downloadMinimizedButton = new();
     private readonly FlowLayoutPanel _downloadListPanel = new();
     private readonly List<DownloadListEntry> _downloadListEntries = [];
+    private readonly Queue<DownloadQueueItem> _downloadQueue = new();
     private DownloadListEntry? _selectedDownloadEntry;
     private DownloadListEntry? _activeDownloadEntry;
     private Form? _downloadProgressDialog;
     private bool _closingDownloadProgressDialog;
     private bool _downloadPaused;
     private bool _downloadDialogHiddenByUser;
+    private bool _downloadQueueProcessing;
     private readonly Panel _playerControls = new();
     private readonly FlowLayoutPanel _playbackButtonsFlow = new();
     private readonly Panel _playbackButtonsContainer = new();
@@ -1583,7 +1585,7 @@ public sealed class MainForm : Form
             list.DoubleClick += async (_, _) => await PlaySelectedAsync();
         }
         _channelsList.DoubleClick += async (_, _) => await HandleChannelsListActionAsync();
-        _seriesList.DoubleClick += async (_, _) => await HandleSeriesDoubleClickAsync();
+        _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
 
         _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addChannelCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedChannelCategoryToFavorites();
@@ -5064,22 +5066,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task HandleSeriesDoubleClickAsync()
-    {
-        if (_seriesBrowserMode == BrowserMode.Child
-            && _activeSeriesItem is not null
-            && string.IsNullOrWhiteSpace(_activeSeriesSeason)
-            && _seriesList.SelectedItem is string)
-        {
-            await HandleSeriesListActionAsync();
-            return;
-        }
 
-        if (_seriesList.SelectedItem is PlaylistItem)
-        {
-            await PlaySelectedAsync();
-        }
-    }
 
     private void NavigateChannelsBack()
     {
@@ -6817,7 +6804,27 @@ public sealed class MainForm : Form
             list.Items.Add(new EpgDialogListItem(entry, adjustedStart, adjustedEnd, entry.StartUtc, entry.EndUtc));
         }
 
+        var buttonPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 46,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8),
+            WrapContents = false
+        };
+        var closeButton = new Button { Text = "Luk", Width = 90, Height = 28 };
+        var playButton = new Button { Text = "Afspil", Width = 90, Height = 28 };
+        closeButton.Click += (_, _) => dialog.Close();
+        playButton.Click += async (_, _) =>
+        {
+            await PlayItemAsync(selected);
+            dialog.Close();
+        };
+        buttonPanel.Controls.Add(closeButton);
+        buttonPanel.Controls.Add(playButton);
+
         dialog.Controls.Add(list);
+        dialog.Controls.Add(buttonPanel);
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
         ShowInMainWindowDialog(dialog);
@@ -9185,60 +9192,79 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_downloadCancellationTokenSource is not null)
+        _downloadDialogHiddenByUser = false;
+        EnsureDownloadProgressDialog();
+        foreach (var target in targets)
         {
-            RestoreDownloadProgressDialogFromArrow();
+            var entry = AddDownloadListEntry(target.Name);
+            _downloadQueue.Enqueue(new DownloadQueueItem(target, entry));
+        }
+
+        RestoreDownloadProgressDialogFromArrow();
+        if (_downloadQueueProcessing)
+        {
             return;
         }
 
+        _downloadQueueProcessing = true;
         try
         {
-            _downloadPaused = false;
-            _downloadDialogHiddenByUser = false;
-            using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
-            _downloadCancellationTokenSource = cancellationSource;
             using var client = new HttpClient
             {
                 Timeout = Timeout.InfiniteTimeSpan
             };
-            var downloadEntries = targets.Select(target => AddDownloadListEntry(target.Name)).ToList();
 
-            for (var i = 0; i < targets.Count; i++)
+            while (_downloadQueue.Count > 0)
             {
-                cancellationSource.Token.ThrowIfCancellationRequested();
-                var target = targets[i];
-                var entry = downloadEntries[i];
+                var queued = _downloadQueue.Dequeue();
+                var entry = queued.Entry;
                 if (entry.CancelRequested)
                 {
                     UpdateDownloadListEntry(entry, 0, "0%", "Annulleret");
                     continue;
                 }
 
-                var statusText = targets.Count > 1
-                    ? $"Downloader {i + 1} af {targets.Count}: {target.Name}"
-                    : $"Downloader: {target.Name}";
-                var outputPath = GetDownloadOutputPath(target);
+                using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+                _downloadCancellationTokenSource = cancellationSource;
                 _activeDownloadEntry = entry;
-                await DownloadItemToFileAsync(client, target, outputPath, cancellationSource.Token, statusText, entry);
-                _activeDownloadEntry = null;
+                _downloadPaused = false;
+                UpdateDownloadPauseButtonText();
+                SelectDownloadEntry(entry);
+
+                try
+                {
+                    var statusText = $"Downloader: {queued.Target.Name}";
+                    var outputPath = GetDownloadOutputPath(queued.Target);
+                    await DownloadItemToFileAsync(client, queued.Target, outputPath, cancellationSource.Token, statusText, entry);
+                }
+                catch (OperationCanceledException)
+                {
+                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Annulleret");
+                    _statusLabel.Text = "Download annulleret.";
+                }
+                catch (Exception ex)
+                {
+                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Fejlede");
+                    MessageBox.Show($"Download fejlede.\n\n{ex.Message}");
+                }
+                finally
+                {
+                    _downloadPaused = false;
+                    _activeDownloadEntry = null;
+                    _downloadCancellationTokenSource?.Dispose();
+                    _downloadCancellationTokenSource = null;
+                    UpdateDownloadPauseButtonText();
+                }
             }
 
             ShowTemporaryStatus(targets.Count == 1 ? "Download færdig" : "Downloads færdige", 5000);
         }
-        catch (OperationCanceledException)
-        {
-            _statusLabel.Text = "Download annulleret.";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Download fejlede.\n\n{ex.Message}");
-        }
         finally
         {
+            _downloadQueueProcessing = false;
             _downloadPaused = false;
             _activeDownloadEntry = null;
             _selectedDownloadEntry = null;
-            UpdateDownloadPauseButtonText();
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
             HideDownloadProgress();
@@ -15704,6 +15730,8 @@ public sealed class MainForm : Form
         public Label StatusLabel { get; } = statusLabel;
         public bool CancelRequested { get; set; }
     }
+
+    private sealed record DownloadQueueItem(PlaylistItem Target, DownloadListEntry Entry);
 
     private sealed class NonMovableDownloadProgressForm : Form
     {
