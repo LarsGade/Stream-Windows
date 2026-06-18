@@ -408,6 +408,8 @@ public sealed class MainForm : Form
     private string? _activeFavoriteSeriesSeason;
     private readonly Dictionary<string, List<PlaylistItem>> _favoriteSeriesEpisodesBySeason = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _watchedEpisodeKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _episodePlaybackPositions = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _lastEpisodeProgressSaveUtc = DateTime.MinValue;
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesSimplePlayButtonHoverIndex = -1;
@@ -3654,6 +3656,7 @@ public sealed class MainForm : Form
         _favoriteEpgOverrides.Clear();
         _favoriteChannelImages.Clear();
         _watchedEpisodeKeys.Clear();
+        _episodePlaybackPositions.Clear();
         _hiddenCategoryIds.Clear();
         _hiddenMovieCategories.Clear();
         _hiddenSeriesCategories.Clear();
@@ -8966,11 +8969,12 @@ public sealed class MainForm : Form
 
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
+        var selectedButtonWidth = selected ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
         var textBounds = selected
             ? new Rectangle(
                 e.Bounds.Left,
                 e.Bounds.Top,
-                Math.Max(0, e.Bounds.Width - FavoritePlayButtonWidth - (FavoritePlayButtonHorizontalMargin * 2)),
+                Math.Max(0, e.Bounds.Width - selectedButtonWidth),
                 e.Bounds.Height)
             : e.Bounds;
         if (item is not null && HasFavoriteChannelImage(item))
@@ -9026,9 +9030,9 @@ public sealed class MainForm : Form
             }
         }
 
-        if (selected && ShouldShowFavoritesSimplePlayButton(item))
+        if (selected)
         {
-            DrawFavoritePlayButton(e.Graphics, GetFavoritePlayButtonBounds(e.Bounds));
+            DrawFavoritesSimpleActionButtons(e.Graphics, e.Bounds, item);
         }
 
         if (_favoritesSimpleDragInsertIndex == e.Index || (_favoritesSimpleDragInsertIndex == _favoritesSimpleList.Items.Count && e.Index == _favoritesSimpleList.Items.Count - 1))
@@ -9220,6 +9224,113 @@ public sealed class MainForm : Form
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
+    private enum FavoriteEpisodeAction
+    {
+        None,
+        Play,
+        Resume,
+        Restart
+    }
+
+    private bool HasPartialEpisodeProgress(PlaylistItem item)
+    {
+        return item.ItemType == PlaylistItemType.Series
+            && !IsWatchedEpisode(item)
+            && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(item), out var position)
+            && position > 0;
+    }
+
+    private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
+    {
+        if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
+        {
+            return (FavoritePlayButtonWidth * 2) + (FavoritePlayButtonHorizontalMargin * 3);
+        }
+
+        return ShouldShowFavoritesSimplePlayButton(item)
+            ? FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2)
+            : 0;
+    }
+
+    private Rectangle GetFavoriteActionButtonBounds(Rectangle itemBounds, int buttonIndexFromRight)
+    {
+        var right = itemBounds.Right - FavoritePlayButtonHorizontalMargin - ((FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin) * buttonIndexFromRight);
+        return new Rectangle(
+            right - FavoritePlayButtonWidth,
+            itemBounds.Top + Math.Max(2, (itemBounds.Height - FavoritePlayButtonHeight) / 2),
+            FavoritePlayButtonWidth,
+            Math.Min(FavoritePlayButtonHeight, Math.Max(1, itemBounds.Height - 4)));
+    }
+
+    private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (HasPartialEpisodeProgress(item) && ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
+        {
+            DrawFavoriteActionButton(graphics, GetFavoriteActionButtonBounds(bounds, 1), "Afspil forfra");
+            DrawFavoriteActionButton(graphics, GetFavoriteActionButtonBounds(bounds, 0), "Fortsæt");
+            return;
+        }
+
+        if (ShouldShowFavoritesSimplePlayButton(item))
+        {
+            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText);
+        }
+    }
+
+    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text)
+    {
+        using var backBrush = new SolidBrush(_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
+        using var borderPen = new Pen(_darkMode ? DarkBorder : Color.Silver);
+        graphics.FillRectangle(backBrush, bounds);
+        graphics.DrawRectangle(borderPen, bounds);
+        using var playButtonFont = CreateFavoritePlayButtonFont();
+        TextRenderer.DrawText(
+            graphics,
+            text,
+            playButtonFont,
+            bounds,
+            Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+
+    private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
+    {
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count || index != _favoritesSimpleList.SelectedIndex)
+        {
+            return FavoriteEpisodeAction.None;
+        }
+
+        if (_favoritesSimpleList.Items[index] is not PlaylistItem item)
+        {
+            return FavoriteEpisodeAction.None;
+        }
+
+        var bounds = _favoritesSimpleList.GetItemRectangle(index);
+        if (HasPartialEpisodeProgress(item) && ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
+        {
+            if (GetFavoriteActionButtonBounds(bounds, 0).Contains(location))
+            {
+                return FavoriteEpisodeAction.Resume;
+            }
+
+            if (GetFavoriteActionButtonBounds(bounds, 1).Contains(location))
+            {
+                return FavoriteEpisodeAction.Restart;
+            }
+
+            return FavoriteEpisodeAction.None;
+        }
+
+        return ShouldShowFavoritesSimplePlayButton(item) && GetFavoritePlayButtonBounds(bounds).Contains(location)
+            ? FavoriteEpisodeAction.Play
+            : FavoriteEpisodeAction.None;
+    }
+
     private static string GetEpisodeWatchKey(PlaylistItem item)
     {
         var itemPart = item.ItemId > 0
@@ -9240,11 +9351,69 @@ public sealed class MainForm : Form
             return;
         }
 
-        _watchedEpisodeKeys.Add(GetEpisodeWatchKey(_currentPlayingItem));
+        var key = GetEpisodeWatchKey(_currentPlayingItem);
+        _watchedEpisodeKeys.Add(key);
+        _episodePlaybackPositions.Remove(key);
         SaveState();
         if (ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2)
         {
             _favoritesSimpleList.Invalidate();
+        }
+    }
+
+    private void TrackCurrentEpisodeProgress(long time, long length)
+    {
+        if (_currentPlayingItem?.ItemType != PlaylistItemType.Series || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
+        {
+            return;
+        }
+
+        var key = GetEpisodeWatchKey(_currentPlayingItem);
+        var ratio = (double)time / length;
+        if (ratio >= 0.95)
+        {
+            if (_watchedEpisodeKeys.Add(key))
+            {
+                _episodePlaybackPositions.Remove(key);
+                SaveState();
+                _favoritesSimpleList.Invalidate();
+            }
+            return;
+        }
+
+        if (_watchedEpisodeKeys.Contains(key))
+        {
+            return;
+        }
+
+        _episodePlaybackPositions[key] = time;
+        if ((DateTime.UtcNow - _lastEpisodeProgressSaveUtc).TotalSeconds >= 5)
+        {
+            _lastEpisodeProgressSaveUtc = DateTime.UtcNow;
+            SaveState();
+        }
+    }
+
+    private async Task PlayFavoriteEpisodeAsync(PlaylistItem episode, bool resume)
+    {
+        var resumePosition = resume && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(episode), out var position)
+            ? position
+            : 0;
+        if (!resume)
+        {
+            _episodePlaybackPositions.Remove(GetEpisodeWatchKey(episode));
+            SaveState();
+        }
+
+        await PlayFavoriteAsync(episode);
+        if (resumePosition > 0)
+        {
+            await Task.Delay(250);
+            if (_currentPlayingItem is not null && IsSamePlaylistItem(_currentPlayingItem, episode) && _mediaPlayer.Length > resumePosition)
+            {
+                _mediaPlayer.Time = resumePosition;
+                UpdatePlaybackProgress();
+            }
         }
     }
 
@@ -9257,6 +9426,7 @@ public sealed class MainForm : Form
         }
 
         _watchedEpisodeKeys.Clear();
+        _episodePlaybackPositions.Clear();
         SaveState();
         _favoritesSimpleList.Invalidate();
         ShowTemporaryStatus("Sete episoder er nulstillet.", 5000);
@@ -9287,8 +9457,7 @@ public sealed class MainForm : Form
             return false;
         }
 
-        return ShouldShowFavoritesSimplePlayButton(_favoritesSimpleList.Items[index])
-            && GetFavoritePlayButtonBounds(_favoritesSimpleList.GetItemRectangle(index)).Contains(location);
+        return GetFavoriteEpisodeActionAt(location, index) != FavoriteEpisodeAction.None;
     }
 
     private async void FavoritesSimpleListMouseDown(object? sender, MouseEventArgs e)
@@ -9299,10 +9468,22 @@ public sealed class MainForm : Form
         }
 
         var index = _favoritesSimpleList.IndexFromPoint(e.Location);
-        if (IsFavoritePlayButtonHit(e.Location, index) && _favoritesSimpleList.Items[index] is PlaylistItem favorite)
+        var action = GetFavoriteEpisodeActionAt(e.Location, index);
+        if (action != FavoriteEpisodeAction.None && _favoritesSimpleList.Items[index] is PlaylistItem favorite)
         {
             _favoritesSimpleDragIndex = -1;
-            await PlayFavoriteAsync(favorite);
+            if (action == FavoriteEpisodeAction.Resume)
+            {
+                await PlayFavoriteEpisodeAsync(favorite, resume: true);
+            }
+            else if (action == FavoriteEpisodeAction.Restart)
+            {
+                await PlayFavoriteEpisodeAsync(favorite, resume: false);
+            }
+            else
+            {
+                await PlayFavoriteAsync(favorite);
+            }
             return;
         }
 
@@ -10288,6 +10469,7 @@ public sealed class MainForm : Form
             _progressSlider.Value = progress;
         }
 
+        TrackCurrentEpisodeProgress(time, length);
         _progressLabel.Text = $"{FormatTime(time)} / {FormatTime(length)}";
     }
 
@@ -14789,6 +14971,14 @@ public sealed class MainForm : Form
                     _watchedEpisodeKeys.Add(key);
                 }
             }
+            _episodePlaybackPositions.Clear();
+            if (state.EpisodePlaybackPositions is not null)
+            {
+                foreach (var pair in state.EpisodePlaybackPositions.Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && pair.Value > 0))
+                {
+                    _episodePlaybackPositions[pair.Key] = pair.Value;
+                }
+            }
 
             _favoriteEpgOverrides.Clear();
             if (state.FavoriteEpgOverrides is not null)
@@ -14954,6 +15144,7 @@ public sealed class MainForm : Form
         _favoriteEpgOverrides.Clear();
         _favoriteChannelImages.Clear();
         _watchedEpisodeKeys.Clear();
+        _episodePlaybackPositions.Clear();
         _hiddenCategoryIds.Clear();
         _hiddenMovieCategories.Clear();
         _hiddenSeriesCategories.Clear();
@@ -15026,6 +15217,7 @@ public sealed class MainForm : Form
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
         _watchedEpisodeKeys.Clear();
+        _episodePlaybackPositions.Clear();
         _epgLoadedFromUrl = false;
         _selectedFavoriteTimelineItem = null;
         ClearFavoriteChannelImageCache();
@@ -15116,6 +15308,7 @@ public sealed class MainForm : Form
                 CachedSeries = _allSeries.ToList(),
                 LastPlayedItem = _currentPlayingItem ?? _lastPlayableItem,
                 WatchedEpisodeKeys = _watchedEpisodeKeys.ToList(),
+                EpisodePlaybackPositions = _episodePlaybackPositions.ToDictionary(pair => pair.Key, pair => pair.Value),
                 CachedEpgLoadedFromUrl = _epgLoadedFromUrl,
                 CachedEpgChannelAliases = _epgChannelAliases.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
@@ -15953,6 +16146,7 @@ public sealed class MainForm : Form
         public List<PlaylistItem>? CachedSeries { get; set; }
         public PlaylistItem? LastPlayedItem { get; set; }
         public List<string>? WatchedEpisodeKeys { get; set; }
+        public Dictionary<string, long>? EpisodePlaybackPositions { get; set; }
         public Dictionary<string, List<SavedEpgEntry>>? CachedEpgEntriesByChannel { get; set; }
         public Dictionary<string, string>? CachedEpgChannelAliases { get; set; }
         public bool CachedEpgLoadedFromUrl { get; set; }
