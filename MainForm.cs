@@ -107,7 +107,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
-    private readonly ToolStripMenuItem _playOnStartupButton = new("Afspil ved opstart");
+    private readonly ToolStripMenuItem _playOnStartupButton = new("Afspil seneste ved opstart");
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis opstartsbillede");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
@@ -221,6 +221,8 @@ public sealed class MainForm : Form
     private readonly Button _downloadMinimizedButton = new();
     private readonly FlowLayoutPanel _downloadListPanel = new();
     private readonly List<DownloadListEntry> _downloadListEntries = [];
+    private DownloadListEntry? _selectedDownloadEntry;
+    private DownloadListEntry? _activeDownloadEntry;
     private Form? _downloadProgressDialog;
     private bool _closingDownloadProgressDialog;
     private bool _downloadPaused;
@@ -518,7 +520,16 @@ public sealed class MainForm : Form
 
         BuildLayout();
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
-        SizeChanged += (_, _) => PositionDownloadProgressDialog();
+        SizeChanged += (_, _) =>
+        {
+            if (WindowState == FormWindowState.Minimized)
+            {
+                MinimizeDownloadProgressDialogToArrow();
+                return;
+            }
+
+            PositionDownloadProgressDialog();
+        };
         LoadState();
         ApplyBundledBrandingAssets();
         ApplyLanguage();
@@ -1624,7 +1635,7 @@ public sealed class MainForm : Form
             _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
-        _toggleSeriesFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
+        _toggleSeriesFavoriteMenuItem.Click += (_, _) => AddSelectedSeriesContextToFavorites();
         _addSeriesCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedSeriesCategoryToFavorites();
         _seriesContextMenu.Items.Add(_toggleSeriesFavoriteMenuItem);
         _seriesContextMenu.Items.Add(_addSeriesCategoryToFavoritesMenuItem);
@@ -1634,15 +1645,19 @@ public sealed class MainForm : Form
         _seriesContextMenu.Items.Add(_seriesDownloadAllMenuItem);
         _seriesContextMenu.Opening += (_, e) =>
         {
+            _addSeriesCategoryToFavoritesMenuItem.Visible = false;
             _seriesDownloadAllMenuItem.Visible = true;
             if (_seriesList.SelectedItem is string selectedSeason)
             {
-                _toggleSeriesFavoriteMenuItem.Visible = false;
-                _addSeriesCategoryToFavoritesMenuItem.Visible = false;
-                _seriesDownloadMenuItem.Visible = false;
-                _seriesDownloadAllMenuItem.Enabled = !string.IsNullOrWhiteSpace(selectedSeason)
+                var hasEpisodes = !string.IsNullOrWhiteSpace(selectedSeason)
                     && _seriesEpisodesBySeason.TryGetValue(selectedSeason, out var seasonEpisodes)
                     && seasonEpisodes.Count > 0;
+                _toggleSeriesFavoriteMenuItem.Visible = true;
+                _toggleSeriesFavoriteMenuItem.Text = "Tilføj sæson til favoritter";
+                _toggleSeriesFavoriteMenuItem.Enabled = hasEpisodes && seasonEpisodes!.Any(x => !IsFavorite(x));
+                _seriesDownloadMenuItem.Visible = false;
+                _seriesDownloadAllMenuItem.Text = "Download sæson";
+                _seriesDownloadAllMenuItem.Enabled = hasEpisodes;
                 return;
             }
 
@@ -1653,19 +1668,23 @@ public sealed class MainForm : Form
             }
 
             _toggleSeriesFavoriteMenuItem.Visible = true;
-            _addSeriesCategoryToFavoritesMenuItem.Visible = true;
+            if (selectedSeries.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selectedSeries.Url))
+            {
+                _toggleSeriesFavoriteMenuItem.Text = "Tilføj serie til favoritter";
+                _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
+                _seriesDownloadMenuItem.Visible = false;
+                _seriesDownloadAllMenuItem.Visible = true;
+                _seriesDownloadAllMenuItem.Text = "Download serie";
+                _seriesDownloadAllMenuItem.Enabled = true;
+                return;
+            }
+
+            _toggleSeriesFavoriteMenuItem.Text = "Tilføj episode til favoritter";
+            _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
             _seriesDownloadMenuItem.Visible = true;
-            _seriesDownloadAllMenuItem.Visible = true;
-            var canFavoriteSeries = CanFavoriteSelectedSeriesItem(selectedSeries);
-            _toggleSeriesFavoriteMenuItem.Enabled = canFavoriteSeries;
-            _toggleSeriesFavoriteMenuItem.Text = IsFavorite(selectedSeries)
-                ? "Fjern fra favoritter"
-                : "Tilføj til favoritter";
-            var category = ExtractSeriesCategory(selectedSeries.Name);
-            _addSeriesCategoryToFavoritesMenuItem.Enabled = !string.IsNullOrWhiteSpace(category)
-                && GetSeriesForCategory(category).Any(x => !IsFavorite(x));
+            _seriesDownloadMenuItem.Text = "Download episode";
             _seriesDownloadMenuItem.Enabled = CanDownloadSelectedSeriesItem();
-            _seriesDownloadAllMenuItem.Enabled = selectedSeries.ItemType == PlaylistItemType.Series;
+            _seriesDownloadAllMenuItem.Visible = false;
         };
 
         AttachRightClickMenu(_channelsList, _channelContextMenu);
@@ -5537,6 +5556,26 @@ public sealed class MainForm : Form
         }
     }
 
+    private void AddSelectedSeriesContextToFavorites()
+    {
+        if (_seriesList.SelectedItem is string selectedSeason)
+        {
+            if (_seriesEpisodesBySeason.TryGetValue(selectedSeason, out var seasonEpisodes))
+            {
+                AddItemsToFavorites(seasonEpisodes);
+            }
+
+            return;
+        }
+
+        if (_seriesList.SelectedItem is PlaylistItem selectedSeries && !IsFavorite(selectedSeries))
+        {
+            _favorites.Add(CreateFavoriteFromSelection(selectedSeries));
+            _ = RefreshFavoritesGridAsync();
+            SaveState();
+        }
+    }
+
     private IEnumerable<PlaylistItem> GetChannelsForCategory(CategoryListItem category)
     {
         return OrderPlaylistItemsForDisplay(_allChannels
@@ -9149,11 +9188,20 @@ public sealed class MainForm : Form
             {
                 cancellationSource.Token.ThrowIfCancellationRequested();
                 var target = targets[i];
+                var entry = downloadEntries[i];
+                if (entry.CancelRequested)
+                {
+                    UpdateDownloadListEntry(entry, 0, "0%", "Annulleret");
+                    continue;
+                }
+
                 var statusText = targets.Count > 1
                     ? $"Downloader {i + 1} af {targets.Count}: {target.Name}"
                     : $"Downloader: {target.Name}";
                 var outputPath = GetDownloadOutputPath(target);
-                await DownloadItemToFileAsync(client, target, outputPath, cancellationSource.Token, statusText, downloadEntries[i]);
+                _activeDownloadEntry = entry;
+                await DownloadItemToFileAsync(client, target, outputPath, cancellationSource.Token, statusText, entry);
+                _activeDownloadEntry = null;
             }
 
             ShowTemporaryStatus(targets.Count == 1 ? "Download færdig" : "Downloads færdige", 5000);
@@ -9169,6 +9217,8 @@ public sealed class MainForm : Form
         finally
         {
             _downloadPaused = false;
+            _activeDownloadEntry = null;
+            _selectedDownloadEntry = null;
             UpdateDownloadPauseButtonText();
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
@@ -9418,11 +9468,12 @@ public sealed class MainForm : Form
         var dialog = new NonMovableDownloadProgressForm
         {
             Text = "Downloads",
-            Width = 720,
-            Height = 360,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
+            Width = 860,
+            Height = 420,
+            MinimumSize = new Size(760, 360),
+            FormBorderStyle = FormBorderStyle.Sizable,
             MaximizeBox = false,
-            MinimizeBox = false,
+            MinimizeBox = true,
             ShowInTaskbar = false,
             StartPosition = FormStartPosition.Manual
         };
@@ -9435,10 +9486,10 @@ public sealed class MainForm : Form
             Padding = new Padding(12),
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
 
         _downloadDialogStatusLabel.Dock = DockStyle.Fill;
         _downloadDialogStatusLabel.Text = "Downloads";
@@ -9467,21 +9518,17 @@ public sealed class MainForm : Form
             Padding = new Padding(0, 6, 0, 0)
         };
 
-        _downloadDialogCancelButton.Text = "Annuller download";
+        _downloadDialogCancelButton.Text = "Annuller";
         _downloadDialogCancelButton.AutoSize = false;
-        _downloadDialogCancelButton.Width = 150;
+        _downloadDialogCancelButton.Width = 120;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogCancelButton.Click += (_, _) => CancelActiveDownloadImmediately();
+        _downloadDialogCancelButton.Click += (_, _) => CancelSelectedDownload();
 
-        _downloadDialogPauseButton.Text = "Pause download";
+        _downloadDialogPauseButton.Text = "Pause";
         _downloadDialogPauseButton.AutoSize = false;
-        _downloadDialogPauseButton.Width = 150;
+        _downloadDialogPauseButton.Width = 120;
         _downloadDialogPauseButton.Enabled = false;
-        _downloadDialogPauseButton.Click += (_, _) =>
-        {
-            _downloadPaused = !_downloadPaused;
-            UpdateDownloadPauseButtonText();
-        };
+        _downloadDialogPauseButton.Click += (_, _) => ToggleSelectedDownloadPause();
 
         _downloadDialogClearButton.Text = "Ryd downloads";
         _downloadDialogClearButton.AutoSize = false;
@@ -9555,7 +9602,7 @@ public sealed class MainForm : Form
             ColumnCount = 4,
             RowCount = 1,
             Height = 34,
-            Width = Math.Max(620, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8),
+            Width = Math.Max(700, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8),
             Margin = new Padding(0, 0, 0, 6),
             Padding = Padding.Empty
         };
@@ -9600,6 +9647,12 @@ public sealed class MainForm : Form
         row.Controls.Add(statusLabel, 3, 0);
         _downloadListPanel.Controls.Add(row);
         var entry = new DownloadListEntry(row, progressBar, percentLabel, statusLabel);
+        row.Click += (_, _) => SelectDownloadEntry(entry);
+        foreach (Control child in row.Controls)
+        {
+            child.Click += (_, _) => SelectDownloadEntry(entry);
+        }
+
         _downloadListEntries.Add(entry);
         ApplyThemeRecursive(row, _darkMode ? DarkPanel : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
         _downloadMinimizedButton.Visible = true;
@@ -9612,6 +9665,50 @@ public sealed class MainForm : Form
         entry.ProgressBar.Value = Math.Max(0, Math.Min(100, percent));
         entry.PercentLabel.Text = percentText;
         entry.StatusLabel.Text = statusText;
+    }
+
+    private void SelectDownloadEntry(DownloadListEntry entry)
+    {
+        _selectedDownloadEntry = entry;
+        foreach (var listEntry in _downloadListEntries)
+        {
+            listEntry.Row.BackColor = ReferenceEquals(listEntry, entry)
+                ? (_darkMode ? Color.FromArgb(70, 90, 120) : Color.FromArgb(220, 235, 255))
+                : (_darkMode ? DarkPanel : SystemColors.Control);
+        }
+
+        _downloadDialogCancelButton.Enabled = _downloadCancellationTokenSource is not null && !entry.CancelRequested;
+        _downloadDialogPauseButton.Enabled = ReferenceEquals(entry, _activeDownloadEntry) && _downloadCancellationTokenSource is not null;
+    }
+
+    private void CancelSelectedDownload()
+    {
+        var entry = _selectedDownloadEntry ?? _activeDownloadEntry;
+        if (entry is null)
+        {
+            CancelActiveDownloadImmediately();
+            return;
+        }
+
+        entry.CancelRequested = true;
+        UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Annulleret");
+        if (ReferenceEquals(entry, _activeDownloadEntry))
+        {
+            CancelActiveDownloadImmediately();
+        }
+
+        SelectDownloadEntry(entry);
+    }
+
+    private void ToggleSelectedDownloadPause()
+    {
+        if (_selectedDownloadEntry is null || !ReferenceEquals(_selectedDownloadEntry, _activeDownloadEntry))
+        {
+            return;
+        }
+
+        _downloadPaused = !_downloadPaused;
+        UpdateDownloadPauseButtonText();
     }
 
     private void ClearDownloadList()
@@ -9628,6 +9725,8 @@ public sealed class MainForm : Form
         }
 
         _downloadListEntries.Clear();
+        _selectedDownloadEntry = null;
+        _activeDownloadEntry = null;
         _downloadDialogHiddenByUser = false;
         _downloadMinimizedButton.Visible = false;
         _downloadDialogClearButton.Enabled = false;
@@ -9705,7 +9804,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        _downloadDialogPauseButton.Text = _downloadPaused ? "Genoptag download" : "Pause download";
+        _downloadDialogPauseButton.Text = _downloadPaused ? "Genoptag" : "Pause";
     }
 
     private void CancelActiveDownloadImmediately()
@@ -11876,7 +11975,7 @@ public sealed class MainForm : Form
         ["Opdatér streamingtjeneste"] = "Update streaming service",
         ["Opdatér streamingtjeneste nu"] = "Update streaming service now",
         ["Opdatér ved opstart"] = "Update on startup",
-        ["Afspil ved opstart"] = "Play on startup",
+        ["Afspil seneste ved opstart"] = "Play latest on startup",
         ["Søg i TV-Guide"] = "Search TV Guide",
         ["Find sport-stream"] = "Find sports stream",
         ["Tilføj TV-Guide"] = "Add TV Guide",
@@ -12141,7 +12240,7 @@ public sealed class MainForm : Form
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
         _refreshAllButton.Text = L("Opdatér alt", "Update all");
         _startupTabMenu.Text = L("Startfane", "Startup tab");
-        _playOnStartupButton.Text = L("Afspil ved opstart", "Play on startup");
+        _playOnStartupButton.Text = L("Afspil seneste ved opstart", "Play latest on startup");
         _startupChannels.Text = L("Kanaler", "Channels");
         _startupMovies.Text = L("Film", "Movies");
         _startupSeries.Text = L("Serier", "Series");
@@ -15584,6 +15683,7 @@ public sealed class MainForm : Form
         public ProgressBar ProgressBar { get; } = progressBar;
         public Label PercentLabel { get; } = percentLabel;
         public Label StatusLabel { get; } = statusLabel;
+        public bool CancelRequested { get; set; }
     }
 
     private sealed class NonMovableDownloadProgressForm : Form
@@ -15859,7 +15959,7 @@ public sealed class MainForm : Form
             buttons.Controls.Add(cancel);
             if (existing is not null)
             {
-                var delete = new Button { Text = "Slet streamingtjeneste", DialogResult = DialogResult.Abort, AutoSize = true };
+                var delete = new Button { Text = "Slet", DialogResult = DialogResult.Abort, AutoSize = true };
                 delete.Click += (_, _) => _deleteRequested = true;
                 buttons.Controls.Add(delete);
             }
