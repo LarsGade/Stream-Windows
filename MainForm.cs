@@ -475,7 +475,7 @@ public sealed class MainForm : Form
     private const string PauseIconText = "Pause";
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
-    private const int MediaPlayerVolumeMaximum = 100;
+    private const int MediaPlayerVolumeMaximum = 200;
     private const int PlaybackControlButtonMinWidth = 72;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
@@ -11753,7 +11753,7 @@ public sealed class MainForm : Form
         _isMuted = false;
         if (_volumeSlider.Value == 0)
         {
-            _volumeSlider.Value = Math.Max(1, Math.Min(100, _lastNonZeroVolume));
+            _volumeSlider.Value = Math.Max(1, Math.Min(VolumePercentMaximum, _lastNonZeroVolume));
             UpdateVolumePercentLabel();
         }
 
@@ -12638,7 +12638,7 @@ public sealed class MainForm : Form
         }
 
         var normalized = clampedPercent / (double)VolumePercentMaximum;
-        return Math.Max(1, (int)Math.Round(Math.Sqrt(normalized) * MediaPlayerVolumeMaximum));
+        return Math.Max(1, (int)Math.Round(normalized * MediaPlayerVolumeMaximum));
     }
 
     private static int MapPlayerVolumeToVolumePercent(int playerVolume)
@@ -12650,7 +12650,7 @@ public sealed class MainForm : Form
         }
 
         var normalized = clampedVolume / (double)MediaPlayerVolumeMaximum;
-        return Math.Max(1, (int)Math.Round(normalized * normalized * VolumePercentMaximum));
+        return Math.Max(1, (int)Math.Round(normalized * VolumePercentMaximum));
     }
 
     private void ApplyVolumeState(bool unmuteWhenVolumeAboveZero = false)
@@ -12751,6 +12751,7 @@ public sealed class MainForm : Form
                 {
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
+                    ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
                     ShowCastImage();
                     _castButton.Text = "Stop cast";
                     _castButton.AccessibleName = "Stop cast";
