@@ -2200,7 +2200,16 @@ public sealed class MainForm : Form
         _castButton.Text = "Cast";
         ConfigurePlaybackControlButton(_castButton);
         _castButton.AccessibleName = "Cast";
-        _castButton.Click += (_, _) => ShowCastMenu();
+        _castButton.Click += async (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_activeRendererName))
+            {
+                await StopCastingAsync();
+                return;
+            }
+
+            ShowCastMenu();
+        };
 
         ConfigureVlcButton();
         _vlcButton.Click += async (_, _) => await ToggleVlcPlaybackAsync();
@@ -12767,17 +12776,10 @@ public sealed class MainForm : Form
     {
         var rendererName = _activeRendererName;
 
-        // Send stop while renderer is still attached to ensure Chromecast playback is terminated.
+        // Stop and detach immediately when the Cast button is pressed; the delayed calls below are only safety retries.
         _mediaPlayer.Pause();
-        await Task.Delay(120);
         _mediaPlayer.Stop();
-        await Task.Delay(120);
         _mediaPlayer.SetRenderer(null);
-        await Task.Delay(240);
-        _mediaPlayer.SetRenderer(null);
-        _mediaPlayer.Stop();
-        await Task.Delay(240);
-        _mediaPlayer.Stop();
 
         _activeRendererName = null;
         HideCastImage();
@@ -12788,6 +12790,13 @@ public sealed class MainForm : Form
         _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
             ? "Cast stoppet og Chromecast-forbindelse afbrudt."
             : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
+
+        await Task.Delay(120);
+        _mediaPlayer.SetRenderer(null);
+        _mediaPlayer.Stop();
+        await Task.Delay(240);
+        _mediaPlayer.SetRenderer(null);
+        _mediaPlayer.Stop();
 
         if (!string.IsNullOrWhiteSpace(rendererName) && _currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
