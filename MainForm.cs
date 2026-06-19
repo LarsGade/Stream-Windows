@@ -329,7 +329,7 @@ public sealed class MainForm : Form
     private int _seriesSeasonsPageBeforeDrilldown;
     private const int PageSize = 50;
     private bool _epgEnabled = false;
-    private bool _showCurrentProgramInFavorites;
+    private bool _showCurrentProgramInFavorites = true;
     private bool _hideChannelLogos;
     private readonly Panel _favoritesSimpleHost = new();
     private readonly HiddenTabControl _favoritesSubTabs = new();
@@ -418,7 +418,7 @@ public sealed class MainForm : Form
     private bool _currentPlaybackFromFavorites;
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
-    private bool _autoPlayNextEpisode;
+    private bool _autoPlayNextEpisode = true;
     private string _defaultChannelSubtitle = "Ingen";
     private string _defaultMovieSubtitle = "Dansk";
     private string _defaultSeriesSubtitle = "Dansk";
@@ -15185,8 +15185,8 @@ public sealed class MainForm : Form
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _epgEnabled = false;
-            _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites;
-            _autoPlayNextEpisode = state.AutoPlayNextEpisode;
+            _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites ?? true;
+            _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
             _autoPlayNextEpisodeButton.Checked = _autoPlayNextEpisode;
             _defaultChannelSubtitle = state.DefaultChannelSubtitle ?? "Ingen";
             _defaultMovieSubtitle = state.DefaultMovieSubtitle ?? "Dansk";
@@ -15584,7 +15584,11 @@ public sealed class MainForm : Form
         _startupSplashImagePath = null;
         _showStartupSplash = true;
         _hideChannelLogos = false;
+        _showCurrentProgramInFavorites = true;
+        _autoPlayNextEpisode = true;
         _playOnStartup = true;
+        _showCurrentProgramInFavoritesButton.Checked = true;
+        _autoPlayNextEpisodeButton.Checked = true;
         _playOnStartupButton.Checked = true;
         _startupSplashEnabledButton.Checked = true;
         _hideChannelLogosButton.Checked = false;
@@ -16520,8 +16524,8 @@ public sealed class MainForm : Form
         public string? StartupFavoritesSubTab { get; set; }
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
-        public bool ShowCurrentProgramInFavorites { get; set; }
-        public bool AutoPlayNextEpisode { get; set; }
+        public bool? ShowCurrentProgramInFavorites { get; set; }
+        public bool? AutoPlayNextEpisode { get; set; }
         public string? DefaultChannelSubtitle { get; set; }
         public string? DefaultMovieSubtitle { get; set; }
         public string? DefaultSeriesSubtitle { get; set; }
