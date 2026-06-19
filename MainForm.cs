@@ -11699,6 +11699,25 @@ public sealed class MainForm : Form
         CenterButtonText(_tvGuideButton);
     }
 
+    private void ApplyCastButtonVisualState()
+    {
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        {
+            _castButton.FlatAppearance.BorderColor = Color.DarkRed;
+            _castButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
+            _castButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
+            _castButton.BackColor = Color.Red;
+            _castButton.ForeColor = Color.White;
+            return;
+        }
+
+        _castButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        _castButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        _castButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        _castButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+    }
+
     private void ConfigureMuteButton()
     {
         ConfigurePlaybackControlButton(_muteButton);
@@ -12764,6 +12783,7 @@ public sealed class MainForm : Form
                     ShowCastImage();
                     _castButton.Text = "Stop cast";
                     _castButton.AccessibleName = "Stop cast";
+                    ApplyCastButtonVisualState();
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
             }
@@ -12785,6 +12805,7 @@ public sealed class MainForm : Form
         HideCastImage();
         _castButton.Text = "Cast";
         _castButton.AccessibleName = "Cast";
+        ApplyCastButtonVisualState();
         _playbackTimer.Stop();
         UpdatePlayPauseButtonText();
         _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
@@ -13359,7 +13380,9 @@ public sealed class MainForm : Form
         _fullscreenButton.Text = _fullscreenForm is not null
             ? L("Luk fuld skærm", "Exit fullscreen")
             : L("Fuld skærm", "Fullscreen");
-        _castButton.Text = L("Cast", "Cast");
+        _castButton.Text = string.IsNullOrWhiteSpace(_activeRendererName) ? L("Cast", "Cast") : "Stop cast";
+        _castButton.AccessibleName = _castButton.Text;
+        ApplyCastButtonVisualState();
         _stopPlaybackButton.Text = L("Stop", "Stop");
         _sportsBrowserCloseButton.Text = L("Luk", "Close");
         _expiryPopupCloseButton.Text = "OK";
@@ -15977,7 +16000,12 @@ public sealed class MainForm : Form
                 {
                     ConfigureFullscreenButton();
                 }
-                else if (ReferenceEquals(b, _castButton) || ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
+                else if (ReferenceEquals(b, _castButton))
+                {
+                    ConfigurePlaybackControlButton(b);
+                    ApplyCastButtonVisualState();
+                }
+                else if (ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
                 {
                     ConfigurePlaybackControlButton(b);
                 }
