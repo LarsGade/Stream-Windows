@@ -374,7 +374,7 @@ public sealed class MainForm : Form
     private DateTime _suppressLiveAutoRestartUntilUtc;
     private DateTime _lastLiveAutoRestartUtc;
     private bool _isMuted;
-    private int _lastNonZeroVolume = 50;
+    private int _lastNonZeroVolume = VolumePercentMaximum;
     private bool _isClosing;
     private bool _resettingApp;
     private bool _isScrubbing;
@@ -2223,11 +2223,9 @@ public sealed class MainForm : Form
         _volumeSlider.Maximum = VolumePercentMaximum;
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.TabStop = false;
-        _volumeSlider.Value = MapPlayerVolumeToVolumePercent(_mediaPlayer.Volume);
-        if (_volumeSlider.Value > 0)
-        {
-            _lastNonZeroVolume = _volumeSlider.Value;
-        }
+        _volumeSlider.Value = VolumePercentMaximum;
+        _lastNonZeroVolume = VolumePercentMaximum;
+        _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(VolumePercentMaximum);
         _volumePercentLabel.AutoSize = false;
         _volumePercentLabel.Width = _volumeSlider.Width;
         _volumePercentLabel.Height = 18;
