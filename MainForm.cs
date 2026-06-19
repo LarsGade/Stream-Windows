@@ -208,6 +208,7 @@ public sealed class MainForm : Form
     private readonly Panel _videoSurfacePanel = new();
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
+    private readonly PictureBox _castImageBox = new();
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
     private readonly Button _sportsBrowserCloseButton = new();
@@ -2444,6 +2445,13 @@ public sealed class MainForm : Form
         _screenImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _screenImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
+        _castImageBox.Dock = DockStyle.Fill;
+        _castImageBox.BackColor = Color.Black;
+        _castImageBox.SizeMode = PictureBoxSizeMode.Zoom;
+        _castImageBox.Visible = false;
+        _castImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _castImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+
         _sportsBrowserPanel.Dock = DockStyle.Fill;
         _sportsBrowserPanel.Visible = false;
         _sportsBrowserPanel.BackColor = Color.Black;
@@ -2480,6 +2488,7 @@ public sealed class MainForm : Form
 
         _videoSurfacePanel.Controls.Add(_videoView);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
+        _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
         _videoHost.Controls.Add(_videoSurfacePanel);
         _videoHost.Controls.Add(_playerControls);
@@ -5662,6 +5671,7 @@ public sealed class MainForm : Form
         _progressLabel.Text = "00:00 / 00:00";
         ApplyVolumeState();
         CloseSportsStreamBrowser();
+        HideCastImage();
         HideStartupScreenImage();
         var started = _mediaPlayer.Play(media);
         if (!started)
@@ -12385,7 +12395,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (!_screenImageBox.Visible && !_sportsBrowserPanel.Visible)
+        if (!_screenImageBox.Visible && !_castImageBox.Visible && !_sportsBrowserPanel.Visible)
         {
             _videoSurfacePanel.SendToBack();
         }
@@ -12486,7 +12496,7 @@ public sealed class MainForm : Form
 
         _sportsBrowser.CoreWebView2?.Stop();
         _sportsBrowserPanel.Visible = false;
-        if (!_screenImageBox.Visible)
+        if (!_screenImageBox.Visible && !_castImageBox.Visible)
         {
             _videoView.BringToFront();
         }
@@ -12544,7 +12554,57 @@ public sealed class MainForm : Form
     private void HideStartupScreenImage()
     {
         _screenImageBox.Visible = false;
-        _videoView.BringToFront();
+        if (!_castImageBox.Visible)
+        {
+            _videoView.BringToFront();
+        }
+    }
+
+    private void ShowCastImage()
+    {
+        if (_castImageBox.Image is null)
+        {
+            var castPath = GetBundledImagePath("cast.png", "Cast.png");
+            if (!string.IsNullOrWhiteSpace(castPath))
+            {
+                using var image = Image.FromFile(castPath);
+                _castImageBox.Image = new Bitmap(image);
+            }
+        }
+
+        _screenImageBox.Visible = false;
+        _castImageBox.Visible = true;
+        _castImageBox.BringToFront();
+        _videoSurfacePanel.BringToFront();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        EnsurePlaybackControlsVisible();
+    }
+
+    private void HideCastImage()
+    {
+        _castImageBox.Visible = false;
+        if (!_screenImageBox.Visible)
+        {
+            _videoView.BringToFront();
+        }
+    }
+
+    private static string? GetBundledImagePath(params string[] fileNames)
+    {
+        foreach (var basePath in new[] { AppContext.BaseDirectory, AppDomain.CurrentDomain.BaseDirectory })
+        {
+            foreach (var fileName in fileNames)
+            {
+                var path = Path.Combine(basePath, fileName);
+                if (File.Exists(path))
+                {
+                    return path;
+                }
+            }
+        }
+
+        return null;
     }
 
     private void ConfigureVideoFitMode()
@@ -12691,6 +12751,7 @@ public sealed class MainForm : Form
                 {
                     _mediaPlayer.SetRenderer(pair.Value);
                     _activeRendererName = pair.Key;
+                    ShowCastImage();
                     _castButton.Text = "Stop cast";
                     _castButton.AccessibleName = "Stop cast";
                     _statusLabel.Text = $"Caster til: {pair.Key}";
@@ -12718,6 +12779,7 @@ public sealed class MainForm : Form
         _mediaPlayer.Stop();
 
         _activeRendererName = null;
+        HideCastImage();
         _castButton.Text = "Cast";
         _castButton.AccessibleName = "Cast";
         _playbackTimer.Stop();
@@ -16117,6 +16179,8 @@ public sealed class MainForm : Form
             _expiryWarningImageBox.Image = null;
             _screenImageBox.Image?.Dispose();
             _screenImageBox.Image = null;
+            _castImageBox.Image?.Dispose();
+            _castImageBox.Image = null;
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
