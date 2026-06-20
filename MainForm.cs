@@ -12176,6 +12176,26 @@ public sealed class MainForm : Form
         _fullscreenButton.Width = buttonWidth;
         _fullscreenButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         CenterButtonText(_fullscreenButton);
+        ApplyFullscreenButtonVisualState();
+    }
+
+    private void ApplyFullscreenButtonVisualState()
+    {
+        if (_fullscreenForm is not null)
+        {
+            _fullscreenButton.FlatAppearance.BorderColor = Color.DarkRed;
+            _fullscreenButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
+            _fullscreenButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
+            _fullscreenButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+            _fullscreenButton.ForeColor = Color.Red;
+            return;
+        }
+
+        _fullscreenButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        _fullscreenButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        _fullscreenButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        _fullscreenButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        _fullscreenButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
     }
 
     private static int GetPlaybackTextButtonWidth(Button button, string text)
