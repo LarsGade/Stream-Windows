@@ -211,6 +211,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
     private readonly System.Windows.Forms.Timer _stateSaveDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _startupNetworkRetryTimer = new();
+    private readonly System.Windows.Forms.Timer _playbackLayoutRefreshTimer = new();
     private readonly ToolTip _epgProgramToolTip = new();
 
     private readonly Panel _videoHost = new();
@@ -570,6 +571,16 @@ public sealed class MainForm : Form
         };
         _startupNetworkRetryTimer.Interval = 15000;
         _startupNetworkRetryTimer.Tick += (_, _) => RunPendingStartupRefreshesWhenOnline();
+        _playbackLayoutRefreshTimer.Interval = 80;
+        _playbackLayoutRefreshTimer.Tick += (_, _) =>
+        {
+            _playbackLayoutRefreshTimer.Stop();
+            EnsurePlaybackControlsVisible();
+            if (WindowState == FormWindowState.Maximized)
+            {
+                BeginInvokeIfReady(EnsurePlaybackControlsVisible);
+            }
+        };
 
         BuildLayout();
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
@@ -16715,6 +16726,17 @@ public sealed class MainForm : Form
         Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
+    private void SchedulePlaybackControlLayoutRefresh()
+    {
+        if (_isClosing || IsDisposed)
+        {
+            return;
+        }
+
+        _playbackLayoutRefreshTimer.Stop();
+        _playbackLayoutRefreshTimer.Start();
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -16724,7 +16746,7 @@ public sealed class MainForm : Form
         }
         PositionExpiryPopup();
         PositionInAppDialogHost();
-        BeginInvokeIfReady(EnsurePlaybackControlsVisible);
+        SchedulePlaybackControlLayoutRefresh();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -16844,6 +16866,8 @@ public sealed class MainForm : Form
             _stateSaveDebounceTimer.Dispose();
             _startupNetworkRetryTimer.Stop();
             _startupNetworkRetryTimer.Dispose();
+            _playbackLayoutRefreshTimer.Stop();
+            _playbackLayoutRefreshTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             ClearFavoriteChannelImageCache();
