@@ -2,6 +2,7 @@ using LibVLCSharp.Shared;
 using LibVLCSharp.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -121,6 +122,11 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
     private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
+    private readonly ToolStripMenuItem _windowsViewMenu = new("Windows-visning");
+    private readonly ToolStripMenuItem _openWithWindowsButton = new("Åbn med Windows");
+    private readonly ToolStripMenuItem _minimizeCloseToTrayButton = new("Minimer/Luk til meddelelsesområde");
+    private readonly ToolStripMenuItem _openMinimizedButton = new("Åbn minimeret");
+    private readonly ToolStripMenuItem _trayOnlyButton = new("Vis kun i meddelelsesområdet");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
@@ -269,6 +275,9 @@ public sealed class MainForm : Form
     private readonly Panel _inAppDialogOverlay = new();
     private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
+    private readonly NotifyIcon _notifyIcon = new();
+    private readonly ContextMenuStrip _notifyIconMenu = new();
+    private readonly ToolStripMenuItem _exitStreetStreamTrayButton = new("Luk StreetStream");
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -421,6 +430,11 @@ public sealed class MainForm : Form
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
     private bool _autoPlayNextEpisode = true;
+    private bool _openWithWindows;
+    private bool _minimizeCloseToTray;
+    private bool _openMinimized;
+    private bool _trayOnly;
+    private bool _allowExitFromTray;
     private string _defaultChannelSubtitle = "Ingen";
     private string _defaultMovieSubtitle = "Dansk";
     private string _defaultSeriesSubtitle = "Dansk";
@@ -562,6 +576,7 @@ public sealed class MainForm : Form
         ApplyBundledBrandingAssets();
         ApplyLanguage();
         ApplyTheme();
+        ApplyWindowsViewStateOnStartup();
     }
 
     private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
@@ -617,6 +632,168 @@ public sealed class MainForm : Form
         }
 
         return FindBundledAssetPath(DefaultStartupSplashFileName);
+    }
+
+    private void ConfigureWindowsViewMenu()
+    {
+        _openWithWindowsButton.CheckOnClick = true;
+        _minimizeCloseToTrayButton.CheckOnClick = true;
+        _openMinimizedButton.CheckOnClick = true;
+        _trayOnlyButton.CheckOnClick = true;
+
+        _openWithWindowsButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _openWithWindows = _openWithWindowsButton.Checked;
+            SyncOpenWithWindowsRegistry();
+            SaveState();
+        };
+        _minimizeCloseToTrayButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _minimizeCloseToTray = _minimizeCloseToTrayButton.Checked;
+            UpdateNotificationIconVisibility();
+            SaveState();
+        };
+        _openMinimizedButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _openMinimized = _openMinimizedButton.Checked;
+            SaveState();
+        };
+        _trayOnlyButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _trayOnly = _trayOnlyButton.Checked;
+            UpdateNotificationIconVisibility();
+            if (_trayOnly)
+            {
+                HideToNotificationArea();
+            }
+            else
+            {
+                ShowInTaskbar = true;
+            }
+            SaveState();
+        };
+
+        _windowsViewMenu.DropDownItems.Add(_openWithWindowsButton);
+        _windowsViewMenu.DropDownItems.Add(_minimizeCloseToTrayButton);
+        _windowsViewMenu.DropDownItems.Add(_openMinimizedButton);
+        _windowsViewMenu.DropDownItems.Add(_trayOnlyButton);
+
+        _exitStreetStreamTrayButton.Click += (_, _) =>
+        {
+            _allowExitFromTray = true;
+            Close();
+        };
+        _notifyIconMenu.Items.Add(_exitStreetStreamTrayButton);
+        _notifyIcon.ContextMenuStrip = _notifyIconMenu;
+        _notifyIcon.Text = "StreetStream";
+        _notifyIcon.DoubleClick += (_, _) =>
+        {
+            if (!_trayOnly)
+            {
+                RestoreFromNotificationArea();
+            }
+        };
+        UpdateWindowsViewChecks();
+        UpdateNotificationIconIcon();
+    }
+
+    private void UpdateWindowsViewChecks()
+    {
+        _openWithWindowsButton.Checked = _openWithWindows;
+        _minimizeCloseToTrayButton.Checked = _minimizeCloseToTray;
+        _openMinimizedButton.Checked = _openMinimized;
+        _trayOnlyButton.Checked = _trayOnly;
+    }
+
+    private void ApplyWindowsViewStateOnStartup()
+    {
+        UpdateNotificationIconVisibility();
+        if (_openMinimized || _trayOnly)
+        {
+            WindowState = FormWindowState.Minimized;
+        }
+        if (_trayOnly)
+        {
+            HideToNotificationArea();
+        }
+    }
+
+    private void HideToNotificationArea()
+    {
+        UpdateNotificationIconVisibility();
+        ShowInTaskbar = false;
+        Hide();
+    }
+
+    private void RestoreFromNotificationArea()
+    {
+        Show();
+        ShowInTaskbar = true;
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+        Activate();
+        UpdateNotificationIconVisibility();
+    }
+
+    private void UpdateNotificationIconVisibility()
+    {
+        UpdateNotificationIconIcon();
+        _notifyIcon.Visible = _minimizeCloseToTray || _trayOnly || !Visible;
+    }
+
+    private void UpdateNotificationIconIcon()
+    {
+        _notifyIcon.Icon = _appIcon ?? Icon ?? SystemIcons.Application;
+    }
+
+    private void SyncOpenWithWindowsRegistry()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)
+                ?? Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            if (key is null)
+            {
+                return;
+            }
+
+            const string valueName = "StreetStream";
+            if (_openWithWindows)
+            {
+                var exePath = Application.ExecutablePath;
+                key.SetValue(valueName, $"\"{exePath}\"");
+            }
+            else
+            {
+                key.DeleteValue(valueName, throwOnMissingValue: false);
+            }
+        }
+        catch
+        {
+            // Keep settings usable even if Windows blocks Run-key updates.
+        }
     }
 
     private static string? TryReadAssetAsBase64(string fileName)
@@ -999,8 +1176,15 @@ public sealed class MainForm : Form
                 return;
             }
 
-            Show();
-            Activate();
+            if (_trayOnly)
+            {
+                HideToNotificationArea();
+            }
+            else
+            {
+                Show();
+                Activate();
+            }
         }
 
         if (_lastPlayedItemFromState is not null)
@@ -1426,6 +1610,9 @@ public sealed class MainForm : Form
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
+
+        ConfigureWindowsViewMenu();
+
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
@@ -1465,6 +1652,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
+        _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_languageMenu);
@@ -13302,6 +13490,7 @@ public sealed class MainForm : Form
         if (bytes is null || bytes.Length == 0)
         {
             ShowIcon = false;
+            UpdateNotificationIconIcon();
             return;
         }
 
@@ -13311,11 +13500,13 @@ public sealed class MainForm : Form
             _appIcon = new Icon(stream);
             Icon = _appIcon;
             ShowIcon = true;
+            UpdateNotificationIconIcon();
         }
         catch
         {
             _appIconIcoBase64 = null;
             ShowIcon = false;
+            UpdateNotificationIconIcon();
         }
     }
 
@@ -13646,6 +13837,12 @@ public sealed class MainForm : Form
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _languageMenu.Text = "App-sprog/App-language";
+        _windowsViewMenu.Text = L("Windows-visning", "Windows view");
+        _openWithWindowsButton.Text = L("Åbn med Windows", "Open with Windows");
+        _minimizeCloseToTrayButton.Text = L("Minimer/Luk til meddelelsesområde", "Minimize/close to notification area");
+        _openMinimizedButton.Text = L("Åbn minimeret", "Open minimized");
+        _trayOnlyButton.Text = L("Vis kun i meddelelsesområdet", "Show only in notification area");
+        _exitStreetStreamTrayButton.Text = L("Luk StreetStream", "Exit StreetStream");
         _languageDanishButton.Text = "Dansk";
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
@@ -15397,6 +15594,7 @@ public sealed class MainForm : Form
             : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
+        ApplyContextMenuTheme(_notifyIconMenu);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? DarkPanel : Color.White;
@@ -15624,6 +15822,12 @@ public sealed class MainForm : Form
             _showStartupSplash = state.ShowStartupSplash;
             _playOnStartup = state.PlayOnStartup ?? true;
             _playOnStartupButton.Checked = _playOnStartup;
+            _openWithWindows = state.OpenWithWindows;
+            _minimizeCloseToTray = state.MinimizeCloseToTray;
+            _openMinimized = state.OpenMinimized;
+            _trayOnly = state.TrayOnly;
+            UpdateWindowsViewChecks();
+            SyncOpenWithWindowsRegistry();
             _startupSplashImagePath = state.StartupSplashImagePath;
             _appIconIcoBase64 = state.AppIconIcoBase64;
             ApplyAppIcon();
@@ -16102,6 +16306,10 @@ public sealed class MainForm : Form
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
                 PlayOnStartup = _playOnStartup,
+                OpenWithWindows = _openWithWindows,
+                MinimizeCloseToTray = _minimizeCloseToTray,
+                OpenMinimized = _openMinimized,
+                TrayOnly = _trayOnly,
                 StartupSplashImagePath = _startupSplashImagePath,
                 AppIconIcoBase64 = _appIconIcoBase64,
                 AppLogoPngBase64 = _appLogoPngBase64,
@@ -16412,12 +16620,24 @@ public sealed class MainForm : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        if (WindowState == FormWindowState.Minimized && (_minimizeCloseToTray || _trayOnly))
+        {
+            HideToNotificationArea();
+        }
         PositionExpiryPopup();
         PositionInAppDialogHost();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (!_allowExitFromTray && !_resettingApp && (_minimizeCloseToTray || _trayOnly))
+        {
+            e.Cancel = true;
+            HideToNotificationArea();
+            SaveState();
+            return;
+        }
+
         _stateSaveDebounceTimer.Stop();
         if (!_resettingApp)
         {
@@ -16528,6 +16748,9 @@ public sealed class MainForm : Form
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
             DisposeAppIcon();
+            _notifyIcon.Visible = false;
+            _notifyIcon.Dispose();
+            _notifyIconMenu.Dispose();
             _sportsBrowser.Dispose();
             _expiryWarningImageBox.Image?.Dispose();
             _expiryWarningImageBox.Image = null;
@@ -16969,6 +17192,10 @@ public sealed class MainForm : Form
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public bool? PlayOnStartup { get; set; }
+        public bool OpenWithWindows { get; set; }
+        public bool MinimizeCloseToTray { get; set; }
+        public bool OpenMinimized { get; set; }
+        public bool TrayOnly { get; set; }
         public string? StartupSplashImagePath { get; set; }
         public string? AppIconIcoBase64 { get; set; }
         public string? AppLogoPngBase64 { get; set; }
