@@ -754,6 +754,11 @@ public sealed class MainForm : Form
         UpdateNotificationIconVisibility();
     }
 
+    internal void RestoreFromExternalActivation()
+    {
+        RestoreFromNotificationArea();
+    }
+
     private void UpdateNotificationIconVisibility()
     {
         UpdateNotificationIconIcon();

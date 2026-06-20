@@ -7,13 +7,16 @@ namespace IPTVPlayer;
 internal static class Program
 {
     private const string SingleInstanceMutexName = "StreetStream.SingleInstance";
+    private const string ShowExistingInstanceEventName = "StreetStream.ShowExistingInstance";
 
     [STAThread]
     private static void Main()
     {
+        using var showExistingInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowExistingInstanceEventName);
         using var singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isFirstInstance);
         if (!isFirstInstance)
         {
+            showExistingInstanceEvent.Set();
             return;
         }
 
@@ -25,6 +28,37 @@ internal static class Program
             MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "StreetStream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm());
+        var mainForm = new MainForm();
+        StartExistingInstanceActivationListener(mainForm, showExistingInstanceEvent);
+        Application.Run(mainForm);
+    }
+
+    private static void StartExistingInstanceActivationListener(MainForm mainForm, EventWaitHandle showExistingInstanceEvent)
+    {
+        var activationThread = new Thread(() =>
+        {
+            while (!mainForm.IsDisposed)
+            {
+                showExistingInstanceEvent.WaitOne();
+                if (mainForm.IsDisposed)
+                {
+                    return;
+                }
+
+                try
+                {
+                    mainForm.BeginInvoke((Action)mainForm.RestoreFromExternalActivation);
+                }
+                catch
+                {
+                    return;
+                }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "StreetStream existing instance activation"
+        };
+        activationThread.Start();
     }
 }
