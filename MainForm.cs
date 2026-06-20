@@ -13322,12 +13322,14 @@ public sealed class MainForm : Form
     private void ShowCastMenu()
     {
         var menu = new ContextMenuStrip();
+        menu.Closed += (_, _) => menu.Dispose();
 
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
             menu.Items.Add($"Caster til: {_activeRendererName}", null, (_, _) => { }).Enabled = false;
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
+            ApplyContextMenuTheme(menu);
             menu.Show(_castButton, new Point(0, _castButton.Height));
             return;
         }
@@ -13354,6 +13356,7 @@ public sealed class MainForm : Form
             }
         }
 
+        ApplyContextMenuTheme(menu);
         menu.Show(_castButton, new Point(0, _castButton.Height));
     }
 
