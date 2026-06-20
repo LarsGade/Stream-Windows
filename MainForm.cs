@@ -3850,11 +3850,13 @@ public sealed class MainForm : Form
         }
 
         var query = ParseQueryString(uri.Query);
-        if (!query.TryGetValue("username", out username) || !query.TryGetValue("password", out password))
+        if (!query.TryGetValue("username", out var parsedUsername) || !query.TryGetValue("password", out var parsedPassword))
         {
             return false;
         }
 
+        username = parsedUsername;
+        password = parsedPassword;
         serverUrl = uri.GetLeftPart(UriPartial.Authority);
         return true;
     }
@@ -17501,8 +17503,15 @@ public sealed class MainForm : Form
 
         private static void SetSourceFieldRow(Control label, Control field, int row)
         {
-            TableLayoutPanel.SetRow(label, row);
-            TableLayoutPanel.SetRow(field, row);
+            if (label.Parent is TableLayoutPanel labelLayout)
+            {
+                labelLayout.SetRow(label, row);
+            }
+
+            if (field.Parent is TableLayoutPanel fieldLayout)
+            {
+                fieldLayout.SetRow(field, row);
+            }
         }
     }
 
