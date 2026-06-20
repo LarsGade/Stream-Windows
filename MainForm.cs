@@ -708,10 +708,7 @@ public sealed class MainForm : Form
         _notifyIcon.Text = "StreetStream";
         _notifyIcon.DoubleClick += (_, _) =>
         {
-            if (!_trayOnly)
-            {
-                RestoreFromNotificationArea();
-            }
+            RestoreFromNotificationArea();
         };
         UpdateWindowsViewChecks();
         UpdateNotificationIconIcon();
@@ -728,7 +725,7 @@ public sealed class MainForm : Form
     private void ApplyWindowsViewStateOnStartup()
     {
         UpdateNotificationIconVisibility();
-        if (_openMinimized || _trayOnly)
+        if (_openMinimized)
         {
             WindowState = FormWindowState.Minimized;
         }
@@ -748,7 +745,7 @@ public sealed class MainForm : Form
     private void RestoreFromNotificationArea()
     {
         Show();
-        ShowInTaskbar = true;
+        ShowInTaskbar = !_trayOnly;
         if (WindowState == FormWindowState.Minimized)
         {
             WindowState = FormWindowState.Normal;
@@ -1652,7 +1649,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
-        _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_languageMenu);
@@ -1664,6 +1660,7 @@ public sealed class MainForm : Form
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
+        _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
