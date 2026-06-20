@@ -18,11 +18,20 @@ internal static class Program
         var restartRequested = args.Any(arg => string.Equals(arg, "--restart", StringComparison.OrdinalIgnoreCase));
         if (!isFirstInstance)
         {
-            if (restartRequested && singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10)))
+            var restartCanContinue = false;
+            if (restartRequested)
             {
-                isFirstInstance = true;
+                try
+                {
+                    restartCanContinue = singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10));
+                }
+                catch (AbandonedMutexException)
+                {
+                    restartCanContinue = true;
+                }
             }
-            else
+
+            if (!restartCanContinue)
             {
                 showExistingInstanceEvent.Set();
                 return;
