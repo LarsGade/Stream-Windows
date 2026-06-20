@@ -875,7 +875,17 @@ public sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        ApplyMaximizedWorkingArea();
         ApplyTitleBarTheme();
+    }
+
+    private void ApplyMaximizedWorkingArea()
+    {
+        var screen = IsHandleCreated ? Screen.FromHandle(Handle) : Screen.PrimaryScreen;
+        if (screen is not null)
+        {
+            MaximizedBounds = screen.WorkingArea;
+        }
     }
 
     private void BuildLayout()
@@ -12170,7 +12180,7 @@ public sealed class MainForm : Form
     private static int GetPlaybackTextButtonWidth(Button button, string text)
     {
         var measured = TextRenderer.MeasureText(text, button.Font);
-        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 4);
+        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 20);
     }
 
     private static void ConfigurePlaybackControlButton(Button button)
@@ -16743,6 +16753,7 @@ public sealed class MainForm : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        ApplyMaximizedWorkingArea();
         if (WindowState == FormWindowState.Minimized && (_minimizeCloseToTray || _trayOnly))
         {
             HideToNotificationArea();
