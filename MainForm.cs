@@ -16213,22 +16213,25 @@ public sealed class MainForm : Form
 
     private void RestartApplicationAfterCurrentProcessExits()
     {
+        var restartStarted = false;
         try
         {
             Process.Start(new ProcessStartInfo
             {
                 FileName = Application.ExecutablePath,
                 Arguments = "--restart",
-                UseShellExecute = true
+                UseShellExecute = false
             });
+            restartStarted = true;
         }
         catch (Exception ex)
         {
             MessageBox.Show($"StreetStream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
-        finally
+
+        if (restartStarted)
         {
-            Application.Exit();
+            Environment.Exit(0);
         }
     }
 
