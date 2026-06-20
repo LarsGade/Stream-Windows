@@ -589,9 +589,10 @@ public sealed class MainForm : Form
 
     private void ApplyBundledBrandingAssets()
     {
-        if (string.IsNullOrWhiteSpace(_appIconIcoBase64))
+        var bundledIconBase64 = TryReadAssetAsBase64(DefaultAppIconFileName);
+        if (!string.IsNullOrWhiteSpace(bundledIconBase64))
         {
-            _appIconIcoBase64 = TryReadAssetAsBase64(DefaultAppIconFileName);
+            _appIconIcoBase64 = bundledIconBase64;
             ApplyAppIcon();
         }
 
