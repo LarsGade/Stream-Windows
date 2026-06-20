@@ -438,6 +438,7 @@ public sealed class MainForm : Form
     private bool _trayOnly;
     private bool _allowExitFromTray;
     private readonly bool _startedWithWindows;
+    private bool _windowsViewStartupApplied;
     private FormWindowState _windowStateBeforeNotificationArea = FormWindowState.Maximized;
     private bool _pendingStartupPlaylistRefresh;
     private bool _pendingStartupEpgRefresh;
@@ -585,7 +586,6 @@ public sealed class MainForm : Form
         ApplyBundledBrandingAssets();
         ApplyLanguage();
         ApplyTheme();
-        ApplyWindowsViewStateOnStartup();
     }
 
     private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
@@ -733,16 +733,28 @@ public sealed class MainForm : Form
 
     private void ApplyWindowsViewStateOnStartup()
     {
-        UpdateNotificationIconVisibility();
-        if (_openMinimized)
+        if (_windowsViewStartupApplied)
         {
+            return;
+        }
+
+        _windowsViewStartupApplied = true;
+        BeginInvokeIfReady(() =>
+        {
+            UpdateNotificationIconVisibility();
             _windowStateBeforeNotificationArea = FormWindowState.Maximized;
-            WindowState = FormWindowState.Minimized;
-        }
-        if (_trayOnly)
-        {
-            HideToNotificationArea();
-        }
+
+            if (_trayOnly || (_openMinimized && _minimizeCloseToTray))
+            {
+                HideToNotificationArea();
+                return;
+            }
+
+            if (_openMinimized)
+            {
+                WindowState = FormWindowState.Minimized;
+            }
+        });
     }
 
     private void HideToNotificationArea()
@@ -1217,6 +1229,8 @@ public sealed class MainForm : Form
         {
             ShowStartupScreenImage();
         }
+
+        ApplyWindowsViewStateOnStartup();
     }
 
     private async Task ShowStartupSplashAsync()
