@@ -3828,7 +3828,7 @@ public sealed class MainForm : Form
 
     private static Label AddDialogRow(TableLayoutPanel root, int row, string label, Control control)
     {
-        var labelControl = new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var labelControl = new Label { Text = RemoveTrailingHeadingColon(label), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
         root.Controls.Add(labelControl, 0, row);
         root.Controls.Add(control, 1, row);
         return labelControl;
@@ -16194,6 +16194,11 @@ public sealed class MainForm : Form
     {
         foreach (Control c in parent.Controls)
         {
+            if (c is Label label)
+            {
+                label.Text = RemoveTrailingHeadingColon(label.Text);
+            }
+
             if (c is VideoView)
             {
                 continue;
@@ -16379,6 +16384,17 @@ public sealed class MainForm : Form
 
             ApplyThemeRecursive(c, back, fore);
         }
+    }
+
+    private static string RemoveTrailingHeadingColon(string text)
+    {
+        var trimmed = text.TrimEnd();
+        if (!trimmed.EndsWith(":", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        return trimmed[..^1] + text[trimmed.Length..];
     }
 
     private void ToggleLoading(bool loading)
