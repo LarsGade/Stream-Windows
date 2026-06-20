@@ -3713,7 +3713,7 @@ public sealed class MainForm : Form
         {
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         }
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var sourceTypeBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -3723,7 +3723,6 @@ public sealed class MainForm : Form
         var serverBox = new TextBox { Dock = DockStyle.Fill };
         var usernameBox = new TextBox { Dock = DockStyle.Fill };
         var passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true };
-        var resultTitleLabel = new Label { Text = "Resultat:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
         var resultLabel = new Label
         {
             Dock = DockStyle.Fill,
@@ -3731,7 +3730,7 @@ public sealed class MainForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
         };
-        var checkButton = new Button { Text = L("Tjek udløbsdato", "Check expiry date"), AutoSize = true };
+        var checkButton = new Button { Text = "Tjek", AutoSize = true };
         var closeButton = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         buttons.Controls.Add(closeButton);
@@ -3742,8 +3741,8 @@ public sealed class MainForm : Form
         var usernameLabel = AddDialogRow(root, 3, "Brugernavn:", usernameBox);
         var passwordLabel = AddDialogRow(root, 4, "Adgangskode:", passwordBox);
         AddDialogRow(root, 0, "Type:", sourceTypeBox);
-        root.Controls.Add(resultTitleLabel, 0, 5);
-        root.Controls.Add(resultLabel, 1, 5);
+        root.Controls.Add(resultLabel, 0, 5);
+        root.SetColumnSpan(resultLabel, 2);
         root.Controls.Add(buttons, 0, 7);
         root.SetColumnSpan(buttons, 2);
 
@@ -3795,7 +3794,7 @@ public sealed class MainForm : Form
                 var expiry = await XtreamClient.GetPlaylistExpiryAsync(server, username, password, _appShutdownCancellation.Token);
                 resultLabel.Text = expiry.HasValue
                     ? FormatExpiryDate(expiry.Value)
-                    : "Udløbsdato blev ikke fundet.";
+                    : "Ingen udløbsdato";
             }
             catch (Exception ex)
             {
