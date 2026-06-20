@@ -531,6 +531,9 @@ public sealed class MainForm : Form
         _startedWithWindows = startedWithWindows;
         Text = "StreetStream";
         ShowIcon = false;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        MinimizeBox = true;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
         Height = 900;
@@ -16743,6 +16746,11 @@ public sealed class MainForm : Form
         if (WindowState == FormWindowState.Minimized && (_minimizeCloseToTray || _trayOnly))
         {
             HideToNotificationArea();
+        }
+        else if (WindowState == FormWindowState.Normal && !_isClosing && !_resettingApp)
+        {
+            WindowState = FormWindowState.Maximized;
+            return;
         }
         PositionExpiryPopup();
         PositionInAppDialogHost();
