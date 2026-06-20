@@ -17297,7 +17297,8 @@ public sealed class MainForm : Form
         private readonly TextBox _user = new();
         private readonly TextBox _pass = new();
         private readonly TextBox _m3u = new();
-        private readonly CheckedListBox _tvGuideSources = new();
+        private readonly FlowLayoutPanel _tvGuideSourcesPanel = new();
+        private readonly List<CheckBox> _tvGuideSourceChecks = [];
         private readonly CheckBox _includeChannels = new() { Text = "Kanaler", Checked = true, AutoSize = true };
         private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true };
         private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true };
@@ -17317,7 +17318,9 @@ public sealed class MainForm : Form
         public string Username => _user.Text.Trim();
         public string Password => _pass.Text.Trim();
         public string M3uUrl => _m3u.Text.Trim();
-        public IReadOnlyList<string> EpgUrls => _tvGuideSources.CheckedItems
+        public IReadOnlyList<string> EpgUrls => _tvGuideSourceChecks
+            .Where(check => check.Checked)
+            .Select(check => check.Tag)
             .OfType<TvGuideSource>()
             .SelectMany(source => source.Urls)
             .Where(url => !string.IsNullOrWhiteSpace(url))
@@ -17404,18 +17407,22 @@ public sealed class MainForm : Form
             _tvGuideSourcesLabel.Dock = DockStyle.Fill;
             _tvGuideSourcesLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_tvGuideSourcesLabel, 0, 7);
-            _tvGuideSources.Dock = DockStyle.Fill;
-            _tvGuideSources.BorderStyle = BorderStyle.None;
-            _tvGuideSources.CheckOnClick = true;
+            _tvGuideSourcesPanel.Dock = DockStyle.Fill;
+            _tvGuideSourcesPanel.FlowDirection = FlowDirection.LeftToRight;
+            _tvGuideSourcesPanel.WrapContents = true;
+            _tvGuideSourcesPanel.Margin = Padding.Empty;
+            _tvGuideSourcesPanel.Padding = new Padding(0, 6, 0, 0);
             foreach (var source in tvGuideSources.OrderBy(source => source.Name, StringComparer.OrdinalIgnoreCase))
             {
-                _tvGuideSources.Items.Add(source);
+                var check = new CheckBox { Text = source.Name, Tag = source, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
+                _tvGuideSourceChecks.Add(check);
+                _tvGuideSourcesPanel.Controls.Add(check);
             }
-            if (_tvGuideSources.Items.Count == 0)
+            if (_tvGuideSourceChecks.Count == 0)
             {
-                _tvGuideSources.Enabled = false;
+                _tvGuideSourcesPanel.Enabled = false;
             }
-            grid.Controls.Add(_tvGuideSources, 1, 7);
+            grid.Controls.Add(_tvGuideSourcesPanel, 1, 7);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
@@ -17467,11 +17474,11 @@ public sealed class MainForm : Form
                 _pass.Text = existing.Password;
                 _m3u.Text = existing.M3uUrl;
                 var selectedUrls = new HashSet<string>(existing.EpgUrls, StringComparer.OrdinalIgnoreCase);
-                for (var i = 0; i < _tvGuideSources.Items.Count; i++)
+                foreach (var check in _tvGuideSourceChecks)
                 {
-                    if (_tvGuideSources.Items[i] is TvGuideSource source && source.Urls.Any(selectedUrls.Contains))
+                    if (check.Tag is TvGuideSource source && source.Urls.Any(selectedUrls.Contains))
                     {
-                        _tvGuideSources.SetItemChecked(i, true);
+                        check.Checked = true;
                     }
                 }
                 _includeChannels.Checked = existing.IncludeChannels;
@@ -17490,7 +17497,7 @@ public sealed class MainForm : Form
             SetSourceFieldRow(_serverLabel, _server, isXtream ? 4 : 5);
             SetSourceFieldRow(_m3uLabel, _m3u, 2);
             SetSourceFieldRow(_contentLabel, _contentPanel, isXtream ? 5 : 3);
-            SetSourceFieldRow(_tvGuideSourcesLabel, _tvGuideSources, isXtream ? 6 : 4);
+            SetSourceFieldRow(_tvGuideSourcesLabel, _tvGuideSourcesPanel, isXtream ? 6 : 4);
 
             _server.Visible = isXtream;
             _user.Visible = isXtream;
