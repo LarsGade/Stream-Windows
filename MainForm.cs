@@ -17405,6 +17405,7 @@ public sealed class MainForm : Form
             _tvGuideSourcesLabel.TextAlign = ContentAlignment.MiddleLeft;
             grid.Controls.Add(_tvGuideSourcesLabel, 0, 7);
             _tvGuideSources.Dock = DockStyle.Fill;
+            _tvGuideSources.BorderStyle = BorderStyle.None;
             _tvGuideSources.CheckOnClick = true;
             foreach (var source in tvGuideSources.OrderBy(source => source.Name, StringComparer.OrdinalIgnoreCase))
             {
