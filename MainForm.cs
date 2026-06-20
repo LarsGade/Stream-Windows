@@ -435,6 +435,8 @@ public sealed class MainForm : Form
     private bool _openMinimized;
     private bool _trayOnly;
     private bool _allowExitFromTray;
+    private readonly bool _startedWithWindows;
+    private FormWindowState _windowStateBeforeNotificationArea = FormWindowState.Maximized;
     private string _defaultChannelSubtitle = "Ingen";
     private string _defaultMovieSubtitle = "Dansk";
     private string _defaultSeriesSubtitle = "Dansk";
@@ -517,8 +519,9 @@ public sealed class MainForm : Form
         English
     }
 
-    public MainForm()
+    public MainForm(bool startedWithWindows = false)
     {
+        _startedWithWindows = startedWithWindows;
         Text = "StreetStream";
         ShowIcon = false;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -727,6 +730,7 @@ public sealed class MainForm : Form
         UpdateNotificationIconVisibility();
         if (_openMinimized)
         {
+            _windowStateBeforeNotificationArea = FormWindowState.Maximized;
             WindowState = FormWindowState.Minimized;
         }
         if (_trayOnly)
@@ -737,6 +741,11 @@ public sealed class MainForm : Form
 
     private void HideToNotificationArea()
     {
+        if (WindowState != FormWindowState.Minimized)
+        {
+            _windowStateBeforeNotificationArea = WindowState;
+        }
+
         UpdateNotificationIconVisibility();
         ShowInTaskbar = false;
         Hide();
@@ -748,7 +757,9 @@ public sealed class MainForm : Form
         ShowInTaskbar = !_trayOnly;
         if (WindowState == FormWindowState.Minimized)
         {
-            WindowState = FormWindowState.Normal;
+            WindowState = _windowStateBeforeNotificationArea == FormWindowState.Minimized
+                ? FormWindowState.Maximized
+                : _windowStateBeforeNotificationArea;
         }
         Activate();
         UpdateNotificationIconVisibility();
@@ -785,7 +796,7 @@ public sealed class MainForm : Form
             if (_openWithWindows)
             {
                 var exePath = Application.ExecutablePath;
-                key.SetValue(valueName, $"\"{exePath}\"");
+                key.SetValue(valueName, $"\"{exePath}\" --windows-startup");
             }
             else
             {
@@ -1136,7 +1147,7 @@ public sealed class MainForm : Form
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
-            if (_showStartupSplash)
+            if (_showStartupSplash && !_startedWithWindows)
             {
                 Hide();
                 showMainWindowAfterSplash = true;

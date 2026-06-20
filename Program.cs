@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -10,7 +11,7 @@ internal static class Program
     private const string ShowExistingInstanceEventName = "StreetStream.ShowExistingInstance";
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         using var showExistingInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowExistingInstanceEventName);
         using var singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isFirstInstance);
@@ -29,7 +30,8 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         using var shutdownEvent = new ManualResetEvent(false);
-        var mainForm = new MainForm();
+        var startedWithWindows = args.Any(arg => string.Equals(arg, "--windows-startup", StringComparison.OrdinalIgnoreCase));
+        var mainForm = new MainForm(startedWithWindows);
         var activationThread = StartExistingInstanceActivationListener(mainForm, showExistingInstanceEvent, shutdownEvent);
         Application.Run(mainForm);
         shutdownEvent.Set();
