@@ -1436,7 +1436,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
-        _notificationsMenu.DropDownItems.Add(_checkExpiryButton);
         _clearChannelFavoritesButton.Click += (_, _) => ClearFavoritesByType("kanaler", IsChannelFavorite);
         _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("film", item => item.ItemType == PlaylistItemType.Movie);
         _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("serier", item => item.ItemType == PlaylistItemType.Series);
@@ -1471,6 +1470,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
+        _settingsMenu.DropDownItems.Add(_checkExpiryButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
@@ -2696,6 +2696,7 @@ public sealed class MainForm : Form
         list.IntegralHeight = false;
         list.Margin = Padding.Empty;
         list.HorizontalScrollbar = true;
+        list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
         if (!ReferenceEquals(list, _favoritesSimpleList))
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
@@ -3705,34 +3706,63 @@ public sealed class MainForm : Form
             MaximizeBox = false
         };
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(12) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8, Padding = new Padding(12) };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (var i = 0; i < 6; i++)
         {
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         }
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
+        var sourceTypeBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        sourceTypeBox.Items.AddRange(new object[] { "Xtream", "M3U" });
+        sourceTypeBox.SelectedIndex = 0;
         var m3uBox = new TextBox { Dock = DockStyle.Fill };
         var serverBox = new TextBox { Dock = DockStyle.Fill };
         var usernameBox = new TextBox { Dock = DockStyle.Fill };
         var passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true };
-        var resultLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+        var resultTitleLabel = new Label { Text = "Resultat:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var resultLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
+        };
         var checkButton = new Button { Text = L("Tjek udløbsdato", "Check expiry date"), AutoSize = true };
         var closeButton = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         buttons.Controls.Add(closeButton);
         buttons.Controls.Add(checkButton);
 
-        AddDialogRow(root, 0, "M3U-link:", m3uBox);
-        AddDialogRow(root, 1, "Server:", serverBox);
-        AddDialogRow(root, 2, "Brugernavn:", usernameBox);
-        AddDialogRow(root, 3, "Adgangskode:", passwordBox);
-        root.Controls.Add(new Label { Text = "Resultat:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
-        root.Controls.Add(resultLabel, 1, 4);
-        root.Controls.Add(buttons, 0, 6);
+        var m3uLabel = AddDialogRow(root, 1, "M3U-link:", m3uBox);
+        var serverLabel = AddDialogRow(root, 2, "Server:", serverBox);
+        var usernameLabel = AddDialogRow(root, 3, "Brugernavn:", usernameBox);
+        var passwordLabel = AddDialogRow(root, 4, "Adgangskode:", passwordBox);
+        AddDialogRow(root, 0, "Type:", sourceTypeBox);
+        root.Controls.Add(resultTitleLabel, 0, 5);
+        root.Controls.Add(resultLabel, 1, 5);
+        root.Controls.Add(buttons, 0, 7);
         root.SetColumnSpan(buttons, 2);
+
+        void ApplySourceTypeFields()
+        {
+            var isM3u = string.Equals(sourceTypeBox.SelectedItem?.ToString(), "M3U", StringComparison.OrdinalIgnoreCase);
+            m3uLabel.Visible = isM3u;
+            m3uBox.Visible = isM3u;
+            serverLabel.Visible = !isM3u;
+            serverBox.Visible = !isM3u;
+            usernameLabel.Visible = !isM3u;
+            usernameBox.Visible = !isM3u;
+            passwordLabel.Visible = !isM3u;
+            passwordBox.Visible = !isM3u;
+            resultLabel.Text = string.Empty;
+        }
+
+        sourceTypeBox.SelectedIndexChanged += (_, _) => ApplySourceTypeFields();
+        ApplySourceTypeFields();
 
         checkButton.Click += async (_, _) =>
         {
@@ -3743,8 +3773,14 @@ public sealed class MainForm : Form
                 var server = serverBox.Text.Trim();
                 var username = usernameBox.Text.Trim();
                 var password = passwordBox.Text;
-                if (!string.IsNullOrWhiteSpace(m3uBox.Text) && TryParseXtreamCredentialsFromM3uUrl(m3uBox.Text, out var parsedServer, out var parsedUsername, out var parsedPassword))
+                if (string.Equals(sourceTypeBox.SelectedItem?.ToString(), "M3U", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (!TryParseXtreamCredentialsFromM3uUrl(m3uBox.Text, out var parsedServer, out var parsedUsername, out var parsedPassword))
+                    {
+                        resultLabel.Text = "Indsæt et M3U-link.";
+                        return;
+                    }
+
                     server = parsedServer;
                     username = parsedUsername;
                     password = parsedPassword;
@@ -3752,13 +3788,13 @@ public sealed class MainForm : Form
 
                 if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
                 {
-                    resultLabel.Text = "Indtast Xtream credentials eller et M3U-link.";
+                    resultLabel.Text = "Udfyld felterne.";
                     return;
                 }
 
                 var expiry = await XtreamClient.GetPlaylistExpiryAsync(server, username, password, _appShutdownCancellation.Token);
                 resultLabel.Text = expiry.HasValue
-                    ? $"Udløber: {expiry.Value.ToLocalTime():dd-MM-yyyy HH:mm}"
+                    ? FormatExpiryDate(expiry.Value)
                     : "Udløbsdato blev ikke fundet.";
             }
             catch (Exception ex)
@@ -3779,10 +3815,17 @@ public sealed class MainForm : Form
         ShowInMainWindowDialog(dialog);
     }
 
-    private static void AddDialogRow(TableLayoutPanel root, int row, string label, Control control)
+    private static Label AddDialogRow(TableLayoutPanel root, int row, string label, Control control)
     {
-        root.Controls.Add(new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, row);
+        var labelControl = new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        root.Controls.Add(labelControl, 0, row);
         root.Controls.Add(control, 1, row);
+        return labelControl;
+    }
+
+    private static string FormatExpiryDate(DateTimeOffset expiry)
+    {
+        return expiry.ToLocalTime().ToString("d. MMMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
     }
 
     private static bool TryParseXtreamCredentialsFromM3uUrl(string m3uUrl, out string serverUrl, out string username, out string password)
@@ -9602,7 +9645,7 @@ public sealed class MainForm : Form
 
         if (IsCurrentlyPlayingFavorite(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), "Afspiller nu");
+            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), "Afspiller nu", isNowPlaying: true);
             return;
         }
 
@@ -9619,10 +9662,10 @@ public sealed class MainForm : Form
         }
     }
 
-    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text)
+    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false)
     {
-        using var backBrush = new SolidBrush(_darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
-        using var borderPen = new Pen(_darkMode ? DarkBorder : Color.Silver);
+        using var backBrush = new SolidBrush(isNowPlaying ? Color.FromArgb(0, 128, 0) : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent));
+        using var borderPen = new Pen(isNowPlaying ? Color.FromArgb(0, 90, 0) : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds);
         using var playButtonFont = CreateFavoritePlayButtonFont();
@@ -9643,6 +9686,11 @@ public sealed class MainForm : Form
         }
 
         if (_favoritesSimpleList.Items[index] is not PlaylistItem item)
+        {
+            return FavoriteEpisodeAction.None;
+        }
+
+        if (IsCurrentlyPlayingFavorite(item))
         {
             return FavoriteEpisodeAction.None;
         }
@@ -11875,14 +11923,19 @@ public sealed class MainForm : Form
     {
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
+            _castButton.Text = "Stop cast";
+            _castButton.AccessibleName = "Stop cast";
             _castButton.FlatAppearance.BorderColor = Color.DarkRed;
             _castButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
             _castButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
             _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
             _castButton.ForeColor = Color.Red;
+            EnsureButtonTextFits(_castButton);
             return;
         }
 
+        _castButton.Text = L("Cast", "Cast");
+        _castButton.AccessibleName = _castButton.Text;
         _castButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
         _castButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
         _castButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
@@ -12390,6 +12443,11 @@ public sealed class MainForm : Form
         foreach (var button in buttons)
         {
             var compactWidth = Math.Max(44, (int)Math.Round(naturalWidths[button] * scale));
+            if (ReferenceEquals(button, _castButton) && !string.IsNullOrWhiteSpace(_activeRendererName))
+            {
+                compactWidth = Math.Max(compactWidth, naturalWidths[button]);
+            }
+
             if (button.Width != compactWidth)
             {
                 button.Width = compactWidth;
@@ -17315,7 +17373,7 @@ public sealed class MainForm : Form
             grid.Controls.Add(buttons, 1, 8);
 
             var expiryText = playlistExpiry.HasValue
-                ? playlistExpiry.Value.ToLocalTime().ToString("dd-MM-yyyy")
+                ? MainForm.FormatExpiryDate(playlistExpiry.Value)
                 : existing is null
                     ? "Hentes efter gem"
                     : existing.SourceType == PlaylistSourceType.M3U
