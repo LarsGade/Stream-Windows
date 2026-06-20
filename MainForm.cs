@@ -12693,7 +12693,7 @@ public sealed class MainForm : Form
                 _playerControls.Height = targetHeight;
             }
 
-            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, _playbackButtonsContainer.ClientSize.Height);
+            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight);
             var topPadding = Math.Max(0, (containerHeight - preferredSize.Height) / 2);
             var leftPadding = Math.Max(0, (availableCenterWidth - preferredSize.Width) / 2);
             var targetPadding = new Padding(leftPadding, topPadding, 0, 0);
@@ -12721,9 +12721,11 @@ public sealed class MainForm : Form
         }
         finally
         {
-            _playbackButtonsContainer.ResumeLayout(performLayout: false);
+            _playbackButtonsContainer.ResumeLayout(performLayout: true);
         }
 
+        _playbackButtonsContainer.PerformLayout();
+        _playbackButtonsFlow.PerformLayout();
         UpdateNormalVideoSurfaceBounds();
     }
 
@@ -16689,6 +16691,7 @@ public sealed class MainForm : Form
         }
         PositionExpiryPopup();
         PositionInAppDialogHost();
+        BeginInvokeIfReady(EnsurePlaybackControlsVisible);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
