@@ -3700,7 +3700,7 @@ public sealed class MainForm : Form
             Text = L("Tjek udløbsdato", "Check expiry date"),
             StartPosition = FormStartPosition.CenterParent,
             Width = 560,
-            Height = 330,
+            Height = 380,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MinimizeBox = false,
             MaximizeBox = false
@@ -3709,12 +3709,13 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8, Padding = new Padding(12) };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 5; i++)
         {
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         }
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
 
         var sourceTypeBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         sourceTypeBox.Items.AddRange(new object[] { "Xtream", "M3U" });
@@ -3727,14 +3728,14 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft,
+            TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
         };
         var checkButton = new Button { Text = "Tjek", AutoSize = true };
         var closeButton = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        buttons.Controls.Add(closeButton);
         buttons.Controls.Add(checkButton);
+        buttons.Controls.Add(closeButton);
 
         var m3uLabel = AddDialogRow(root, 1, "M3U-link:", m3uBox);
         var serverLabel = AddDialogRow(root, 2, "Server:", serverBox);
