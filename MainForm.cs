@@ -17303,6 +17303,8 @@ public sealed class MainForm : Form
         private readonly Label _userLabel = new();
         private readonly Label _passLabel = new();
         private readonly Label _m3uLabel = new();
+        private readonly Label _contentLabel = new();
+        private readonly FlowLayoutPanel _contentPanel = new();
         private readonly Label _tvGuideSourcesLabel = new();
         private bool _deleteRequested;
 
@@ -17348,26 +17350,32 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
             grid.Controls.Add(new Label { Text = "Navn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            _name.Dock = DockStyle.Fill;
             grid.Controls.Add(_name, 1, 0);
             grid.Controls.Add(new Label { Text = "Type", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            _sourceType.Dock = DockStyle.Fill;
             _sourceType.DropDownStyle = ComboBoxStyle.DropDownList;
             _sourceType.Items.Add("Xtream");
-            _sourceType.Items.Add("M3U link");
+            _sourceType.Items.Add("M3U");
             _sourceType.SelectedIndex = 0;
             grid.Controls.Add(_sourceType, 1, 1);
-            grid.Controls.Add(new Label { Text = "Indhold", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
-            var contentPanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Margin = Padding.Empty,
-                Padding = new Padding(0, 6, 0, 0)
-            };
-            contentPanel.Controls.Add(_includeChannels);
-            contentPanel.Controls.Add(_includeMovies);
-            contentPanel.Controls.Add(_includeSeries);
-            grid.Controls.Add(contentPanel, 1, 2);
+            _contentLabel.Text = "Indhold";
+            _contentLabel.Dock = DockStyle.Fill;
+            _contentLabel.TextAlign = ContentAlignment.MiddleLeft;
+            grid.Controls.Add(_contentLabel, 0, 5);
+            _contentPanel.Dock = DockStyle.Fill;
+            _contentPanel.FlowDirection = FlowDirection.LeftToRight;
+            _contentPanel.WrapContents = false;
+            _contentPanel.Margin = Padding.Empty;
+            _contentPanel.Padding = new Padding(0, 6, 0, 0);
+            _contentPanel.Controls.Add(_includeChannels);
+            _contentPanel.Controls.Add(_includeMovies);
+            _contentPanel.Controls.Add(_includeSeries);
+            grid.Controls.Add(_contentPanel, 1, 5);
+            _server.Dock = DockStyle.Fill;
+            _user.Dock = DockStyle.Fill;
+            _pass.Dock = DockStyle.Fill;
+            _m3u.Dock = DockStyle.Fill;
             _serverLabel.Text = "Server URL";
             _serverLabel.Dock = DockStyle.Fill;
             _serverLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -17474,6 +17482,13 @@ public sealed class MainForm : Form
         private void UpdateSourceFields()
         {
             var isXtream = SourceType == PlaylistSourceType.Xtream;
+            SetSourceFieldRow(_userLabel, _user, isXtream ? 2 : 3);
+            SetSourceFieldRow(_passLabel, _pass, isXtream ? 3 : 4);
+            SetSourceFieldRow(_serverLabel, _server, isXtream ? 4 : 5);
+            SetSourceFieldRow(_m3uLabel, _m3u, 2);
+            SetSourceFieldRow(_contentLabel, _contentPanel, isXtream ? 5 : 3);
+            SetSourceFieldRow(_tvGuideSourcesLabel, _tvGuideSources, isXtream ? 6 : 4);
+
             _server.Visible = isXtream;
             _user.Visible = isXtream;
             _pass.Visible = isXtream;
@@ -17482,6 +17497,12 @@ public sealed class MainForm : Form
             _passLabel.Visible = isXtream;
             _m3u.Visible = !isXtream;
             _m3uLabel.Visible = !isXtream;
+        }
+
+        private static void SetSourceFieldRow(Control label, Control field, int row)
+        {
+            TableLayoutPanel.SetRow(label, row);
+            TableLayoutPanel.SetRow(field, row);
         }
     }
 
