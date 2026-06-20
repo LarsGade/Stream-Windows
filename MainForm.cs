@@ -2893,7 +2893,7 @@ public sealed class MainForm : Form
         UpdateFavoritesSimpleListItemHeight([]);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
         _favoritesSimpleList.Cursor = Cursors.Default;
-        _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
+        UpdateFavoritesSimpleContextMenuState();
         _favoritesSimpleList.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Right && e.Button != MouseButtons.Left)
@@ -5743,6 +5743,7 @@ public sealed class MainForm : Form
     private void RefreshFavoriteSeriesNavigationList()
     {
         _favoritesSeriesBackButton.Visible = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
+        UpdateFavoritesSimpleContextMenuState();
         if (_favoriteSeriesNavigationLevel == 1)
         {
             UpdateFavoritesSimpleListItemHeight([]);
@@ -5768,6 +5769,7 @@ public sealed class MainForm : Form
 
         ResetFavoriteSeriesNavigation();
         UpdateFavoritesSimpleListItemHeight(GetScopedFavorites().ToList());
+        UpdateFavoritesSimpleContextMenuState();
         BindList(_favoritesSimpleList, GetScopedFavorites().ToList());
     }
 
@@ -5784,6 +5786,7 @@ public sealed class MainForm : Form
         ResetFavoriteSeriesNavigation();
         var scopedFavorites = GetScopedFavorites().ToList();
         UpdateFavoritesSimpleListItemHeight(scopedFavorites);
+        UpdateFavoritesSimpleContextMenuState();
         BindList(_favoritesSimpleList, scopedFavorites);
     }
 
@@ -5794,6 +5797,19 @@ public sealed class MainForm : Form
         _activeFavoriteSeriesSeason = null;
         _favoriteSeriesEpisodesBySeason.Clear();
         _favoritesSeriesBackButton.Visible = false;
+        UpdateFavoritesSimpleContextMenuState();
+    }
+
+    private void UpdateFavoritesSimpleContextMenuState()
+    {
+        _favoritesSimpleList.ContextMenuStrip = ShouldShowFavoritesSimpleContextMenu()
+            ? _favoriteTimelineContextMenu
+            : null;
+    }
+
+    private bool ShouldShowFavoritesSimpleContextMenu()
+    {
+        return ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2;
     }
 
     private async Task PlayFavoriteAsync(PlaylistItem favorite)
@@ -9997,7 +10013,15 @@ public sealed class MainForm : Form
     private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
     {
         UpdateFavoritePlayButtonHover(e.Location);
-        PlaylistListMouseMove(_favoritesSimpleList, e);
+        if (ShouldShowFavoritesSimpleContextMenu())
+        {
+            PlaylistListMouseMove(_favoritesSimpleList, e);
+        }
+        else
+        {
+            HidePlaylistItemTooltip(_favoritesSimpleList);
+        }
+
         if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favoritesSimpleList.Items.Count)
         {
             return;
@@ -11929,7 +11953,7 @@ public sealed class MainForm : Form
             _castButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
             _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
             _castButton.ForeColor = Color.Red;
-            EnsureButtonTextFits(_castButton);
+            ResizeCastButtonToCurrentText();
             return;
         }
 
@@ -11940,6 +11964,16 @@ public sealed class MainForm : Form
         _castButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
         _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
         _castButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        ResizeCastButtonToCurrentText();
+    }
+
+    private void ResizeCastButtonToCurrentText()
+    {
+        var width = GetNaturalPlaybackButtonWidth(_castButton);
+        _castButton.Width = width;
+        _castButton.MinimumSize = new Size(width, PlaybackIconButtonSize.Height);
+        _castButton.MaximumSize = new Size(width, PlaybackIconButtonSize.Height);
+        CenterButtonText(_castButton);
     }
 
     private void ConfigureMuteButton()
