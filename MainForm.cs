@@ -499,6 +499,7 @@ public sealed class MainForm : Form
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
     private const int PlaybackControlButtonMinWidth = 72;
+    private const int PlaybackControlBottomSafePadding = 14;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
@@ -12687,13 +12688,13 @@ public sealed class MainForm : Form
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
-            var targetHeight = Math.Max(88, preferredSize.Height + progressHeight + 16);
+            var targetHeight = Math.Max(88 + PlaybackControlBottomSafePadding, preferredSize.Height + progressHeight + 16 + PlaybackControlBottomSafePadding);
             if (_playerControls.Height != targetHeight)
             {
                 _playerControls.Height = targetHeight;
             }
 
-            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight);
+            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
             var topPadding = Math.Max(0, (containerHeight - preferredSize.Height) / 2);
             var leftPadding = Math.Max(0, (availableCenterWidth - preferredSize.Width) / 2);
             var targetPadding = new Padding(leftPadding, topPadding, 0, 0);
@@ -16153,6 +16154,7 @@ public sealed class MainForm : Form
         _refreshAllEpgOnStartup = true;
         _refreshEpgOnStartupKeys.Clear();
         SaveState();
+        _allowExitFromTray = true;
         Application.Restart();
     }
 
@@ -16199,6 +16201,7 @@ public sealed class MainForm : Form
             return;
         }
 
+        _allowExitFromTray = true;
         Application.Restart();
     }
 
