@@ -15233,10 +15233,11 @@ public sealed class MainForm : Form
         _suppressStatusTextChanged = true;
         try
         {
+            var statusText = NormalizeStatusMessage(text);
             _statusLabel.Clear();
             _statusLabel.SelectionColor = color ?? _statusLabel.ForeColor;
             _statusLabel.SelectionFont = _statusLabel.Font;
-            _statusLabel.AppendText(TranslateUiText(text));
+            _statusLabel.AppendText(TranslateUiText(statusText));
             _statusLabel.SelectionStart = 0;
             _statusLabel.SelectionLength = 0;
         }
@@ -15244,6 +15245,23 @@ public sealed class MainForm : Form
         {
             _suppressStatusTextChanged = false;
         }
+    }
+
+    private static string NormalizeStatusMessage(string text)
+    {
+        var trimmed = text.TrimEnd();
+        if (trimmed.EndsWith("...", StringComparison.Ordinal) || trimmed.EndsWith("…", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        if (trimmed.EndsWith(".", StringComparison.Ordinal))
+        {
+            var trailingWhitespace = text[trimmed.Length..];
+            return trimmed.TrimEnd('.') + trailingWhitespace;
+        }
+
+        return text;
     }
 
     private void ClearStatusLabelSelection()
@@ -17299,9 +17317,9 @@ public sealed class MainForm : Form
         private readonly TextBox _m3u = new();
         private readonly FlowLayoutPanel _tvGuideSourcesPanel = new();
         private readonly List<CheckBox> _tvGuideSourceChecks = [];
-        private readonly CheckBox _includeChannels = new() { Text = "Kanaler", Checked = true, AutoSize = true };
-        private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true };
-        private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true };
+        private readonly CheckBox _includeChannels = new() { Text = "Kanaler", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
+        private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
+        private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly Label _serverLabel = new();
         private readonly Label _userLabel = new();
         private readonly Label _passLabel = new();
