@@ -12711,13 +12711,14 @@ public sealed class MainForm : Form
 
             if (!useWrappedLayout)
             {
-                var tvGuideLocation = new Point(8, Math.Max(0, (containerHeight - _tvGuideButton.Height) / 2));
+                var buttonTop = GetPlaybackButtonAlignedTop(topPadding);
+                var tvGuideLocation = new Point(8, buttonTop);
                 if (_tvGuideButton.Location != tvGuideLocation)
                 {
                     _tvGuideButton.Location = tvGuideLocation;
                 }
 
-                PositionRightPlaybackButtons(containerWidth, containerHeight);
+                PositionRightPlaybackButtons(containerWidth, buttonTop);
             }
         }
         finally
@@ -12806,26 +12807,31 @@ public sealed class MainForm : Form
             + 16;
     }
 
-    private void PositionRightPlaybackButtons(int containerWidth, int containerHeight)
+    private int GetPlaybackButtonAlignedTop(int flowTopPadding)
+    {
+        return Math.Max(0, flowTopPadding + _playPauseButton.Margin.Top);
+    }
+
+    private void PositionRightPlaybackButtons(int containerWidth, int buttonTop)
     {
         var x = Math.Max(8, containerWidth - 8 - _vlcButton.Width);
-        var y = Math.Max(0, (containerHeight - _vlcButton.Height) / 2);
+        var y = buttonTop;
         SetControlLocationIfChanged(_vlcButton, new Point(x, y));
 
         if (_recordButtonIndicatorLabel.Visible)
         {
             x -= _recordButtonIndicatorLabel.Width + Math.Max(4, _recordButtonIndicatorLabel.Margin.Horizontal);
-            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _recordButtonIndicatorLabel.Height) / 2)));
+            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
 
         x -= _recordButton.Width + Math.Max(4, _recordButton.Margin.Horizontal);
-        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _recordButton.Height) / 2)));
+        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
 
         x -= _castButton.Width + Math.Max(4, _castButton.Margin.Horizontal);
-        SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _castButton.Height) / 2)));
+        SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), y));
 
         x -= _fullscreenButton.Width + Math.Max(4, _fullscreenButton.Margin.Horizontal);
-        SetControlLocationIfChanged(_fullscreenButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _fullscreenButton.Height) / 2)));
+        SetControlLocationIfChanged(_fullscreenButton, new Point(Math.Max(8, x), y));
     }
 
     private static void SetControlLocationIfChanged(Control control, Point location)
@@ -16155,7 +16161,7 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupKeys.Clear();
         SaveState();
         _allowExitFromTray = true;
-        Application.Restart();
+        RestartApplicationAfterCurrentProcessExits();
     }
 
 
@@ -16202,7 +16208,28 @@ public sealed class MainForm : Form
         }
 
         _allowExitFromTray = true;
-        Application.Restart();
+        RestartApplicationAfterCurrentProcessExits();
+    }
+
+    private void RestartApplicationAfterCurrentProcessExits()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = Application.ExecutablePath,
+                Arguments = "--restart",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"StreetStream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            Application.Exit();
+        }
     }
 
 

@@ -15,10 +15,18 @@ internal static class Program
     {
         using var showExistingInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowExistingInstanceEventName);
         using var singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isFirstInstance);
+        var restartRequested = args.Any(arg => string.Equals(arg, "--restart", StringComparison.OrdinalIgnoreCase));
         if (!isFirstInstance)
         {
-            showExistingInstanceEvent.Set();
-            return;
+            if (restartRequested && singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10)))
+            {
+                isFirstInstance = true;
+            }
+            else
+            {
+                showExistingInstanceEvent.Set();
+                return;
+            }
         }
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
