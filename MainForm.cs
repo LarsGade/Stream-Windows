@@ -33,6 +33,7 @@ public sealed class MainForm : Form
     private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int WmSetRedraw = 0x000B;
+    private const int WmNcLButtonDoubleClick = 0x00A3;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
@@ -16766,6 +16767,16 @@ public sealed class MainForm : Form
         PositionExpiryPopup();
         PositionInAppDialogHost();
         SchedulePlaybackControlLayoutRefresh();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcLButtonDoubleClick)
+        {
+            return;
+        }
+
+        base.WndProc(ref m);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
