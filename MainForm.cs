@@ -85,6 +85,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
     private readonly ToolStripMenuItem _expiryNotificationButton = new("3,2,1,0 dag(e) inden udløb");
     private readonly ToolStripMenuItem _testExpiryNotificationButton = new("Test notifikation");
+    private readonly ToolStripMenuItem _checkExpiryButton = new("Tjek udløbsdato");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
@@ -459,7 +460,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
-    private const int FavoritePlayButtonWidth = 96;
+    private const int FavoritePlayButtonWidth = 116;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 32;
@@ -1301,6 +1302,7 @@ public sealed class MainForm : Form
             ShowExpiryWarningImage(3, 10000);
             ShowSubscriptionExpiryPopup(3);
         };
+        _checkExpiryButton.Click += async (_, _) => await ShowCheckExpiryDialogAsync();
         _importFavoritesButton.Click += (_, _) => ImportFavorites();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _showCurrentProgramInFavoritesButton.CheckOnClick = true;
@@ -1434,6 +1436,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
+        _notificationsMenu.DropDownItems.Add(_checkExpiryButton);
         _clearChannelFavoritesButton.Click += (_, _) => ClearFavoritesByType("kanaler", IsChannelFavorite);
         _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("film", item => item.ItemType == PlaylistItemType.Movie);
         _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("serier", item => item.ItemType == PlaylistItemType.Series);
@@ -2714,7 +2717,7 @@ public sealed class MainForm : Form
         using var font = isPlayingChannel ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         TextRenderer.DrawText(
             e.Graphics,
-            item?.ToString() ?? string.Empty,
+            GetPlaylistListDisplayText(list, item),
             font ?? e.Font ?? list.Font,
             e.Bounds,
             (e.State & DrawItemState.Selected) == DrawItemState.Selected ? SystemColors.HighlightText : (_darkMode ? DarkText : SystemColors.ControlText),
@@ -3687,6 +3690,131 @@ public sealed class MainForm : Form
         {
             return null;
         }
+    }
+
+    private async Task ShowCheckExpiryDialogAsync()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Tjek udløbsdato", "Check expiry date"),
+            StartPosition = FormStartPosition.CenterParent,
+            Width = 560,
+            Height = 330,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false,
+            MaximizeBox = false
+        };
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(12) };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 6; i++)
+        {
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        }
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var m3uBox = new TextBox { Dock = DockStyle.Fill };
+        var serverBox = new TextBox { Dock = DockStyle.Fill };
+        var usernameBox = new TextBox { Dock = DockStyle.Fill };
+        var passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true };
+        var resultLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+        var checkButton = new Button { Text = L("Tjek udløbsdato", "Check expiry date"), AutoSize = true };
+        var closeButton = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+        buttons.Controls.Add(closeButton);
+        buttons.Controls.Add(checkButton);
+
+        AddDialogRow(root, 0, "M3U-link:", m3uBox);
+        AddDialogRow(root, 1, "Server:", serverBox);
+        AddDialogRow(root, 2, "Brugernavn:", usernameBox);
+        AddDialogRow(root, 3, "Adgangskode:", passwordBox);
+        root.Controls.Add(new Label { Text = "Resultat:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 4);
+        root.Controls.Add(resultLabel, 1, 4);
+        root.Controls.Add(buttons, 0, 6);
+        root.SetColumnSpan(buttons, 2);
+
+        checkButton.Click += async (_, _) =>
+        {
+            checkButton.Enabled = false;
+            resultLabel.Text = "Tjekker...";
+            try
+            {
+                var server = serverBox.Text.Trim();
+                var username = usernameBox.Text.Trim();
+                var password = passwordBox.Text;
+                if (!string.IsNullOrWhiteSpace(m3uBox.Text) && TryParseXtreamCredentialsFromM3uUrl(m3uBox.Text, out var parsedServer, out var parsedUsername, out var parsedPassword))
+                {
+                    server = parsedServer;
+                    username = parsedUsername;
+                    password = parsedPassword;
+                }
+
+                if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+                {
+                    resultLabel.Text = "Indtast Xtream credentials eller et M3U-link.";
+                    return;
+                }
+
+                var expiry = await XtreamClient.GetPlaylistExpiryAsync(server, username, password, _appShutdownCancellation.Token);
+                resultLabel.Text = expiry.HasValue
+                    ? $"Udløber: {expiry.Value.ToLocalTime():dd-MM-yyyy HH:mm}"
+                    : "Udløbsdato blev ikke fundet.";
+            }
+            catch (Exception ex)
+            {
+                resultLabel.Text = $"Kunne ikke tjekke udløbsdato: {ex.Message}";
+            }
+            finally
+            {
+                checkButton.Enabled = true;
+            }
+        };
+
+        dialog.Controls.Add(root);
+        dialog.AcceptButton = checkButton;
+        dialog.CancelButton = closeButton;
+        ApplyDialogTheme(dialog);
+        CenterButtonTextRecursive(dialog);
+        ShowInMainWindowDialog(dialog);
+    }
+
+    private static void AddDialogRow(TableLayoutPanel root, int row, string label, Control control)
+    {
+        root.Controls.Add(new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, row);
+        root.Controls.Add(control, 1, row);
+    }
+
+    private static bool TryParseXtreamCredentialsFromM3uUrl(string m3uUrl, out string serverUrl, out string username, out string password)
+    {
+        serverUrl = string.Empty;
+        username = string.Empty;
+        password = string.Empty;
+        if (!Uri.TryCreate(m3uUrl.Trim(), UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var query = ParseQueryString(uri.Query);
+        if (!query.TryGetValue("username", out username) || !query.TryGetValue("password", out password))
+        {
+            return false;
+        }
+
+        serverUrl = uri.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
+
+    private static Dictionary<string, string> ParseQueryString(string query)
+    {
+        return query.TrimStart('?')
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2)
+            .ToDictionary(
+                parts => Uri.UnescapeDataString(parts[0]),
+                parts => Uri.UnescapeDataString(parts[1].Replace("+", " ")),
+                StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task DeletePlaylistAsync(PlaylistProfile? preselectedProfile = null)
@@ -5001,6 +5129,29 @@ public sealed class MainForm : Form
         BindPage(_moviesList, Filter(visibleMovies, term), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
     }
 
+    private string GetPlaylistListDisplayText(ListBox list, object? item)
+    {
+        if (item is not PlaylistItem playlistItem)
+        {
+            return item?.ToString() ?? string.Empty;
+        }
+
+        if ((ReferenceEquals(list, _moviesList) || ReferenceEquals(list, _seriesList))
+            && ShouldShowMovieSeriesSourceLabels()
+            && FindProfileForItem(playlistItem) is { } profile)
+        {
+            return $"{playlistItem.Name} [{profile.Name}]";
+        }
+
+        return playlistItem.Name;
+    }
+
+    private bool ShouldShowMovieSeriesSourceLabels()
+    {
+        return GetPlaylistProfiles()
+            .Count(profile => profile.IncludeMovies || profile.IncludeSeries) > 1;
+    }
+
 
     private PlaylistProfile? FindProfileForItem(PlaylistItem item)
     {
@@ -5051,8 +5202,11 @@ public sealed class MainForm : Form
         var seasonsCopy = new Dictionary<string, List<PlaylistItem>>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in seasons.OrderBy(x => x.Key))
         {
-            _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
-            seasonsCopy[pair.Key] = pair.Value.ToList();
+            var episodes = pair.Value
+                .Select(episode => episode with { SourceKey = _activeSeriesItem.SourceKey })
+                .ToList();
+            _seriesEpisodesBySeason[pair.Key] = episodes;
+            seasonsCopy[pair.Key] = episodes.ToList();
         }
         _seriesSeasonsCache[cacheKey] = seasonsCopy;
         RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
@@ -5417,7 +5571,7 @@ public sealed class MainForm : Form
             return MeasureFavoriteListItemTextWidth(favorite, list.Font);
         }
 
-        return TextRenderer.MeasureText(item?.ToString() ?? string.Empty, list.Font).Width;
+        return TextRenderer.MeasureText(GetPlaylistListDisplayText(list, item), list.Font).Width;
     }
 
     private int MeasureFavoriteListItemTextWidth(PlaylistItem favorite, Font baseFont)
@@ -9146,8 +9300,9 @@ public sealed class MainForm : Form
             textBounds = new Rectangle(textBounds.Left + offset, textBounds.Top, Math.Max(0, textBounds.Width - offset), textBounds.Height);
         }
 
+        var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
         var showWatchedIndicator = item is not null && IsWatchedEpisode(item);
-        var emphasizeProgress = item is not null && (showWatchedIndicator || HasPartialEpisodeProgress(item) || IsCurrentlyPlayingChannel(item));
+        var emphasizeProgress = item is not null && (showWatchedIndicator || HasPartialEpisodeProgress(item) || isCurrentlyPlaying);
         if (showWatchedIndicator)
         {
             const int eyeWidth = 28;
@@ -9406,6 +9561,11 @@ public sealed class MainForm : Form
 
     private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
     {
+        if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
+        {
+            return FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+        }
+
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
         {
             return FavoritePlayButtonWidth + FavoriteRestartButtonWidth + (FavoritePlayButtonHorizontalMargin * 3);
@@ -9437,6 +9597,12 @@ public sealed class MainForm : Form
     {
         if (item is null)
         {
+            return;
+        }
+
+        if (IsCurrentlyPlayingFavorite(item))
+        {
+            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), "Afspiller nu");
             return;
         }
 
@@ -9519,6 +9685,14 @@ public sealed class MainForm : Form
     {
         return item is not null
             && item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite
+            && _currentPlayingItem is not null
+            && IsSamePlaylistItem(item, _currentPlayingItem);
+    }
+
+    private bool IsCurrentlyPlayingFavorite(PlaylistItem? item)
+    {
+        return item is not null
+            && _currentPlaybackFromFavorites
             && _currentPlayingItem is not null
             && IsSamePlaylistItem(item, _currentPlayingItem);
     }
@@ -11704,8 +11878,8 @@ public sealed class MainForm : Form
             _castButton.FlatAppearance.BorderColor = Color.DarkRed;
             _castButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
             _castButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
-            _castButton.BackColor = Color.Red;
-            _castButton.ForeColor = Color.White;
+            _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+            _castButton.ForeColor = Color.Red;
             return;
         }
 
@@ -13097,6 +13271,7 @@ public sealed class MainForm : Form
         ["3,2,1 dag(e) inden udløb"] = "3,2,1 day(s) before expiry",
         ["3,2,1,0 dag(e) inden udløb"] = "3,2,1,0 day(s) before expiry",
         ["Test notifikation"] = "Test notification",
+        ["Tjek udløbsdato"] = "Check expiry date",
         ["Favoritter"] = "Favorites",
         ["Importer..."] = "Import...",
         ["Eksporter..."] = "Export...",
@@ -13325,6 +13500,7 @@ public sealed class MainForm : Form
         _notificationsMenu.Text = L("Notifikationer", "Notifications");
         _expiryNotificationButton.Text = L("3,2,1,0 dag(e) inden udløb", "3,2,1,0 day(s) before expiry");
         _testExpiryNotificationButton.Text = L("Test notifikation", "Test notification");
+        _checkExpiryButton.Text = L("Tjek udløbsdato", "Check expiry date");
         _favoritesTransferMenu.Text = L("Favoritter", "Favorites");
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
