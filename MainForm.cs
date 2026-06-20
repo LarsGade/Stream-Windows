@@ -3732,15 +3732,25 @@ public sealed class MainForm : Form
             Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
         };
         var checkButton = new Button { Text = "Tjek", AutoSize = true };
-        var closeButton = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+        var cancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
+        var buttons = new Panel { Dock = DockStyle.Fill };
         buttons.Controls.Add(checkButton);
-        buttons.Controls.Add(closeButton);
+        buttons.Controls.Add(cancelButton);
+        void PositionButtons()
+        {
+            checkButton.Location = new Point(
+                Math.Max(0, (buttons.ClientSize.Width - checkButton.Width) / 2),
+                Math.Max(0, (buttons.ClientSize.Height - checkButton.Height) / 2));
+            cancelButton.Location = new Point(
+                Math.Max(0, buttons.ClientSize.Width - cancelButton.Width),
+                Math.Max(0, (buttons.ClientSize.Height - cancelButton.Height) / 2));
+        }
+        buttons.Resize += (_, _) => PositionButtons();
 
         var m3uLabel = AddDialogRow(root, 1, "M3U-link:", m3uBox);
-        var serverLabel = AddDialogRow(root, 2, "Server:", serverBox);
-        var usernameLabel = AddDialogRow(root, 3, "Brugernavn:", usernameBox);
-        var passwordLabel = AddDialogRow(root, 4, "Adgangskode:", passwordBox);
+        var usernameLabel = AddDialogRow(root, 1, "Brugernavn:", usernameBox);
+        var passwordLabel = AddDialogRow(root, 2, "Adgangskode:", passwordBox);
+        var serverLabel = AddDialogRow(root, 3, "Server URL:", serverBox);
         AddDialogRow(root, 0, "Type:", sourceTypeBox);
         root.Controls.Add(resultLabel, 0, 5);
         root.SetColumnSpan(resultLabel, 2);
@@ -3809,9 +3819,10 @@ public sealed class MainForm : Form
 
         dialog.Controls.Add(root);
         dialog.AcceptButton = checkButton;
-        dialog.CancelButton = closeButton;
+        dialog.CancelButton = cancelButton;
         ApplyDialogTheme(dialog);
         CenterButtonTextRecursive(dialog);
+        PositionButtons();
         ShowInMainWindowDialog(dialog);
     }
 
@@ -17360,24 +17371,24 @@ public sealed class MainForm : Form
             _serverLabel.Text = "Server URL";
             _serverLabel.Dock = DockStyle.Fill;
             _serverLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_serverLabel, 0, 3);
-            grid.Controls.Add(_server, 1, 3);
+            grid.Controls.Add(_serverLabel, 0, 5);
+            grid.Controls.Add(_server, 1, 5);
             _userLabel.Text = "Brugernavn";
             _userLabel.Dock = DockStyle.Fill;
             _userLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_userLabel, 0, 4);
-            grid.Controls.Add(_user, 1, 4);
+            grid.Controls.Add(_userLabel, 0, 3);
+            grid.Controls.Add(_user, 1, 3);
             _passLabel.Text = "Adgangskode";
             _passLabel.Dock = DockStyle.Fill;
             _passLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_passLabel, 0, 5);
+            grid.Controls.Add(_passLabel, 0, 4);
             _pass.UseSystemPasswordChar = true;
-            grid.Controls.Add(_pass, 1, 5);
+            grid.Controls.Add(_pass, 1, 4);
             _m3uLabel.Text = "M3U URL";
             _m3uLabel.Dock = DockStyle.Fill;
             _m3uLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_m3uLabel, 0, 6);
-            grid.Controls.Add(_m3u, 1, 6);
+            grid.Controls.Add(_m3uLabel, 0, 3);
+            grid.Controls.Add(_m3u, 1, 3);
 
             _tvGuideSourcesLabel.Text = "TV-Guides";
             _tvGuideSourcesLabel.Dock = DockStyle.Fill;
@@ -17463,14 +17474,14 @@ public sealed class MainForm : Form
         private void UpdateSourceFields()
         {
             var isXtream = SourceType == PlaylistSourceType.Xtream;
-            _server.Enabled = isXtream;
-            _user.Enabled = isXtream;
-            _pass.Enabled = isXtream;
-            _serverLabel.Enabled = isXtream;
-            _userLabel.Enabled = isXtream;
-            _passLabel.Enabled = isXtream;
-            _m3u.Enabled = !isXtream;
-            _m3uLabel.Enabled = !isXtream;
+            _server.Visible = isXtream;
+            _user.Visible = isXtream;
+            _pass.Visible = isXtream;
+            _serverLabel.Visible = isXtream;
+            _userLabel.Visible = isXtream;
+            _passLabel.Visible = isXtream;
+            _m3u.Visible = !isXtream;
+            _m3uLabel.Visible = !isXtream;
         }
     }
 
