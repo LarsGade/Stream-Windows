@@ -12750,7 +12750,10 @@ public sealed class MainForm : Form
 
             var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
             var topPadding = Math.Max(0, ((containerHeight - preferredSize.Height) / 2) - (PlaybackControlBottomSafePadding / 2));
-            var leftPadding = Math.Max(0, (availableCenterWidth - preferredSize.Width) / 2);
+            var playbackCenterX = GetPlaybackSurfaceCenterX(containerWidth);
+            var desiredLeftPadding = playbackCenterX - (preferredSize.Width / 2);
+            var maxLeftPadding = Math.Max(0, availableCenterWidth - preferredSize.Width);
+            var leftPadding = Math.Max(0, Math.Min(maxLeftPadding, desiredLeftPadding));
             var targetPadding = new Padding(leftPadding, topPadding, 0, 0);
             var targetBounds = new Rectangle(leftReserved, 0, availableCenterWidth, containerHeight);
             if (_playbackButtonsFlow.Padding != targetPadding)
@@ -12783,6 +12786,19 @@ public sealed class MainForm : Form
         _playbackButtonsContainer.PerformLayout();
         _playbackButtonsFlow.PerformLayout();
         UpdateNormalVideoSurfaceBounds();
+    }
+
+    private int GetPlaybackSurfaceCenterX(int containerWidth)
+    {
+        if (_videoSurfacePanel.Parent is not null
+            && _videoSurfacePanel.Visible
+            && _videoSurfacePanel.Width > 0)
+        {
+            var surfaceCenter = _videoSurfacePanel.Left + (_videoSurfacePanel.Width / 2);
+            return Math.Max(0, Math.Min(containerWidth, surfaceCenter));
+        }
+
+        return containerWidth / 2;
     }
 
     private void ApplyCompactPlaybackControlSizing(int containerWidth)
