@@ -1500,8 +1500,11 @@ public sealed class MainForm : Form
                 return;
             }
 
-            e.Cancel = true;
-            MaximizeFromHeaderButton();
+            BeginInvokeIfReady(() =>
+            {
+                _settingsMenu.HideDropDown();
+                MaximizeFromHeaderButton();
+            });
         };
         _addPlaylistButton.Click += async (_, _) => await AddPlaylistAsync();
         _editPlaylistButton.Click += async (_, _) => await EditPlaylistAsync();
@@ -12824,18 +12827,6 @@ public sealed class MainForm : Form
             if (_playbackButtonsFlow.Bounds != targetBounds)
             {
                 _playbackButtonsFlow.Bounds = targetBounds;
-            }
-
-            if (!useWrappedLayout)
-            {
-                var buttonTop = GetPlaybackButtonAlignedTop(topPadding);
-                var tvGuideLocation = new Point(8, buttonTop);
-                if (_tvGuideButton.Location != tvGuideLocation)
-                {
-                    _tvGuideButton.Location = tvGuideLocation;
-                }
-
-                PositionRightPlaybackButtons(containerWidth, buttonTop);
             }
         }
         finally
