@@ -45,6 +45,15 @@ public sealed class MainForm : Form
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(IntPtr hwnd, string? pszSubAppName, string? pszSubIdList);
 
+    [DllImport("uxtheme.dll", EntryPoint = "#133")]
+    private static extern bool AllowDarkModeForWindow(IntPtr hwnd, bool allow);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#135")]
+    private static extern int SetPreferredAppMode(PreferredAppMode appMode);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#136")]
+    private static extern void FlushMenuThemes();
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
@@ -53,6 +62,15 @@ public sealed class MainForm : Form
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private enum PreferredAppMode
+    {
+        Default = 0,
+        AllowDark = 1,
+        ForceDark = 2,
+        ForceLight = 3,
+        Max = 4
+    }
 
     private enum PlaylistSourceType
     {
@@ -593,6 +611,7 @@ public sealed class MainForm : Form
             }
         };
 
+        ConfigureNativeDarkModeSupport();
         BuildLayout();
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
         SizeChanged += (_, _) =>
@@ -15761,6 +15780,7 @@ public sealed class MainForm : Form
 
     private void ApplyTheme()
     {
+        ConfigureNativeDarkModeSupport();
         var back = _darkMode ? DarkSurface : SystemColors.Control;
         var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
@@ -15808,16 +15828,32 @@ public sealed class MainForm : Form
         _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
     }
 
+    private void ConfigureNativeDarkModeSupport()
+    {
+        try
+        {
+            _ = SetPreferredAppMode(_darkMode ? PreferredAppMode.AllowDark : PreferredAppMode.Default);
+            FlushMenuThemes();
+        }
+        catch
+        {
+            // Older Windows builds may not expose the undocumented dark-mode helpers.
+        }
+    }
+
     private void ApplyNativeScrollBarTheme(Control control)
     {
         if (!control.IsHandleCreated)
         {
+            control.HandleCreated -= ApplyNativeScrollBarThemeOnHandleCreated;
+            control.HandleCreated += ApplyNativeScrollBarThemeOnHandleCreated;
             return;
         }
 
         try
         {
-            _ = SetWindowTheme(control.Handle, _darkMode ? "DarkMode_Explorer" : "Explorer", null);
+            _ = AllowDarkModeForWindow(control.Handle, _darkMode);
+            _ = SetWindowTheme(control.Handle, _darkMode ? "DarkMode_Explorer" : null, null);
         }
         catch
         {
@@ -15828,6 +15864,14 @@ public sealed class MainForm : Form
         {
             scrollBar.BackColor = _darkMode ? DarkInput : SystemColors.Control;
             scrollBar.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        }
+    }
+
+    private void ApplyNativeScrollBarThemeOnHandleCreated(object? sender, EventArgs e)
+    {
+        if (sender is Control control)
+        {
+            ApplyNativeScrollBarTheme(control);
         }
     }
 
