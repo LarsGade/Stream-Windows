@@ -259,6 +259,7 @@ public sealed class MainForm : Form
     private readonly Button _fullscreenButton = new();
     private readonly Button _castButton = new();
     private readonly Button _vlcButton = new();
+    private readonly TableLayoutPanel _volumePanel = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
     private readonly Button _muteButton = new();
@@ -500,6 +501,7 @@ public sealed class MainForm : Form
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
     private const int PlaybackControlButtonMinWidth = 72;
+    private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
@@ -2366,7 +2368,7 @@ public sealed class MainForm : Form
 
         _playbackButtonsFlow.Dock = DockStyle.None;
         _playbackButtonsFlow.FlowDirection = FlowDirection.LeftToRight;
-        _playbackButtonsFlow.WrapContents = true;
+        _playbackButtonsFlow.WrapContents = false;
         _playbackButtonsFlow.AutoScroll = false;
         _playbackButtonsFlow.AutoSize = false;
         _playbackButtonsFlow.Margin = new Padding(0);
@@ -2565,25 +2567,22 @@ public sealed class MainForm : Form
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
         _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
-        var volumePanel = new TableLayoutPanel
-        {
-            ColumnCount = 1,
-            RowCount = 2,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = Padding.Empty,
-            Padding = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumePanel.ColumnCount = 1;
+        _volumePanel.RowCount = 2;
+        _volumePanel.AutoSize = true;
+        _volumePanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _volumePanel.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
+        _volumePanel.Padding = new Padding(0);
+        _volumePanel.BackColor = Color.Transparent;
+        _volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _volumeSlider.Dock = DockStyle.Fill;
         _volumeSlider.Margin = new Padding(0);
         _volumePercentLabel.Dock = DockStyle.Fill;
         _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
-        volumePanel.Controls.Add(_volumeSlider, 0, 0);
-        volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
-        _playbackButtonsFlow.Controls.Add(volumePanel);
+        _volumePanel.Controls.Add(_volumeSlider, 0, 0);
+        _volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
+        _playbackButtonsFlow.Controls.Add(_volumePanel);
         _playbackButtonsFlow.Controls.Add(_fullscreenButton);
         _playbackButtonsFlow.Controls.Add(_castButton);
         _playbackButtonsFlow.Controls.Add(_subtitleButton);
@@ -12211,7 +12210,7 @@ public sealed class MainForm : Form
         button.MinimumSize = new Size(PlaybackControlButtonMinWidth, PlaybackIconButtonSize.Height);
         button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         button.Padding = new Padding(8, 4, 8, 4);
-        button.Margin = Padding.Empty;
+        button.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         button.Cursor = Cursors.Hand;
         CenterButtonText(button);
     }
@@ -12238,7 +12237,7 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = Padding.Empty;
         _recordButtonIndicatorLabel.Visible = showIndicator;
         var topMargin = Math.Max(0, (PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
-        _recordButtonIndicatorLabel.Margin = new Padding(8, topMargin, 0, 0);
+        _recordButtonIndicatorLabel.Margin = new Padding(0, topMargin, PlaybackControlButtonGap, 0);
     }
 
     private void ConfigureTvGuideButton()
@@ -12718,18 +12717,15 @@ public sealed class MainForm : Form
         RestorePlaybackControlVisibility();
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
-        var centerSingleLineWidth = GetVisiblePlaybackFlowControlsWidth();
-        var outsideWidth = (_tvGuideButton.Visible && !ReferenceEquals(_tvGuideButton.Parent, _playbackButtonsFlow) ? _tvGuideButton.Width + 24 : 0)
-            + GetRightPlaybackButtonsReservedWidth();
-        var useWrappedLayout = centerSingleLineWidth + outsideWidth + 8 > containerWidth;
+        const bool useWrappedLayout = true;
 
         _playbackButtonsContainer.SuspendLayout();
         try
         {
             ConfigurePlaybackWrapMode(useWrappedLayout);
 
-            var leftReserved = useWrappedLayout ? 0 : (_tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0);
-            var rightReserved = useWrappedLayout ? 0 : GetRightPlaybackButtonsReservedWidth();
+            var leftReserved = 0;
+            var rightReserved = 0;
             var availableCenterWidth = Math.Max(80, containerWidth - leftReserved - rightReserved - 8);
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
@@ -12900,6 +12896,7 @@ public sealed class MainForm : Form
             }
 
             MoveRightPlaybackButtonsToFlow();
+            ApplyPlaybackFlowControlOrder();
             return;
         }
 
@@ -12911,6 +12908,34 @@ public sealed class MainForm : Form
         }
 
         MoveRightPlaybackButtonsToContainer();
+    }
+
+    private void ApplyPlaybackFlowControlOrder()
+    {
+        var orderedControls = new Control[]
+        {
+            _tvGuideButton,
+            _seeLiveButton,
+            _playPauseButton,
+            _stopPlaybackButton,
+            _muteButton,
+            _volumePanel,
+            _subtitleButton,
+            _audioButton,
+            _fullscreenButton,
+            _castButton,
+            _recordButton,
+            _recordButtonIndicatorLabel,
+            _vlcButton
+        };
+
+        for (var index = 0; index < orderedControls.Length; index++)
+        {
+            if (ReferenceEquals(orderedControls[index].Parent, _playbackButtonsFlow))
+            {
+                _playbackButtonsFlow.Controls.SetChildIndex(orderedControls[index], index);
+            }
+        }
     }
 
     private void MoveRightPlaybackButtonsToFlow()
