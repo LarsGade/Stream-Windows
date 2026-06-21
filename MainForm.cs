@@ -248,21 +248,21 @@ public sealed class MainForm : Form
     private readonly Panel _playerControls = new();
     private readonly FlowLayoutPanel _playbackButtonsFlow = new();
     private readonly Panel _playbackButtonsContainer = new();
-    private readonly Button _subtitleButton = new();
-    private readonly Button _audioButton = new();
-    private readonly Button _recordButton = new();
+    private readonly Button _subtitleButton = new ReadableDisabledButton();
+    private readonly Button _audioButton = new ReadableDisabledButton();
+    private readonly Button _recordButton = new ReadableDisabledButton();
     private readonly Label _recordButtonIndicatorLabel = new();
-    private readonly Button _tvGuideButton = new();
-    private readonly Button _seeLiveButton = new();
-    private readonly Button _playPauseButton = new();
-    private readonly Button _stopPlaybackButton = new();
-    private readonly Button _fullscreenButton = new();
-    private readonly Button _castButton = new();
-    private readonly Button _vlcButton = new();
+    private readonly Button _tvGuideButton = new ReadableDisabledButton();
+    private readonly Button _seeLiveButton = new ReadableDisabledButton();
+    private readonly Button _playPauseButton = new ReadableDisabledButton();
+    private readonly Button _stopPlaybackButton = new ReadableDisabledButton();
+    private readonly Button _fullscreenButton = new ReadableDisabledButton();
+    private readonly Button _castButton = new ReadableDisabledButton();
+    private readonly Button _vlcButton = new ReadableDisabledButton();
     private readonly TableLayoutPanel _volumePanel = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
-    private readonly Button _muteButton = new();
+    private readonly Button _muteButton = new ReadableDisabledButton();
     private readonly DotSlider _progressSlider = new() { ShowFilledTrack = true };
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
@@ -12207,10 +12207,13 @@ public sealed class MainForm : Form
     {
         button.AutoSize = false;
         button.Height = PlaybackIconButtonSize.Height;
-        button.MinimumSize = new Size(PlaybackControlButtonMinWidth, PlaybackIconButtonSize.Height);
-        button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         button.Padding = new Padding(8, 4, 8, 4);
         button.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
+        var text = string.IsNullOrWhiteSpace(button.Text) ? button.AccessibleName : button.Text;
+        var buttonWidth = GetPlaybackTextButtonWidth(button, string.IsNullOrWhiteSpace(text) ? " " : text);
+        button.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        button.Width = buttonWidth;
+        button.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         button.Cursor = Cursors.Hand;
         CenterButtonText(button);
     }
@@ -16963,6 +16966,32 @@ public sealed class MainForm : Form
         }
 
         base.Dispose(disposing);
+    }
+
+    private sealed class ReadableDisabledButton : Button
+    {
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            base.OnPaint(pevent);
+
+            if (Enabled || string.IsNullOrEmpty(Text))
+            {
+                return;
+            }
+
+            var textColor = ForeColor.IsEmpty ? SystemColors.ControlText : ForeColor;
+            var textBounds = new Rectangle(
+                Padding.Left,
+                Padding.Top,
+                Math.Max(0, ClientSize.Width - Padding.Horizontal),
+                Math.Max(0, ClientSize.Height - Padding.Vertical));
+            const TextFormatFlags flags = TextFormatFlags.HorizontalCenter
+                | TextFormatFlags.VerticalCenter
+                | TextFormatFlags.SingleLine
+                | TextFormatFlags.EndEllipsis
+                | TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(pevent.Graphics, Text, Font, textBounds, textColor, flags);
+        }
     }
 
     private sealed class FlickerFreeLabel : Label
