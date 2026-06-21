@@ -33,7 +33,6 @@ public sealed class MainForm : Form
     private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int WmSetRedraw = 0x000B;
-    private const int WmNcLButtonDoubleClick = 0x00A3;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
@@ -1208,6 +1207,7 @@ public sealed class MainForm : Form
         {
             _searchBar.Visible = true;
         }
+        ApplySearchBarResponsiveVisibility();
 
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
@@ -2571,7 +2571,7 @@ public sealed class MainForm : Form
             RowCount = 2,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 12, 0),
+            Margin = Padding.Empty,
             Padding = new Padding(0),
             BackColor = Color.Transparent
         };
@@ -12211,6 +12211,7 @@ public sealed class MainForm : Form
         button.MinimumSize = new Size(PlaybackControlButtonMinWidth, PlaybackIconButtonSize.Height);
         button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         button.Padding = new Padding(8, 4, 8, 4);
+        button.Margin = Padding.Empty;
         button.Cursor = Cursors.Hand;
         CenterButtonText(button);
     }
@@ -12865,17 +12866,17 @@ public sealed class MainForm : Form
 
         if (_recordButtonIndicatorLabel.Visible)
         {
-            x -= _recordButtonIndicatorLabel.Width + Math.Max(4, _recordButtonIndicatorLabel.Margin.Horizontal);
+            x -= _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal;
             SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
 
-        x -= _recordButton.Width + Math.Max(4, _recordButton.Margin.Horizontal);
+        x -= _recordButton.Width + _recordButton.Margin.Horizontal;
         SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
 
-        x -= _castButton.Width + Math.Max(4, _castButton.Margin.Horizontal);
+        x -= _castButton.Width + _castButton.Margin.Horizontal;
         SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), y));
 
-        x -= _fullscreenButton.Width + Math.Max(4, _fullscreenButton.Margin.Horizontal);
+        x -= _fullscreenButton.Width + _fullscreenButton.Margin.Horizontal;
         SetControlLocationIfChanged(_fullscreenButton, new Point(Math.Max(8, x), y));
     }
 
@@ -13441,6 +13442,14 @@ public sealed class MainForm : Form
 
         _layout.Panel1Collapsed = false;
         _layout.Panel2Collapsed = hideSidebar;
+    }
+
+    private void ApplySearchBarResponsiveVisibility()
+    {
+        var showSearchControls = WindowState == FormWindowState.Maximized;
+        _searchLabel.Visible = showSearchControls;
+        _frontSearchBox.Visible = showSearchControls;
+        _clearSearchButton.Visible = showSearchControls;
     }
 
 
@@ -16783,19 +16792,10 @@ public sealed class MainForm : Form
             HideToNotificationArea();
         }
         ApplySidebarHiddenState();
+        ApplySearchBarResponsiveVisibility();
         PositionExpiryPopup();
         PositionInAppDialogHost();
         SchedulePlaybackControlLayoutRefresh();
-    }
-
-    protected override void WndProc(ref Message m)
-    {
-        if (m.Msg == WmNcLButtonDoubleClick)
-        {
-            return;
-        }
-
-        base.WndProc(ref m);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
