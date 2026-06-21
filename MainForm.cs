@@ -2,6 +2,7 @@ using LibVLCSharp.Shared;
 using LibVLCSharp.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,6 +16,7 @@ using System.Text;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -40,6 +42,18 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hwnd, string? pszSubAppName, string? pszSubIdList);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#133")]
+    private static extern bool AllowDarkModeForWindow(IntPtr hwnd, bool allow);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#135")]
+    private static extern int SetPreferredAppMode(PreferredAppMode appMode);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#136")]
+    private static extern void FlushMenuThemes();
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
@@ -48,6 +62,15 @@ public sealed class MainForm : Form
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private enum PreferredAppMode
+    {
+        Default = 0,
+        AllowDark = 1,
+        ForceDark = 2,
+        ForceLight = 3,
+        Max = 4
+    }
 
     private enum PlaylistSourceType
     {
@@ -121,6 +144,11 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
     private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
+    private readonly ToolStripMenuItem _windowsViewMenu = new("Windows-visning");
+    private readonly ToolStripMenuItem _openWithWindowsButton = new("Åbn med Windows");
+    private readonly ToolStripMenuItem _minimizeCloseToTrayButton = new("Minimer/Luk til meddelelsesområde");
+    private readonly ToolStripMenuItem _openMinimizedButton = new("Åbn minimeret");
+    private readonly ToolStripMenuItem _trayOnlyButton = new("Vis kun i meddelelsesområdet");
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
@@ -203,6 +231,8 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
     private readonly System.Windows.Forms.Timer _stateSaveDebounceTimer = new();
+    private readonly System.Windows.Forms.Timer _startupNetworkRetryTimer = new();
+    private readonly System.Windows.Forms.Timer _playbackLayoutRefreshTimer = new();
     private readonly ToolTip _epgProgramToolTip = new();
 
     private readonly Panel _videoHost = new();
@@ -239,20 +269,21 @@ public sealed class MainForm : Form
     private readonly Panel _playerControls = new();
     private readonly FlowLayoutPanel _playbackButtonsFlow = new();
     private readonly Panel _playbackButtonsContainer = new();
-    private readonly Button _subtitleButton = new();
-    private readonly Button _audioButton = new();
-    private readonly Button _recordButton = new();
+    private readonly Button _subtitleButton = new ReadableDisabledButton();
+    private readonly Button _audioButton = new ReadableDisabledButton();
+    private readonly Button _recordButton = new ReadableDisabledButton();
     private readonly Label _recordButtonIndicatorLabel = new();
-    private readonly Button _tvGuideButton = new();
-    private readonly Button _seeLiveButton = new();
-    private readonly Button _playPauseButton = new();
-    private readonly Button _stopPlaybackButton = new();
-    private readonly Button _fullscreenButton = new();
-    private readonly Button _castButton = new();
-    private readonly Button _vlcButton = new();
+    private readonly Button _tvGuideButton = new ReadableDisabledButton();
+    private readonly Button _seeLiveButton = new ReadableDisabledButton();
+    private readonly Button _playPauseButton = new ReadableDisabledButton();
+    private readonly Button _stopPlaybackButton = new ReadableDisabledButton();
+    private readonly Button _fullscreenButton = new ReadableDisabledButton();
+    private readonly Button _castButton = new ReadableDisabledButton();
+    private readonly Button _vlcButton = new ReadableDisabledButton();
+    private readonly TableLayoutPanel _volumePanel = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
-    private readonly Button _muteButton = new();
+    private readonly Button _muteButton = new ReadableDisabledButton();
     private readonly DotSlider _progressSlider = new() { ShowFilledTrack = true };
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
@@ -269,6 +300,9 @@ public sealed class MainForm : Form
     private readonly Panel _inAppDialogOverlay = new();
     private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
+    private readonly NotifyIcon _notifyIcon = new();
+    private readonly ContextMenuStrip _notifyIconMenu = new();
+    private readonly ToolStripMenuItem _exitStreetStreamTrayButton = new("Luk StreetStream");
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -421,6 +455,16 @@ public sealed class MainForm : Form
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
     private bool _autoPlayNextEpisode = true;
+    private bool _openWithWindows;
+    private bool _minimizeCloseToTray;
+    private bool _openMinimized;
+    private bool _trayOnly;
+    private bool _allowExitFromTray;
+    private readonly bool _startedWithWindows;
+    private bool _windowsViewStartupApplied;
+    private FormWindowState _windowStateBeforeNotificationArea = FormWindowState.Maximized;
+    private bool _pendingStartupPlaylistRefresh;
+    private bool _pendingStartupEpgRefresh;
     private string _defaultChannelSubtitle = "Ingen";
     private string _defaultMovieSubtitle = "Dansk";
     private string _defaultSeriesSubtitle = "Dansk";
@@ -478,11 +522,16 @@ public sealed class MainForm : Form
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
     private const int PlaybackControlButtonMinWidth = 72;
+    private const int PlaybackControlButtonGap = 6;
+    private const int PlaybackControlBottomSafePadding = 14;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
+    private const int SearchMenuColumnWidth = 42;
+    private const int SearchLabelColumnWidth = 54;
+    private const int SearchClearButtonColumnWidth = 70;
 
     private enum BrowserMode
     {
@@ -503,16 +552,20 @@ public sealed class MainForm : Form
         English
     }
 
-    public MainForm()
+    public MainForm(bool startedWithWindows = false)
     {
+        _startedWithWindows = startedWithWindows;
         Text = "StreetStream";
         ShowIcon = false;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
+        MinimizeBox = true;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
         Height = 900;
         WindowState = FormWindowState.Maximized;
         Opacity = 0;
-        MinimumSize = new Size(980, 620);
+        MinimumSize = new Size(1280, 620);
 
         Core.Initialize();
         _libVlc = new LibVLC();
@@ -545,7 +598,20 @@ public sealed class MainForm : Form
             _stateSaveDebounceTimer.Stop();
             SaveState();
         };
+        _startupNetworkRetryTimer.Interval = 15000;
+        _startupNetworkRetryTimer.Tick += (_, _) => RunPendingStartupRefreshesWhenOnline();
+        _playbackLayoutRefreshTimer.Interval = 80;
+        _playbackLayoutRefreshTimer.Tick += (_, _) =>
+        {
+            _playbackLayoutRefreshTimer.Stop();
+            EnsurePlaybackControlsVisible();
+            if (WindowState == FormWindowState.Maximized)
+            {
+                BeginInvokeIfReady(EnsurePlaybackControlsVisible);
+            }
+        };
 
+        ConfigureNativeDarkModeSupport();
         BuildLayout();
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
         SizeChanged += (_, _) =>
@@ -619,6 +685,190 @@ public sealed class MainForm : Form
         return FindBundledAssetPath(DefaultStartupSplashFileName);
     }
 
+    private void ConfigureWindowsViewMenu()
+    {
+        _openWithWindowsButton.CheckOnClick = true;
+        _minimizeCloseToTrayButton.CheckOnClick = true;
+        _openMinimizedButton.CheckOnClick = true;
+        _trayOnlyButton.CheckOnClick = true;
+
+        _openWithWindowsButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _openWithWindows = _openWithWindowsButton.Checked;
+            SyncOpenWithWindowsRegistry();
+            SaveState();
+        };
+        _minimizeCloseToTrayButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _minimizeCloseToTray = _minimizeCloseToTrayButton.Checked;
+            UpdateNotificationIconVisibility();
+            SaveState();
+        };
+        _openMinimizedButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _openMinimized = _openMinimizedButton.Checked;
+            SaveState();
+        };
+        _trayOnlyButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _trayOnly = _trayOnlyButton.Checked;
+            UpdateNotificationIconVisibility();
+            if (_trayOnly)
+            {
+                HideToNotificationArea();
+            }
+            else
+            {
+                ShowInTaskbar = true;
+            }
+            SaveState();
+        };
+
+        _windowsViewMenu.DropDownItems.Add(_openWithWindowsButton);
+        _windowsViewMenu.DropDownItems.Add(_minimizeCloseToTrayButton);
+        _windowsViewMenu.DropDownItems.Add(_openMinimizedButton);
+        _windowsViewMenu.DropDownItems.Add(_trayOnlyButton);
+
+        _exitStreetStreamTrayButton.Click += (_, _) =>
+        {
+            _allowExitFromTray = true;
+            Close();
+        };
+        _notifyIconMenu.Items.Add(_exitStreetStreamTrayButton);
+        _notifyIcon.ContextMenuStrip = _notifyIconMenu;
+        _notifyIcon.Text = "StreetStream";
+        _notifyIcon.DoubleClick += (_, _) =>
+        {
+            RestoreFromNotificationArea();
+        };
+        UpdateWindowsViewChecks();
+        UpdateNotificationIconIcon();
+    }
+
+    private void UpdateWindowsViewChecks()
+    {
+        _openWithWindowsButton.Checked = _openWithWindows;
+        _minimizeCloseToTrayButton.Checked = _minimizeCloseToTray;
+        _openMinimizedButton.Checked = _openMinimized;
+        _trayOnlyButton.Checked = _trayOnly;
+    }
+
+    private void ApplyWindowsViewStateOnStartup()
+    {
+        if (_windowsViewStartupApplied)
+        {
+            return;
+        }
+
+        _windowsViewStartupApplied = true;
+        BeginInvokeIfReady(() =>
+        {
+            UpdateNotificationIconVisibility();
+            _windowStateBeforeNotificationArea = FormWindowState.Maximized;
+
+            if (_trayOnly || (_openMinimized && _minimizeCloseToTray))
+            {
+                HideToNotificationArea();
+                return;
+            }
+
+            if (_openMinimized)
+            {
+                WindowState = FormWindowState.Minimized;
+            }
+        });
+    }
+
+    private void HideToNotificationArea()
+    {
+        if (WindowState != FormWindowState.Minimized)
+        {
+            _windowStateBeforeNotificationArea = WindowState;
+        }
+
+        UpdateNotificationIconVisibility();
+        ShowInTaskbar = false;
+        Hide();
+    }
+
+    private void RestoreFromNotificationArea()
+    {
+        Show();
+        ShowInTaskbar = !_trayOnly;
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = _windowStateBeforeNotificationArea == FormWindowState.Minimized
+                ? FormWindowState.Maximized
+                : _windowStateBeforeNotificationArea;
+        }
+        Activate();
+        UpdateNotificationIconVisibility();
+    }
+
+    internal void RestoreFromExternalActivation()
+    {
+        RestoreFromNotificationArea();
+    }
+
+    private void UpdateNotificationIconVisibility()
+    {
+        UpdateNotificationIconIcon();
+        _notifyIcon.Visible = _minimizeCloseToTray || _trayOnly;
+    }
+
+    private void UpdateNotificationIconIcon()
+    {
+        _notifyIcon.Icon = _appIcon ?? Icon ?? SystemIcons.Application;
+    }
+
+    private void SyncOpenWithWindowsRegistry()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)
+                ?? Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            if (key is null)
+            {
+                return;
+            }
+
+            const string valueName = "StreetStream";
+            if (_openWithWindows)
+            {
+                var exePath = Application.ExecutablePath;
+                key.SetValue(valueName, $"\"{exePath}\" --windows-startup");
+            }
+            else
+            {
+                key.DeleteValue(valueName, throwOnMissingValue: false);
+            }
+        }
+        catch
+        {
+            // Keep settings usable even if Windows blocks Run-key updates.
+        }
+    }
+
     private static string? TryReadAssetAsBase64(string fileName)
     {
         var path = FindBundledAssetPath(fileName);
@@ -652,7 +902,19 @@ public sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        ApplyMaximizedWorkingArea();
         ApplyTitleBarTheme();
+        ApplyNativeScrollBarTheme(this);
+        ApplyThemeRecursive(this, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
+    }
+
+    private void ApplyMaximizedWorkingArea()
+    {
+        var screen = IsHandleCreated ? Screen.FromHandle(Handle) : Screen.PrimaryScreen;
+        if (screen is not null)
+        {
+            MaximizedBounds = screen.WorkingArea;
+        }
     }
 
     private void BuildLayout()
@@ -699,21 +961,18 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        const int menuColumnWidth = 42;
-        const int searchLabelColumnWidth = 54;
-        const int clearButtonColumnWidth = 70;
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, menuColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, searchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, clearButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Left)));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _menu.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _menu.AutoSize = false;
         _menu.Dock = DockStyle.None;
         _menu.Height = 28;
-        _menu.Width = menuColumnWidth;
+        _menu.Width = SearchMenuColumnWidth;
         _menu.Margin = new Padding(0, 16, 0, 2);
         panel.Controls.Add(_menu, 0, 0);
 
@@ -841,7 +1100,8 @@ public sealed class MainForm : Form
             return;
         }
 
-        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth);
+        var clockReservedWidth = AppLogoClockReservedWidth;
+        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
         var expiryImageRight = 0;
         if (_expiryWarningImageBox.Visible)
         {
@@ -863,9 +1123,10 @@ public sealed class MainForm : Form
         }
 
         _appLogoBox.Size = new Size(logoWidth, logoHeight);
-        _appLogoBox.Location = new Point(
-            Math.Max(expiryImageRight, expiryImageRight + Math.Max(0, (availableWidth - expiryImageRight - logoWidth) / 2)),
-            0);
+        var centeredLogoLeft = Math.Max(0, (_appLogoHost.ClientSize.Width - logoWidth) / 2);
+        var maxLogoLeft = Math.Max(expiryImageRight, _appLogoHost.ClientSize.Width - clockReservedWidth - logoWidth);
+        var logoLeft = Math.Max(expiryImageRight, Math.Min(centeredLogoLeft, maxLogoLeft));
+        _appLogoBox.Location = new Point(logoLeft, 0);
         _appLogoBox.Visible = _appLogoBox.Image is not null;
         PositionDownloadMinimizedButton();
         PositionDownloadProgressDialog();
@@ -957,7 +1218,7 @@ public sealed class MainForm : Form
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
-            if (_showStartupSplash)
+            if (_showStartupSplash && !_startedWithWindows)
             {
                 Hide();
                 showMainWindowAfterSplash = true;
@@ -974,6 +1235,7 @@ public sealed class MainForm : Form
         {
             _searchBar.Visible = true;
         }
+        ApplySearchBarResponsiveVisibility();
 
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
@@ -981,14 +1243,7 @@ public sealed class MainForm : Form
         {
             _statusLabel.Text = "Klar.";
             _ = CheckAndShowExpiryWarningsAsync();
-            if (GetSelectedStartupPlaylistProfiles().Count > 0)
-            {
-                _ = RefreshPlaylistAtStartupInBackgroundAsync();
-            }
-            if (GetSelectedStartupEpgProfiles().Count > 0)
-            {
-                _ = RefreshEpgAtStartupInBackgroundAsync();
-            }
+            QueueStartupRefreshesUntilNetworkAvailable();
         }
 
         if (showMainWindowAfterSplash)
@@ -999,8 +1254,15 @@ public sealed class MainForm : Form
                 return;
             }
 
-            Show();
-            Activate();
+            if (_trayOnly)
+            {
+                HideToNotificationArea();
+            }
+            else
+            {
+                Show();
+                Activate();
+            }
         }
 
         if (_lastPlayedItemFromState is not null)
@@ -1021,6 +1283,8 @@ public sealed class MainForm : Form
         {
             ShowStartupScreenImage();
         }
+
+        ApplyWindowsViewStateOnStartup();
     }
 
     private async Task ShowStartupSplashAsync()
@@ -1229,6 +1493,16 @@ public sealed class MainForm : Form
         _menu.MenuDeactivate += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownOpened += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownClosed += (_, _) => SuppressPlaybackPointerInputBriefly();
+        _settingsMenu.DropDownOpening += (_, e) =>
+        {
+            if (WindowState == FormWindowState.Maximized)
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            MaximizeFromHeaderButton();
+        };
         _addPlaylistButton.Click += async (_, _) => await AddPlaylistAsync();
         _editPlaylistButton.Click += async (_, _) => await EditPlaylistAsync();
         _credentialsButton.DropDownItems.Add(_addPlaylistButton);
@@ -1426,6 +1700,9 @@ public sealed class MainForm : Form
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
+
+        ConfigureWindowsViewMenu();
+
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
         _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
@@ -1476,6 +1753,7 @@ public sealed class MainForm : Form
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
+        _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -1628,6 +1906,9 @@ public sealed class MainForm : Form
         }
         _channelsList.DoubleClick += async (_, _) => await HandleChannelsListActionAsync();
         _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
+        AttachEnterKeyAction(_channelsList, HandleChannelsListActionAsync);
+        AttachEnterKeyAction(_moviesList, PlaySelectedAsync);
+        AttachEnterKeyAction(_seriesList, HandleSeriesListActionAsync);
 
         _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addChannelCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedChannelCategoryToFavorites();
@@ -1753,6 +2034,20 @@ public sealed class MainForm : Form
         _favoritesGrid.CellDoubleClick += async (_, e) =>
         {
             if (e.RowIndex >= 0 && _favoritesGrid.Rows[e.RowIndex].Tag is PlaylistItem favorite)
+            {
+                await PlayFavoriteAsync(favorite);
+            }
+        };
+        _favoritesGrid.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            if (_favoritesGrid.CurrentRow?.Tag is PlaylistItem favorite)
             {
                 await PlayFavoriteAsync(favorite);
             }
@@ -2045,6 +2340,21 @@ public sealed class MainForm : Form
         _favoritesGrid.Invalidate();
     }
 
+    private static void AttachEnterKeyAction(ListBox list, Func<Task> action)
+    {
+        list.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            await action();
+        };
+    }
+
     private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
     {
         list.ContextMenuStrip = menu;
@@ -2126,7 +2436,7 @@ public sealed class MainForm : Form
 
         _playbackButtonsFlow.Dock = DockStyle.None;
         _playbackButtonsFlow.FlowDirection = FlowDirection.LeftToRight;
-        _playbackButtonsFlow.WrapContents = true;
+        _playbackButtonsFlow.WrapContents = false;
         _playbackButtonsFlow.AutoScroll = false;
         _playbackButtonsFlow.AutoSize = false;
         _playbackButtonsFlow.Margin = new Padding(0);
@@ -2325,25 +2635,22 @@ public sealed class MainForm : Form
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
         _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
-        var volumePanel = new TableLayoutPanel
-        {
-            ColumnCount = 1,
-            RowCount = 2,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 12, 0),
-            Padding = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumePanel.ColumnCount = 1;
+        _volumePanel.RowCount = 2;
+        _volumePanel.AutoSize = true;
+        _volumePanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _volumePanel.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
+        _volumePanel.Padding = new Padding(0);
+        _volumePanel.BackColor = Color.Transparent;
+        _volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _volumeSlider.Dock = DockStyle.Fill;
         _volumeSlider.Margin = new Padding(0);
         _volumePercentLabel.Dock = DockStyle.Fill;
         _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
-        volumePanel.Controls.Add(_volumeSlider, 0, 0);
-        volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
-        _playbackButtonsFlow.Controls.Add(volumePanel);
+        _volumePanel.Controls.Add(_volumeSlider, 0, 0);
+        _volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
+        _playbackButtonsFlow.Controls.Add(_volumePanel);
         _playbackButtonsFlow.Controls.Add(_fullscreenButton);
         _playbackButtonsFlow.Controls.Add(_castButton);
         _playbackButtonsFlow.Controls.Add(_subtitleButton);
@@ -2367,7 +2674,7 @@ public sealed class MainForm : Form
         _videoHost.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
         _statusLabel.Dock = DockStyle.Bottom;
-        _statusLabel.Height = 24;
+        _statusLabel.Height = 30;
         _statusLabel.BorderStyle = BorderStyle.None;
         _statusLabel.ReadOnly = true;
         _statusLabel.Multiline = false;
@@ -2506,9 +2813,9 @@ public sealed class MainForm : Form
         _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
         _videoSurfacePanel.SendToBack();
-        _statusLabel.BringToFront();
-        _downloadProgressRow.BringToFront();
         _playerControls.BringToFront();
+        _downloadProgressRow.BringToFront();
+        _statusLabel.BringToFront();
         UpdateNormalVideoSurfaceBounds();
         RegisterFullscreenActivityHandlers(_videoHost);
         _fullscreenShortcutMessageFilter = new FullscreenShortcutMessageFilter(
@@ -2924,6 +3231,7 @@ public sealed class MainForm : Form
         _favoritesSimpleList.Leave += (_, _) => _favoritesSimpleList.ClearSelected();
         _favoritesGrid.Leave += (_, _) => _favoritesGrid.ClearSelection();
         _favoritesSimpleList.DoubleClick += async (_, _) => await HandleFavoritesSimpleListActionAsync();
+        AttachEnterKeyAction(_favoritesSimpleList, HandleFavoritesSimpleListActionAsync);
 
         _favoritesSeriesBackButton.Text = "Tilbage";
         _favoritesSeriesBackButton.Dock = DockStyle.Top;
@@ -4057,6 +4365,43 @@ public sealed class MainForm : Form
         _progressLabel.Text = "00:00 / 00:00";
         UpdateRecordingUi();
     }
+
+    private void QueueStartupRefreshesUntilNetworkAvailable()
+    {
+        _pendingStartupPlaylistRefresh = GetSelectedStartupPlaylistProfiles().Count > 0;
+        _pendingStartupEpgRefresh = GetSelectedStartupEpgProfiles().Count > 0;
+        RunPendingStartupRefreshesWhenOnline();
+    }
+
+    private void RunPendingStartupRefreshesWhenOnline()
+    {
+        if (!_pendingStartupPlaylistRefresh && !_pendingStartupEpgRefresh)
+        {
+            _startupNetworkRetryTimer.Stop();
+            return;
+        }
+
+        if (!NetworkInterface.GetIsNetworkAvailable())
+        {
+            _startupNetworkRetryTimer.Start();
+            SetStatusLabelPlainText("Ingen internetforbindelse. Opdaterer automatisk, når internet registreres.");
+            return;
+        }
+
+        _startupNetworkRetryTimer.Stop();
+        if (_pendingStartupPlaylistRefresh)
+        {
+            _pendingStartupPlaylistRefresh = false;
+            _ = RefreshPlaylistAtStartupInBackgroundAsync();
+        }
+
+        if (_pendingStartupEpgRefresh)
+        {
+            _pendingStartupEpgRefresh = false;
+            _ = RefreshEpgAtStartupInBackgroundAsync();
+        }
+    }
+
     private async Task RefreshPlaylistAtStartupInBackgroundAsync()
     {
         var profiles = GetSelectedStartupPlaylistProfiles().ToList();
@@ -11899,21 +12244,45 @@ public sealed class MainForm : Form
         _fullscreenButton.Width = buttonWidth;
         _fullscreenButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         CenterButtonText(_fullscreenButton);
+        ApplyFullscreenButtonVisualState();
+    }
+
+    private void ApplyFullscreenButtonVisualState()
+    {
+        if (_fullscreenForm is not null)
+        {
+            _fullscreenButton.FlatAppearance.BorderColor = Color.DarkRed;
+            _fullscreenButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
+            _fullscreenButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
+            _fullscreenButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+            _fullscreenButton.ForeColor = Color.Red;
+            return;
+        }
+
+        _fullscreenButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        _fullscreenButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        _fullscreenButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        _fullscreenButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        _fullscreenButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
     }
 
     private static int GetPlaybackTextButtonWidth(Button button, string text)
     {
         var measured = TextRenderer.MeasureText(text, button.Font);
-        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 4);
+        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + 20);
     }
 
     private static void ConfigurePlaybackControlButton(Button button)
     {
         button.AutoSize = false;
         button.Height = PlaybackIconButtonSize.Height;
-        button.MinimumSize = new Size(PlaybackControlButtonMinWidth, PlaybackIconButtonSize.Height);
-        button.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         button.Padding = new Padding(8, 4, 8, 4);
+        button.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
+        var text = string.IsNullOrWhiteSpace(button.Text) ? button.AccessibleName : button.Text;
+        var buttonWidth = GetPlaybackTextButtonWidth(button, string.IsNullOrWhiteSpace(text) ? " " : text);
+        button.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        button.Width = buttonWidth;
+        button.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         button.Cursor = Cursors.Hand;
         CenterButtonText(button);
     }
@@ -11940,7 +12309,7 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.Padding = Padding.Empty;
         _recordButtonIndicatorLabel.Visible = showIndicator;
         var topMargin = Math.Max(0, (PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
-        _recordButtonIndicatorLabel.Margin = new Padding(8, topMargin, 0, 0);
+        _recordButtonIndicatorLabel.Margin = new Padding(0, topMargin, PlaybackControlButtonGap, 0);
     }
 
     private void ConfigureTvGuideButton()
@@ -12328,6 +12697,7 @@ public sealed class MainForm : Form
         _seeLiveButton.MinimumSize = new Size(86, PlaybackIconButtonSize.Height);
         _seeLiveButton.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         _seeLiveButton.Padding = new Padding(8, 4, 8, 4);
+        _seeLiveButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _seeLiveButton.Cursor = Cursors.Hand;
         _seeLiveButton.UseVisualStyleBackColor = false;
         _seeLiveButton.FlatStyle = FlatStyle.Flat;
@@ -12346,6 +12716,7 @@ public sealed class MainForm : Form
         _playPauseButton.MinimumSize = PlaybackIconButtonSize;
         _playPauseButton.MaximumSize = PlaybackIconButtonSize;
         _playPauseButton.Padding = Padding.Empty;
+        _playPauseButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _playPauseButton.Cursor = Cursors.Hand;
         _playPauseButton.TextAlign = ContentAlignment.MiddleCenter;
         _playPauseButton.ImageAlign = ContentAlignment.MiddleCenter;
@@ -12420,31 +12791,29 @@ public sealed class MainForm : Form
         RestorePlaybackControlVisibility();
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
-        var centerSingleLineWidth = GetVisiblePlaybackFlowControlsWidth();
-        var outsideWidth = (_tvGuideButton.Visible && !ReferenceEquals(_tvGuideButton.Parent, _playbackButtonsFlow) ? _tvGuideButton.Width + 24 : 0)
-            + GetRightPlaybackButtonsReservedWidth();
-        var useWrappedLayout = centerSingleLineWidth + outsideWidth + 8 > containerWidth;
+        const bool useWrappedLayout = true;
 
         _playbackButtonsContainer.SuspendLayout();
         try
         {
             ConfigurePlaybackWrapMode(useWrappedLayout);
 
-            var leftReserved = useWrappedLayout ? 0 : (_tvGuideButton.Visible ? _tvGuideButton.Width + 24 : 0);
-            var rightReserved = useWrappedLayout ? 0 : GetRightPlaybackButtonsReservedWidth();
+            var leftReserved = 0;
+            var rightReserved = 0;
             var availableCenterWidth = Math.Max(80, containerWidth - leftReserved - rightReserved - 8);
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
-            var targetHeight = Math.Max(88, preferredSize.Height + progressHeight + 16);
+            var targetHeight = Math.Max(88 + PlaybackControlBottomSafePadding, preferredSize.Height + progressHeight + 16 + PlaybackControlBottomSafePadding);
             if (_playerControls.Height != targetHeight)
             {
                 _playerControls.Height = targetHeight;
             }
 
-            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, _playbackButtonsContainer.ClientSize.Height);
-            var topPadding = Math.Max(0, (containerHeight - preferredSize.Height) / 2);
-            var leftPadding = Math.Max(0, (availableCenterWidth - preferredSize.Width) / 2);
+            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
+            var topPadding = Math.Max(0, ((containerHeight - preferredSize.Height) / 2) - (PlaybackControlBottomSafePadding / 2));
+            var visibleControlsWidth = Math.Min(availableCenterWidth, GetVisiblePlaybackFlowControlsWidth());
+            var leftPadding = Math.Max(0, (availableCenterWidth - visibleControlsWidth) / 2);
             var targetPadding = new Padding(leftPadding, topPadding, 0, 0);
             var targetBounds = new Rectangle(leftReserved, 0, availableCenterWidth, containerHeight);
             if (_playbackButtonsFlow.Padding != targetPadding)
@@ -12459,20 +12828,23 @@ public sealed class MainForm : Form
 
             if (!useWrappedLayout)
             {
-                var tvGuideLocation = new Point(8, Math.Max(0, (containerHeight - _tvGuideButton.Height) / 2));
+                var buttonTop = GetPlaybackButtonAlignedTop(topPadding);
+                var tvGuideLocation = new Point(8, buttonTop);
                 if (_tvGuideButton.Location != tvGuideLocation)
                 {
                     _tvGuideButton.Location = tvGuideLocation;
                 }
 
-                PositionRightPlaybackButtons(containerWidth, containerHeight);
+                PositionRightPlaybackButtons(containerWidth, buttonTop);
             }
         }
         finally
         {
-            _playbackButtonsContainer.ResumeLayout(performLayout: false);
+            _playbackButtonsContainer.ResumeLayout(performLayout: true);
         }
 
+        _playbackButtonsContainer.PerformLayout();
+        _playbackButtonsFlow.PerformLayout();
         UpdateNormalVideoSurfaceBounds();
     }
 
@@ -12552,26 +12924,31 @@ public sealed class MainForm : Form
             + 16;
     }
 
-    private void PositionRightPlaybackButtons(int containerWidth, int containerHeight)
+    private int GetPlaybackButtonAlignedTop(int flowTopPadding)
+    {
+        return Math.Max(0, flowTopPadding + _playPauseButton.Margin.Top);
+    }
+
+    private void PositionRightPlaybackButtons(int containerWidth, int buttonTop)
     {
         var x = Math.Max(8, containerWidth - 8 - _vlcButton.Width);
-        var y = Math.Max(0, (containerHeight - _vlcButton.Height) / 2);
+        var y = buttonTop;
         SetControlLocationIfChanged(_vlcButton, new Point(x, y));
 
         if (_recordButtonIndicatorLabel.Visible)
         {
-            x -= _recordButtonIndicatorLabel.Width + Math.Max(4, _recordButtonIndicatorLabel.Margin.Horizontal);
-            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _recordButtonIndicatorLabel.Height) / 2)));
+            x -= _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal;
+            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
 
-        x -= _recordButton.Width + Math.Max(4, _recordButton.Margin.Horizontal);
-        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _recordButton.Height) / 2)));
+        x -= _recordButton.Width + _recordButton.Margin.Horizontal;
+        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
 
-        x -= _castButton.Width + Math.Max(4, _castButton.Margin.Horizontal);
-        SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _castButton.Height) / 2)));
+        x -= _castButton.Width + _castButton.Margin.Horizontal;
+        SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), y));
 
-        x -= _fullscreenButton.Width + Math.Max(4, _fullscreenButton.Margin.Horizontal);
-        SetControlLocationIfChanged(_fullscreenButton, new Point(Math.Max(8, x), Math.Max(0, (containerHeight - _fullscreenButton.Height) / 2)));
+        x -= _fullscreenButton.Width + _fullscreenButton.Margin.Horizontal;
+        SetControlLocationIfChanged(_fullscreenButton, new Point(Math.Max(8, x), y));
     }
 
     private static void SetControlLocationIfChanged(Control control, Point location)
@@ -12594,6 +12971,7 @@ public sealed class MainForm : Form
             }
 
             MoveRightPlaybackButtonsToFlow();
+            ApplyPlaybackFlowControlOrder();
             return;
         }
 
@@ -12605,6 +12983,34 @@ public sealed class MainForm : Form
         }
 
         MoveRightPlaybackButtonsToContainer();
+    }
+
+    private void ApplyPlaybackFlowControlOrder()
+    {
+        var orderedControls = new Control[]
+        {
+            _tvGuideButton,
+            _seeLiveButton,
+            _playPauseButton,
+            _stopPlaybackButton,
+            _muteButton,
+            _volumePanel,
+            _subtitleButton,
+            _audioButton,
+            _fullscreenButton,
+            _castButton,
+            _recordButton,
+            _recordButtonIndicatorLabel,
+            _vlcButton
+        };
+
+        for (var index = 0; index < orderedControls.Length; index++)
+        {
+            if (ReferenceEquals(orderedControls[index].Parent, _playbackButtonsFlow))
+            {
+                _playbackButtonsFlow.Controls.SetChildIndex(orderedControls[index], index);
+            }
+        }
     }
 
     private void MoveRightPlaybackButtonsToFlow()
@@ -13043,6 +13449,7 @@ public sealed class MainForm : Form
             menu.Items.Add($"Caster til: {_activeRendererName}", null, (_, _) => { }).Enabled = false;
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
+            ApplyContextMenuTheme(menu);
             menu.Show(_castButton, new Point(0, _castButton.Height));
             return;
         }
@@ -13069,6 +13476,7 @@ public sealed class MainForm : Form
             }
         }
 
+        ApplyContextMenuTheme(menu);
         menu.Show(_castButton, new Point(0, _castButton.Height));
     }
 
@@ -13124,17 +13532,53 @@ public sealed class MainForm : Form
 
     private void ApplySidebarHiddenState()
     {
+        var hideSidebar = _sidebarHidden || WindowState != FormWindowState.Maximized;
         if (_layout.Orientation == Orientation.Vertical)
         {
             _layout.Panel2Collapsed = false;
-            _layout.Panel1Collapsed = _sidebarHidden;
+            _layout.Panel1Collapsed = hideSidebar;
             return;
         }
 
         _layout.Panel1Collapsed = false;
-        _layout.Panel2Collapsed = _sidebarHidden;
+        _layout.Panel2Collapsed = hideSidebar;
     }
 
+    private void ApplySearchBarResponsiveVisibility()
+    {
+        var showSearchControls = WindowState == FormWindowState.Maximized;
+        _searchLabel.Visible = showSearchControls;
+        _frontSearchBox.Visible = showSearchControls;
+        _clearSearchButton.Visible = showSearchControls;
+        _settingsMenu.Text = showSearchControls ? "☰" : "□";
+        _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
+
+        if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
+        {
+            searchLayout.ColumnStyles[0].Width = SearchMenuColumnWidth;
+            searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Left) : 0;
+            searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
+            searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
+            searchLayout.ColumnStyles[4].Width = 100;
+            searchLayout.PerformLayout();
+        }
+
+        PositionAppLogo();
+    }
+
+    private static int GetSearchBoxColumnWidth(int leftPadding)
+    {
+        return Math.Max(0, GetFixedListPanelWidth() - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+    }
+
+    private void MaximizeFromHeaderButton()
+    {
+        WindowState = FormWindowState.Maximized;
+        ApplySidebarHiddenState();
+        ApplySearchBarResponsiveVisibility();
+        EnsureVideoPanelFullyVisible();
+    }
 
     private void ChooseRecordingFolder()
     {
@@ -13302,6 +13746,7 @@ public sealed class MainForm : Form
         if (bytes is null || bytes.Length == 0)
         {
             ShowIcon = false;
+            UpdateNotificationIconIcon();
             return;
         }
 
@@ -13311,11 +13756,13 @@ public sealed class MainForm : Form
             _appIcon = new Icon(stream);
             Icon = _appIcon;
             ShowIcon = true;
+            UpdateNotificationIconIcon();
         }
         catch
         {
             _appIconIcoBase64 = null;
             ShowIcon = false;
+            UpdateNotificationIconIcon();
         }
     }
 
@@ -13646,6 +14093,12 @@ public sealed class MainForm : Form
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _languageMenu.Text = "App-sprog/App-language";
+        _windowsViewMenu.Text = L("Windows-visning", "Windows view");
+        _openWithWindowsButton.Text = L("Åbn med Windows", "Open with Windows");
+        _minimizeCloseToTrayButton.Text = L("Minimer/Luk til meddelelsesområde", "Minimize/close to notification area");
+        _openMinimizedButton.Text = L("Åbn minimeret", "Open minimized");
+        _trayOnlyButton.Text = L("Vis kun i meddelelsesområdet", "Show only in notification area");
+        _exitStreetStreamTrayButton.Text = L("Luk StreetStream", "Exit StreetStream");
         _languageDanishButton.Text = "Dansk";
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
@@ -15380,6 +15833,7 @@ public sealed class MainForm : Form
 
     private void ApplyTheme()
     {
+        ConfigureNativeDarkModeSupport();
         var back = _darkMode ? DarkSurface : SystemColors.Control;
         var fore = _darkMode ? DarkText : SystemColors.ControlText;
 
@@ -15397,6 +15851,7 @@ public sealed class MainForm : Form
             : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
+        ApplyContextMenuTheme(_notifyIconMenu);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? DarkPanel : Color.White;
@@ -15424,6 +15879,53 @@ public sealed class MainForm : Form
 
         var useDarkTitleBar = _darkMode ? 1 : 0;
         _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
+    }
+
+    private void ConfigureNativeDarkModeSupport()
+    {
+        try
+        {
+            _ = SetPreferredAppMode(_darkMode ? PreferredAppMode.AllowDark : PreferredAppMode.Default);
+            FlushMenuThemes();
+        }
+        catch
+        {
+            // Older Windows builds may not expose the undocumented dark-mode helpers.
+        }
+    }
+
+    private void ApplyNativeScrollBarTheme(Control control)
+    {
+        if (!control.IsHandleCreated)
+        {
+            control.HandleCreated -= ApplyNativeScrollBarThemeOnHandleCreated;
+            control.HandleCreated += ApplyNativeScrollBarThemeOnHandleCreated;
+            return;
+        }
+
+        try
+        {
+            _ = AllowDarkModeForWindow(control.Handle, _darkMode);
+            _ = SetWindowTheme(control.Handle, _darkMode ? "DarkMode_Explorer" : null, null);
+        }
+        catch
+        {
+            // Native scrollbar theming is best-effort and may vary by Windows version.
+        }
+
+        if (control is ScrollBar scrollBar)
+        {
+            scrollBar.BackColor = _darkMode ? DarkInput : SystemColors.Control;
+            scrollBar.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        }
+    }
+
+    private void ApplyNativeScrollBarThemeOnHandleCreated(object? sender, EventArgs e)
+    {
+        if (sender is Control control)
+        {
+            ApplyNativeScrollBarTheme(control);
+        }
     }
 
     private void ApplyDialogTheme(Form dialog)
@@ -15624,6 +16126,12 @@ public sealed class MainForm : Form
             _showStartupSplash = state.ShowStartupSplash;
             _playOnStartup = state.PlayOnStartup ?? true;
             _playOnStartupButton.Checked = _playOnStartup;
+            _openWithWindows = state.OpenWithWindows;
+            _minimizeCloseToTray = state.MinimizeCloseToTray;
+            _openMinimized = state.OpenMinimized;
+            _trayOnly = state.TrayOnly;
+            UpdateWindowsViewChecks();
+            SyncOpenWithWindowsRegistry();
             _startupSplashImagePath = state.StartupSplashImagePath;
             _appIconIcoBase64 = state.AppIconIcoBase64;
             ApplyAppIcon();
@@ -15884,7 +16392,8 @@ public sealed class MainForm : Form
         _refreshAllEpgOnStartup = true;
         _refreshEpgOnStartupKeys.Clear();
         SaveState();
-        Application.Restart();
+        _allowExitFromTray = true;
+        RestartApplicationAfterCurrentProcessExits();
     }
 
 
@@ -15930,7 +16439,32 @@ public sealed class MainForm : Form
             return;
         }
 
-        Application.Restart();
+        _allowExitFromTray = true;
+        RestartApplicationAfterCurrentProcessExits();
+    }
+
+    private void RestartApplicationAfterCurrentProcessExits()
+    {
+        var restartStarted = false;
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = Application.ExecutablePath,
+                Arguments = "--restart",
+                UseShellExecute = false
+            });
+            restartStarted = true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"StreetStream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        if (restartStarted)
+        {
+            Environment.Exit(0);
+        }
     }
 
 
@@ -16102,6 +16636,10 @@ public sealed class MainForm : Form
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
                 PlayOnStartup = _playOnStartup,
+                OpenWithWindows = _openWithWindows,
+                MinimizeCloseToTray = _minimizeCloseToTray,
+                OpenMinimized = _openMinimized,
+                TrayOnly = _trayOnly,
                 StartupSplashImagePath = _startupSplashImagePath,
                 AppIconIcoBase64 = _appIconIcoBase64,
                 AppLogoPngBase64 = _appLogoPngBase64,
@@ -16199,6 +16737,8 @@ public sealed class MainForm : Form
             {
                 label.Text = RemoveTrailingHeadingColon(label.Text);
             }
+
+            ApplyNativeScrollBarTheme(c);
 
             if (c is VideoView)
             {
@@ -16409,15 +16949,42 @@ public sealed class MainForm : Form
         Cursor = loading ? Cursors.WaitCursor : Cursors.Default;
     }
 
+    private void SchedulePlaybackControlLayoutRefresh()
+    {
+        if (_isClosing || IsDisposed)
+        {
+            return;
+        }
+
+        _playbackLayoutRefreshTimer.Stop();
+        _playbackLayoutRefreshTimer.Start();
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        ApplyMaximizedWorkingArea();
+        if (WindowState == FormWindowState.Minimized && (_minimizeCloseToTray || _trayOnly))
+        {
+            HideToNotificationArea();
+        }
+        ApplySidebarHiddenState();
+        ApplySearchBarResponsiveVisibility();
         PositionExpiryPopup();
         PositionInAppDialogHost();
+        SchedulePlaybackControlLayoutRefresh();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if (!_allowExitFromTray && !_resettingApp && (_minimizeCloseToTray || _trayOnly))
+        {
+            e.Cancel = true;
+            HideToNotificationArea();
+            SaveState();
+            return;
+        }
+
         _stateSaveDebounceTimer.Stop();
         if (!_resettingApp)
         {
@@ -16523,10 +17090,18 @@ public sealed class MainForm : Form
             _expiryPopupTimer.Dispose();
             _stateSaveDebounceTimer.Stop();
             _stateSaveDebounceTimer.Dispose();
+            _startupNetworkRetryTimer.Stop();
+            _startupNetworkRetryTimer.Dispose();
+            _playbackLayoutRefreshTimer.Stop();
+            _playbackLayoutRefreshTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
+            _notifyIcon.Visible = false;
+            _notifyIcon.Icon = null;
+            _notifyIcon.Dispose();
+            _notifyIconMenu.Dispose();
             DisposeAppIcon();
             _sportsBrowser.Dispose();
             _expiryWarningImageBox.Image?.Dispose();
@@ -16540,6 +17115,32 @@ public sealed class MainForm : Form
         }
 
         base.Dispose(disposing);
+    }
+
+    private sealed class ReadableDisabledButton : Button
+    {
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            base.OnPaint(pevent);
+
+            if (Enabled || string.IsNullOrEmpty(Text))
+            {
+                return;
+            }
+
+            var textColor = ForeColor.IsEmpty ? SystemColors.ControlText : ForeColor;
+            var textBounds = new Rectangle(
+                Padding.Left,
+                Padding.Top,
+                Math.Max(0, ClientSize.Width - Padding.Horizontal),
+                Math.Max(0, ClientSize.Height - Padding.Vertical));
+            const TextFormatFlags flags = TextFormatFlags.HorizontalCenter
+                | TextFormatFlags.VerticalCenter
+                | TextFormatFlags.SingleLine
+                | TextFormatFlags.EndEllipsis
+                | TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(pevent.Graphics, Text, Font, textBounds, textColor, flags);
+        }
     }
 
     private sealed class FlickerFreeLabel : Label
@@ -16969,6 +17570,10 @@ public sealed class MainForm : Form
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public bool? PlayOnStartup { get; set; }
+        public bool OpenWithWindows { get; set; }
+        public bool MinimizeCloseToTray { get; set; }
+        public bool OpenMinimized { get; set; }
+        public bool TrayOnly { get; set; }
         public string? StartupSplashImagePath { get; set; }
         public string? AppIconIcoBase64 { get; set; }
         public string? AppLogoPngBase64 { get; set; }
