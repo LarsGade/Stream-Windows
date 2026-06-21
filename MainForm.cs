@@ -12628,6 +12628,7 @@ public sealed class MainForm : Form
         _seeLiveButton.MinimumSize = new Size(86, PlaybackIconButtonSize.Height);
         _seeLiveButton.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
         _seeLiveButton.Padding = new Padding(8, 4, 8, 4);
+        _seeLiveButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _seeLiveButton.Cursor = Cursors.Hand;
         _seeLiveButton.UseVisualStyleBackColor = false;
         _seeLiveButton.FlatStyle = FlatStyle.Flat;
@@ -12646,6 +12647,7 @@ public sealed class MainForm : Form
         _playPauseButton.MinimumSize = PlaybackIconButtonSize;
         _playPauseButton.MaximumSize = PlaybackIconButtonSize;
         _playPauseButton.Padding = Padding.Empty;
+        _playPauseButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _playPauseButton.Cursor = Cursors.Hand;
         _playPauseButton.TextAlign = ContentAlignment.MiddleCenter;
         _playPauseButton.ImageAlign = ContentAlignment.MiddleCenter;
