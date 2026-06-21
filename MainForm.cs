@@ -42,6 +42,9 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
 
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hwnd, string? pszSubAppName, string? pszSubIdList);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
@@ -508,6 +511,9 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
+    private const int SearchMenuColumnWidth = 42;
+    private const int SearchLabelColumnWidth = 54;
+    private const int SearchClearButtonColumnWidth = 70;
 
     private enum BrowserMode
     {
@@ -879,6 +885,8 @@ public sealed class MainForm : Form
         base.OnHandleCreated(e);
         ApplyMaximizedWorkingArea();
         ApplyTitleBarTheme();
+        ApplyNativeScrollBarTheme(this);
+        ApplyThemeRecursive(this, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
     }
 
     private void ApplyMaximizedWorkingArea()
@@ -934,21 +942,18 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        const int menuColumnWidth = 42;
-        const int searchLabelColumnWidth = 54;
-        const int clearButtonColumnWidth = 70;
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, menuColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, searchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetFixedListPanelWidth() - panel.Padding.Left - menuColumnWidth - searchLabelColumnWidth - clearButtonColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, clearButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Left)));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _menu.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _menu.AutoSize = false;
         _menu.Dock = DockStyle.None;
         _menu.Height = 28;
-        _menu.Width = menuColumnWidth;
+        _menu.Width = SearchMenuColumnWidth;
         _menu.Margin = new Padding(0, 16, 0, 2);
         panel.Controls.Add(_menu, 0, 0);
 
@@ -1076,7 +1081,8 @@ public sealed class MainForm : Form
             return;
         }
 
-        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth);
+        var clockReservedWidth = AppLogoClockReservedWidth;
+        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
         var expiryImageRight = 0;
         if (_expiryWarningImageBox.Visible)
         {
@@ -1098,9 +1104,10 @@ public sealed class MainForm : Form
         }
 
         _appLogoBox.Size = new Size(logoWidth, logoHeight);
-        _appLogoBox.Location = new Point(
-            Math.Max(expiryImageRight, expiryImageRight + Math.Max(0, (availableWidth - expiryImageRight - logoWidth) / 2)),
-            0);
+        var centeredLogoLeft = Math.Max(0, (_appLogoHost.ClientSize.Width - logoWidth) / 2);
+        var maxLogoLeft = Math.Max(expiryImageRight, _appLogoHost.ClientSize.Width - clockReservedWidth - logoWidth);
+        var logoLeft = Math.Max(expiryImageRight, Math.Min(centeredLogoLeft, maxLogoLeft));
+        _appLogoBox.Location = new Point(logoLeft, 0);
         _appLogoBox.Visible = _appLogoBox.Image is not null;
         PositionDownloadMinimizedButton();
         PositionDownloadProgressDialog();
@@ -13480,8 +13487,25 @@ public sealed class MainForm : Form
         _searchLabel.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
+
+        if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
+        {
+            searchLayout.ColumnStyles[0].Width = SearchMenuColumnWidth;
+            searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Left) : 0;
+            searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
+            searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
+            searchLayout.ColumnStyles[4].Width = 100;
+            searchLayout.PerformLayout();
+        }
+
+        PositionAppLogo();
     }
 
+    private static int GetSearchBoxColumnWidth(int leftPadding)
+    {
+        return Math.Max(0, GetFixedListPanelWidth() - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+    }
 
     private void ChooseRecordingFolder()
     {
@@ -15783,6 +15807,29 @@ public sealed class MainForm : Form
         _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
     }
 
+    private void ApplyNativeScrollBarTheme(Control control)
+    {
+        if (!control.IsHandleCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = SetWindowTheme(control.Handle, _darkMode ? "DarkMode_Explorer" : "Explorer", null);
+        }
+        catch
+        {
+            // Native scrollbar theming is best-effort and may vary by Windows version.
+        }
+
+        if (control is ScrollBar scrollBar)
+        {
+            scrollBar.BackColor = _darkMode ? DarkInput : SystemColors.Control;
+            scrollBar.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        }
+    }
+
     private void ApplyDialogTheme(Form dialog)
     {
         var back = _darkMode ? DarkSurface : SystemColors.Control;
@@ -16592,6 +16639,8 @@ public sealed class MainForm : Form
             {
                 label.Text = RemoveTrailingHeadingColon(label.Text);
             }
+
+            ApplyNativeScrollBarTheme(c);
 
             if (c is VideoView)
             {
