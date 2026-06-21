@@ -532,15 +532,15 @@ public sealed class MainForm : Form
         _startedWithWindows = startedWithWindows;
         Text = "StreetStream";
         ShowIcon = false;
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
         MinimizeBox = true;
         AutoScaleMode = AutoScaleMode.Dpi;
         Width = 1440;
         Height = 900;
         WindowState = FormWindowState.Maximized;
         Opacity = 0;
-        MinimumSize = new Size(980, 620);
+        MinimumSize = new Size(1280, 620);
 
         Core.Initialize();
         _libVlc = new LibVLC();
@@ -13431,15 +13431,16 @@ public sealed class MainForm : Form
 
     private void ApplySidebarHiddenState()
     {
+        var hideSidebar = _sidebarHidden || WindowState != FormWindowState.Maximized;
         if (_layout.Orientation == Orientation.Vertical)
         {
             _layout.Panel2Collapsed = false;
-            _layout.Panel1Collapsed = _sidebarHidden;
+            _layout.Panel1Collapsed = hideSidebar;
             return;
         }
 
         _layout.Panel1Collapsed = false;
-        _layout.Panel2Collapsed = _sidebarHidden;
+        _layout.Panel2Collapsed = hideSidebar;
     }
 
 
@@ -16781,11 +16782,7 @@ public sealed class MainForm : Form
         {
             HideToNotificationArea();
         }
-        else if (WindowState == FormWindowState.Normal && !_isClosing && !_resettingApp)
-        {
-            WindowState = FormWindowState.Maximized;
-            return;
-        }
+        ApplySidebarHiddenState();
         PositionExpiryPopup();
         PositionInAppDialogHost();
         SchedulePlaybackControlLayoutRefresh();
