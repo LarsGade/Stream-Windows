@@ -32,31 +32,32 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Download af film og serier (serie = første episode)
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
+- Nederst i **Indstillinger** findes **Søg efter opdateringer**, som kan hente en nyere branch fra GitHub, hvis branchen indeholder en publiceret `StreetStream.exe` i `dist/win-x64`, `publish` eller roden.
 
 ## Krav
 
 - Windows 10/11
 - .NET 8 SDK (kun nødvendigt hvis du selv vil bygge)
 
-## Byg og kør
+## Byg installer
 
-Kør denne fil (ikke `build.exe`):
+Kør denne fil for at danne en rigtig Windows setup-fil:
 
 ```bat
-build-exe.bat
+build-setup.bat
 ```
 
-Scriptet gør nu følgende:
-1. Finder projektmappen automatisk
-2. Kører `dotnet restore`
-3. Kører `dotnet publish`
-4. Verificerer at `dist/win-x64/StreetStream.exe` og CI-kompatibilitetskopien `dist/win-x64/STREAM.exe` findes
+Scriptet gør følgende:
+1. Kører `dotnet restore`
+2. Kører `dotnet publish` til `dist/win-x64`
+3. Gemmer den aktuelle git-branch i `dist/win-x64/current-branch.txt`, så appen kan se, hvilken branch installationen kom fra
+4. Bygger en Inno Setup-installer via `StreetStreamSetup.iss`
 5. Gemmer build-output i `build.log`
 
-Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
+Setup-filen starter med sprogvalg (**Dansk** eller **English**), lader brugeren vælge installationsmappe og tilbyder både skrivebordsikon og Startmenu-ikon. Under installationen vises `opstart.png` i installationsvinduet.
 
 Output:
 
-`dist/win-x64/StreetStream.exe`
+`dist/setup/StreetStream-Setup.exe`
 
-> Kør `StreetStream.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen. `STREAM.exe` oprettes også som kompatibilitetskopi til eksisterende build/deployment-checks.
+> `build-exe.bat` viderestiller nu til `build-setup.bat`, fordi appen distribueres som setup-fil i stedet for løs EXE.

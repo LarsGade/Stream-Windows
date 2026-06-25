@@ -133,6 +133,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
+    private readonly ToolStripMenuItem _checkForAppUpdatesButton = new("Søg efter opdateringer");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -1772,12 +1773,14 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
+        _checkForAppUpdatesButton.Click += async (_, _) => await CheckForAppUpdatesAsync();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        _settingsMenu.DropDownItems.Add(_checkForAppUpdatesButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -13888,6 +13891,7 @@ public sealed class MainForm : Form
         ["App-banner"] = "App banner",
         ["Ryd cache"] = "Clear cache",
         ["Nulstil app"] = "Reset app",
+        ["Søg efter opdateringer"] = "Check for updates",
         ["Tilføj favorit"] = "Add favorite",
         ["Tilføj til favoritter"] = "Add to favorites",
         ["Fjern fra favoritter"] = "Remove from favorites",
@@ -14147,6 +14151,7 @@ public sealed class MainForm : Form
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
         _resetAppButton.Text = L("Nulstil app", "Reset app");
+        _checkForAppUpdatesButton.Text = L("Søg efter opdateringer", "Check for updates");
         _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
@@ -14184,6 +14189,57 @@ public sealed class MainForm : Form
         ApplyLanguageToToolStripItems(_settingsMenu.DropDownItems);
         ConfigureFullscreenButton();
         ApplyRefreshMenuTextColor();
+    }
+
+
+    private async Task CheckForAppUpdatesAsync()
+    {
+        _checkForAppUpdatesButton.Enabled = false;
+        try
+        {
+            ShowTemporaryStatus(L("Søger efter opdateringer...", "Checking for updates..."), 5000);
+            var update = await GitHubBranchUpdater.FindNewestBranchUpdateAsync(CancellationToken.None);
+            if (update is null)
+            {
+                MessageBox.Show(
+                    L("Der blev ikke fundet en nyere branch i GitHub-repositoriet.", "No newer branch was found in the GitHub repository."),
+                    "StreetStream",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                L(
+                    $"Der er fundet en nyere branch: {update.BranchName}.\n\nVil du hente og installere opdateringen nu? Appen genstarter bagefter.",
+                    $"A newer branch was found: {update.BranchName}.\n\nDo you want to download and install the update now? The app will restart afterwards."),
+                "StreetStream",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (confirm != DialogResult.Yes)
+            {
+                return;
+            }
+
+            ShowTemporaryStatus(L("Henter opdatering...", "Downloading update..."), 5000);
+            await GitHubBranchUpdater.DownloadAndStartUpdateAsync(update, Application.ExecutablePath, CancellationToken.None);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                L($"Opdatering fejlede:\n\n{ex.Message}", $"Update failed:\n\n{ex.Message}"),
+                "StreetStream",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                _checkForAppUpdatesButton.Enabled = true;
+            }
+        }
     }
 
     private void EditHiddenCategories()
@@ -18469,6 +18525,110 @@ public sealed class MainForm : Form
 
             public string? OriginalUrl { get; }
             public TvGuideSource Source { get; set; }
+        }
+    }
+
+
+    private sealed record GitHubBranchUpdate(string Owner, string Repository, string BranchName, DateTimeOffset CommitDate, string ZipUrl);
+
+    private static class GitHubBranchUpdater
+    {
+        private const string Owner = "LarsGade";
+        private const string Repository = "IPTV";
+        private const string CurrentBranchFileName = "current-branch.txt";
+
+        public static async Task<GitHubBranchUpdate?> FindNewestBranchUpdateAsync(CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Owner}/{Repository}/branches");
+            request.Headers.UserAgent.ParseAdd("StreetStream-Updater");
+            using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var currentBranch = GetCurrentBranchName();
+            GitHubBranchUpdate? newest = null;
+            foreach (var branch in document.RootElement.EnumerateArray())
+            {
+                var name = branch.GetProperty("name").GetString();
+                if (string.IsNullOrWhiteSpace(name) || string.Equals(name, currentBranch, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var commitUrl = branch.GetProperty("commit").GetProperty("url").GetString();
+                if (string.IsNullOrWhiteSpace(commitUrl))
+                {
+                    continue;
+                }
+
+                var commitDate = await GetCommitDateAsync(commitUrl, cancellationToken);
+                if (newest is null || commitDate > newest.CommitDate)
+                {
+                    newest = new GitHubBranchUpdate(Owner, Repository, name, commitDate, $"https://github.com/{Owner}/{Repository}/archive/refs/heads/{Uri.EscapeDataString(name)}.zip");
+                }
+            }
+
+            return newest;
+        }
+
+        public static async Task DownloadAndStartUpdateAsync(GitHubBranchUpdate update, string executablePath, CancellationToken cancellationToken)
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "StreetStream-update-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            var zipPath = Path.Combine(tempRoot, "update.zip");
+            await using (var input = await SharedHttpClient.GetStreamAsync(update.ZipUrl, cancellationToken))
+            await using (var output = File.Create(zipPath))
+            {
+                await input.CopyToAsync(output, cancellationToken);
+            }
+
+            ZipFile.ExtractToDirectory(zipPath, tempRoot, overwriteFiles: true);
+            var extractedRoot = Directory.GetDirectories(tempRoot).FirstOrDefault() ?? tempRoot;
+            var publishedRoot = new[]
+                {
+                    Path.Combine(extractedRoot, "dist", "win-x64"),
+                    Path.Combine(extractedRoot, "publish"),
+                    extractedRoot
+                }
+                .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "StreetStream.exe")))
+                ?? throw new InvalidOperationException("Opdateringsbranchen indeholder ikke en publiceret StreetStream.exe i dist\\win-x64, publish eller roden.");
+
+            File.WriteAllText(Path.Combine(publishedRoot, CurrentBranchFileName), update.BranchName, Encoding.UTF8);
+            var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var scriptPath = Path.Combine(tempRoot, "install-update.ps1");
+            File.WriteAllText(scriptPath, $$"""
+$ErrorActionPreference = 'Stop'
+Start-Sleep -Seconds 2
+Copy-Item -Path '{{publishedRoot}}\*' -Destination '{{installDir}}' -Recurse -Force
+Start-Process -FilePath '{{executablePath}}' -ArgumentList '--restart'
+""", Encoding.UTF8);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\"",
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+        }
+
+        private static string GetCurrentBranchName()
+        {
+            var branchFile = Path.Combine(AppContext.BaseDirectory, CurrentBranchFileName);
+            return File.Exists(branchFile) ? File.ReadAllText(branchFile).Trim() : "main";
+        }
+
+        private static async Task<DateTimeOffset> GetCommitDateAsync(string commitUrl, CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, commitUrl);
+            request.Headers.UserAgent.ParseAdd("StreetStream-Updater");
+            using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var dateText = document.RootElement.GetProperty("commit").GetProperty("committer").GetProperty("date").GetString();
+            return DateTimeOffset.TryParse(dateText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+                ? date
+                : DateTimeOffset.MinValue;
         }
     }
 
