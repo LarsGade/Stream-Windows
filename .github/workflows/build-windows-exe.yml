@@ -13,6 +13,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check for unresolved merge conflicts
+        shell: bash
+        run: ./scripts/check-conflict-markers.sh
+
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
