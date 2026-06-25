@@ -26,7 +26,7 @@ internal sealed class InstallerForm : Form
     private readonly Button _browseButton = new() { AutoSize = true };
     private readonly Button _installButton = new() { AutoSize = true };
     private readonly Button _cancelButton = new() { AutoSize = true };
-    private readonly Label _heading = new() { AutoSize = true, Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold) };
+    private readonly Label _heading = new() { AutoSize = true, Font = new Font(SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont, FontStyle.Bold) };
     private readonly Label _languageLabel = new() { AutoSize = true };
     private readonly Label _pathLabel = new() { AutoSize = true };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill, Style = ProgressBarStyle.Continuous };
@@ -229,7 +229,8 @@ internal sealed class InstallerForm : Form
         var bitmap = new Bitmap(164, 314);
         using var graphics = Graphics.FromImage(bitmap);
         graphics.Clear(Color.FromArgb(30, 30, 30));
-        using var font = new Font(SystemFonts.MessageBoxFont.FontFamily, 16, FontStyle.Bold);
+        var baseFont = SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont;
+        using var font = new Font(baseFont.FontFamily, 16, FontStyle.Bold);
         TextRenderer.DrawText(graphics, "StreetStream", font, new Rectangle(0, 0, bitmap.Width, bitmap.Height), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         return bitmap;
     }

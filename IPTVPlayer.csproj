@@ -17,6 +17,14 @@
     <ApplicationIcon Condition="Exists('ikon.ico')">ikon.ico</ApplicationIcon>
   </PropertyGroup>
 
+
+  <ItemGroup>
+    <!-- Keep the standalone setup bootstrapper out of the main app build; it has its own WinExe entry point. -->
+    <Compile Remove="Installer\**\*.cs" />
+    <EmbeddedResource Remove="Installer\**\*" />
+    <None Remove="Installer\**\*" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
     <Content Include="ikon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon.ico')" />
