@@ -535,6 +535,7 @@ public sealed class MainForm : Form
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 54;
     private const int SearchClearButtonColumnWidth = 70;
+    private const int SearchClearButtonRightAlignmentInset = 10;
 
     private enum BrowserMode
     {
@@ -4060,19 +4061,19 @@ public sealed class MainForm : Form
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
         };
-        var checkButton = new Button { Text = "Tjek", AutoSize = true };
+        var checkButton = new Button { Text = "Tjek", AutoSize = true, Font = new Font(Font, FontStyle.Bold) };
         var cancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
         var buttons = new Panel { Dock = DockStyle.Fill };
         buttons.Controls.Add(checkButton);
         buttons.Controls.Add(cancelButton);
         void PositionButtons()
         {
-            checkButton.Location = new Point(
-                Math.Max(0, (buttons.ClientSize.Width - checkButton.Width) / 2),
-                Math.Max(0, (buttons.ClientSize.Height - checkButton.Height) / 2));
-            cancelButton.Location = new Point(
-                Math.Max(0, buttons.ClientSize.Width - cancelButton.Width),
-                Math.Max(0, (buttons.ClientSize.Height - cancelButton.Height) / 2));
+            const int buttonGap = 8;
+            var totalButtonWidth = checkButton.Width + buttonGap + cancelButton.Width;
+            var buttonY = Math.Max(0, (buttons.ClientSize.Height - Math.Max(checkButton.Height, cancelButton.Height)) / 2);
+            var startX = Math.Max(0, buttons.ClientSize.Width - totalButtonWidth);
+            checkButton.Location = new Point(startX, buttonY);
+            cancelButton.Location = new Point(startX + checkButton.Width + buttonGap, buttonY);
         }
         buttons.Resize += (_, _) => PositionButtons();
 
@@ -13585,7 +13586,7 @@ public sealed class MainForm : Form
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
         var targetRightEdge = GetTabListRightEdge();
-        return Math.Max(0, targetRightEdge - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
