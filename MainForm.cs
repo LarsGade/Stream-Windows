@@ -13584,9 +13584,28 @@ public sealed class MainForm : Form
 
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
-        var tabRightEdge = _tabHost.Width > 0 ? _tabHost.Width : GetFixedListPanelWidth();
-        var targetRightEdge = Math.Max(0, tabRightEdge - searchPadding.Right);
+        var targetRightEdge = GetTabListRightEdge();
         return Math.Max(0, targetRightEdge - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+    }
+
+    private int GetTabListRightEdge()
+    {
+        var visibleTabWidths = new[]
+            {
+                _mainTabsRow.Width,
+                _favoritesTabButton.Width,
+                _favoritesSubTabsRow.Width,
+                _tabs.Width
+            }
+            .Where(width => width > 0)
+            .ToList();
+
+        if (visibleTabWidths.Count > 0)
+        {
+            return visibleTabWidths.Min();
+        }
+
+        return _tabHost.Width > 0 ? _tabHost.Width : GetFixedListPanelWidth();
     }
 
     private void MaximizeFromHeaderButton()
