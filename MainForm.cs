@@ -964,7 +964,7 @@ public sealed class MainForm : Form
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Left)));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Horizontal)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
@@ -12287,6 +12287,7 @@ public sealed class MainForm : Form
         button.Width = buttonWidth;
         button.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         button.Cursor = Cursors.Hand;
+        button.TabStop = false;
         CenterButtonText(button);
     }
 
@@ -12702,6 +12703,7 @@ public sealed class MainForm : Form
         _seeLiveButton.Padding = new Padding(8, 4, 8, 4);
         _seeLiveButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _seeLiveButton.Cursor = Cursors.Hand;
+        _seeLiveButton.TabStop = false;
         _seeLiveButton.UseVisualStyleBackColor = false;
         _seeLiveButton.FlatStyle = FlatStyle.Flat;
         _seeLiveButton.FlatAppearance.BorderColor = Color.DarkRed;
@@ -12721,6 +12723,7 @@ public sealed class MainForm : Form
         _playPauseButton.Padding = Padding.Empty;
         _playPauseButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _playPauseButton.Cursor = Cursors.Hand;
+        _playPauseButton.TabStop = false;
         _playPauseButton.TextAlign = ContentAlignment.MiddleCenter;
         _playPauseButton.ImageAlign = ContentAlignment.MiddleCenter;
         _playPauseButton.TextImageRelation = TextImageRelation.Overlay;
@@ -13542,13 +13545,14 @@ public sealed class MainForm : Form
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
         _settingsMenu.Text = showSearchControls ? "☰" : "□";
+        _settingsMenu.Font = showSearchControls ? Font : new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Regular);
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
             searchLayout.ColumnStyles[0].Width = SearchMenuColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Left) : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Horizontal) : 0;
             searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
@@ -13558,9 +13562,9 @@ public sealed class MainForm : Form
         PositionAppLogo();
     }
 
-    private static int GetSearchBoxColumnWidth(int leftPadding)
+    private static int GetSearchBoxColumnWidth(int horizontalPadding)
     {
-        return Math.Max(0, GetFixedListPanelWidth() - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, GetFixedListPanelWidth() - horizontalPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private void MaximizeFromHeaderButton()
@@ -17985,16 +17989,16 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
-            grid.Controls.Add(new Label { Text = "Navn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-            _name.Dock = DockStyle.Fill;
-            grid.Controls.Add(_name, 1, 0);
-            grid.Controls.Add(new Label { Text = "Type", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            grid.Controls.Add(new Label { Text = "Type", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
             _sourceType.Dock = DockStyle.Fill;
             _sourceType.DropDownStyle = ComboBoxStyle.DropDownList;
             _sourceType.Items.Add("Xtream");
             _sourceType.Items.Add("M3U");
             _sourceType.SelectedIndex = 0;
-            grid.Controls.Add(_sourceType, 1, 1);
+            grid.Controls.Add(_sourceType, 1, 0);
+            grid.Controls.Add(new Label { Text = "Navn", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            _name.Dock = DockStyle.Fill;
+            grid.Controls.Add(_name, 1, 1);
             _contentLabel.Text = "Indhold";
             _contentLabel.Dock = DockStyle.Fill;
             _contentLabel.TextAlign = ContentAlignment.MiddleLeft;
