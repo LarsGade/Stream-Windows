@@ -51,10 +51,10 @@ Scriptet gør følgende:
 1. Kører `dotnet restore`
 2. Kører `dotnet publish` til `dist/win-x64`
 3. Gemmer den aktuelle git-branch i `dist/win-x64/current-branch.txt`, så appen kan se, hvilken branch installationen kom fra
-4. Bygger en Inno Setup-installer via `StreetStreamSetup.iss`
+4. Pakker `dist/win-x64` ind i en selvstændig setup-app
 5. Gemmer build-output i `build.log`
 
-Setup-filen starter med sprogvalg (**Dansk** eller **English**), lader brugeren vælge installationsmappe og tilbyder både skrivebordsikon og Startmenu-ikon. Under installationen vises `opstart.png` i installationsvinduet.
+Setup-filen er én selvstændig `StreetStream-Setup.exe`. Den starter med sprogvalg (**Dansk** eller **English**), lader brugeren vælge installationsmappe og tilbyder både skrivebordsikon og Startmenu-ikon. Under installationen vises `opstart.png` i installationsvinduet.
 
 Output:
 
