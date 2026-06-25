@@ -139,6 +139,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _playOnStartupButton = new("Afspil seneste ved opstart");
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis opstartsbillede");
+    private readonly ToolStripMenuItem _showAppBannerButton = new("Vis banner");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
@@ -367,6 +368,7 @@ public sealed class MainForm : Form
     private bool _epgEnabled = false;
     private bool _showCurrentProgramInFavorites = true;
     private bool _hideChannelLogos;
+    private bool _showAppBanner = true;
     private readonly Panel _favoritesSimpleHost = new();
     private readonly HiddenTabControl _favoritesSubTabs = new();
     private readonly TableLayoutPanel _tabHost = new();
@@ -1128,7 +1130,7 @@ public sealed class MainForm : Form
         var maxLogoLeft = Math.Max(expiryImageRight, _appLogoHost.ClientSize.Width - clockReservedWidth - logoWidth);
         var logoLeft = Math.Max(expiryImageRight, Math.Min(centeredLogoLeft, maxLogoLeft));
         _appLogoBox.Location = new Point(logoLeft, 0);
-        _appLogoBox.Visible = _appLogoBox.Image is not null;
+        _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
         PositionDownloadMinimizedButton();
         PositionDownloadProgressDialog();
     }
@@ -1686,6 +1688,19 @@ public sealed class MainForm : Form
             _showStartupSplash = _startupSplashEnabledButton.Checked;
             SaveState();
         };
+        _showAppBannerButton.CheckOnClick = true;
+        _showAppBannerButton.Checked = _showAppBanner;
+        _showAppBannerButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _showAppBanner = _showAppBannerButton.Checked;
+            ApplyAppLogoVisibility();
+            SaveState();
+        };
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
         _languageDanishButton.Click += (_, _) => SetAppLanguage(AppLanguage.Danish);
@@ -1757,6 +1772,7 @@ public sealed class MainForm : Form
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
+        _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
@@ -13710,8 +13726,7 @@ public sealed class MainForm : Form
             using var image = Image.FromStream(stream);
             _appLogoImage = new Bitmap(image);
             _appLogoBox.Image = _appLogoImage;
-            _appLogoBox.Visible = true;
-            PositionAppLogo();
+            ApplyAppLogoVisibility();
         }
         catch
         {
@@ -13719,6 +13734,12 @@ public sealed class MainForm : Form
             _appLogoBox.Image = null;
             _appLogoBox.Visible = false;
         }
+    }
+
+    private void ApplyAppLogoVisibility()
+    {
+        _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
+        PositionAppLogo();
     }
 
     private void DisposeAppLogoImage()
@@ -13852,6 +13873,7 @@ public sealed class MainForm : Form
         ["Startfane"] = "Startup tab",
         ["Opstartsskærm"] = "Startup screen",
         ["Vis opstartsbillede"] = "Show startup image",
+        ["Vis banner"] = "Show banner",
         ["Vælg billede..."] = "Choose image...",
         ["Brug standard"] = "Use default",
         ["Indsæt TV-Guide"] = "Insert TV Guide",
@@ -14088,6 +14110,7 @@ public sealed class MainForm : Form
         _appLogoButton.Text = L("App-banner", "App banner");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
+        _showAppBannerButton.Text = L("Vis banner", "Show banner");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _languageMenu.Text = "App-sprog/App-language";
@@ -16122,6 +16145,8 @@ public sealed class MainForm : Form
                 ? _recordingsFolderPath
                 : state.RecordingsFolderPath;
             _showStartupSplash = state.ShowStartupSplash;
+            _showAppBanner = state.ShowAppBanner ?? true;
+            _showAppBannerButton.Checked = _showAppBanner;
             _playOnStartup = state.PlayOnStartup ?? true;
             _playOnStartupButton.Checked = _playOnStartup;
             _openWithWindows = state.OpenWithWindows;
@@ -16510,6 +16535,7 @@ public sealed class MainForm : Form
         _appLogoPngBase64 = null;
         _startupSplashImagePath = null;
         _showStartupSplash = true;
+        _showAppBanner = true;
         _hideChannelLogos = false;
         _showCurrentProgramInFavorites = true;
         _autoPlayNextEpisode = true;
@@ -16518,6 +16544,7 @@ public sealed class MainForm : Form
         _autoPlayNextEpisodeButton.Checked = true;
         _playOnStartupButton.Checked = true;
         _startupSplashEnabledButton.Checked = true;
+        _showAppBannerButton.Checked = true;
         _hideChannelLogosButton.Checked = false;
         DisposeAppIcon();
         DisposeAppLogoImage();
@@ -16633,6 +16660,7 @@ public sealed class MainForm : Form
                 ShowExpiryNotifications = _showExpiryNotifications,
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
+                ShowAppBanner = _showAppBanner,
                 PlayOnStartup = _playOnStartup,
                 OpenWithWindows = _openWithWindows,
                 MinimizeCloseToTray = _minimizeCloseToTray,
@@ -17567,6 +17595,7 @@ public sealed class MainForm : Form
         public bool ShowExpiryNotifications { get; set; } = true;
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
+        public bool? ShowAppBanner { get; set; }
         public bool? PlayOnStartup { get; set; }
         public bool OpenWithWindows { get; set; }
         public bool MinimizeCloseToTray { get; set; }
