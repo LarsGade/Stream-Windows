@@ -13564,9 +13564,10 @@ public sealed class MainForm : Form
         PositionAppLogo();
     }
 
-    private static int GetSearchBoxColumnWidth(int leftPadding)
+    private int GetSearchBoxColumnWidth(int leftPadding)
     {
-        return Math.Max(0, GetFixedListPanelWidth() - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        var targetRightEdge = _tabHost.Width > 0 ? _tabHost.Width : GetFixedListPanelWidth();
+        return Math.Max(0, targetRightEdge - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private void MaximizeFromHeaderButton()
@@ -17907,8 +17908,18 @@ public sealed class MainForm : Form
                     ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
                     : e.ToolStrip?.BackColor ?? SystemColors.Control;
 
+                var bounds = new Rectangle(Point.Empty, e.Item.Size);
                 using var brush = new SolidBrush(backgroundColor);
-                e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+                e.Graphics.FillRectangle(brush, bounds);
+
+                if (string.Equals(e.Item.Text, "Udvid", StringComparison.Ordinal))
+                {
+                    var borderColor = _darkMode ? DarkBorder : Color.Silver;
+                    using var pen = new Pen(borderColor);
+                    var borderBounds = new Rectangle(0, 0, Math.Max(0, bounds.Width - 1), Math.Max(0, bounds.Height - 1));
+                    e.Graphics.DrawRectangle(pen, borderBounds);
+                }
+
                 return;
             }
 
