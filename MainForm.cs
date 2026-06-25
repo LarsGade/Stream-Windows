@@ -532,7 +532,7 @@ public sealed class MainForm : Form
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
     private const int SearchMenuColumnWidth = 42;
-    private const int SearchExpandButtonColumnWidth = 78;
+    private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 54;
     private const int SearchClearButtonColumnWidth = 70;
 
@@ -964,10 +964,10 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(0, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Left)));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
@@ -13564,13 +13564,15 @@ public sealed class MainForm : Form
         _settingsMenu.Text = showSearchControls ? "☰" : "Udvid";
         _settingsMenu.Font = Font;
         _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+        _menu.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
+        _menu.Margin = showSearchControls ? new Padding(0, 16, 0, 2) : new Padding(0, 10, 0, 0);
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
             searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Left) : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
             searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
@@ -13580,10 +13582,11 @@ public sealed class MainForm : Form
         PositionAppLogo();
     }
 
-    private int GetSearchBoxColumnWidth(int leftPadding)
+    private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
-        var targetRightEdge = _tabHost.Width > 0 ? _tabHost.Width : GetFixedListPanelWidth();
-        return Math.Max(0, targetRightEdge - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        var tabRightEdge = _tabHost.Width > 0 ? _tabHost.Width : GetFixedListPanelWidth();
+        var targetRightEdge = Math.Max(0, tabRightEdge - searchPadding.Right);
+        return Math.Max(0, targetRightEdge - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private void MaximizeFromHeaderButton()
@@ -17933,15 +17936,20 @@ public sealed class MainForm : Form
             if (ReferenceEquals(e.Item, _plainTopLevelItem) && e.Item.Owner is MenuStrip)
             {
                 var isHighlighted = e.Item.Selected || (e.Item is ToolStripMenuItem menuItem && menuItem.Pressed);
-                var backgroundColor = isHighlighted
-                    ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
-                    : e.ToolStrip?.BackColor ?? SystemColors.Control;
+                var isExpandButton = string.Equals(e.Item.Text, "Udvid", StringComparison.Ordinal);
+                var backgroundColor = isExpandButton
+                    ? isHighlighted
+                        ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
+                        : (_darkMode ? DarkInput : SystemColors.ControlLight)
+                    : isHighlighted
+                        ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
+                        : e.ToolStrip?.BackColor ?? SystemColors.Control;
 
                 var bounds = new Rectangle(Point.Empty, e.Item.Size);
                 using var brush = new SolidBrush(backgroundColor);
                 e.Graphics.FillRectangle(brush, bounds);
 
-                if (string.Equals(e.Item.Text, "Udvid", StringComparison.Ordinal))
+                if (isExpandButton)
                 {
                     var borderColor = _darkMode ? DarkBorder : Color.Silver;
                     using var pen = new Pen(borderColor);
