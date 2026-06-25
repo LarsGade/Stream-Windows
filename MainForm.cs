@@ -530,6 +530,7 @@ public sealed class MainForm : Form
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
     private const int SearchMenuColumnWidth = 42;
+    private const int SearchExpandButtonColumnWidth = 78;
     private const int SearchLabelColumnWidth = 54;
     private const int SearchClearButtonColumnWidth = 70;
 
@@ -964,7 +965,7 @@ public sealed class MainForm : Form
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(6, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Horizontal)));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding.Left)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
@@ -13544,15 +13545,16 @@ public sealed class MainForm : Form
         _searchLabel.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
-        _settingsMenu.Text = showSearchControls ? "☰" : "□";
-        _settingsMenu.Font = showSearchControls ? Font : new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Regular);
+        _settingsMenu.Text = showSearchControls ? "☰" : "Udvid";
+        _settingsMenu.Font = Font;
+        _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
-            searchLayout.ColumnStyles[0].Width = SearchMenuColumnWidth;
+            searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Horizontal) : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding.Left) : 0;
             searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
@@ -13562,9 +13564,9 @@ public sealed class MainForm : Form
         PositionAppLogo();
     }
 
-    private static int GetSearchBoxColumnWidth(int horizontalPadding)
+    private static int GetSearchBoxColumnWidth(int leftPadding)
     {
-        return Math.Max(0, GetFixedListPanelWidth() - horizontalPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, GetFixedListPanelWidth() - leftPadding - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private void MaximizeFromHeaderButton()
