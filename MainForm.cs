@@ -15002,9 +15002,9 @@ public sealed class MainForm : Form
     {
         using var dialog = new Form
         {
-            Text = L("Vælg lokation", "Choose location"),
+            Text = L("Vælg tidszone", "Choose time zone"),
             StartPosition = FormStartPosition.CenterParent,
-            Size = new Size(560, 360),
+            Size = new Size(720, 520),
             MinimizeBox = false,
             MaximizeBox = false,
             FormBorderStyle = FormBorderStyle.FixedDialog
@@ -15014,286 +15014,438 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 5,
+            RowCount = 4,
             Padding = new Padding(12)
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
-        var cityBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Copenhagen" };
-        var countryBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Denmark" };
-        var suggestionsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var searchBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = L("Søg tidszone", "Search time zone") };
+        var timeZoneList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
+        timeZoneList.DrawMode = DrawMode.OwnerDrawFixed;
+        timeZoneList.ItemHeight = Math.Max(timeZoneList.ItemHeight, (int)Math.Ceiling(timeZoneList.Font.GetHeight()) + 8);
+        timeZoneList.DrawItem += (_, e) => DrawTimeZoneListItem(timeZoneList, e);
         var statusLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, DialogResult = DialogResult.None };
+        var chooseButton = new Button { Text = L("Vælg", "Choose"), AutoSize = true, DialogResult = DialogResult.None };
         var cancelButton = new Button { Text = L("Annuller", "Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
         buttons.Controls.Add(cancelButton);
-        buttons.Controls.Add(searchButton);
+        buttons.Controls.Add(chooseButton);
 
-        root.Controls.Add(new Label { Text = L("By", "City"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        root.Controls.Add(cityBox, 1, 0);
-        root.Controls.Add(new Label { Text = L("Land", "Country"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
-        root.Controls.Add(countryBox, 1, 1);
-        root.Controls.Add(new Label { Text = L("Forslag", "Suggestions"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
-        root.Controls.Add(suggestionsList, 1, 2);
-        root.Controls.Add(statusLabel, 0, 3);
+        root.Controls.Add(new Label { Text = L("Søg", "Search"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        root.Controls.Add(searchBox, 1, 0);
+        root.Controls.Add(new Label { Text = L("Tidszoner", "Time zones"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        root.Controls.Add(timeZoneList, 1, 1);
+        root.Controls.Add(statusLabel, 0, 2);
         root.SetColumnSpan(statusLabel, 2);
-        root.Controls.Add(buttons, 0, 4);
+        root.Controls.Add(buttons, 0, 3);
         root.SetColumnSpan(buttons, 2);
         dialog.Controls.Add(root);
-        dialog.AcceptButton = searchButton;
+        dialog.AcceptButton = chooseButton;
         dialog.CancelButton = cancelButton;
 
-        CancellationTokenSource? suggestionsCancellation = null;
-        var suppressSuggestionLookup = false;
-        var suppressSuggestionSelection = false;
+        const string summerTimeLabel = "summer";
+        const string winterTimeLabel = "winter";
+        var systemTimeZones = TimeZoneInfo.GetSystemTimeZones()
+            .OrderBy(timeZone => timeZone.BaseUtcOffset)
+            .ThenBy(timeZone => timeZone.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        var timeZones = systemTimeZones
+            .Select(timeZone => new TimeZoneChoice(timeZone, SummerTimeLabel: summerTimeLabel, WinterTimeLabel: winterTimeLabel))
+            .Concat(GetCapitalTimeZoneChoices(systemTimeZones, summerTimeLabel, winterTimeLabel))
+            .OrderBy(choice => choice.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
 
-        async Task RefreshSuggestionsAsync()
+        void RefreshTimeZoneList()
         {
-            if (suppressSuggestionLookup)
+            var query = searchBox.Text.Trim();
+            var filteredTimeZones = string.IsNullOrWhiteSpace(query)
+                ? timeZones
+                : timeZones.Where(choice => choice.Matches(query)).ToList();
+
+            timeZoneList.BeginUpdate();
+            timeZoneList.Items.Clear();
+            foreach (var timeZone in filteredTimeZones)
             {
-                return;
+                timeZoneList.Items.Add(timeZone);
             }
 
-            var city = cityBox.Text.Trim();
-            var country = countryBox.Text.Trim();
-            var queryText = string.IsNullOrWhiteSpace(country) ? city : $"{city}, {country}";
-            suggestionsCancellation?.Cancel();
-            suggestionsCancellation?.Dispose();
-            suggestionsList.Items.Clear();
-            if (queryText.Length < 3)
-            {
-                statusLabel.Text = L("Skriv mindst 3 tegn for forslag.", "Type at least 3 characters for suggestions.");
-                return;
-            }
+            timeZoneList.EndUpdate();
 
-            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
-            suggestionsCancellation = cancellation;
-            try
+            var selectedCurrentTimeZone = false;
+            if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
             {
-                await Task.Delay(250, cancellation.Token);
-                var suggestions = await FetchLocationSuggestionsAsync(queryText, cancellation.Token);
-                if (cancellation.IsCancellationRequested || dialog.IsDisposed)
+                for (var index = 0; index < timeZoneList.Items.Count; index++)
                 {
-                    return;
-                }
-
-                suggestionsList.Items.Clear();
-                foreach (var suggestion in suggestions)
-                {
-                    suggestionsList.Items.Add(suggestion);
-                }
-
-                statusLabel.Text = suggestions.Count == 0
-                    ? L("Ingen forslag fundet.", "No suggestions found.")
-                    : L("Vælg et forslag, eller søg direkte.", "Choose a suggestion, or search directly.");
-            }
-            catch (OperationCanceledException)
-            {
-                // A newer lookup replaced this one.
-            }
-            catch (Exception ex)
-            {
-                if (!cancellation.IsCancellationRequested && !dialog.IsDisposed)
-                {
-                    statusLabel.Text = $"{L("Kunne ikke hente forslag.", "Could not fetch suggestions.")} {ex.Message}";
+                    if (timeZoneList.Items[index] is TimeZoneChoice choice
+                        && string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        timeZoneList.SelectedIndex = index;
+                        selectedCurrentTimeZone = true;
+                        break;
+                    }
                 }
             }
+
+            if (!selectedCurrentTimeZone && timeZoneList.Items.Count > 0)
+            {
+                timeZoneList.SelectedIndex = 0;
+            }
+
+            statusLabel.Text = string.Format(
+                CultureInfo.CurrentCulture,
+                L("{0} tidszoner vist.", "{0} time zones shown."),
+                timeZoneList.Items.Count);
         }
 
-        void ApplySuggestion(LocationSuggestion suggestion)
+        void ChooseSelectedTimeZone()
         {
-            suppressSuggestionLookup = true;
-            suppressSuggestionSelection = true;
-            cityBox.Text = suggestion.City;
-            countryBox.Text = suggestion.Country;
-            suggestionsList.Items.Clear();
-            suggestionsList.Items.Add(suggestion);
-            suggestionsList.SelectedIndex = 0;
-            suppressSuggestionSelection = false;
-            suppressSuggestionLookup = false;
-            statusLabel.Text = suggestion.DisplayName;
+            if (timeZoneList.SelectedItem is not TimeZoneChoice selectedTimeZone)
+            {
+                statusLabel.Text = L("Vælg en tidszone fra listen.", "Choose a time zone from the list.");
+                return;
+            }
+
+            _appTimeZoneId = selectedTimeZone.TimeZone.Id;
+            _appTimeZoneLocation = selectedTimeZone.DisplayName;
+            _epgCache.Clear();
+            _favoriteCurrentProgramTitleCache.Clear();
+            UpdateEpgTimezoneMenuText();
+            SaveState();
+            _ = RefreshFavoritesGridAsync();
+            dialog.DialogResult = DialogResult.OK;
+            dialog.Close();
         }
 
-        cityBox.TextChanged += async (_, _) => await RefreshSuggestionsAsync();
-        countryBox.TextChanged += async (_, _) => await RefreshSuggestionsAsync();
-        suggestionsList.SelectedIndexChanged += (_, _) =>
-        {
-            if (suppressSuggestionSelection)
-            {
-                return;
-            }
+        searchBox.TextChanged += (_, _) => RefreshTimeZoneList();
+        timeZoneList.DoubleClick += (_, _) => ChooseSelectedTimeZone();
+        chooseButton.Click += (_, _) => ChooseSelectedTimeZone();
 
-            if (suggestionsList.SelectedItem is LocationSuggestion suggestion)
-            {
-                ApplySuggestion(suggestion);
-            }
-        };
-        suggestionsList.DoubleClick += (_, _) => searchButton.PerformClick();
-
-        searchButton.Click += async (_, _) =>
-        {
-            if (suggestionsList.SelectedItem is LocationSuggestion selectedSuggestion)
-            {
-                ApplySuggestion(selectedSuggestion);
-            }
-
-            var city = cityBox.Text.Trim();
-            var country = countryBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(country))
-            {
-                statusLabel.Text = L("Skriv både by og land.", "Enter both city and country.");
-                return;
-            }
-
-            searchButton.Enabled = false;
-            statusLabel.Text = L("Søger efter tidszone...", "Searching for time zone...");
-            try
-            {
-                var location = await ResolveTimeZoneLocationAsync(city, country);
-                _appTimeZoneId = location.TimeZoneId;
-                _appTimeZoneLocation = location.DisplayName;
-                _epgCache.Clear();
-                _favoriteCurrentProgramTitleCache.Clear();
-                UpdateEpgTimezoneMenuText();
-                SaveState();
-                _ = RefreshFavoritesGridAsync();
-                statusLabel.Text = string.Format(CultureInfo.CurrentCulture, L("Tidszone valgt: {0}", "Time zone selected: {0}"), location.TimeZoneId);
-                dialog.DialogResult = DialogResult.OK;
-                dialog.Close();
-            }
-            catch (Exception ex)
-            {
-                statusLabel.Text = $"{L("Kunne ikke finde tidszone.", "Could not find time zone.")} {ex.Message}";
-            }
-            finally
-            {
-                if (!dialog.IsDisposed)
-                {
-                    searchButton.Enabled = true;
-                }
-            }
-        };
-
+        RefreshTimeZoneList();
         ApplyDialogTheme(dialog);
         ShowInMainWindowDialog(dialog);
-        suggestionsCancellation?.Cancel();
-        suggestionsCancellation?.Dispose();
+        await Task.CompletedTask;
     }
 
-    private async Task<IReadOnlyList<LocationSuggestion>> FetchLocationSuggestionsAsync(string queryText, CancellationToken cancellationToken)
+    private void DrawTimeZoneListItem(ListBox list, DrawItemEventArgs e)
     {
-        var query = Uri.EscapeDataString(queryText);
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&accept-language=en&q={query}");
-        request.Headers.UserAgent.ParseAdd("StreetStream/1.0");
-        using var response = await SharedHttpClient.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var suggestions = new List<LocationSuggestion>();
-        foreach (var result in json.RootElement.EnumerateArray())
+        if (e.Index < 0 || e.Index >= list.Items.Count)
         {
-            if (!TryCreateLocationSuggestion(result, out var suggestion))
+            return;
+        }
+
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var backColor = selected
+            ? (_darkMode ? DarkAccent : LightFavoriteAccent)
+            : list.BackColor;
+        var foreColor = selected
+            ? Color.White
+            : (_darkMode ? DarkText : list.ForeColor);
+
+        using var backBrush = new SolidBrush(backColor);
+        e.Graphics.FillRectangle(backBrush, e.Bounds);
+        var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(1, e.Bounds.Width - 8), e.Bounds.Height);
+        TextRenderer.DrawText(
+            e.Graphics,
+            list.Items[e.Index]?.ToString() ?? string.Empty,
+            e.Font ?? list.Font,
+            textBounds,
+            foreColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        e.DrawFocusRectangle();
+    }
+
+    private static IEnumerable<TimeZoneChoice> GetCapitalTimeZoneChoices(IReadOnlyList<TimeZoneInfo> systemTimeZones, string summerTimeLabel, string winterTimeLabel)
+    {
+        var timeZonesById = systemTimeZones.ToDictionary(timeZone => timeZone.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var capital in CapitalTimeZones)
+        {
+            if (!timeZonesById.TryGetValue(capital.TimeZoneId, out var timeZone)
+                && (!TimeZoneInfo.TryConvertIanaIdToWindowsId(capital.TimeZoneId, out var windowsTimeZoneId)
+                    || !timeZonesById.TryGetValue(windowsTimeZoneId, out timeZone)))
             {
                 continue;
             }
 
-            if (!suggestions.Any(existing => string.Equals(existing.City, suggestion.City, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(existing.Country, suggestion.Country, StringComparison.OrdinalIgnoreCase)))
-            {
-                suggestions.Add(suggestion);
-            }
+            yield return new TimeZoneChoice(timeZone, capital.City, capital.Country, summerTimeLabel, winterTimeLabel);
         }
-
-        return suggestions;
     }
 
-    private static bool TryCreateLocationSuggestion(JsonElement result, out LocationSuggestion suggestion)
+    private sealed record TimeZoneChoice(
+        TimeZoneInfo TimeZone,
+        string? CapitalCity = null,
+        string? Country = null,
+        string SummerTimeLabel = "summer",
+        string WinterTimeLabel = "winter")
     {
-        suggestion = default!;
-        if (!result.TryGetProperty("address", out var address))
+        public string DisplayName => $"{DisplayTitle}: {FormatSimpleUtcOffset(GetSummerOffsetHours(TimeZone))} ({SummerTimeLabel}), {FormatSimpleUtcOffset(TimeZone.BaseUtcOffset.TotalHours)} ({WinterTimeLabel})";
+
+        private string DisplayTitle => string.IsNullOrWhiteSpace(CapitalCity)
+            ? GetSimpleTimeZoneName(TimeZone)
+            : CapitalCity;
+
+        public bool Matches(string query)
         {
-            return false;
+            return TimeZone.Id.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || TimeZone.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || TimeZone.StandardName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || TimeZone.DaylightName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(CapitalCity) && CapitalCity.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(Country) && Country.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                || DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase);
         }
 
-        var city = GetJsonString(address, "city")
-            ?? GetJsonString(address, "town")
-            ?? GetJsonString(address, "village")
-            ?? GetJsonString(address, "municipality")
-            ?? GetJsonString(address, "county");
-        var country = GetJsonString(address, "country");
-        if (string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(country))
-        {
-            return false;
-        }
-
-        var displayName = result.TryGetProperty("display_name", out var displayNameElement)
-            ? displayNameElement.GetString()
-            : $"{city}, {country}";
-        suggestion = new LocationSuggestion(city, country, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName);
-        return true;
+        public override string ToString() => DisplayName;
     }
 
-    private static string? GetJsonString(JsonElement element, string propertyName)
+    private static string GetSimpleTimeZoneName(TimeZoneInfo timeZone)
     {
-        return element.TryGetProperty(propertyName, out var value) ? value.GetString() : null;
+        var displayName = timeZone.DisplayName;
+        var closingParenthesisIndex = displayName.IndexOf(')');
+        if (closingParenthesisIndex >= 0 && closingParenthesisIndex + 1 < displayName.Length)
+        {
+            displayName = displayName[(closingParenthesisIndex + 1)..].Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(displayName) ? timeZone.Id : displayName;
     }
 
-    private async Task<ResolvedTimeZoneLocation> ResolveTimeZoneLocationAsync(string city, string country)
+    private static double GetSummerOffsetHours(TimeZoneInfo timeZone)
     {
-        var query = Uri.EscapeDataString($"{city}, {country}");
-        using var geocodeRequest = new HttpRequestMessage(HttpMethod.Get, $"https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&accept-language=en&q={query}");
-        geocodeRequest.Headers.UserAgent.ParseAdd("StreetStream/1.0");
-        using var geocodeResponse = await SharedHttpClient.SendAsync(geocodeRequest, _appShutdownCancellation.Token);
-        geocodeResponse.EnsureSuccessStatusCode();
-        using var geocodeJson = JsonDocument.Parse(await geocodeResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
-        JsonElement? firstResult = null;
-        foreach (var result in geocodeJson.RootElement.EnumerateArray())
+        if (!timeZone.SupportsDaylightSavingTime)
         {
-            firstResult = result;
-            break;
+            return timeZone.BaseUtcOffset.TotalHours;
         }
 
-        if (firstResult is null)
+        var rules = timeZone.GetAdjustmentRules();
+        if (rules.Length == 0)
         {
-            throw new InvalidOperationException(L("Lokationen blev ikke fundet.", "The location was not found."));
+            return timeZone.BaseUtcOffset.TotalHours;
         }
 
-        var lat = firstResult.Value.GetProperty("lat").GetString();
-        var lon = firstResult.Value.GetProperty("lon").GetString();
-        if (string.IsNullOrWhiteSpace(lat) || string.IsNullOrWhiteSpace(lon))
-        {
-            throw new InvalidOperationException(L("Lokationen mangler koordinater.", "The location is missing coordinates."));
-        }
-
-        using var timeZoneResponse = await SharedHttpClient.GetAsync($"https://timeapi.io/api/timezone/coordinate?latitude={Uri.EscapeDataString(lat)}&longitude={Uri.EscapeDataString(lon)}", _appShutdownCancellation.Token);
-        timeZoneResponse.EnsureSuccessStatusCode();
-        using var timeZoneJson = JsonDocument.Parse(await timeZoneResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
-        var timeZoneId = timeZoneJson.RootElement.TryGetProperty("timeZone", out var timeZoneElement)
-            ? timeZoneElement.GetString()
-            : null;
-        if (string.IsNullOrWhiteSpace(timeZoneId))
-        {
-            throw new InvalidOperationException(L("Tidszonen blev ikke fundet.", "The time zone was not found."));
-        }
-
-        _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-        var displayName = firstResult.Value.TryGetProperty("display_name", out var displayNameElement)
-            ? displayNameElement.GetString()
-            : $"{city}, {country}";
-        return new ResolvedTimeZoneLocation(timeZoneId, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName);
+        var currentYear = DateTime.UtcNow.Year;
+        var rule = rules.LastOrDefault(adjustmentRule => adjustmentRule.DateStart.Year <= currentYear && adjustmentRule.DateEnd.Year >= currentYear)
+            ?? rules[^1];
+        return (timeZone.BaseUtcOffset + rule.DaylightDelta).TotalHours;
     }
 
-    private sealed record LocationSuggestion(string City, string Country, string DisplayName)
+    private static string FormatSimpleUtcOffset(double hours)
     {
-        public override string ToString() => $"{City}, {Country}";
+        var sign = hours >= 0 ? "+" : "-";
+        var absolute = Math.Abs(hours);
+        var wholeHours = (int)Math.Floor(absolute);
+        var minutes = (int)Math.Round((absolute - wholeHours) * 60);
+        if (minutes == 60)
+        {
+            wholeHours++;
+            minutes = 0;
+        }
+
+        return minutes == 0
+            ? $"{sign}{wholeHours} UTC"
+            : $"{sign}{wholeHours}:{minutes:00} UTC";
     }
 
-    private sealed record ResolvedTimeZoneLocation(string TimeZoneId, string DisplayName);
+    private sealed record CapitalTimeZone(string City, string Country, string TimeZoneId);
+
+    private static readonly CapitalTimeZone[] CapitalTimeZones =
+    [
+        new("Abu Dhabi", "United Arab Emirates", "Asia/Dubai"),
+        new("Accra", "Ghana", "Africa/Accra"),
+        new("Addis Ababa", "Ethiopia", "Africa/Addis_Ababa"),
+        new("Abuja", "Nigeria", "Africa/Lagos"),
+        new("Algiers", "Algeria", "Africa/Algiers"),
+        new("Amman", "Jordan", "Asia/Amman"),
+        new("Amsterdam", "Netherlands", "Europe/Amsterdam"),
+        new("Andorra la Vella", "Andorra", "Europe/Andorra"),
+        new("Ankara", "Turkey", "Europe/Istanbul"),
+        new("Antananarivo", "Madagascar", "Indian/Antananarivo"),
+        new("Apia", "Samoa", "Pacific/Apia"),
+        new("Ashgabat", "Turkmenistan", "Asia/Ashgabat"),
+        new("Asmara", "Eritrea", "Africa/Asmara"),
+        new("Astana", "Kazakhstan", "Asia/Almaty"),
+        new("Asunción", "Paraguay", "America/Asuncion"),
+        new("Athens", "Greece", "Europe/Athens"),
+        new("Baghdad", "Iraq", "Asia/Baghdad"),
+        new("Baku", "Azerbaijan", "Asia/Baku"),
+        new("Bamako", "Mali", "Africa/Bamako"),
+        new("Bandar Seri Begawan", "Brunei", "Asia/Brunei"),
+        new("Banjul", "The Gambia", "Africa/Banjul"),
+        new("Basseterre", "Saint Kitts and Nevis", "America/St_Kitts"),
+        new("Bangkok", "Thailand", "Asia/Bangkok"),
+        new("Beijing", "China", "Asia/Shanghai"),
+        new("Beirut", "Lebanon", "Asia/Beirut"),
+        new("Belmopan", "Belize", "America/Belize"),
+        new("Belgrade", "Serbia", "Europe/Belgrade"),
+        new("Berlin", "Germany", "Europe/Berlin"),
+        new("Bern", "Switzerland", "Europe/Zurich"),
+        new("Bishkek", "Kyrgyzstan", "Asia/Bishkek"),
+        new("Bogotá", "Colombia", "America/Bogota"),
+        new("Bissau", "Guinea-Bissau", "Africa/Bissau"),
+        new("Brasília", "Brazil", "America/Sao_Paulo"),
+        new("Bratislava", "Slovakia", "Europe/Bratislava"),
+        new("Brussels", "Belgium", "Europe/Brussels"),
+        new("Bucharest", "Romania", "Europe/Bucharest"),
+        new("Bridgetown", "Barbados", "America/Barbados"),
+        new("Budapest", "Hungary", "Europe/Budapest"),
+        new("Buenos Aires", "Argentina", "America/Argentina/Buenos_Aires"),
+        new("Cairo", "Egypt", "Africa/Cairo"),
+        new("Canberra", "Australia", "Australia/Sydney"),
+        new("Caracas", "Venezuela", "America/Caracas"),
+        new("Castries", "Saint Lucia", "America/St_Lucia"),
+        new("Chișinău", "Moldova", "Europe/Chisinau"),
+        new("Colombo", "Sri Lanka", "Asia/Colombo"),
+        new("Copenhagen", "Denmark", "Europe/Copenhagen"),
+        new("Conakry", "Guinea", "Africa/Conakry"),
+        new("Dakar", "Senegal", "Africa/Dakar"),
+        new("Damascus", "Syria", "Asia/Damascus"),
+        new("Dhaka", "Bangladesh", "Asia/Dhaka"),
+        new("Djibouti", "Djibouti", "Africa/Djibouti"),
+        new("Doha", "Qatar", "Asia/Qatar"),
+        new("Dodoma", "Tanzania", "Africa/Dar_es_Salaam"),
+        new("Dublin", "Ireland", "Europe/Dublin"),
+        new("Dushanbe", "Tajikistan", "Asia/Dushanbe"),
+        new("Freetown", "Sierra Leone", "Africa/Freetown"),
+        new("Funafuti", "Tuvalu", "Pacific/Funafuti"),
+        new("Gaborone", "Botswana", "Africa/Gaborone"),
+        new("Georgetown", "Guyana", "America/Guyana"),
+        new("Gitega", "Burundi", "Africa/Bujumbura"),
+        new("Guatemala City", "Guatemala", "America/Guatemala"),
+        new("Hanoi", "Vietnam", "Asia/Ho_Chi_Minh"),
+        new("Harare", "Zimbabwe", "Africa/Harare"),
+        new("Havana", "Cuba", "America/Havana"),
+        new("Helsinki", "Finland", "Europe/Helsinki"),
+        new("Honiara", "Solomon Islands", "Pacific/Guadalcanal"),
+        new("Islamabad", "Pakistan", "Asia/Karachi"),
+        new("Jakarta", "Indonesia", "Asia/Jakarta"),
+        new("Juba", "South Sudan", "Africa/Juba"),
+        new("Jerusalem", "Israel", "Asia/Jerusalem"),
+        new("Kabul", "Afghanistan", "Asia/Kabul"),
+        new("Kampala", "Uganda", "Africa/Kampala"),
+        new("Kathmandu", "Nepal", "Asia/Kathmandu"),
+        new("Khartoum", "Sudan", "Africa/Khartoum"),
+        new("Kingston", "Jamaica", "America/Jamaica"),
+        new("Kyiv", "Ukraine", "Europe/Kyiv"),
+        new("Kigali", "Rwanda", "Africa/Kigali"),
+        new("Kinshasa", "Democratic Republic of the Congo", "Africa/Kinshasa"),
+        new("Kingstown", "Saint Vincent and the Grenadines", "America/St_Vincent"),
+        new("Kuala Lumpur", "Malaysia", "Asia/Kuala_Lumpur"),
+        new("Kuwait City", "Kuwait", "Asia/Kuwait"),
+        new("Lilongwe", "Malawi", "Africa/Blantyre"),
+        new("La Paz", "Bolivia", "America/La_Paz"),
+        new("Libreville", "Gabon", "Africa/Libreville"),
+        new("Lima", "Peru", "America/Lima"),
+        new("Lisbon", "Portugal", "Europe/Lisbon"),
+        new("Ljubljana", "Slovenia", "Europe/Ljubljana"),
+        new("London", "United Kingdom", "Europe/London"),
+        new("Lomé", "Togo", "Africa/Lome"),
+        new("Luanda", "Angola", "Africa/Luanda"),
+        new("Lusaka", "Zambia", "Africa/Lusaka"),
+        new("Luxembourg", "Luxembourg", "Europe/Luxembourg"),
+        new("Madrid", "Spain", "Europe/Madrid"),
+        new("Managua", "Nicaragua", "America/Managua"),
+        new("Manama", "Bahrain", "Asia/Bahrain"),
+        new("Manila", "Philippines", "Asia/Manila"),
+        new("Malabo", "Equatorial Guinea", "Africa/Malabo"),
+        new("Malé", "Maldives", "Indian/Maldives"),
+        new("Maputo", "Mozambique", "Africa/Maputo"),
+        new("Maseru", "Lesotho", "Africa/Maseru"),
+        new("Mbabane", "Eswatini", "Africa/Mbabane"),
+        new("Mexico City", "Mexico", "America/Mexico_City"),
+        new("Monrovia", "Liberia", "Africa/Monrovia"),
+        new("Moroni", "Comoros", "Indian/Comoro"),
+        new("Minsk", "Belarus", "Europe/Minsk"),
+        new("Mogadishu", "Somalia", "Africa/Mogadishu"),
+        new("Monaco", "Monaco", "Europe/Monaco"),
+        new("Montevideo", "Uruguay", "America/Montevideo"),
+        new("Moscow", "Russia", "Europe/Moscow"),
+        new("Muscat", "Oman", "Asia/Muscat"),
+        new("Nairobi", "Kenya", "Africa/Nairobi"),
+        new("Nassau", "Bahamas", "America/Nassau"),
+        new("Naypyidaw", "Myanmar", "Asia/Yangon"),
+        new("New Delhi", "India", "Asia/Kolkata"),
+        new("Nicosia", "Cyprus", "Asia/Nicosia"),
+        new("Niamey", "Niger", "Africa/Niamey"),
+        new("N'Djamena", "Chad", "Africa/Ndjamena"),
+        new("Nouakchott", "Mauritania", "Africa/Nouakchott"),
+        new("Nuuk", "Greenland", "America/Nuuk"),
+        new("Oslo", "Norway", "Europe/Oslo"),
+        new("Ottawa", "Canada", "America/Toronto"),
+        new("Ouagadougou", "Burkina Faso", "Africa/Ouagadougou"),
+        new("Palikir", "Micronesia", "Pacific/Pohnpei"),
+        new("Panama City", "Panama", "America/Panama"),
+        new("Paramaribo", "Suriname", "America/Paramaribo"),
+        new("Paris", "France", "Europe/Paris"),
+        new("Phnom Penh", "Cambodia", "Asia/Phnom_Penh"),
+        new("Port Moresby", "Papua New Guinea", "Pacific/Port_Moresby"),
+        new("Port Vila", "Vanuatu", "Pacific/Efate"),
+        new("Porto-Novo", "Benin", "Africa/Porto-Novo"),
+        new("Praia", "Cabo Verde", "Atlantic/Cape_Verde"),
+        new("Pristina", "Kosovo", "Europe/Belgrade"),
+        new("Pyongyang", "North Korea", "Asia/Pyongyang"),
+        new("Podgorica", "Montenegro", "Europe/Podgorica"),
+        new("Port-au-Prince", "Haiti", "America/Port-au-Prince"),
+        new("Port of Spain", "Trinidad and Tobago", "America/Port_of_Spain"),
+        new("Prague", "Czechia", "Europe/Prague"),
+        new("Pretoria", "South Africa", "Africa/Johannesburg"),
+        new("Quito", "Ecuador", "America/Guayaquil"),
+        new("Rabat", "Morocco", "Africa/Casablanca"),
+        new("Reykjavík", "Iceland", "Atlantic/Reykjavik"),
+        new("Roseau", "Dominica", "America/Dominica"),
+        new("Riga", "Latvia", "Europe/Riga"),
+        new("Riyadh", "Saudi Arabia", "Asia/Riyadh"),
+        new("Rome", "Italy", "Europe/Rome"),
+        new("San José", "Costa Rica", "America/Costa_Rica"),
+        new("Saint George's", "Grenada", "America/Grenada"),
+        new("Saint John's", "Antigua and Barbuda", "America/Antigua"),
+        new("San Marino", "San Marino", "Europe/San_Marino"),
+        new("San Juan", "Puerto Rico", "America/Puerto_Rico"),
+        new("San Salvador", "El Salvador", "America/El_Salvador"),
+        new("Santiago", "Chile", "America/Santiago"),
+        new("São Tomé", "São Tomé and Príncipe", "Africa/Sao_Tome"),
+        new("Santo Domingo", "Dominican Republic", "America/Santo_Domingo"),
+        new("Sarajevo", "Bosnia and Herzegovina", "Europe/Sarajevo"),
+        new("Seoul", "South Korea", "Asia/Seoul"),
+        new("Singapore", "Singapore", "Asia/Singapore"),
+        new("Skopje", "North Macedonia", "Europe/Skopje"),
+        new("Sofia", "Bulgaria", "Europe/Sofia"),
+        new("Stockholm", "Sweden", "Europe/Stockholm"),
+        new("Suva", "Fiji", "Pacific/Fiji"),
+        new("Taipei", "Taiwan", "Asia/Taipei"),
+        new("Tallinn", "Estonia", "Europe/Tallinn"),
+        new("Tashkent", "Uzbekistan", "Asia/Tashkent"),
+        new("Tarawa", "Kiribati", "Pacific/Tarawa"),
+        new("Tbilisi", "Georgia", "Asia/Tbilisi"),
+        new("Tegucigalpa", "Honduras", "America/Tegucigalpa"),
+        new("Tehran", "Iran", "Asia/Tehran"),
+        new("Tirana", "Albania", "Europe/Tirane"),
+        new("Tokyo", "Japan", "Asia/Tokyo"),
+        new("Thimphu", "Bhutan", "Asia/Thimphu"),
+        new("Dili", "Timor-Leste", "Asia/Dili"),
+        new("Tripoli", "Libya", "Africa/Tripoli"),
+        new("Tunis", "Tunisia", "Africa/Tunis"),
+        new("Ulaanbaatar", "Mongolia", "Asia/Ulaanbaatar"),
+        new("Nukuʻalofa", "Tonga", "Pacific/Tongatapu"),
+        new("Vaduz", "Liechtenstein", "Europe/Vaduz"),
+        new("Valletta", "Malta", "Europe/Malta"),
+        new("Vatican City", "Vatican City", "Europe/Vatican"),
+        new("Vienna", "Austria", "Europe/Vienna"),
+        new("Vientiane", "Laos", "Asia/Vientiane"),
+        new("Vilnius", "Lithuania", "Europe/Vilnius"),
+        new("Warsaw", "Poland", "Europe/Warsaw"),
+        new("Washington", "United States", "America/New_York"),
+        new("Wellington", "New Zealand", "Pacific/Auckland"),
+        new("Windhoek", "Namibia", "Africa/Windhoek"),
+        new("Yamoussoukro", "Côte d’Ivoire", "Africa/Abidjan"),
+        new("Yaoundé", "Cameroon", "Africa/Douala"),
+        new("Yaren", "Nauru", "Pacific/Nauru"),
+        new("Yerevan", "Armenia", "Asia/Yerevan"),
+        new("Zagreb", "Croatia", "Europe/Zagreb")
+    ];
 
 
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
@@ -16897,8 +17049,33 @@ public sealed class MainForm : Form
         }
         finally
         {
+            EnsureDefaultAppTimeZone();
             _isLoadingState = false;
         }
+    }
+
+    private void EnsureDefaultAppTimeZone()
+    {
+        if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
+        {
+            if (string.IsNullOrWhiteSpace(_appTimeZoneLocation)
+                && IsCopenhagenTimeZoneId(_appTimeZoneId))
+            {
+                _appTimeZoneLocation = "Copenhagen, Denmark";
+            }
+
+            return;
+        }
+
+        var copenhagenTimeZone = GetCopenhagenTimeZone();
+        _appTimeZoneId = copenhagenTimeZone?.Id;
+        _appTimeZoneLocation = "Copenhagen, Denmark";
+    }
+
+    private static bool IsCopenhagenTimeZoneId(string timeZoneId)
+    {
+        return string.Equals(timeZoneId, "Europe/Copenhagen", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(timeZoneId, "Romance Standard Time", StringComparison.OrdinalIgnoreCase);
     }
 
 
@@ -17070,8 +17247,9 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupKeys.Clear();
         ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
-        _appTimeZoneId = null;
-        _appTimeZoneLocation = null;
+        var copenhagenTimeZone = GetCopenhagenTimeZone();
+        _appTimeZoneId = copenhagenTimeZone?.Id;
+        _appTimeZoneLocation = "Copenhagen, Denmark";
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
