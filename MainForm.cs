@@ -1115,7 +1115,7 @@ public sealed class MainForm : Form
     {
         var suffix = date.Day % 100 is >= 11 and <= 13
             ? "th"
-            : date.Day % 10 switch
+            : (date.Day % 10) switch
             {
                 1 => "st",
                 2 => "nd",
@@ -14245,9 +14245,9 @@ public sealed class MainForm : Form
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
         if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
         if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
-        if (_favoritesSubTabs.TabPages.ContainsKey("Kanaler")) _favoritesSubTabs.TabPages["Kanaler"].Text = L("Kanaler", "Channels");
-        if (_favoritesSubTabs.TabPages.ContainsKey("Film")) _favoritesSubTabs.TabPages["Film"].Text = L("Film", "Movies");
-        if (_favoritesSubTabs.TabPages.ContainsKey("Serier")) _favoritesSubTabs.TabPages["Serier"].Text = L("Serier", "Series");
+        if (_favoritesSubTabs.TabPages["Kanaler"] is { } favoriteChannelsTab) favoriteChannelsTab.Text = L("Kanaler", "Channels");
+        if (_favoritesSubTabs.TabPages["Film"] is { } favoriteMoviesTab) favoriteMoviesTab.Text = L("Film", "Movies");
+        if (_favoritesSubTabs.TabPages["Serier"] is { } favoriteSeriesTab) favoriteSeriesTab.Text = L("Serier", "Series");
         if (_favoritesGrid.Columns.Contains("name")) _favoritesGrid.Columns["name"].HeaderText = L("Kanal", "Channel");
         if (_favoritesGrid.Columns.Contains("epg")) _favoritesGrid.Columns["epg"].HeaderText = "TV-Guide";
         UpdateClockAndDateLabels();
