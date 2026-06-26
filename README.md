@@ -60,3 +60,13 @@ Output:
 `dist/win-x64/StreetStream.exe`
 
 > Kør `StreetStream.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen. `STREAM.exe` oprettes også som kompatibilitetskopi til eksisterende build/deployment-checks.
+
+## Opret ny branch
+
+Kør scriptet med branch-navnet som argument:
+
+```bat
+create-branch.bat min-nye-branch
+```
+
+Hvis du ikke angiver et navn, spørger scriptet efter branch-navnet.
