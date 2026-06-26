@@ -15004,7 +15004,7 @@ public sealed class MainForm : Form
         {
             Text = L("Vælg lokation", "Choose location"),
             StartPosition = FormStartPosition.CenterParent,
-            Size = new Size(560, 360),
+            Size = new Size(560, 220),
             MinimizeBox = false,
             MaximizeBox = false,
             FormBorderStyle = FormBorderStyle.FixedDialog
@@ -15014,7 +15014,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 5,
+            RowCount = 4,
             Padding = new Padding(12)
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
@@ -15022,12 +15022,18 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
-        var cityBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Copenhagen" };
+        var cityBox = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDown,
+            AutoCompleteMode = AutoCompleteMode.None,
+            IntegralHeight = false,
+            MaxDropDownItems = 8
+        };
+        cityBox.Text = string.Empty;
         var countryBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Denmark" };
-        var suggestionsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
         var statusLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
         var lastSuggestions = new List<LocationSuggestion>();
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
@@ -15040,11 +15046,9 @@ public sealed class MainForm : Form
         root.Controls.Add(cityBox, 1, 0);
         root.Controls.Add(new Label { Text = L("Land (valgfrit)", "Country (optional)"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         root.Controls.Add(countryBox, 1, 1);
-        root.Controls.Add(new Label { Text = L("Forslag", "Suggestions"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
-        root.Controls.Add(suggestionsList, 1, 2);
-        root.Controls.Add(statusLabel, 0, 3);
+        root.Controls.Add(statusLabel, 0, 2);
         root.SetColumnSpan(statusLabel, 2);
-        root.Controls.Add(buttons, 0, 4);
+        root.Controls.Add(buttons, 0, 3);
         root.SetColumnSpan(buttons, 2);
         dialog.Controls.Add(root);
         dialog.AcceptButton = searchButton;
@@ -15052,7 +15056,24 @@ public sealed class MainForm : Form
 
         CancellationTokenSource? suggestionsCancellation = null;
         var suppressSuggestionLookup = false;
-        var suppressSuggestionSelection = false;
+
+        void ReplaceCitySuggestions(IEnumerable<LocationSuggestion> suggestions, string typedCity)
+        {
+            suppressSuggestionLookup = true;
+            cityBox.BeginUpdate();
+            cityBox.Items.Clear();
+            foreach (var suggestion in suggestions)
+            {
+                cityBox.Items.Add(suggestion);
+            }
+
+            cityBox.Text = typedCity;
+            cityBox.SelectionStart = cityBox.Text.Length;
+            cityBox.SelectionLength = 0;
+            cityBox.DroppedDown = cityBox.Items.Count > 0;
+            cityBox.EndUpdate();
+            suppressSuggestionLookup = false;
+        }
 
         async Task RefreshSuggestionsAsync()
         {
@@ -15067,10 +15088,10 @@ public sealed class MainForm : Form
             suggestionsCancellation?.Cancel();
             suggestionsCancellation?.Dispose();
             lastSuggestions.Clear();
-            suggestionsList.Items.Clear();
-            if (city.Length < 2)
+            ReplaceCitySuggestions(Array.Empty<LocationSuggestion>(), city);
+            if (city.Length < 3)
             {
-                statusLabel.Text = L("Skriv starten på en by for forslag.", "Type the start of a city for suggestions.");
+                statusLabel.Text = L("Skriv mindst 3 bogstaver i bynavnet.", "Type at least 3 letters in the city name.");
                 return;
             }
 
@@ -15079,7 +15100,7 @@ public sealed class MainForm : Form
             try
             {
                 await Task.Delay(250, cancellation.Token);
-                var suggestions = await FetchLocationSuggestionsAsync(queryText, cancellation.Token);
+                var suggestions = await FetchLocationSuggestionsAsync(queryText, city, cancellation.Token);
                 if (cancellation.IsCancellationRequested || dialog.IsDisposed)
                 {
                     return;
@@ -15087,15 +15108,10 @@ public sealed class MainForm : Form
 
                 lastSuggestions.Clear();
                 lastSuggestions.AddRange(suggestions);
-                suggestionsList.Items.Clear();
-                foreach (var suggestion in suggestions)
-                {
-                    suggestionsList.Items.Add(suggestion);
-                }
-
+                ReplaceCitySuggestions(suggestions, city);
                 statusLabel.Text = suggestions.Count == 0
-                    ? L("Ingen forslag fundet.", "No suggestions found.")
-                    : L("Vælg et forslag, eller søg direkte.", "Choose a suggestion, or search directly.");
+                    ? L("Ingen byer fundet.", "No cities found.")
+                    : L("Vælg en by fra listen, eller søg direkte.", "Choose a city from the list, or search directly.");
             }
             catch (OperationCanceledException)
             {
@@ -15105,7 +15121,7 @@ public sealed class MainForm : Form
             {
                 if (!cancellation.IsCancellationRequested && !dialog.IsDisposed)
                 {
-                    statusLabel.Text = $"{L("Kunne ikke hente forslag.", "Could not fetch suggestions.")} {ex.Message}";
+                    statusLabel.Text = $"{L("Kunne ikke hente byer.", "Could not fetch cities.")} {ex.Message}";
                 }
             }
         }
@@ -15113,45 +15129,36 @@ public sealed class MainForm : Form
         void ApplySuggestion(LocationSuggestion suggestion)
         {
             suppressSuggestionLookup = true;
-            suppressSuggestionSelection = true;
             cityBox.Text = suggestion.City;
+            cityBox.SelectionStart = cityBox.Text.Length;
             countryBox.Text = suggestion.Country;
-            suggestionsList.Items.Clear();
-            suggestionsList.Items.Add(suggestion);
-            suggestionsList.SelectedIndex = 0;
-            suppressSuggestionSelection = false;
+            cityBox.DroppedDown = false;
             suppressSuggestionLookup = false;
             statusLabel.Text = suggestion.DisplayName;
         }
 
-        cityBox.TextChanged += async (_, _) => await RefreshSuggestionsAsync();
+        cityBox.TextUpdate += async (_, _) => await RefreshSuggestionsAsync();
         countryBox.TextChanged += async (_, _) => await RefreshSuggestionsAsync();
-        suggestionsList.SelectedIndexChanged += (_, _) =>
+        cityBox.SelectionChangeCommitted += (_, _) =>
         {
-            if (suppressSuggestionSelection)
-            {
-                return;
-            }
-
-            if (suggestionsList.SelectedItem is LocationSuggestion suggestion)
+            if (cityBox.SelectedItem is LocationSuggestion suggestion)
             {
                 ApplySuggestion(suggestion);
             }
         };
-        suggestionsList.DoubleClick += (_, _) => searchButton.PerformClick();
 
         searchButton.Click += async (_, _) =>
         {
-            if (suggestionsList.SelectedItem is LocationSuggestion selectedSuggestion)
+            if (cityBox.SelectedItem is LocationSuggestion selectedSuggestion)
             {
                 ApplySuggestion(selectedSuggestion);
             }
 
             var city = cityBox.Text.Trim();
             var country = countryBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(city))
+            if (city.Length < 3)
             {
-                statusLabel.Text = L("Skriv en by, eller vælg et forslag.", "Enter a city, or choose a suggestion.");
+                statusLabel.Text = L("Skriv mindst 3 bogstaver i bynavnet.", "Type at least 3 letters in the city name.");
                 return;
             }
 
@@ -15196,7 +15203,7 @@ public sealed class MainForm : Form
         suggestionsCancellation?.Dispose();
     }
 
-    private async Task<IReadOnlyList<LocationSuggestion>> FetchLocationSuggestionsAsync(string queryText, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<LocationSuggestion>> FetchLocationSuggestionsAsync(string queryText, string cityPrefix, CancellationToken cancellationToken)
     {
         var query = Uri.EscapeDataString(queryText);
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&accept-language=en&q={query}");
@@ -15207,7 +15214,8 @@ public sealed class MainForm : Form
         var suggestions = new List<LocationSuggestion>();
         foreach (var result in json.RootElement.EnumerateArray())
         {
-            if (!TryCreateLocationSuggestion(result, out var suggestion))
+            if (!TryCreateLocationSuggestion(result, out var suggestion)
+                || !suggestion.City.StartsWith(cityPrefix, StringComparison.CurrentCultureIgnoreCase))
             {
                 continue;
             }
