@@ -38,6 +38,7 @@ public sealed class MainForm : Form
     private const string DefaultAppBannerFileName = "banner.png";
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
+    private const string EnglishStartupSplashFileName = "opstart-eng.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -97,6 +98,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
     private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
+    private readonly ToolStripMenuItem _epgTimezoneLocationButton = new("Lokation...");
     private readonly ToolStripMenuItem _bufferSizeMenu = new("Bufferstørrelse");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
@@ -392,6 +394,8 @@ public sealed class MainForm : Form
     private bool _hideTabsShowFavoritesOnly;
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
+    private string? _appTimeZoneId;
+    private string? _appTimeZoneLocation;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
@@ -681,6 +685,15 @@ public sealed class MainForm : Form
 
     private string? GetStartupSplashImagePath()
     {
+        if (IsEnglish && _showStartupSplash)
+        {
+            var englishSplashPath = FindBundledAssetPath(EnglishStartupSplashFileName);
+            if (!string.IsNullOrWhiteSpace(englishSplashPath))
+            {
+                return englishSplashPath;
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath))
         {
             return _startupSplashImagePath;
@@ -1082,9 +1095,13 @@ public sealed class MainForm : Form
 
     private void UpdateClockAndDateLabels()
     {
-        var now = ConvertUtcToCopenhagenTime(DateTime.UtcNow);
-        var clockText = now.ToString("HH:mm");
-        var dateText = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+        var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
+        var clockText = IsEnglish
+            ? now.ToString("h:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant()
+            : now.ToString("HH:mm", CultureInfo.GetCultureInfo("da-DK"));
+        var dateText = IsEnglish
+            ? FormatEnglishDate(now)
+            : now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
 
         if (!string.Equals(_clockLabel.Text, clockText, StringComparison.Ordinal))
         {
@@ -1095,6 +1112,21 @@ public sealed class MainForm : Form
         {
             _dateLabel.Text = dateText;
         }
+    }
+
+    private static string FormatEnglishDate(DateTime date)
+    {
+        var suffix = date.Day % 100 is >= 11 and <= 13
+            ? "th"
+            : (date.Day % 10) switch
+            {
+                1 => "st",
+                2 => "nd",
+                3 => "rd",
+                _ => "th"
+            };
+
+        return $"{date.ToString("MMM", CultureInfo.InvariantCulture)}. {date.Day}{suffix} {date.Year}";
     }
 
     private void PositionAppLogo()
@@ -1435,14 +1467,34 @@ public sealed class MainForm : Form
         };
     }
 
-    private Media CreatePlaybackMedia(string playbackUrl)
+    private Media CreatePlaybackMedia(string playbackUrl, string? displayTitle = null)
     {
         var media = new Media(_libVlc, new Uri(playbackUrl));
         var bufferMs = GetBufferDurationMilliseconds();
         media.AddOption($":network-caching={bufferMs}");
         media.AddOption($":live-caching={bufferMs}");
         media.AddOption($":file-caching={bufferMs}");
+        ApplyPlaybackMediaDisplayTitle(media, displayTitle);
         return media;
+    }
+
+    private static void ApplyPlaybackMediaDisplayTitle(Media media, string? displayTitle)
+    {
+        var title = NormalizePlaybackDisplayTitle(displayTitle);
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return;
+        }
+
+        media.AddOption($":meta-title={title}");
+        media.SetMeta(MetadataType.Title, title);
+    }
+
+    private static string? NormalizePlaybackDisplayTitle(string? displayTitle)
+    {
+        return string.IsNullOrWhiteSpace(displayTitle)
+            ? null
+            : Regex.Replace(displayTitle.Trim(), @"\s+", " ");
     }
 
     private void ConfigureSplitterSafe()
@@ -1537,7 +1589,10 @@ public sealed class MainForm : Form
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
+        _epgTimezoneLocationButton.Click += async (_, _) => await ShowTimezoneLocationDialogAsync();
         _epgTimezoneCurrentLabel.Enabled = false;
+        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
+        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
         _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -1764,11 +1819,11 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
-        _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _settingsMenu.DropDownItems.Add(_checkExpiryButton);
+        _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
@@ -1958,15 +2013,15 @@ public sealed class MainForm : Form
             _showChannelEpgMenuItem.Visible = true;
             _addChannelCategoryToFavoritesMenuItem.Visible = false;
             _toggleFavoriteMenuItem.Text = IsFavorite(selected)
-                ? "Fjern fra favoritter"
-                : "Tilføj til favoritter";
+                ? L("Fjern fra favoritter", "Remove from favorites")
+                : L("Tilføj til favoritter", "Add to favorites");
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
         _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addMovieCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedMovieCategoryToFavorites();
         _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
         _downloadContextMenu.Items.Add(_addMovieCategoryToFavoritesMenuItem);
-        _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
+        _downloadContextMenu.Items.Add(L("Download", "Download"), null, async (_, _) => await DownloadSelectedAsync());
         _downloadContextMenu.Opening += (_, e) =>
         {
             if (_moviesList.SelectedItem is not PlaylistItem selectedMovie)
@@ -1976,8 +2031,8 @@ public sealed class MainForm : Form
             }
 
             _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
-                ? "Fjern fra favoritter"
-                : "Tilføj til favoritter";
+                ? L("Fjern fra favoritter", "Remove from favorites")
+                : L("Tilføj til favoritter", "Add to favorites");
             _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
@@ -2001,10 +2056,10 @@ public sealed class MainForm : Form
                     : Array.Empty<PlaylistItem>();
                 var hasEpisodes = seasonEpisodes.Count > 0;
                 _toggleSeriesFavoriteMenuItem.Visible = true;
-                _toggleSeriesFavoriteMenuItem.Text = "Tilføj sæson til favoritter";
+                _toggleSeriesFavoriteMenuItem.Text = L("Tilføj sæson til favoritter", "Add season to favorites");
                 _toggleSeriesFavoriteMenuItem.Enabled = seasonEpisodes.Any(x => !IsFavorite(x));
                 _seriesDownloadMenuItem.Visible = false;
-                _seriesDownloadAllMenuItem.Text = "Download sæson";
+                _seriesDownloadAllMenuItem.Text = L("Download sæson", "Download season");
                 _seriesDownloadAllMenuItem.Enabled = hasEpisodes;
                 return;
             }
@@ -2018,19 +2073,19 @@ public sealed class MainForm : Form
             _toggleSeriesFavoriteMenuItem.Visible = true;
             if (selectedSeries.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selectedSeries.Url))
             {
-                _toggleSeriesFavoriteMenuItem.Text = "Tilføj serie til favoritter";
+                _toggleSeriesFavoriteMenuItem.Text = L("Tilføj serie til favoritter", "Add series to favorites");
                 _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
                 _seriesDownloadMenuItem.Visible = false;
                 _seriesDownloadAllMenuItem.Visible = true;
-                _seriesDownloadAllMenuItem.Text = "Download serie";
+                _seriesDownloadAllMenuItem.Text = L("Download serie", "Download series");
                 _seriesDownloadAllMenuItem.Enabled = true;
                 return;
             }
 
-            _toggleSeriesFavoriteMenuItem.Text = "Tilføj episode til favoritter";
+            _toggleSeriesFavoriteMenuItem.Text = L("Tilføj episode til favoritter", "Add episode to favorites");
             _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
             _seriesDownloadMenuItem.Visible = true;
-            _seriesDownloadMenuItem.Text = "Download episode";
+            _seriesDownloadMenuItem.Text = L("Download episode", "Download episode");
             _seriesDownloadMenuItem.Enabled = CanDownloadSelectedSeriesItem();
             _seriesDownloadAllMenuItem.Visible = false;
         };
@@ -2085,16 +2140,16 @@ public sealed class MainForm : Form
         _showFavoriteTimelineEpgMenuItem.Font = new Font(_showFavoriteTimelineEpgMenuItem.Font, FontStyle.Bold);
 
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
-        _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoritesContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
         _favoritesContextMenu.Items.Add(_showFavoriteOriginalNameMenuItem);
         _favoritesContextMenu.Items.Add(_setFavoriteImageMenuItem);
         _favoritesContextMenu.Items.Add(_removeFavoriteImageMenuItem);
-        _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
-        _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoritesContextMenu.Items.Add(L("Flyt op", "Move up"), null, (_, _) => MoveSelectedFavorite(-1));
+        _favoritesContextMenu.Items.Add(L("Flyt ned", "Move down"), null, (_, _) => MoveSelectedFavorite(1));
         _favoritesContextMenu.Items.Add(_insertFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(new ToolStripSeparator());
-        _favoritesContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
+        _favoritesContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
         _favoritesContextMenu.Opening += (_, _) =>
         {
             _showFavoriteOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
@@ -2107,16 +2162,16 @@ public sealed class MainForm : Form
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
-        _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineOriginalNameMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_setFavoriteTimelineImageMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_removeFavoriteTimelineImageMenuItem);
-        _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
-        _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoriteTimelineContextMenu.Items.Add(L("Flyt op", "Move up"), null, (_, _) => MoveSelectedFavorite(-1));
+        _favoriteTimelineContextMenu.Items.Add(L("Flyt ned", "Move down"), null, (_, _) => MoveSelectedFavorite(1));
         _favoriteTimelineContextMenu.Items.Add(_insertFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(new ToolStripSeparator());
-        _favoriteTimelineContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
         _favoriteTimelineContextMenu.Opening += (_, _) =>
         {
             _showFavoriteTimelineOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
@@ -2376,8 +2431,9 @@ public sealed class MainForm : Form
         };
     }
 
-    private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
+    private void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
     {
+        RegisterContextMenuTheme(menu);
         list.ContextMenuStrip = menu;
         list.MouseDown += (_, e) =>
         {
@@ -2967,7 +3023,7 @@ public sealed class MainForm : Form
     }
 
 
-    private static Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
+    private Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
         var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
         var pagerPanel = new FlowLayoutPanel
@@ -2987,7 +3043,7 @@ public sealed class MainForm : Form
         pageLabel.AutoSize = true;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
         pageLabel.Padding = new Padding(6, 6, 6, 0);
-        pageLabel.Text = "Side 1/1";
+        pageLabel.Text = L("Side 1/1", "Page 1/1");
 
         pagerPanel.Controls.Add(prevButton);
         pagerPanel.Controls.Add(pageLabel);
@@ -4220,11 +4276,10 @@ public sealed class MainForm : Form
 
         var confirmationText = $"Vil du slette streamingtjenesten '{profileToDelete.Name}'?"
             + "\n\nDette fjerner også cachede kanaler, film, serier og TV-Guide-data for alle viste lister, og de resterende streamingtjenester hentes igen.";
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             confirmationText,
             "Slet streamingtjeneste",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
+            MessageBoxButtons.YesNo);
 
         if (result != DialogResult.Yes)
         {
@@ -5882,7 +5937,7 @@ public sealed class MainForm : Form
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
         var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
-        pageLabel.Text = $"Side {pageIndex + 1}/{totalPages}";
+        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
         prevButton.Enabled = pageIndex > 0;
         nextButton.Enabled = pageIndex + 1 < totalPages;
         BindList(list, pagedItems);
@@ -5891,10 +5946,15 @@ public sealed class MainForm : Form
     private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
         var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
-        pageLabel.Text = $"Side {pageIndex + 1}/{totalPages}";
+        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
         prevButton.Enabled = pageIndex > 0;
         nextButton.Enabled = pageIndex + 1 < totalPages;
         BindObjectList(list, pagedItems);
+    }
+
+    private string FormatPageLabel(int currentPage, int totalPages)
+    {
+        return IsEnglish ? $"Page {currentPage}/{totalPages}" : $"Side {currentPage}/{totalPages}";
     }
 
     private static IReadOnlyList<T> GetPage<T>(IReadOnlyList<T> source, ref int pageIndex, out int totalPages)
@@ -6259,7 +6319,7 @@ public sealed class MainForm : Form
         try
         {
         SuppressLiveAutoRestart();
-        using var media = CreatePlaybackMedia(playable.Url);
+        using var media = CreatePlaybackMedia(playable.Url, playable.Name);
         ConfigureVideoFitMode();
         _livePlaybackBehindLiveEdge = false;
         _mutedForInstantPause = false;
@@ -7124,8 +7184,7 @@ public sealed class MainForm : Form
         };
 
         TvGuideEpgListItem? selectedRecordingItem = null;
-        var recordingMenu = new ContextMenuStrip();
-        ApplyContextMenuTheme(recordingMenu);
+        var recordingMenu = CreateContextMenuStrip();
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
             if (selectedRecordingItem is null)
@@ -7734,7 +7793,7 @@ public sealed class MainForm : Form
         };
         ConfigureTvGuideRecordingListBox(list, item => item is EpgDialogListItem epgItem
             && IsEpgEntryRecordingOrScheduled(selected, epgItem.Entry, epgItem.StartUtc, epgItem.EndUtc));
-        var recordingMenu = new ContextMenuStrip();
+        var recordingMenu = CreateContextMenuStrip();
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
             if (list.SelectedItem is not EpgDialogListItem selectedEntry)
@@ -8218,11 +8277,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             $"Vil du fjerne alle {label} fra favoritter?\n\nDette fjerner {favoritesToRemove.Count} favorit(ter).",
             "Ryd favoritter",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -8407,11 +8465,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             $"Importer {importedFavorites.Count} favoritter?\n\nDette erstatter den nuværende Favoritter-fane.",
             "Importer favoritter",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -8643,7 +8700,7 @@ public sealed class MainForm : Form
         }
 
         var channelId = ResolveEpgChannelId(item);
-        var cacheKey = $"{item.SourceKey}:{item.ItemId}:{item.Name}:{channelId}:{_epgTimeOffsetHours}";
+        var cacheKey = $"{item.SourceKey}:{item.ItemId}:{item.Name}:{channelId}:{_appTimeZoneId}:{_epgTimeOffsetHours}";
         if (_epgCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -10586,11 +10643,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var confirm = MessageBox.Show(
+        var confirm = ShowConfirmationDialog(
             $"Download {episodes.Count} episode(r) til:\n\n{_recordingsFolderPath}",
             "Download alle episoder",
-            MessageBoxButtons.OKCancel,
-            MessageBoxIcon.Information);
+            MessageBoxButtons.OKCancel);
         if (confirm != DialogResult.OK)
         {
             return;
@@ -10840,7 +10896,7 @@ public sealed class MainForm : Form
 
         if (enableRightClickDownload)
         {
-            var episodeMenu = new ContextMenuStrip();
+            var episodeMenu = CreateContextMenuStrip();
             episodeMenu.Items.Add("Download", null, (_, _) =>
             {
                 if (list.SelectedItem is null)
@@ -12002,7 +12058,7 @@ public sealed class MainForm : Form
 
     private void ShowSubtitleMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         if (_subtitleTracks.Count == 0)
         {
             menu.Items.Add("Ingen undertekster fundet").Enabled = false;
@@ -12027,7 +12083,7 @@ public sealed class MainForm : Form
 
     private void ShowAudioMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         if (_audioTracks.Count == 0)
         {
             menu.Items.Add("Ingen lydspor fundet").Enabled = false;
@@ -13454,7 +13510,7 @@ public sealed class MainForm : Form
 
     private void ShowCastMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
 
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
@@ -13530,7 +13586,7 @@ public sealed class MainForm : Form
     {
         try
         {
-            using var media = CreatePlaybackMedia(_currentPlayingItem!.Url);
+            using var media = CreatePlaybackMedia(_currentPlayingItem!.Url, _currentPlayingItem.Name);
             _mediaPlayer.Play(media);
             _statusLabel.Text = $"Casting stoppet på {rendererName}. Afspiller nu lokalt i appen.";
         }
@@ -13856,6 +13912,7 @@ public sealed class MainForm : Form
         ["Opdatér TV-Guide"] = "Update TV Guide",
         ["Opdatér TV-Guide nu"] = "Update TV Guide now",
         ["Tidszone"] = "Time zone",
+        ["Lokation..."] = "Location...",
         ["Bufferstørrelse"] = "Buffer size",
         ["Lille"] = "Small",
         ["Mellem"] = "Medium",
@@ -13902,6 +13959,17 @@ public sealed class MainForm : Form
         ["Indsæt TV-Guide"] = "Insert TV Guide",
         ["Nulstil TV-Guide"] = "Reset TV Guide",
         ["Se originalt navn"] = "Show original name",
+        ["Omdøb"] = "Rename",
+        ["Flyt op"] = "Move up",
+        ["Flyt ned"] = "Move down",
+        ["Kanalbillede..."] = "Channel image...",
+        ["Fjern kanalbillede"] = "Remove channel image",
+        ["Tilføj sæson til favoritter"] = "Add season to favorites",
+        ["Tilføj serie til favoritter"] = "Add series to favorites",
+        ["Tilføj episode til favoritter"] = "Add episode to favorites",
+        ["Download sæson"] = "Download season",
+        ["Download serie"] = "Download series",
+        ["Download episode"] = "Download episode",
         ["Tilbage"] = "Back",
         ["◀ Tilbage"] = "◀ Back",
         ["Søg:"] = "Search:",
@@ -14087,6 +14155,7 @@ public sealed class MainForm : Form
         _sportsEventsButton.Text = L("Søg i TV-Guide", "Search TV Guide");
         _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
+        _epgTimezoneLocationButton.Text = L("Lokation...", "Location...");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
@@ -14176,6 +14245,17 @@ public sealed class MainForm : Form
         _searchLabel.Text = L("Søg:", "Search:");
         _clearSearchButton.Text = L("Ryd", "Clear");
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
+        if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
+        if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
+        if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
+        if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
+        if (_favoritesSubTabs.TabPages["Kanaler"] is { } favoriteChannelsTab) favoriteChannelsTab.Text = L("Kanaler", "Channels");
+        if (_favoritesSubTabs.TabPages["Film"] is { } favoriteMoviesTab) favoriteMoviesTab.Text = L("Film", "Movies");
+        if (_favoritesSubTabs.TabPages["Serier"] is { } favoriteSeriesTab) favoriteSeriesTab.Text = L("Serier", "Series");
+        if (_favoritesGrid.Columns.Contains("name")) _favoritesGrid.Columns["name"].HeaderText = L("Kanal", "Channel");
+        if (_favoritesGrid.Columns.Contains("epg")) _favoritesGrid.Columns["epg"].HeaderText = "TV-Guide";
+        UpdateClockAndDateLabels();
+        ApplySearchFilter();
         _languageDanishButton.Checked = _appLanguage == AppLanguage.Danish;
         _languageEnglishButton.Checked = _appLanguage == AppLanguage.English;
         _languageDanishButton.CheckOnClick = false;
@@ -14532,9 +14612,21 @@ public sealed class MainForm : Form
         return 0;
     }
 
-    private static string FormatUtcOffset(int hours)
+    private static string FormatUtcOffset(double hours)
     {
-        return hours >= 0 ? $"UTC+{hours}" : $"UTC{hours}";
+        var sign = hours >= 0 ? "+" : "-";
+        var absolute = Math.Abs(hours);
+        var wholeHours = (int)Math.Floor(absolute);
+        var minutes = (int)Math.Round((absolute - wholeHours) * 60);
+        if (minutes == 60)
+        {
+            wholeHours++;
+            minutes = 0;
+        }
+
+        return minutes == 0
+            ? $"UTC{sign}{wholeHours}"
+            : $"UTC{sign}{wholeHours}:{minutes:00}";
     }
 
     private static string FormatEpgDate(DateTime dateTime)
@@ -14547,9 +14639,48 @@ public sealed class MainForm : Form
         return $"{dateTime.Day}. {month}.";
     }
 
+    private TimeZoneInfo? GetConfiguredTimeZone()
+    {
+        if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(_appTimeZoneId);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                // Fall back to Copenhagen below.
+            }
+            catch (InvalidTimeZoneException)
+            {
+                // Fall back to Copenhagen below.
+            }
+        }
+
+        return GetCopenhagenTimeZone();
+    }
+
+    private DateTime ConvertUtcToConfiguredTime(DateTime utc)
+    {
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        var configuredTimeZone = GetConfiguredTimeZone();
+        return configuredTimeZone is null
+            ? utc.AddHours(GetCopenhagenUtcOffsetHours(utc))
+            : TimeZoneInfo.ConvertTimeFromUtc(utc, configuredTimeZone);
+    }
+
+    private double GetConfiguredUtcOffsetHours(DateTime utc)
+    {
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        var configuredTimeZone = GetConfiguredTimeZone();
+        return configuredTimeZone is null
+            ? GetCopenhagenUtcOffsetHours(utc)
+            : configuredTimeZone.GetUtcOffset(utc).TotalHours;
+    }
+
     private DateTime GetEpgDisplayTime(DateTime utc)
     {
-        return ConvertUtcToCopenhagenTime(utc).AddHours(_epgTimeOffsetHours);
+        return ConvertUtcToConfiguredTime(utc).AddHours(_epgTimeOffsetHours);
     }
 
     private DateTime GetCurrentEpgTime()
@@ -14845,11 +14976,15 @@ public sealed class MainForm : Form
 
     private void UpdateEpgTimezoneMenuText()
     {
-        var automaticOffset = GetCopenhagenUtcOffsetHours();
+        var automaticOffset = GetConfiguredUtcOffsetHours(DateTime.UtcNow);
         var activeOffset = automaticOffset + _epgTimeOffsetHours;
+        var location = string.IsNullOrWhiteSpace(_appTimeZoneLocation)
+            ? L("København", "Copenhagen")
+            : _appTimeZoneLocation;
         _epgTimezoneCurrentLabel.Text = _epgTimeOffsetHours == 0
-            ? $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk: sommertid UTC+2, vintertid UTC+1)"
-            : $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk {FormatUtcOffset(automaticOffset)}, manuel justering {FormatUtcOffset(_epgTimeOffsetHours)})";
+            ? $"{L("Aktuel", "Current")}: {FormatUtcOffset(activeOffset)} ({location})"
+            : $"{L("Aktuel", "Current")}: {FormatUtcOffset(activeOffset)} ({location}, {L("manuel justering", "manual adjustment")} {FormatUtcOffset(_epgTimeOffsetHours)})";
+        UpdateClockAndDateLabels();
     }
 
     private void AdjustEpgTimezoneHours(int deltaHours)
@@ -14862,9 +14997,147 @@ public sealed class MainForm : Form
         _ = RefreshFavoritesGridAsync();
     }
 
+    private async Task ShowTimezoneLocationDialogAsync()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Vælg lokation", "Choose location"),
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(520, 220),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog
+        };
+
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 4,
+            Padding = new Padding(12)
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+
+        var cityBox = new TextBox { Dock = DockStyle.Fill };
+        var countryBox = new TextBox { Dock = DockStyle.Fill };
+        var statusLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, DialogResult = DialogResult.None };
+        var cancelButton = new Button { Text = L("Annuller", "Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
+        buttons.Controls.Add(cancelButton);
+        buttons.Controls.Add(searchButton);
+
+        root.Controls.Add(new Label { Text = L("By", "City"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        root.Controls.Add(cityBox, 1, 0);
+        root.Controls.Add(new Label { Text = L("Land", "Country"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        root.Controls.Add(countryBox, 1, 1);
+        root.Controls.Add(statusLabel, 0, 2);
+        root.SetColumnSpan(statusLabel, 2);
+        root.Controls.Add(buttons, 0, 3);
+        root.SetColumnSpan(buttons, 2);
+        dialog.Controls.Add(root);
+        dialog.AcceptButton = searchButton;
+        dialog.CancelButton = cancelButton;
+
+        searchButton.Click += async (_, _) =>
+        {
+            var city = cityBox.Text.Trim();
+            var country = countryBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(country))
+            {
+                statusLabel.Text = L("Skriv både by og land.", "Enter both city and country.");
+                return;
+            }
+
+            searchButton.Enabled = false;
+            statusLabel.Text = L("Søger efter tidszone...", "Searching for time zone...");
+            try
+            {
+                var location = await ResolveTimeZoneLocationAsync(city, country);
+                _appTimeZoneId = location.TimeZoneId;
+                _appTimeZoneLocation = location.DisplayName;
+                _epgCache.Clear();
+                _favoriteCurrentProgramTitleCache.Clear();
+                UpdateEpgTimezoneMenuText();
+                SaveState();
+                _ = RefreshFavoritesGridAsync();
+                statusLabel.Text = string.Format(CultureInfo.CurrentCulture, L("Tidszone valgt: {0}", "Time zone selected: {0}"), location.TimeZoneId);
+                dialog.DialogResult = DialogResult.OK;
+                dialog.Close();
+            }
+            catch (Exception ex)
+            {
+                statusLabel.Text = $"{L("Kunne ikke finde tidszone.", "Could not find time zone.")} {ex.Message}";
+            }
+            finally
+            {
+                if (!dialog.IsDisposed)
+                {
+                    searchButton.Enabled = true;
+                }
+            }
+        };
+
+        ApplyDialogTheme(dialog);
+        ShowInMainWindowDialog(dialog);
+    }
+
+    private async Task<ResolvedTimeZoneLocation> ResolveTimeZoneLocationAsync(string city, string country)
+    {
+        var query = Uri.EscapeDataString($"{city}, {country}");
+        using var geocodeRequest = new HttpRequestMessage(HttpMethod.Get, $"https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q={query}");
+        geocodeRequest.Headers.UserAgent.ParseAdd("StreetStream/1.0");
+        using var geocodeResponse = await SharedHttpClient.SendAsync(geocodeRequest, _appShutdownCancellation.Token);
+        geocodeResponse.EnsureSuccessStatusCode();
+        using var geocodeJson = JsonDocument.Parse(await geocodeResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        JsonElement? firstResult = null;
+        foreach (var result in geocodeJson.RootElement.EnumerateArray())
+        {
+            firstResult = result;
+            break;
+        }
+
+        if (firstResult is null)
+        {
+            throw new InvalidOperationException(L("Lokationen blev ikke fundet.", "The location was not found."));
+        }
+
+        var lat = firstResult.Value.GetProperty("lat").GetString();
+        var lon = firstResult.Value.GetProperty("lon").GetString();
+        if (string.IsNullOrWhiteSpace(lat) || string.IsNullOrWhiteSpace(lon))
+        {
+            throw new InvalidOperationException(L("Lokationen mangler koordinater.", "The location is missing coordinates."));
+        }
+
+        using var timeZoneResponse = await SharedHttpClient.GetAsync($"https://timeapi.io/api/timezone/coordinate?latitude={Uri.EscapeDataString(lat)}&longitude={Uri.EscapeDataString(lon)}", _appShutdownCancellation.Token);
+        timeZoneResponse.EnsureSuccessStatusCode();
+        using var timeZoneJson = JsonDocument.Parse(await timeZoneResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        var timeZoneId = timeZoneJson.RootElement.TryGetProperty("timeZone", out var timeZoneElement)
+            ? timeZoneElement.GetString()
+            : null;
+        if (string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            throw new InvalidOperationException(L("Tidszonen blev ikke fundet.", "The time zone was not found."));
+        }
+
+        _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var displayName = firstResult.Value.TryGetProperty("display_name", out var displayNameElement)
+            ? displayNameElement.GetString()
+            : $"{city}, {country}";
+        return new ResolvedTimeZoneLocation(timeZoneId, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName);
+    }
+
+    private sealed record ResolvedTimeZoneLocation(string TimeZoneId, string DisplayName);
+
+
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
         {
             if (existingRecording.HasStarted)
@@ -14888,6 +15161,70 @@ public sealed class MainForm : Form
     private static string CreateRecordingKey(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc)
     {
         return $"{channel.ItemId}|{startUtc:O}|{endUtc:O}|{entry.Title}";
+    }
+
+    private DialogResult ShowConfirmationDialog(string message, string title, MessageBoxButtons buttons)
+    {
+        using var dialog = new Form
+        {
+            Text = TranslateUiText(title),
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(520, 230),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowIcon = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog
+        };
+
+        var messageLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            Padding = new Padding(16),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = TranslateUiText(message)
+        };
+        var buttonHost = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 54,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8),
+            WrapContents = false
+        };
+
+        Button AddButton(string text, DialogResult result)
+        {
+            var button = new Button
+            {
+                Text = text,
+                DialogResult = result,
+                AutoSize = true,
+                MinimumSize = new Size(90, 32)
+            };
+            buttonHost.Controls.Add(button);
+            return button;
+        }
+
+        Button acceptButton;
+        Button cancelButton;
+        if (buttons == MessageBoxButtons.OKCancel)
+        {
+            cancelButton = AddButton(L("Annuller", "Cancel"), DialogResult.Cancel);
+            acceptButton = AddButton("OK", DialogResult.OK);
+        }
+        else
+        {
+            cancelButton = AddButton(L("Nej", "No"), DialogResult.No);
+            acceptButton = AddButton(L("Ja", "Yes"), DialogResult.Yes);
+        }
+
+        dialog.Controls.Add(messageLabel);
+        dialog.Controls.Add(buttonHost);
+        dialog.AcceptButton = acceptButton;
+        dialog.CancelButton = cancelButton;
+        ApplyDialogTheme(dialog);
+        return ShowInMainWindowDialog(dialog);
     }
 
     private bool ConfirmStartRecording(string title, string channelName, string startButtonText = "Start optagelse")
@@ -15052,7 +15389,7 @@ public sealed class MainForm : Form
         var safeChannel = SanitizeFileName(channel.Name);
         var safeTitle = SanitizeFileName(entry.Title);
         var ext = string.IsNullOrWhiteSpace(channel.ContainerExtension) ? "ts" : channel.ContainerExtension!;
-        var fileName = $"{safeChannel} - {startUtc.ToLocalTime():yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
+        var fileName = $"{safeChannel} - {GetEpgDisplayTime(startUtc):yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
         var cancellation = new CancellationTokenSource();
         var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title, channel, startUtc, endUtc);
@@ -15553,7 +15890,7 @@ public sealed class MainForm : Form
     {
         return _scheduledRecordings
             .OrderBy(pair => pair.Value.StartUtc)
-            .Select(pair => new ScheduledRecordingListItem(pair.Key, pair.Value))
+            .Select(pair => new ScheduledRecordingListItem(pair.Key, pair.Value, GetEpgDisplayTime(pair.Value.StartUtc), GetEpgDisplayTime(pair.Value.EndUtc)))
             .ToList();
     }
 
@@ -15860,7 +16197,7 @@ public sealed class MainForm : Form
 
         try
         {
-            using var media = CreatePlaybackMedia(_currentPlayingItem.Url);
+            using var media = CreatePlaybackMedia(_currentPlayingItem.Url, _currentPlayingItem.Name);
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -15916,12 +16253,17 @@ public sealed class MainForm : Form
 
     private void ApplyTitleBarTheme(Form form)
     {
+        ApplyTitleBarTheme(form, _darkMode);
+    }
+
+    private static void ApplyTitleBarTheme(Form form, bool darkMode)
+    {
         if (!form.IsHandleCreated)
         {
             return;
         }
 
-        var useDarkTitleBar = _darkMode ? 1 : 0;
+        var useDarkTitleBar = darkMode ? 1 : 0;
         _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
     }
 
@@ -15929,7 +16271,7 @@ public sealed class MainForm : Form
     {
         try
         {
-            _ = SetPreferredAppMode(_darkMode ? PreferredAppMode.AllowDark : PreferredAppMode.Default);
+            _ = SetPreferredAppMode(PreferredAppMode.ForceDark);
             FlushMenuThemes();
         }
         catch
@@ -15940,17 +16282,29 @@ public sealed class MainForm : Form
 
     private void ApplyNativeScrollBarTheme(Control control)
     {
+        ApplyNativeScrollBarTheme(control, _darkMode);
+    }
+
+    private void ApplyNativeScrollBarTheme(Control control, bool darkMode)
+    {
         if (!control.IsHandleCreated)
         {
-            control.HandleCreated -= ApplyNativeScrollBarThemeOnHandleCreated;
-            control.HandleCreated += ApplyNativeScrollBarThemeOnHandleCreated;
+            if (darkMode)
+            {
+                control.HandleCreated += (_, _) => ApplyNativeScrollBarTheme(control, darkMode: true);
+            }
+            else
+            {
+                control.HandleCreated -= ApplyNativeScrollBarThemeOnHandleCreated;
+                control.HandleCreated += ApplyNativeScrollBarThemeOnHandleCreated;
+            }
             return;
         }
 
         try
         {
-            _ = AllowDarkModeForWindow(control.Handle, _darkMode);
-            _ = SetWindowTheme(control.Handle, _darkMode ? "DarkMode_Explorer" : null, null);
+            _ = AllowDarkModeForWindow(control.Handle, darkMode);
+            _ = SetWindowTheme(control.Handle, darkMode ? "DarkMode_Explorer" : null, null);
         }
         catch
         {
@@ -15959,8 +16313,8 @@ public sealed class MainForm : Form
 
         if (control is ScrollBar scrollBar)
         {
-            scrollBar.BackColor = _darkMode ? DarkInput : SystemColors.Control;
-            scrollBar.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+            scrollBar.BackColor = darkMode ? DarkInput : SystemColors.Control;
+            scrollBar.ForeColor = darkMode ? DarkText : SystemColors.ControlText;
         }
     }
 
@@ -15974,8 +16328,9 @@ public sealed class MainForm : Form
 
     private void ApplyDialogTheme(Form dialog)
     {
-        var back = _darkMode ? DarkSurface : SystemColors.Control;
-        var fore = _darkMode ? DarkText : SystemColors.ControlText;
+        const bool dialogDarkMode = true;
+        var back = DarkSurface;
+        var fore = DarkText;
 
         if (!string.IsNullOrEmpty(dialog.Text))
         {
@@ -15984,10 +16339,10 @@ public sealed class MainForm : Form
 
         dialog.BackColor = back;
         dialog.ForeColor = fore;
-        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog);
-        ApplyTitleBarTheme(dialog);
+        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog, dialogDarkMode);
+        ApplyTitleBarTheme(dialog, dialogDarkMode);
         ApplyLanguageRecursive(dialog);
-        ApplyThemeRecursive(dialog, back, fore);
+        ApplyThemeRecursive(dialog, back, fore, forceDark: dialogDarkMode);
         ApplyContextMenuThemesRecursive(dialog);
     }
 
@@ -16004,15 +16359,25 @@ public sealed class MainForm : Form
         }
     }
 
+    private ContextMenuStrip CreateContextMenuStrip()
+    {
+        var menu = new ContextMenuStrip();
+        RegisterContextMenuTheme(menu);
+        return menu;
+    }
+
+    private void RegisterContextMenuTheme(ContextMenuStrip menu)
+    {
+        menu.Opening += (_, _) => ApplyContextMenuTheme(menu);
+        ApplyContextMenuTheme(menu);
+    }
+
     private void ApplyContextMenuTheme(ContextMenuStrip menu)
     {
-        var fore = _darkMode ? DarkText : SystemColors.ControlText;
-        menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
-        menu.ForeColor = fore;
-        menu.Renderer = _darkMode
-            ? new ToolStripProfessionalRenderer(new DarkColorTable())
-            : new ToolStripProfessionalRenderer(new ProfessionalColorTable());
-        StyleMenuItems(menu.Items, fore, _darkMode);
+        menu.BackColor = DarkPanel;
+        menu.ForeColor = DarkText;
+        menu.Renderer = new ToolStripProfessionalRenderer(new DarkColorTable());
+        StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items);
     }
 
@@ -16125,6 +16490,8 @@ public sealed class MainForm : Form
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
+            _appTimeZoneId = string.IsNullOrWhiteSpace(state.AppTimeZoneId) ? null : state.AppTimeZoneId;
+            _appTimeZoneLocation = string.IsNullOrWhiteSpace(state.AppTimeZoneLocation) ? null : state.AppTimeZoneLocation;
             _epgEnabled = false;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites ?? true;
             _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
@@ -16405,11 +16772,10 @@ public sealed class MainForm : Form
 
     private void ClearAppCacheAndRestart()
     {
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             "Vil du rydde appens cache og genstarte StreetStream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -16445,11 +16811,10 @@ public sealed class MainForm : Form
 
     private void ResetAppAndRestart()
     {
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             "Vil du nulstille StreetStream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
             "Nulstil app",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -16544,6 +16909,8 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupKeys.Clear();
         ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
+        _appTimeZoneId = null;
+        _appTimeZoneLocation = null;
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
@@ -16652,6 +17019,8 @@ public sealed class MainForm : Form
                 FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
+                AppTimeZoneId = _appTimeZoneId,
+                AppTimeZoneLocation = _appTimeZoneLocation,
                 EpgEnabled = false,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 AutoPlayNextEpisode = _autoPlayNextEpisode,
@@ -16778,8 +17147,10 @@ public sealed class MainForm : Form
         button.Height = Math.Max(button.Height, minimumHeight);
     }
 
-    private void ApplyThemeRecursive(Control parent, Color back, Color fore)
+    private void ApplyThemeRecursive(Control parent, Color back, Color fore, bool forceDark = false)
     {
+        var useDark = forceDark || _darkMode;
+
         foreach (Control c in parent.Controls)
         {
             if (c is Label label)
@@ -16787,7 +17158,7 @@ public sealed class MainForm : Form
                 label.Text = RemoveTrailingHeadingColon(label.Text);
             }
 
-            ApplyNativeScrollBarTheme(c);
+            ApplyNativeScrollBarTheme(c, useDark);
 
             if (c is VideoView)
             {
@@ -16857,10 +17228,10 @@ public sealed class MainForm : Form
                 b.UseVisualStyleBackColor = false;
                 b.FlatStyle = FlatStyle.Flat;
                 b.FlatAppearance.BorderSize = 1;
-                b.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-                b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-                b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-                b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+                b.FlatAppearance.BorderColor = useDark ? DarkBorder : Color.Silver;
+                b.FlatAppearance.MouseOverBackColor = useDark ? DarkAccentHover : SystemColors.ControlLight;
+                b.FlatAppearance.MouseDownBackColor = useDark ? DarkAccent : SystemColors.ControlDark;
+                b.BackColor = useDark ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
@@ -16926,8 +17297,8 @@ public sealed class MainForm : Form
                     b.Padding = new Padding(0);
                     b.AutoEllipsis = false;
                     b.FlatAppearance.BorderSize = 0;
-                    b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkPanel : SystemColors.Control;
-                    b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                    b.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
+                    b.FlatAppearance.MouseDownBackColor = useDark ? DarkPanel : SystemColors.Control;
                 }
                 else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
                 {
@@ -16947,18 +17318,18 @@ public sealed class MainForm : Form
             }
             else if (c is TextBox textBox)
             {
-                textBox.BorderStyle = _darkMode ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
-                textBox.BackColor = _darkMode ? DarkInput : Color.White;
+                textBox.BorderStyle = useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
+                textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
             }
             else if (c is ListBox or ComboBox or TabPage or DataGridView)
             {
-                c.BackColor = _darkMode ? DarkInput : Color.White;
+                c.BackColor = useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
             }
             else if (c is Panel framePanel && Equals(framePanel.Tag, CleanListFrameTag))
             {
-                framePanel.BackColor = _darkMode ? DarkBorder : Color.Silver;
+                framePanel.BackColor = useDark ? DarkBorder : Color.Silver;
                 framePanel.ForeColor = fore;
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
@@ -16972,7 +17343,7 @@ public sealed class MainForm : Form
                 c.ForeColor = fore;
             }
 
-            ApplyThemeRecursive(c, back, fore);
+            ApplyThemeRecursive(c, back, fore, forceDark);
         }
     }
 
@@ -17589,6 +17960,8 @@ public sealed class MainForm : Form
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
+        public string? AppTimeZoneId { get; set; }
+        public string? AppTimeZoneLocation { get; set; }
         public string? StartupFavoritesSubTab { get; set; }
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
@@ -17769,14 +18142,14 @@ public sealed class MainForm : Form
         }
     }
 
-    private sealed class ScheduledRecordingListItem(string key, ScheduledRecording recording)
+    private sealed class ScheduledRecordingListItem(string key, ScheduledRecording recording, DateTime displayStart, DateTime displayEnd)
     {
         public string Key { get; } = key;
         public ScheduledRecording Recording { get; } = recording;
         public override string ToString()
         {
             var state = Recording.HasStarted ? "I gang" : "Planlagt";
-            return $"{state}: {Recording.StartUtc.ToLocalTime():dd-MM-yyyy HH:mm} - {Recording.EndUtc.ToLocalTime():HH:mm}  {Recording.Title} ({Recording.Channel.Name})";
+            return $"{state}: {displayStart:dd-MM-yyyy HH:mm} - {displayEnd:HH:mm}  {Recording.Title} ({Recording.Channel.Name})";
         }
     }
 
@@ -18445,11 +18818,10 @@ public sealed class MainForm : Form
                 return;
             }
 
-            var result = MessageBox.Show(
+            var result = ShowConfirmationDialog(
                 $"Vil du slette TV-Guiden '{_sources[index].Source.Name}'?",
                 "Slet TV-Guide",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning);
+                MessageBoxButtons.YesNo);
             if (result != DialogResult.Yes)
             {
                 return;
