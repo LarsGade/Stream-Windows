@@ -1827,12 +1827,12 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
+        ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -14980,7 +14980,7 @@ public sealed class MainForm : Form
         var automaticOffset = GetConfiguredUtcOffsetHours(DateTime.UtcNow);
         var activeOffset = automaticOffset + _epgTimeOffsetHours;
         var location = string.IsNullOrWhiteSpace(_appTimeZoneLocation)
-            ? L("København", "Copenhagen")
+            ? "Denmark"
             : _appTimeZoneLocation;
         _epgTimezoneCurrentLabel.Text = _epgTimeOffsetHours == 0
             ? $"{L("Aktuel", "Current")}: {FormatUtcOffset(activeOffset)} ({location})"
@@ -16544,6 +16544,7 @@ public sealed class MainForm : Form
             ? new AppMenuRenderer(_settingsMenu, darkMode: true)
             : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
+        ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
         ApplyContextMenuTheme(_notifyIconMenu);
 
@@ -16698,12 +16699,28 @@ public sealed class MainForm : Form
     {
         foreach (ToolStripItem item in items)
         {
+            if (IsDestructiveSettingsMenuItem(item))
+            {
+                continue;
+            }
+
             item.ForeColor = dark ? DarkText : fore;
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
             {
                 StyleMenuItems(menuItem.DropDownItems, fore, dark);
             }
         }
+    }
+
+    private void ApplyDestructiveSettingsMenuTextColors()
+    {
+        _clearCacheButton.ForeColor = Color.Orange;
+        _resetAppButton.ForeColor = Color.Red;
+    }
+
+    private static bool IsDestructiveSettingsMenuItem(ToolStripItem item)
+    {
+        return item.Text is "Ryd cache" or "Clear cache" or "Nulstil app" or "Reset app";
     }
 
     private void ConfigureMenuHoverColors(ToolStripItemCollection items)
@@ -16714,6 +16731,11 @@ public sealed class MainForm : Form
             {
                 item.MouseEnter += (_, _) =>
                 {
+                    if (IsDestructiveSettingsMenuItem(item))
+                    {
+                        return;
+                    }
+
                     if (_darkMode)
                     {
                         item.ForeColor = DarkText;
@@ -16721,6 +16743,12 @@ public sealed class MainForm : Form
                 };
                 item.MouseLeave += (_, _) =>
                 {
+                    if (IsDestructiveSettingsMenuItem(item))
+                    {
+                        ApplyDestructiveSettingsMenuTextColors();
+                        return;
+                    }
+
                     if (_darkMode)
                     {
                         item.ForeColor = DarkText;
@@ -17058,10 +17086,10 @@ public sealed class MainForm : Form
     {
         if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
         {
-            if (string.IsNullOrWhiteSpace(_appTimeZoneLocation)
-                && IsCopenhagenTimeZoneId(_appTimeZoneId))
+            if (IsCopenhagenTimeZoneId(_appTimeZoneId)
+                && (string.IsNullOrWhiteSpace(_appTimeZoneLocation) || IsLegacyCopenhagenLocationName(_appTimeZoneLocation)))
             {
-                _appTimeZoneLocation = "Copenhagen, Denmark";
+                _appTimeZoneLocation = "Denmark";
             }
 
             return;
@@ -17069,7 +17097,7 @@ public sealed class MainForm : Form
 
         var copenhagenTimeZone = GetCopenhagenTimeZone();
         _appTimeZoneId = copenhagenTimeZone?.Id;
-        _appTimeZoneLocation = "Copenhagen, Denmark";
+        _appTimeZoneLocation = "Denmark";
     }
 
     private static bool IsCopenhagenTimeZoneId(string timeZoneId)
@@ -17078,6 +17106,12 @@ public sealed class MainForm : Form
             || string.Equals(timeZoneId, "Romance Standard Time", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsLegacyCopenhagenLocationName(string location)
+    {
+        return string.Equals(location, "Copenhagen", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(location, "København", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(location, "Copenhagen, Denmark", StringComparison.OrdinalIgnoreCase);
+    }
 
     private PlaylistProfile CreatePlaylistProfile(SavedProfile profile)
     {
@@ -17249,7 +17283,7 @@ public sealed class MainForm : Form
         _appLanguage = AppLanguage.Danish;
         var copenhagenTimeZone = GetCopenhagenTimeZone();
         _appTimeZoneId = copenhagenTimeZone?.Id;
-        _appTimeZoneLocation = "Copenhagen, Denmark";
+        _appTimeZoneLocation = "Denmark";
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
