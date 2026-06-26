@@ -15925,12 +15925,17 @@ public sealed class MainForm : Form
 
     private void ApplyTitleBarTheme(Form form)
     {
+        ApplyTitleBarTheme(form, _darkMode);
+    }
+
+    private static void ApplyTitleBarTheme(Form form, bool darkMode)
+    {
         if (!form.IsHandleCreated)
         {
             return;
         }
 
-        var useDarkTitleBar = _darkMode ? 1 : 0;
+        var useDarkTitleBar = darkMode ? 1 : 0;
         _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
     }
 
@@ -15938,7 +15943,7 @@ public sealed class MainForm : Form
     {
         try
         {
-            _ = SetPreferredAppMode(_darkMode ? PreferredAppMode.AllowDark : PreferredAppMode.Default);
+            _ = SetPreferredAppMode(PreferredAppMode.ForceDark);
             FlushMenuThemes();
         }
         catch
@@ -15949,17 +15954,29 @@ public sealed class MainForm : Form
 
     private void ApplyNativeScrollBarTheme(Control control)
     {
+        ApplyNativeScrollBarTheme(control, _darkMode);
+    }
+
+    private void ApplyNativeScrollBarTheme(Control control, bool darkMode)
+    {
         if (!control.IsHandleCreated)
         {
-            control.HandleCreated -= ApplyNativeScrollBarThemeOnHandleCreated;
-            control.HandleCreated += ApplyNativeScrollBarThemeOnHandleCreated;
+            if (darkMode)
+            {
+                control.HandleCreated += (_, _) => ApplyNativeScrollBarTheme(control, darkMode: true);
+            }
+            else
+            {
+                control.HandleCreated -= ApplyNativeScrollBarThemeOnHandleCreated;
+                control.HandleCreated += ApplyNativeScrollBarThemeOnHandleCreated;
+            }
             return;
         }
 
         try
         {
-            _ = AllowDarkModeForWindow(control.Handle, _darkMode);
-            _ = SetWindowTheme(control.Handle, _darkMode ? "DarkMode_Explorer" : null, null);
+            _ = AllowDarkModeForWindow(control.Handle, darkMode);
+            _ = SetWindowTheme(control.Handle, darkMode ? "DarkMode_Explorer" : null, null);
         }
         catch
         {
@@ -15968,8 +15985,8 @@ public sealed class MainForm : Form
 
         if (control is ScrollBar scrollBar)
         {
-            scrollBar.BackColor = _darkMode ? DarkInput : SystemColors.Control;
-            scrollBar.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+            scrollBar.BackColor = darkMode ? DarkInput : SystemColors.Control;
+            scrollBar.ForeColor = darkMode ? DarkText : SystemColors.ControlText;
         }
     }
 
@@ -15983,8 +16000,9 @@ public sealed class MainForm : Form
 
     private void ApplyDialogTheme(Form dialog)
     {
-        var back = _darkMode ? DarkSurface : SystemColors.Control;
-        var fore = _darkMode ? DarkText : SystemColors.ControlText;
+        const bool dialogDarkMode = true;
+        var back = DarkSurface;
+        var fore = DarkText;
 
         if (!string.IsNullOrEmpty(dialog.Text))
         {
@@ -15993,10 +16011,10 @@ public sealed class MainForm : Form
 
         dialog.BackColor = back;
         dialog.ForeColor = fore;
-        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog);
-        ApplyTitleBarTheme(dialog);
+        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog, dialogDarkMode);
+        ApplyTitleBarTheme(dialog, dialogDarkMode);
         ApplyLanguageRecursive(dialog);
-        ApplyThemeRecursive(dialog, back, fore);
+        ApplyThemeRecursive(dialog, back, fore, forceDark: dialogDarkMode);
         ApplyContextMenuThemesRecursive(dialog);
     }
 
@@ -16792,8 +16810,10 @@ public sealed class MainForm : Form
         button.Height = Math.Max(button.Height, minimumHeight);
     }
 
-    private void ApplyThemeRecursive(Control parent, Color back, Color fore)
+    private void ApplyThemeRecursive(Control parent, Color back, Color fore, bool forceDark = false)
     {
+        var useDark = forceDark || _darkMode;
+
         foreach (Control c in parent.Controls)
         {
             if (c is Label label)
@@ -16801,7 +16821,7 @@ public sealed class MainForm : Form
                 label.Text = RemoveTrailingHeadingColon(label.Text);
             }
 
-            ApplyNativeScrollBarTheme(c);
+            ApplyNativeScrollBarTheme(c, useDark);
 
             if (c is VideoView)
             {
@@ -16871,10 +16891,10 @@ public sealed class MainForm : Form
                 b.UseVisualStyleBackColor = false;
                 b.FlatStyle = FlatStyle.Flat;
                 b.FlatAppearance.BorderSize = 1;
-                b.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-                b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-                b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-                b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+                b.FlatAppearance.BorderColor = useDark ? DarkBorder : Color.Silver;
+                b.FlatAppearance.MouseOverBackColor = useDark ? DarkAccentHover : SystemColors.ControlLight;
+                b.FlatAppearance.MouseDownBackColor = useDark ? DarkAccent : SystemColors.ControlDark;
+                b.BackColor = useDark ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = fore;
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
@@ -16940,8 +16960,8 @@ public sealed class MainForm : Form
                     b.Padding = new Padding(0);
                     b.AutoEllipsis = false;
                     b.FlatAppearance.BorderSize = 0;
-                    b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkPanel : SystemColors.Control;
-                    b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkPanel : SystemColors.Control;
+                    b.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
+                    b.FlatAppearance.MouseDownBackColor = useDark ? DarkPanel : SystemColors.Control;
                 }
                 else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
                 {
@@ -16961,18 +16981,18 @@ public sealed class MainForm : Form
             }
             else if (c is TextBox textBox)
             {
-                textBox.BorderStyle = _darkMode ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
-                textBox.BackColor = _darkMode ? DarkInput : Color.White;
+                textBox.BorderStyle = useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
+                textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
             }
             else if (c is ListBox or ComboBox or TabPage or DataGridView)
             {
-                c.BackColor = _darkMode ? DarkInput : Color.White;
+                c.BackColor = useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
             }
             else if (c is Panel framePanel && Equals(framePanel.Tag, CleanListFrameTag))
             {
-                framePanel.BackColor = _darkMode ? DarkBorder : Color.Silver;
+                framePanel.BackColor = useDark ? DarkBorder : Color.Silver;
                 framePanel.ForeColor = fore;
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
@@ -16986,7 +17006,7 @@ public sealed class MainForm : Form
                 c.ForeColor = fore;
             }
 
-            ApplyThemeRecursive(c, back, fore);
+            ApplyThemeRecursive(c, back, fore, forceDark);
         }
     }
 
