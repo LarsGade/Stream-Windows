@@ -1093,8 +1093,12 @@ public sealed class MainForm : Form
     private void UpdateClockAndDateLabels()
     {
         var now = ConvertUtcToCopenhagenTime(DateTime.UtcNow);
-        var clockText = now.ToString("HH:mm");
-        var dateText = now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+        var clockText = IsEnglish
+            ? now.ToString("h:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant()
+            : now.ToString("HH:mm", CultureInfo.GetCultureInfo("da-DK"));
+        var dateText = IsEnglish
+            ? FormatEnglishDate(now)
+            : now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
 
         if (!string.Equals(_clockLabel.Text, clockText, StringComparison.Ordinal))
         {
@@ -1105,6 +1109,21 @@ public sealed class MainForm : Form
         {
             _dateLabel.Text = dateText;
         }
+    }
+
+    private static string FormatEnglishDate(DateTime date)
+    {
+        var suffix = date.Day % 100 is >= 11 and <= 13
+            ? "th"
+            : date.Day % 10 switch
+            {
+                1 => "st",
+                2 => "nd",
+                3 => "rd",
+                _ => "th"
+            };
+
+        return $"{date.ToString("MMM", CultureInfo.InvariantCulture)}. {date.Day}{suffix} {date.Year}";
     }
 
     private void PositionAppLogo()
@@ -1968,15 +1987,15 @@ public sealed class MainForm : Form
             _showChannelEpgMenuItem.Visible = true;
             _addChannelCategoryToFavoritesMenuItem.Visible = false;
             _toggleFavoriteMenuItem.Text = IsFavorite(selected)
-                ? "Fjern fra favoritter"
-                : "Tilføj til favoritter";
+                ? L("Fjern fra favoritter", "Remove from favorites")
+                : L("Tilføj til favoritter", "Add to favorites");
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
         _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addMovieCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedMovieCategoryToFavorites();
         _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
         _downloadContextMenu.Items.Add(_addMovieCategoryToFavoritesMenuItem);
-        _downloadContextMenu.Items.Add("Download", null, async (_, _) => await DownloadSelectedAsync());
+        _downloadContextMenu.Items.Add(L("Download", "Download"), null, async (_, _) => await DownloadSelectedAsync());
         _downloadContextMenu.Opening += (_, e) =>
         {
             if (_moviesList.SelectedItem is not PlaylistItem selectedMovie)
@@ -1986,8 +2005,8 @@ public sealed class MainForm : Form
             }
 
             _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
-                ? "Fjern fra favoritter"
-                : "Tilføj til favoritter";
+                ? L("Fjern fra favoritter", "Remove from favorites")
+                : L("Tilføj til favoritter", "Add to favorites");
             _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
@@ -2011,10 +2030,10 @@ public sealed class MainForm : Form
                     : Array.Empty<PlaylistItem>();
                 var hasEpisodes = seasonEpisodes.Count > 0;
                 _toggleSeriesFavoriteMenuItem.Visible = true;
-                _toggleSeriesFavoriteMenuItem.Text = "Tilføj sæson til favoritter";
+                _toggleSeriesFavoriteMenuItem.Text = L("Tilføj sæson til favoritter", "Add season to favorites");
                 _toggleSeriesFavoriteMenuItem.Enabled = seasonEpisodes.Any(x => !IsFavorite(x));
                 _seriesDownloadMenuItem.Visible = false;
-                _seriesDownloadAllMenuItem.Text = "Download sæson";
+                _seriesDownloadAllMenuItem.Text = L("Download sæson", "Download season");
                 _seriesDownloadAllMenuItem.Enabled = hasEpisodes;
                 return;
             }
@@ -2028,19 +2047,19 @@ public sealed class MainForm : Form
             _toggleSeriesFavoriteMenuItem.Visible = true;
             if (selectedSeries.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selectedSeries.Url))
             {
-                _toggleSeriesFavoriteMenuItem.Text = "Tilføj serie til favoritter";
+                _toggleSeriesFavoriteMenuItem.Text = L("Tilføj serie til favoritter", "Add series to favorites");
                 _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
                 _seriesDownloadMenuItem.Visible = false;
                 _seriesDownloadAllMenuItem.Visible = true;
-                _seriesDownloadAllMenuItem.Text = "Download serie";
+                _seriesDownloadAllMenuItem.Text = L("Download serie", "Download series");
                 _seriesDownloadAllMenuItem.Enabled = true;
                 return;
             }
 
-            _toggleSeriesFavoriteMenuItem.Text = "Tilføj episode til favoritter";
+            _toggleSeriesFavoriteMenuItem.Text = L("Tilføj episode til favoritter", "Add episode to favorites");
             _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
             _seriesDownloadMenuItem.Visible = true;
-            _seriesDownloadMenuItem.Text = "Download episode";
+            _seriesDownloadMenuItem.Text = L("Download episode", "Download episode");
             _seriesDownloadMenuItem.Enabled = CanDownloadSelectedSeriesItem();
             _seriesDownloadAllMenuItem.Visible = false;
         };
@@ -2095,16 +2114,16 @@ public sealed class MainForm : Form
         _showFavoriteTimelineEpgMenuItem.Font = new Font(_showFavoriteTimelineEpgMenuItem.Font, FontStyle.Bold);
 
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
-        _favoritesContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoritesContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
         _favoritesContextMenu.Items.Add(_showFavoriteOriginalNameMenuItem);
         _favoritesContextMenu.Items.Add(_setFavoriteImageMenuItem);
         _favoritesContextMenu.Items.Add(_removeFavoriteImageMenuItem);
-        _favoritesContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
-        _favoritesContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoritesContextMenu.Items.Add(L("Flyt op", "Move up"), null, (_, _) => MoveSelectedFavorite(-1));
+        _favoritesContextMenu.Items.Add(L("Flyt ned", "Move down"), null, (_, _) => MoveSelectedFavorite(1));
         _favoritesContextMenu.Items.Add(_insertFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(new ToolStripSeparator());
-        _favoritesContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
+        _favoritesContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
         _favoritesContextMenu.Opening += (_, _) =>
         {
             _showFavoriteOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
@@ -2117,16 +2136,16 @@ public sealed class MainForm : Form
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
-        _favoriteTimelineContextMenu.Items.Add("Omdøb", null, (_, _) => RenameSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineOriginalNameMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_setFavoriteTimelineImageMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_removeFavoriteTimelineImageMenuItem);
-        _favoriteTimelineContextMenu.Items.Add("Flyt op", null, (_, _) => MoveSelectedFavorite(-1));
-        _favoriteTimelineContextMenu.Items.Add("Flyt ned", null, (_, _) => MoveSelectedFavorite(1));
+        _favoriteTimelineContextMenu.Items.Add(L("Flyt op", "Move up"), null, (_, _) => MoveSelectedFavorite(-1));
+        _favoriteTimelineContextMenu.Items.Add(L("Flyt ned", "Move down"), null, (_, _) => MoveSelectedFavorite(1));
         _favoriteTimelineContextMenu.Items.Add(_insertFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(new ToolStripSeparator());
-        _favoriteTimelineContextMenu.Items.Add("Fjern fra favoritter", null, (_, _) => RemoveSelectedFavorite());
+        _favoriteTimelineContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
         _favoriteTimelineContextMenu.Opening += (_, _) =>
         {
             _showFavoriteTimelineOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
@@ -2386,8 +2405,9 @@ public sealed class MainForm : Form
         };
     }
 
-    private static void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
+    private void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
     {
+        RegisterContextMenuTheme(menu);
         list.ContextMenuStrip = menu;
         list.MouseDown += (_, e) =>
         {
@@ -2977,7 +2997,7 @@ public sealed class MainForm : Form
     }
 
 
-    private static Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
+    private Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
         var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
         var pagerPanel = new FlowLayoutPanel
@@ -2997,7 +3017,7 @@ public sealed class MainForm : Form
         pageLabel.AutoSize = true;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
         pageLabel.Padding = new Padding(6, 6, 6, 0);
-        pageLabel.Text = "Side 1/1";
+        pageLabel.Text = L("Side 1/1", "Page 1/1");
 
         pagerPanel.Controls.Add(prevButton);
         pagerPanel.Controls.Add(pageLabel);
@@ -5892,7 +5912,7 @@ public sealed class MainForm : Form
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
         var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
-        pageLabel.Text = $"Side {pageIndex + 1}/{totalPages}";
+        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
         prevButton.Enabled = pageIndex > 0;
         nextButton.Enabled = pageIndex + 1 < totalPages;
         BindList(list, pagedItems);
@@ -5901,10 +5921,15 @@ public sealed class MainForm : Form
     private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
         var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
-        pageLabel.Text = $"Side {pageIndex + 1}/{totalPages}";
+        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
         prevButton.Enabled = pageIndex > 0;
         nextButton.Enabled = pageIndex + 1 < totalPages;
         BindObjectList(list, pagedItems);
+    }
+
+    private string FormatPageLabel(int currentPage, int totalPages)
+    {
+        return IsEnglish ? $"Page {currentPage}/{totalPages}" : $"Side {currentPage}/{totalPages}";
     }
 
     private static IReadOnlyList<T> GetPage<T>(IReadOnlyList<T> source, ref int pageIndex, out int totalPages)
@@ -13911,6 +13936,17 @@ public sealed class MainForm : Form
         ["Indsæt TV-Guide"] = "Insert TV Guide",
         ["Nulstil TV-Guide"] = "Reset TV Guide",
         ["Se originalt navn"] = "Show original name",
+        ["Omdøb"] = "Rename",
+        ["Flyt op"] = "Move up",
+        ["Flyt ned"] = "Move down",
+        ["Kanalbillede..."] = "Channel image...",
+        ["Fjern kanalbillede"] = "Remove channel image",
+        ["Tilføj sæson til favoritter"] = "Add season to favorites",
+        ["Tilføj serie til favoritter"] = "Add series to favorites",
+        ["Tilføj episode til favoritter"] = "Add episode to favorites",
+        ["Download sæson"] = "Download season",
+        ["Download serie"] = "Download series",
+        ["Download episode"] = "Download episode",
         ["Tilbage"] = "Back",
         ["◀ Tilbage"] = "◀ Back",
         ["Søg:"] = "Search:",
@@ -14185,6 +14221,17 @@ public sealed class MainForm : Form
         _searchLabel.Text = L("Søg:", "Search:");
         _clearSearchButton.Text = L("Ryd", "Clear");
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
+        if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
+        if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
+        if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
+        if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
+        if (_favoritesSubTabs.TabPages.ContainsKey("Kanaler")) _favoritesSubTabs.TabPages["Kanaler"].Text = L("Kanaler", "Channels");
+        if (_favoritesSubTabs.TabPages.ContainsKey("Film")) _favoritesSubTabs.TabPages["Film"].Text = L("Film", "Movies");
+        if (_favoritesSubTabs.TabPages.ContainsKey("Serier")) _favoritesSubTabs.TabPages["Serier"].Text = L("Serier", "Series");
+        if (_favoritesGrid.Columns.Contains("name")) _favoritesGrid.Columns["name"].HeaderText = L("Kanal", "Channel");
+        if (_favoritesGrid.Columns.Contains("epg")) _favoritesGrid.Columns["epg"].HeaderText = "TV-Guide";
+        UpdateClockAndDateLabels();
+        ApplySearchFilter();
         _languageDanishButton.Checked = _appLanguage == AppLanguage.Danish;
         _languageEnglishButton.Checked = _appLanguage == AppLanguage.English;
         _languageDanishButton.CheckOnClick = false;
@@ -16034,9 +16081,14 @@ public sealed class MainForm : Form
     private ContextMenuStrip CreateContextMenuStrip()
     {
         var menu = new ContextMenuStrip();
+        RegisterContextMenuTheme(menu);
+        return menu;
+    }
+
+    private void RegisterContextMenuTheme(ContextMenuStrip menu)
+    {
         menu.Opening += (_, _) => ApplyContextMenuTheme(menu);
         ApplyContextMenuTheme(menu);
-        return menu;
     }
 
     private void ApplyContextMenuTheme(ContextMenuStrip menu)
