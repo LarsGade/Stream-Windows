@@ -15079,15 +15079,30 @@ public sealed class MainForm : Form
             var selectedCurrentTimeZone = false;
             if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
             {
+                var fallbackIndex = -1;
                 for (var index = 0; index < timeZoneList.Items.Count; index++)
                 {
-                    if (timeZoneList.Items[index] is TimeZoneChoice choice
-                        && string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase))
+                    if (timeZoneList.Items[index] is not TimeZoneChoice choice
+                        || !string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase))
                     {
-                        timeZoneList.SelectedIndex = index;
-                        selectedCurrentTimeZone = true;
-                        break;
+                        continue;
                     }
+
+                    fallbackIndex = fallbackIndex < 0 ? index : fallbackIndex;
+                    if (!choice.MatchesSavedLocation(_appTimeZoneLocation))
+                    {
+                        continue;
+                    }
+
+                    timeZoneList.SelectedIndex = index;
+                    selectedCurrentTimeZone = true;
+                    break;
+                }
+
+                if (!selectedCurrentTimeZone && fallbackIndex >= 0)
+                {
+                    timeZoneList.SelectedIndex = fallbackIndex;
+                    selectedCurrentTimeZone = true;
                 }
             }
 
@@ -15111,7 +15126,7 @@ public sealed class MainForm : Form
             }
 
             _appTimeZoneId = selectedTimeZone.TimeZone.Id;
-            _appTimeZoneLocation = selectedTimeZone.DisplayName;
+            _appTimeZoneLocation = selectedTimeZone.LocationName;
             _epgCache.Clear();
             _favoriteCurrentProgramTitleCache.Clear();
             UpdateEpgTimezoneMenuText();
@@ -15184,9 +15199,20 @@ public sealed class MainForm : Form
     {
         public string DisplayName => $"{DisplayTitle}: {FormatSimpleUtcOffset(GetSummerOffsetHours(TimeZone))} ({SummerTimeLabel}), {FormatSimpleUtcOffset(TimeZone.BaseUtcOffset.TotalHours)} ({WinterTimeLabel})";
 
+        public string LocationName => string.IsNullOrWhiteSpace(Country)
+            ? DisplayTitle
+            : Country;
+
         private string DisplayTitle => string.IsNullOrWhiteSpace(CapitalCity)
             ? GetSimpleTimeZoneName(TimeZone)
             : CapitalCity;
+
+        public bool MatchesSavedLocation(string? savedLocation)
+        {
+            return string.IsNullOrWhiteSpace(savedLocation)
+                || string.Equals(LocationName, savedLocation, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(DisplayName, savedLocation, StringComparison.OrdinalIgnoreCase);
+        }
 
         public bool Matches(string query)
         {
