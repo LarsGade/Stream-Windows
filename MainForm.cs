@@ -15029,6 +15029,7 @@ public sealed class MainForm : Form
         var countryBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Denmark" };
         var suggestionsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
         var statusLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+        var lastSuggestions = new List<LocationSuggestion>();
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, DialogResult = DialogResult.None };
         var cancelButton = new Button { Text = L("Annuller", "Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
@@ -15037,7 +15038,7 @@ public sealed class MainForm : Form
 
         root.Controls.Add(new Label { Text = L("By", "City"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         root.Controls.Add(cityBox, 1, 0);
-        root.Controls.Add(new Label { Text = L("Land", "Country"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        root.Controls.Add(new Label { Text = L("Land (valgfrit)", "Country (optional)"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         root.Controls.Add(countryBox, 1, 1);
         root.Controls.Add(new Label { Text = L("Forslag", "Suggestions"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
         root.Controls.Add(suggestionsList, 1, 2);
@@ -15065,10 +15066,11 @@ public sealed class MainForm : Form
             var queryText = string.IsNullOrWhiteSpace(country) ? city : $"{city}, {country}";
             suggestionsCancellation?.Cancel();
             suggestionsCancellation?.Dispose();
+            lastSuggestions.Clear();
             suggestionsList.Items.Clear();
-            if (queryText.Length < 3)
+            if (city.Length < 2)
             {
-                statusLabel.Text = L("Skriv mindst 3 tegn for forslag.", "Type at least 3 characters for suggestions.");
+                statusLabel.Text = L("Skriv starten på en by for forslag.", "Type the start of a city for suggestions.");
                 return;
             }
 
@@ -15083,6 +15085,8 @@ public sealed class MainForm : Form
                     return;
                 }
 
+                lastSuggestions.Clear();
+                lastSuggestions.AddRange(suggestions);
                 suggestionsList.Items.Clear();
                 foreach (var suggestion in suggestions)
                 {
@@ -15145,17 +15149,23 @@ public sealed class MainForm : Form
 
             var city = cityBox.Text.Trim();
             var country = countryBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(country))
+            if (string.IsNullOrWhiteSpace(city))
             {
-                statusLabel.Text = L("Skriv både by og land.", "Enter both city and country.");
+                statusLabel.Text = L("Skriv en by, eller vælg et forslag.", "Enter a city, or choose a suggestion.");
                 return;
             }
+
+            var matchingSuggestion = lastSuggestions.FirstOrDefault(suggestion =>
+                string.Equals(suggestion.City, city, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(country) || string.Equals(suggestion.Country, country, StringComparison.OrdinalIgnoreCase)));
 
             searchButton.Enabled = false;
             statusLabel.Text = L("Søger efter tidszone...", "Searching for time zone...");
             try
             {
-                var location = await ResolveTimeZoneLocationAsync(city, country);
+                var location = matchingSuggestion is not null
+                    ? await ResolveTimeZoneLocationAsync(matchingSuggestion)
+                    : await ResolveTimeZoneLocationAsync(city, country);
                 _appTimeZoneId = location.TimeZoneId;
                 _appTimeZoneLocation = location.DisplayName;
                 _epgCache.Clear();
@@ -15234,7 +15244,14 @@ public sealed class MainForm : Form
         var displayName = result.TryGetProperty("display_name", out var displayNameElement)
             ? displayNameElement.GetString()
             : $"{city}, {country}";
-        suggestion = new LocationSuggestion(city, country, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName);
+        var lat = GetJsonString(result, "lat");
+        var lon = GetJsonString(result, "lon");
+        if (string.IsNullOrWhiteSpace(lat) || string.IsNullOrWhiteSpace(lon))
+        {
+            return false;
+        }
+
+        suggestion = new LocationSuggestion(city, country, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName, lat, lon);
         return true;
     }
 
@@ -15245,7 +15262,8 @@ public sealed class MainForm : Form
 
     private async Task<ResolvedTimeZoneLocation> ResolveTimeZoneLocationAsync(string city, string country)
     {
-        var query = Uri.EscapeDataString($"{city}, {country}");
+        var locationQuery = string.IsNullOrWhiteSpace(country) ? city : $"{city}, {country}";
+        var query = Uri.EscapeDataString(locationQuery);
         using var geocodeRequest = new HttpRequestMessage(HttpMethod.Get, $"https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&accept-language=en&q={query}");
         geocodeRequest.Headers.UserAgent.ParseAdd("StreetStream/1.0");
         using var geocodeResponse = await SharedHttpClient.SendAsync(geocodeRequest, _appShutdownCancellation.Token);
@@ -15270,7 +15288,20 @@ public sealed class MainForm : Form
             throw new InvalidOperationException(L("Lokationen mangler koordinater.", "The location is missing coordinates."));
         }
 
-        using var timeZoneResponse = await SharedHttpClient.GetAsync($"https://timeapi.io/api/timezone/coordinate?latitude={Uri.EscapeDataString(lat)}&longitude={Uri.EscapeDataString(lon)}", _appShutdownCancellation.Token);
+        var displayName = firstResult.Value.TryGetProperty("display_name", out var displayNameElement)
+            ? displayNameElement.GetString()
+            : locationQuery;
+        return await ResolveTimeZoneLocationAsync(lat, lon, string.IsNullOrWhiteSpace(displayName) ? locationQuery : displayName);
+    }
+
+    private Task<ResolvedTimeZoneLocation> ResolveTimeZoneLocationAsync(LocationSuggestion suggestion)
+    {
+        return ResolveTimeZoneLocationAsync(suggestion.Latitude, suggestion.Longitude, suggestion.DisplayName);
+    }
+
+    private async Task<ResolvedTimeZoneLocation> ResolveTimeZoneLocationAsync(string latitude, string longitude, string displayName)
+    {
+        using var timeZoneResponse = await SharedHttpClient.GetAsync($"https://timeapi.io/api/timezone/coordinate?latitude={Uri.EscapeDataString(latitude)}&longitude={Uri.EscapeDataString(longitude)}", _appShutdownCancellation.Token);
         timeZoneResponse.EnsureSuccessStatusCode();
         using var timeZoneJson = JsonDocument.Parse(await timeZoneResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
         var timeZoneId = timeZoneJson.RootElement.TryGetProperty("timeZone", out var timeZoneElement)
@@ -15281,14 +15312,25 @@ public sealed class MainForm : Form
             throw new InvalidOperationException(L("Tidszonen blev ikke fundet.", "The time zone was not found."));
         }
 
-        _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-        var displayName = firstResult.Value.TryGetProperty("display_name", out var displayNameElement)
-            ? displayNameElement.GetString()
-            : $"{city}, {country}";
-        return new ResolvedTimeZoneLocation(timeZoneId, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName);
+        timeZoneId = GetSystemTimeZoneId(timeZoneId);
+        return new ResolvedTimeZoneLocation(timeZoneId, displayName);
     }
 
-    private sealed record LocationSuggestion(string City, string Country, string DisplayName)
+    private static string GetSystemTimeZoneId(string timeZoneId)
+    {
+        try
+        {
+            _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+            return timeZoneId;
+        }
+        catch (TimeZoneNotFoundException) when (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out var windowsTimeZoneId))
+        {
+            _ = TimeZoneInfo.FindSystemTimeZoneById(windowsTimeZoneId);
+            return windowsTimeZoneId;
+        }
+    }
+
+    private sealed record LocationSuggestion(string City, string Country, string DisplayName, string Latitude, string Longitude)
     {
         public override string ToString() => $"{City}, {Country}";
     }
