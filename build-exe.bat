@@ -11,36 +11,13 @@ set "LOG_PATH=%SCRIPT_DIR%build.log"
 set "APP_NAME=StreetStream"
 set "RESET_HELPER_PATH=%OUT_DIR%\Fjern alt.bat"
 
-net session >nul 2>&1
-if errorlevel 1 (
-  echo Anmoder om administratorrettigheder...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -WorkingDirectory '%SCRIPT_DIR%' -Verb RunAs"
-  exit /b 0
-)
-
 pushd "%SCRIPT_DIR%"
 if errorlevel 1 (
   echo ERROR: Kunne ikke skifte til projektmappen: %SCRIPT_DIR%
   exit /b 1
 )
 
-echo [1/6] Removing playlists, TV Guides and saved app state before build...
-for %%R in ("%APPDATA%" "%LOCALAPPDATA%") do (
-  if not "%%~R"=="" (
-    for %%D in ("StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer") do (
-      if exist "%%~R\%%~D" (
-        rmdir /s /q "%%~R\%%~D"
-        if errorlevel 1 (
-          echo ERROR: Kunne ikke nulstille appdata: %%~R\%%~D
-          popd
-          exit /b 1
-        )
-      )
-    )
-  )
-)
-
-echo [2/6] Checking .NET SDK...
+echo [1/5] Checking .NET SDK...
 where dotnet >nul 2>&1
 if errorlevel 1 (
   echo ERROR: .NET SDK blev ikke fundet.
@@ -58,17 +35,17 @@ if not exist "%PROJECT_PATH%" (
 
 if exist "%LOG_PATH%" del /f /q "%LOG_PATH%"
 
-echo [3/6] Restoring NuGet packages...
+echo [2/5] Restoring NuGet packages...
 dotnet restore "%PROJECT_PATH%" > "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
-echo [4/6] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
+echo [3/5] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
 
 dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%" >> "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
-echo [5/6] Verifying output...
+echo [4/5] Verifying output...
 if not exist "%EXE_PATH%" (
   echo ERROR: EXE blev ikke fundet i output-mappen.
   echo Forventet fil: %EXE_PATH%
@@ -85,7 +62,7 @@ if not exist "%LEGACY_EXE_PATH%" (
   exit /b 1
 )
 
-echo [6/6] Creating reset helper...
+echo [5/5] Creating optional reset helper...
 (
   echo @echo off
   echo setlocal EnableExtensions

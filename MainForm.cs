@@ -15079,15 +15079,30 @@ public sealed class MainForm : Form
             var selectedCurrentTimeZone = false;
             if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
             {
+                var fallbackIndex = -1;
                 for (var index = 0; index < timeZoneList.Items.Count; index++)
                 {
-                    if (timeZoneList.Items[index] is TimeZoneChoice choice
-                        && string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase))
+                    if (timeZoneList.Items[index] is not TimeZoneChoice choice
+                        || !string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase))
                     {
-                        timeZoneList.SelectedIndex = index;
-                        selectedCurrentTimeZone = true;
-                        break;
+                        continue;
                     }
+
+                    fallbackIndex = fallbackIndex < 0 ? index : fallbackIndex;
+                    if (!choice.MatchesSavedLocation(_appTimeZoneLocation))
+                    {
+                        continue;
+                    }
+
+                    timeZoneList.SelectedIndex = index;
+                    selectedCurrentTimeZone = true;
+                    break;
+                }
+
+                if (!selectedCurrentTimeZone && fallbackIndex >= 0)
+                {
+                    timeZoneList.SelectedIndex = fallbackIndex;
+                    selectedCurrentTimeZone = true;
                 }
             }
 
@@ -15111,7 +15126,7 @@ public sealed class MainForm : Form
             }
 
             _appTimeZoneId = selectedTimeZone.TimeZone.Id;
-            _appTimeZoneLocation = selectedTimeZone.DisplayName;
+            _appTimeZoneLocation = selectedTimeZone.LocationName;
             _epgCache.Clear();
             _favoriteCurrentProgramTitleCache.Clear();
             UpdateEpgTimezoneMenuText();
@@ -15184,9 +15199,20 @@ public sealed class MainForm : Form
     {
         public string DisplayName => $"{DisplayTitle}: {FormatSimpleUtcOffset(GetSummerOffsetHours(TimeZone))} ({SummerTimeLabel}), {FormatSimpleUtcOffset(TimeZone.BaseUtcOffset.TotalHours)} ({WinterTimeLabel})";
 
+        public string LocationName => string.IsNullOrWhiteSpace(Country)
+            ? DisplayTitle
+            : Country;
+
         private string DisplayTitle => string.IsNullOrWhiteSpace(CapitalCity)
             ? GetSimpleTimeZoneName(TimeZone)
             : CapitalCity;
+
+        public bool MatchesSavedLocation(string? savedLocation)
+        {
+            return string.IsNullOrWhiteSpace(savedLocation)
+                || string.Equals(LocationName, savedLocation, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(DisplayName, savedLocation, StringComparison.OrdinalIgnoreCase);
+        }
 
         public bool Matches(string query)
         {
@@ -18784,14 +18810,14 @@ public sealed class MainForm : Form
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry, IReadOnlyList<TvGuideSource> tvGuideSources)
         {
             Text = "Streamingtjeneste";
-            Width = 560;
-            Height = 480;
+            Width = 640;
+            Height = 560;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 10, Padding = new Padding(10) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 9, Padding = new Padding(10) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -18800,8 +18826,7 @@ public sealed class MainForm : Form
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
 
@@ -18856,11 +18881,13 @@ public sealed class MainForm : Form
 
             _tvGuideSourcesLabel.Text = "TV-Guides";
             _tvGuideSourcesLabel.Dock = DockStyle.Fill;
-            _tvGuideSourcesLabel.TextAlign = ContentAlignment.MiddleLeft;
-            grid.Controls.Add(_tvGuideSourcesLabel, 0, 7);
+            _tvGuideSourcesLabel.TextAlign = ContentAlignment.TopLeft;
+            _tvGuideSourcesLabel.Padding = new Padding(0, 8, 0, 0);
+            grid.Controls.Add(_tvGuideSourcesLabel, 0, 6);
             _tvGuideSourcesPanel.Dock = DockStyle.Fill;
-            _tvGuideSourcesPanel.FlowDirection = FlowDirection.LeftToRight;
-            _tvGuideSourcesPanel.WrapContents = true;
+            _tvGuideSourcesPanel.AutoScroll = true;
+            _tvGuideSourcesPanel.FlowDirection = FlowDirection.TopDown;
+            _tvGuideSourcesPanel.WrapContents = false;
             _tvGuideSourcesPanel.Margin = Padding.Empty;
             _tvGuideSourcesPanel.Padding = new Padding(0, 6, 0, 0);
             foreach (var source in tvGuideSources.OrderBy(source => source.Name, StringComparer.OrdinalIgnoreCase))
@@ -18873,7 +18900,7 @@ public sealed class MainForm : Form
             {
                 _tvGuideSourcesPanel.Enabled = false;
             }
-            grid.Controls.Add(_tvGuideSourcesPanel, 1, 7);
+            grid.Controls.Add(_tvGuideSourcesPanel, 1, 6);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
             var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, Width = 90 };
@@ -18886,7 +18913,7 @@ public sealed class MainForm : Form
                 delete.Click += (_, _) => _deleteRequested = true;
                 buttons.Controls.Add(delete);
             }
-            grid.Controls.Add(buttons, 1, 8);
+            grid.Controls.Add(buttons, 1, 7);
 
             var expiryText = playlistExpiry.HasValue
                 ? MainForm.FormatExpiryDate(playlistExpiry.Value)
@@ -18901,7 +18928,7 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            grid.Controls.Add(expiryLabel, 1, 9);
+            grid.Controls.Add(expiryLabel, 1, 8);
 
             Controls.Add(grid);
             AcceptButton = ok;
@@ -18949,6 +18976,15 @@ public sealed class MainForm : Form
             SetSourceFieldRow(_m3uLabel, _m3u, 2);
             SetSourceFieldRow(_contentLabel, _contentPanel, isXtream ? 5 : 3);
             SetSourceFieldRow(_tvGuideSourcesLabel, _tvGuideSourcesPanel, isXtream ? 6 : 4);
+            if (_tvGuideSourcesPanel.Parent is TableLayoutPanel layout)
+            {
+                layout.RowStyles[4].SizeType = isXtream ? SizeType.Absolute : SizeType.Percent;
+                layout.RowStyles[4].Height = isXtream ? 38 : 100;
+                layout.RowStyles[5].SizeType = SizeType.Absolute;
+                layout.RowStyles[5].Height = isXtream ? 38 : 0;
+                layout.RowStyles[6].SizeType = isXtream ? SizeType.Percent : SizeType.Absolute;
+                layout.RowStyles[6].Height = isXtream ? 100 : 0;
+            }
 
             _server.Visible = isXtream;
             _user.Visible = isXtream;

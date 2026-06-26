@@ -51,7 +51,10 @@ Scriptet gør nu følgende:
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
 4. Verificerer at `dist/win-x64/StreetStream.exe` og CI-kompatibilitetskopien `dist/win-x64/STREAM.exe` findes
-5. Gemmer build-output i `build.log`
+5. Opretter en valgfri nulstillingshjælper i `dist/win-x64/Fjern alt.bat`
+6. Gemmer build-output i `build.log`
+
+Build-scriptet sletter ikke længere automatisk gemte playlister, TV-Guides eller app-indstillinger. Brug kun `Fjern alt.bat`, hvis du selv vil nulstille appen efter build.
 
 Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
 
@@ -66,7 +69,7 @@ Output:
 Kør scriptet med branch-navnet som argument:
 
 ```bat
-create-branch.bat min-nye-branch
+create-branch.bat feature/min-nye-branch
 ```
 
-Hvis du ikke angiver et navn, spørger scriptet efter branch-navnet.
+Hvis du ikke angiver et navn, spørger scriptet efter branch-navnet. Scriptet validerer branch-navnet, afviser navne der allerede findes lokalt eller på `origin`, opretter branchen og pusher den med upstream, så den kan bruges til en PR i GitHub.
