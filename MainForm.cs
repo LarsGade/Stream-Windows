@@ -15057,6 +15057,29 @@ public sealed class MainForm : Form
         CancellationTokenSource? suggestionsCancellation = null;
         var suppressSuggestionLookup = false;
 
+        void CancelSuggestionsLookup()
+        {
+            var cancellation = suggestionsCancellation;
+            suggestionsCancellation = null;
+            if (cancellation is null)
+            {
+                return;
+            }
+
+            try
+            {
+                cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // A previous overlapping lookup already disposed this source.
+            }
+            finally
+            {
+                cancellation.Dispose();
+            }
+        }
+
         void ReplaceCitySuggestions(IEnumerable<LocationSuggestion> suggestions, string typedCity)
         {
             suppressSuggestionLookup = true;
@@ -15085,8 +15108,7 @@ public sealed class MainForm : Form
             var city = cityBox.Text.Trim();
             var country = countryBox.Text.Trim();
             var queryText = string.IsNullOrWhiteSpace(country) ? city : $"{city}, {country}";
-            suggestionsCancellation?.Cancel();
-            suggestionsCancellation?.Dispose();
+            CancelSuggestionsLookup();
             lastSuggestions.Clear();
             ReplaceCitySuggestions(Array.Empty<LocationSuggestion>(), city);
             if (city.Length < 3)
@@ -15199,8 +15221,7 @@ public sealed class MainForm : Form
 
         ApplyDialogTheme(dialog);
         ShowInMainWindowDialog(dialog);
-        suggestionsCancellation?.Cancel();
-        suggestionsCancellation?.Dispose();
+        CancelSuggestionsLookup();
     }
 
     private async Task<IReadOnlyList<LocationSuggestion>> FetchLocationSuggestionsAsync(string queryText, string cityPrefix, CancellationToken cancellationToken)
