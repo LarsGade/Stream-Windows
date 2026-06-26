@@ -1827,8 +1827,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
-        _clearCacheButton.ForeColor = Color.Orange;
-        _resetAppButton.ForeColor = Color.Red;
+        ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
@@ -16546,6 +16545,7 @@ public sealed class MainForm : Form
             ? new AppMenuRenderer(_settingsMenu, darkMode: true)
             : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
+        ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
         ApplyContextMenuTheme(_notifyIconMenu);
 
@@ -16700,12 +16700,28 @@ public sealed class MainForm : Form
     {
         foreach (ToolStripItem item in items)
         {
+            if (IsDestructiveSettingsMenuItem(item))
+            {
+                continue;
+            }
+
             item.ForeColor = dark ? DarkText : fore;
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
             {
                 StyleMenuItems(menuItem.DropDownItems, fore, dark);
             }
         }
+    }
+
+    private void ApplyDestructiveSettingsMenuTextColors()
+    {
+        _clearCacheButton.ForeColor = Color.Orange;
+        _resetAppButton.ForeColor = Color.Red;
+    }
+
+    private static bool IsDestructiveSettingsMenuItem(ToolStripItem item)
+    {
+        return item.Text is "Ryd cache" or "Clear cache" or "Nulstil app" or "Reset app";
     }
 
     private void ConfigureMenuHoverColors(ToolStripItemCollection items)
@@ -16716,6 +16732,11 @@ public sealed class MainForm : Form
             {
                 item.MouseEnter += (_, _) =>
                 {
+                    if (IsDestructiveSettingsMenuItem(item))
+                    {
+                        return;
+                    }
+
                     if (_darkMode)
                     {
                         item.ForeColor = DarkText;
@@ -16723,6 +16744,12 @@ public sealed class MainForm : Form
                 };
                 item.MouseLeave += (_, _) =>
                 {
+                    if (IsDestructiveSettingsMenuItem(item))
+                    {
+                        ApplyDestructiveSettingsMenuTextColors();
+                        return;
+                    }
+
                     if (_darkMode)
                     {
                         item.ForeColor = DarkText;
