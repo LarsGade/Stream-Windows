@@ -15199,13 +15199,13 @@ public sealed class MainForm : Form
     {
         public string DisplayName => $"{DisplayTitle}: {FormatSimpleUtcOffset(GetSummerOffsetHours(TimeZone))} ({SummerTimeLabel}), {FormatSimpleUtcOffset(TimeZone.BaseUtcOffset.TotalHours)} ({WinterTimeLabel})";
 
-        public string LocationName => string.IsNullOrWhiteSpace(Country)
-            ? DisplayTitle
-            : Country;
+        public string LocationName => DisplayTitle;
 
         private string DisplayTitle => string.IsNullOrWhiteSpace(CapitalCity)
             ? GetSimpleTimeZoneName(TimeZone)
-            : CapitalCity;
+            : string.IsNullOrWhiteSpace(Country)
+                ? CapitalCity
+                : $"{CapitalCity}, {Country}";
 
         public bool MatchesSavedLocation(string? savedLocation)
         {
@@ -15399,7 +15399,7 @@ public sealed class MainForm : Form
         new("N'Djamena", "Chad", "Africa/Ndjamena"),
         new("Nouakchott", "Mauritania", "Africa/Nouakchott"),
         new("Nuuk", "Greenland", "America/Nuuk"),
-        new("Oslo", "Norway", "Europe/Oslo"),
+        new("Oslo", "Norge", "Europe/Oslo"),
         new("Ottawa", "Canada", "America/Toronto"),
         new("Ouagadougou", "Burkina Faso", "Africa/Ouagadougou"),
         new("Palikir", "Micronesia", "Pacific/Pohnpei"),
