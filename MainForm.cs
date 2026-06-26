@@ -1464,14 +1464,34 @@ public sealed class MainForm : Form
         };
     }
 
-    private Media CreatePlaybackMedia(string playbackUrl)
+    private Media CreatePlaybackMedia(string playbackUrl, string? displayTitle = null)
     {
         var media = new Media(_libVlc, new Uri(playbackUrl));
         var bufferMs = GetBufferDurationMilliseconds();
         media.AddOption($":network-caching={bufferMs}");
         media.AddOption($":live-caching={bufferMs}");
         media.AddOption($":file-caching={bufferMs}");
+        ApplyPlaybackMediaDisplayTitle(media, displayTitle);
         return media;
+    }
+
+    private static void ApplyPlaybackMediaDisplayTitle(Media media, string? displayTitle)
+    {
+        var title = NormalizePlaybackDisplayTitle(displayTitle);
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return;
+        }
+
+        media.AddOption($":meta-title={title}");
+        media.SetMeta(MetadataType.Title, title);
+    }
+
+    private static string? NormalizePlaybackDisplayTitle(string? displayTitle)
+    {
+        return string.IsNullOrWhiteSpace(displayTitle)
+            ? null
+            : Regex.Replace(displayTitle.Trim(), @"\s+", " ");
     }
 
     private void ConfigureSplitterSafe()
@@ -6294,7 +6314,7 @@ public sealed class MainForm : Form
         try
         {
         SuppressLiveAutoRestart();
-        using var media = CreatePlaybackMedia(playable.Url);
+        using var media = CreatePlaybackMedia(playable.Url, playable.Name);
         ConfigureVideoFitMode();
         _livePlaybackBehindLiveEdge = false;
         _mutedForInstantPause = false;
@@ -13564,7 +13584,7 @@ public sealed class MainForm : Form
     {
         try
         {
-            using var media = CreatePlaybackMedia(_currentPlayingItem!.Url);
+            using var media = CreatePlaybackMedia(_currentPlayingItem!.Url, _currentPlayingItem.Name);
             _mediaPlayer.Play(media);
             _statusLabel.Text = $"Casting stoppet på {rendererName}. Afspiller nu lokalt i appen.";
         }
@@ -15916,7 +15936,7 @@ public sealed class MainForm : Form
 
         try
         {
-            using var media = CreatePlaybackMedia(_currentPlayingItem.Url);
+            using var media = CreatePlaybackMedia(_currentPlayingItem.Url, _currentPlayingItem.Name);
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
