@@ -98,6 +98,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
     private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
+    private readonly ToolStripMenuItem _epgTimezoneLocationButton = new("Lokation...");
     private readonly ToolStripMenuItem _bufferSizeMenu = new("Bufferstørrelse");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
@@ -393,6 +394,8 @@ public sealed class MainForm : Form
     private bool _hideTabsShowFavoritesOnly;
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
+    private string? _appTimeZoneId;
+    private string? _appTimeZoneLocation;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private int _epgNowLineX = -1;
@@ -1092,7 +1095,7 @@ public sealed class MainForm : Form
 
     private void UpdateClockAndDateLabels()
     {
-        var now = ConvertUtcToCopenhagenTime(DateTime.UtcNow);
+        var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
         var clockText = IsEnglish
             ? now.ToString("h:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant()
             : now.ToString("HH:mm", CultureInfo.GetCultureInfo("da-DK"));
@@ -1586,7 +1589,10 @@ public sealed class MainForm : Form
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
+        _epgTimezoneLocationButton.Click += async (_, _) => await ShowTimezoneLocationDialogAsync();
         _epgTimezoneCurrentLabel.Enabled = false;
+        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
+        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
         _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -1813,11 +1819,11 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
-        _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _settingsMenu.DropDownItems.Add(_checkExpiryButton);
+        _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
@@ -4270,11 +4276,10 @@ public sealed class MainForm : Form
 
         var confirmationText = $"Vil du slette streamingtjenesten '{profileToDelete.Name}'?"
             + "\n\nDette fjerner også cachede kanaler, film, serier og TV-Guide-data for alle viste lister, og de resterende streamingtjenester hentes igen.";
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             confirmationText,
             "Slet streamingtjeneste",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
+            MessageBoxButtons.YesNo);
 
         if (result != DialogResult.Yes)
         {
@@ -8272,11 +8277,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             $"Vil du fjerne alle {label} fra favoritter?\n\nDette fjerner {favoritesToRemove.Count} favorit(ter).",
             "Ryd favoritter",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -8461,11 +8465,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             $"Importer {importedFavorites.Count} favoritter?\n\nDette erstatter den nuværende Favoritter-fane.",
             "Importer favoritter",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -8697,7 +8700,7 @@ public sealed class MainForm : Form
         }
 
         var channelId = ResolveEpgChannelId(item);
-        var cacheKey = $"{item.SourceKey}:{item.ItemId}:{item.Name}:{channelId}:{_epgTimeOffsetHours}";
+        var cacheKey = $"{item.SourceKey}:{item.ItemId}:{item.Name}:{channelId}:{_appTimeZoneId}:{_epgTimeOffsetHours}";
         if (_epgCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -10640,11 +10643,10 @@ public sealed class MainForm : Form
             return;
         }
 
-        var confirm = MessageBox.Show(
+        var confirm = ShowConfirmationDialog(
             $"Download {episodes.Count} episode(r) til:\n\n{_recordingsFolderPath}",
             "Download alle episoder",
-            MessageBoxButtons.OKCancel,
-            MessageBoxIcon.Information);
+            MessageBoxButtons.OKCancel);
         if (confirm != DialogResult.OK)
         {
             return;
@@ -13910,6 +13912,7 @@ public sealed class MainForm : Form
         ["Opdatér TV-Guide"] = "Update TV Guide",
         ["Opdatér TV-Guide nu"] = "Update TV Guide now",
         ["Tidszone"] = "Time zone",
+        ["Lokation..."] = "Location...",
         ["Bufferstørrelse"] = "Buffer size",
         ["Lille"] = "Small",
         ["Mellem"] = "Medium",
@@ -14152,6 +14155,7 @@ public sealed class MainForm : Form
         _sportsEventsButton.Text = L("Søg i TV-Guide", "Search TV Guide");
         _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
+        _epgTimezoneLocationButton.Text = L("Lokation...", "Location...");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
@@ -14608,9 +14612,21 @@ public sealed class MainForm : Form
         return 0;
     }
 
-    private static string FormatUtcOffset(int hours)
+    private static string FormatUtcOffset(double hours)
     {
-        return hours >= 0 ? $"UTC+{hours}" : $"UTC{hours}";
+        var sign = hours >= 0 ? "+" : "-";
+        var absolute = Math.Abs(hours);
+        var wholeHours = (int)Math.Floor(absolute);
+        var minutes = (int)Math.Round((absolute - wholeHours) * 60);
+        if (minutes == 60)
+        {
+            wholeHours++;
+            minutes = 0;
+        }
+
+        return minutes == 0
+            ? $"UTC{sign}{wholeHours}"
+            : $"UTC{sign}{wholeHours}:{minutes:00}";
     }
 
     private static string FormatEpgDate(DateTime dateTime)
@@ -14623,9 +14639,48 @@ public sealed class MainForm : Form
         return $"{dateTime.Day}. {month}.";
     }
 
+    private TimeZoneInfo? GetConfiguredTimeZone()
+    {
+        if (!string.IsNullOrWhiteSpace(_appTimeZoneId))
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(_appTimeZoneId);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                // Fall back to Copenhagen below.
+            }
+            catch (InvalidTimeZoneException)
+            {
+                // Fall back to Copenhagen below.
+            }
+        }
+
+        return GetCopenhagenTimeZone();
+    }
+
+    private DateTime ConvertUtcToConfiguredTime(DateTime utc)
+    {
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        var configuredTimeZone = GetConfiguredTimeZone();
+        return configuredTimeZone is null
+            ? utc.AddHours(GetCopenhagenUtcOffsetHours(utc))
+            : TimeZoneInfo.ConvertTimeFromUtc(utc, configuredTimeZone);
+    }
+
+    private double GetConfiguredUtcOffsetHours(DateTime utc)
+    {
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        var configuredTimeZone = GetConfiguredTimeZone();
+        return configuredTimeZone is null
+            ? GetCopenhagenUtcOffsetHours(utc)
+            : configuredTimeZone.GetUtcOffset(utc).TotalHours;
+    }
+
     private DateTime GetEpgDisplayTime(DateTime utc)
     {
-        return ConvertUtcToCopenhagenTime(utc).AddHours(_epgTimeOffsetHours);
+        return ConvertUtcToConfiguredTime(utc).AddHours(_epgTimeOffsetHours);
     }
 
     private DateTime GetCurrentEpgTime()
@@ -14921,11 +14976,15 @@ public sealed class MainForm : Form
 
     private void UpdateEpgTimezoneMenuText()
     {
-        var automaticOffset = GetCopenhagenUtcOffsetHours();
+        var automaticOffset = GetConfiguredUtcOffsetHours(DateTime.UtcNow);
         var activeOffset = automaticOffset + _epgTimeOffsetHours;
+        var location = string.IsNullOrWhiteSpace(_appTimeZoneLocation)
+            ? L("København", "Copenhagen")
+            : _appTimeZoneLocation;
         _epgTimezoneCurrentLabel.Text = _epgTimeOffsetHours == 0
-            ? $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk: sommertid UTC+2, vintertid UTC+1)"
-            : $"Aktuel: {FormatUtcOffset(activeOffset)} (automatisk {FormatUtcOffset(automaticOffset)}, manuel justering {FormatUtcOffset(_epgTimeOffsetHours)})";
+            ? $"{L("Aktuel", "Current")}: {FormatUtcOffset(activeOffset)} ({location})"
+            : $"{L("Aktuel", "Current")}: {FormatUtcOffset(activeOffset)} ({location}, {L("manuel justering", "manual adjustment")} {FormatUtcOffset(_epgTimeOffsetHours)})";
+        UpdateClockAndDateLabels();
     }
 
     private void AdjustEpgTimezoneHours(int deltaHours)
@@ -14937,6 +14996,144 @@ public sealed class MainForm : Form
         SaveState();
         _ = RefreshFavoritesGridAsync();
     }
+
+    private async Task ShowTimezoneLocationDialogAsync()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Vælg lokation", "Choose location"),
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(520, 220),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog
+        };
+
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 4,
+            Padding = new Padding(12)
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+
+        var cityBox = new TextBox { Dock = DockStyle.Fill };
+        var countryBox = new TextBox { Dock = DockStyle.Fill };
+        var statusLabel = new Label { Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, DialogResult = DialogResult.None };
+        var cancelButton = new Button { Text = L("Annuller", "Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
+        buttons.Controls.Add(cancelButton);
+        buttons.Controls.Add(searchButton);
+
+        root.Controls.Add(new Label { Text = L("By", "City"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        root.Controls.Add(cityBox, 1, 0);
+        root.Controls.Add(new Label { Text = L("Land", "Country"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        root.Controls.Add(countryBox, 1, 1);
+        root.Controls.Add(statusLabel, 0, 2);
+        root.SetColumnSpan(statusLabel, 2);
+        root.Controls.Add(buttons, 0, 3);
+        root.SetColumnSpan(buttons, 2);
+        dialog.Controls.Add(root);
+        dialog.AcceptButton = searchButton;
+        dialog.CancelButton = cancelButton;
+
+        searchButton.Click += async (_, _) =>
+        {
+            var city = cityBox.Text.Trim();
+            var country = countryBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(country))
+            {
+                statusLabel.Text = L("Skriv både by og land.", "Enter both city and country.");
+                return;
+            }
+
+            searchButton.Enabled = false;
+            statusLabel.Text = L("Søger efter tidszone...", "Searching for time zone...");
+            try
+            {
+                var location = await ResolveTimeZoneLocationAsync(city, country);
+                _appTimeZoneId = location.TimeZoneId;
+                _appTimeZoneLocation = location.DisplayName;
+                _epgCache.Clear();
+                _favoriteCurrentProgramTitleCache.Clear();
+                UpdateEpgTimezoneMenuText();
+                SaveState();
+                _ = RefreshFavoritesGridAsync();
+                statusLabel.Text = string.Format(CultureInfo.CurrentCulture, L("Tidszone valgt: {0}", "Time zone selected: {0}"), location.TimeZoneId);
+                dialog.DialogResult = DialogResult.OK;
+                dialog.Close();
+            }
+            catch (Exception ex)
+            {
+                statusLabel.Text = $"{L("Kunne ikke finde tidszone.", "Could not find time zone.")} {ex.Message}";
+            }
+            finally
+            {
+                if (!dialog.IsDisposed)
+                {
+                    searchButton.Enabled = true;
+                }
+            }
+        };
+
+        ApplyDialogTheme(dialog);
+        ShowInMainWindowDialog(dialog);
+    }
+
+    private async Task<ResolvedTimeZoneLocation> ResolveTimeZoneLocationAsync(string city, string country)
+    {
+        var query = Uri.EscapeDataString($"{city}, {country}");
+        using var geocodeRequest = new HttpRequestMessage(HttpMethod.Get, $"https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q={query}");
+        geocodeRequest.Headers.UserAgent.ParseAdd("StreetStream/1.0");
+        using var geocodeResponse = await SharedHttpClient.SendAsync(geocodeRequest, _appShutdownCancellation.Token);
+        geocodeResponse.EnsureSuccessStatusCode();
+        using var geocodeJson = JsonDocument.Parse(await geocodeResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        JsonElement? firstResult = null;
+        foreach (var result in geocodeJson.RootElement.EnumerateArray())
+        {
+            firstResult = result;
+            break;
+        }
+
+        if (firstResult is null)
+        {
+            throw new InvalidOperationException(L("Lokationen blev ikke fundet.", "The location was not found."));
+        }
+
+        var lat = firstResult.Value.GetProperty("lat").GetString();
+        var lon = firstResult.Value.GetProperty("lon").GetString();
+        if (string.IsNullOrWhiteSpace(lat) || string.IsNullOrWhiteSpace(lon))
+        {
+            throw new InvalidOperationException(L("Lokationen mangler koordinater.", "The location is missing coordinates."));
+        }
+
+        using var timeZoneResponse = await SharedHttpClient.GetAsync($"https://timeapi.io/api/timezone/coordinate?latitude={Uri.EscapeDataString(lat)}&longitude={Uri.EscapeDataString(lon)}", _appShutdownCancellation.Token);
+        timeZoneResponse.EnsureSuccessStatusCode();
+        using var timeZoneJson = JsonDocument.Parse(await timeZoneResponse.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        var timeZoneId = timeZoneJson.RootElement.TryGetProperty("timeZone", out var timeZoneElement)
+            ? timeZoneElement.GetString()
+            : null;
+        if (string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            throw new InvalidOperationException(L("Tidszonen blev ikke fundet.", "The time zone was not found."));
+        }
+
+        _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var displayName = firstResult.Value.TryGetProperty("display_name", out var displayNameElement)
+            ? displayNameElement.GetString()
+            : $"{city}, {country}";
+        return new ResolvedTimeZoneLocation(timeZoneId, string.IsNullOrWhiteSpace(displayName) ? $"{city}, {country}" : displayName);
+    }
+
+    private sealed record ResolvedTimeZoneLocation(string TimeZoneId, string DisplayName);
+
 
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
     {
@@ -14964,6 +15161,70 @@ public sealed class MainForm : Form
     private static string CreateRecordingKey(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc)
     {
         return $"{channel.ItemId}|{startUtc:O}|{endUtc:O}|{entry.Title}";
+    }
+
+    private DialogResult ShowConfirmationDialog(string message, string title, MessageBoxButtons buttons)
+    {
+        using var dialog = new Form
+        {
+            Text = TranslateUiText(title),
+            StartPosition = FormStartPosition.CenterParent,
+            Size = new Size(520, 230),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowIcon = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog
+        };
+
+        var messageLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            Padding = new Padding(16),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = TranslateUiText(message)
+        };
+        var buttonHost = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 54,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8),
+            WrapContents = false
+        };
+
+        Button AddButton(string text, DialogResult result)
+        {
+            var button = new Button
+            {
+                Text = text,
+                DialogResult = result,
+                AutoSize = true,
+                MinimumSize = new Size(90, 32)
+            };
+            buttonHost.Controls.Add(button);
+            return button;
+        }
+
+        Button acceptButton;
+        Button cancelButton;
+        if (buttons == MessageBoxButtons.OKCancel)
+        {
+            cancelButton = AddButton(L("Annuller", "Cancel"), DialogResult.Cancel);
+            acceptButton = AddButton("OK", DialogResult.OK);
+        }
+        else
+        {
+            cancelButton = AddButton(L("Nej", "No"), DialogResult.No);
+            acceptButton = AddButton(L("Ja", "Yes"), DialogResult.Yes);
+        }
+
+        dialog.Controls.Add(messageLabel);
+        dialog.Controls.Add(buttonHost);
+        dialog.AcceptButton = acceptButton;
+        dialog.CancelButton = cancelButton;
+        ApplyDialogTheme(dialog);
+        return ShowInMainWindowDialog(dialog);
     }
 
     private bool ConfirmStartRecording(string title, string channelName, string startButtonText = "Start optagelse")
@@ -16229,6 +16490,8 @@ public sealed class MainForm : Form
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
+            _appTimeZoneId = string.IsNullOrWhiteSpace(state.AppTimeZoneId) ? null : state.AppTimeZoneId;
+            _appTimeZoneLocation = string.IsNullOrWhiteSpace(state.AppTimeZoneLocation) ? null : state.AppTimeZoneLocation;
             _epgEnabled = false;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites ?? true;
             _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
@@ -16509,11 +16772,10 @@ public sealed class MainForm : Form
 
     private void ClearAppCacheAndRestart()
     {
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             "Vil du rydde appens cache og genstarte StreetStream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -16549,11 +16811,10 @@ public sealed class MainForm : Form
 
     private void ResetAppAndRestart()
     {
-        var result = MessageBox.Show(
+        var result = ShowConfirmationDialog(
             "Vil du nulstille StreetStream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
             "Nulstil app",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
+            MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
         {
             return;
@@ -16648,6 +16909,8 @@ public sealed class MainForm : Form
         _refreshEpgOnStartupKeys.Clear();
         ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
+        _appTimeZoneId = null;
+        _appTimeZoneLocation = null;
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
@@ -16756,6 +17019,8 @@ public sealed class MainForm : Form
                 FavoritesSubTab = _favoritesSubTab,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
+                AppTimeZoneId = _appTimeZoneId,
+                AppTimeZoneLocation = _appTimeZoneLocation,
                 EpgEnabled = false,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 AutoPlayNextEpisode = _autoPlayNextEpisode,
@@ -17695,6 +17960,8 @@ public sealed class MainForm : Form
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
+        public string? AppTimeZoneId { get; set; }
+        public string? AppTimeZoneLocation { get; set; }
         public string? StartupFavoritesSubTab { get; set; }
         public string? FavoritesSubTab { get; set; }
         public bool EpgEnabled { get; set; } = true;
@@ -18551,11 +18818,10 @@ public sealed class MainForm : Form
                 return;
             }
 
-            var result = MessageBox.Show(
+            var result = ShowConfirmationDialog(
                 $"Vil du slette TV-Guiden '{_sources[index].Source.Name}'?",
                 "Slet TV-Guide",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning);
+                MessageBoxButtons.YesNo);
             if (result != DialogResult.Yes)
             {
                 return;
