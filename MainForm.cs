@@ -15082,7 +15082,10 @@ public sealed class MainForm : Form
                 for (var index = 0; index < timeZoneList.Items.Count; index++)
                 {
                     if (timeZoneList.Items[index] is TimeZoneChoice choice
-                        && string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase))
+                        && string.Equals(choice.TimeZone.Id, _appTimeZoneId, StringComparison.OrdinalIgnoreCase)
+                        && (string.IsNullOrWhiteSpace(_appTimeZoneLocation)
+                            || string.Equals(choice.LocationName, _appTimeZoneLocation, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(choice.DisplayName, _appTimeZoneLocation, StringComparison.OrdinalIgnoreCase)))
                     {
                         timeZoneList.SelectedIndex = index;
                         selectedCurrentTimeZone = true;
@@ -15111,7 +15114,7 @@ public sealed class MainForm : Form
             }
 
             _appTimeZoneId = selectedTimeZone.TimeZone.Id;
-            _appTimeZoneLocation = selectedTimeZone.DisplayName;
+            _appTimeZoneLocation = selectedTimeZone.LocationName;
             _epgCache.Clear();
             _favoriteCurrentProgramTitleCache.Clear();
             UpdateEpgTimezoneMenuText();
@@ -15183,6 +15186,10 @@ public sealed class MainForm : Form
         string WinterTimeLabel = "winter")
     {
         public string DisplayName => $"{DisplayTitle}: {FormatSimpleUtcOffset(GetSummerOffsetHours(TimeZone))} ({SummerTimeLabel}), {FormatSimpleUtcOffset(TimeZone.BaseUtcOffset.TotalHours)} ({WinterTimeLabel})";
+
+        public string LocationName => string.IsNullOrWhiteSpace(Country)
+            ? DisplayTitle
+            : Country;
 
         private string DisplayTitle => string.IsNullOrWhiteSpace(CapitalCity)
             ? GetSimpleTimeZoneName(TimeZone)
