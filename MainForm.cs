@@ -38,6 +38,7 @@ public sealed class MainForm : Form
     private const string DefaultAppBannerFileName = "banner.png";
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
+    private const string EnglishStartupSplashFileName = "opstart-eng.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -681,6 +682,15 @@ public sealed class MainForm : Form
 
     private string? GetStartupSplashImagePath()
     {
+        if (IsEnglish && _showStartupSplash)
+        {
+            var englishSplashPath = FindBundledAssetPath(EnglishStartupSplashFileName);
+            if (!string.IsNullOrWhiteSpace(englishSplashPath))
+            {
+                return englishSplashPath;
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath))
         {
             return _startupSplashImagePath;
@@ -7124,8 +7134,7 @@ public sealed class MainForm : Form
         };
 
         TvGuideEpgListItem? selectedRecordingItem = null;
-        var recordingMenu = new ContextMenuStrip();
-        ApplyContextMenuTheme(recordingMenu);
+        var recordingMenu = CreateContextMenuStrip();
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
             if (selectedRecordingItem is null)
@@ -7734,7 +7743,7 @@ public sealed class MainForm : Form
         };
         ConfigureTvGuideRecordingListBox(list, item => item is EpgDialogListItem epgItem
             && IsEpgEntryRecordingOrScheduled(selected, epgItem.Entry, epgItem.StartUtc, epgItem.EndUtc));
-        var recordingMenu = new ContextMenuStrip();
+        var recordingMenu = CreateContextMenuStrip();
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
             if (list.SelectedItem is not EpgDialogListItem selectedEntry)
@@ -10840,7 +10849,7 @@ public sealed class MainForm : Form
 
         if (enableRightClickDownload)
         {
-            var episodeMenu = new ContextMenuStrip();
+            var episodeMenu = CreateContextMenuStrip();
             episodeMenu.Items.Add("Download", null, (_, _) =>
             {
                 if (list.SelectedItem is null)
@@ -12002,7 +12011,7 @@ public sealed class MainForm : Form
 
     private void ShowSubtitleMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         if (_subtitleTracks.Count == 0)
         {
             menu.Items.Add("Ingen undertekster fundet").Enabled = false;
@@ -12027,7 +12036,7 @@ public sealed class MainForm : Form
 
     private void ShowAudioMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         if (_audioTracks.Count == 0)
         {
             menu.Items.Add("Ingen lydspor fundet").Enabled = false;
@@ -13454,7 +13463,7 @@ public sealed class MainForm : Form
 
     private void ShowCastMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
 
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
@@ -14864,7 +14873,7 @@ public sealed class MainForm : Form
 
     private ContextMenuStrip CreateEpgRecordingContextMenu(PlaylistItem channel, EpgEntry entry, DateTime startUtc, DateTime endUtc, string recordingKey)
     {
-        var menu = new ContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         if (_scheduledRecordings.TryGetValue(recordingKey, out var existingRecording))
         {
             if (existingRecording.HasStarted)
@@ -16004,15 +16013,20 @@ public sealed class MainForm : Form
         }
     }
 
+    private ContextMenuStrip CreateContextMenuStrip()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Opening += (_, _) => ApplyContextMenuTheme(menu);
+        ApplyContextMenuTheme(menu);
+        return menu;
+    }
+
     private void ApplyContextMenuTheme(ContextMenuStrip menu)
     {
-        var fore = _darkMode ? DarkText : SystemColors.ControlText;
-        menu.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
-        menu.ForeColor = fore;
-        menu.Renderer = _darkMode
-            ? new ToolStripProfessionalRenderer(new DarkColorTable())
-            : new ToolStripProfessionalRenderer(new ProfessionalColorTable());
-        StyleMenuItems(menu.Items, fore, _darkMode);
+        menu.BackColor = DarkPanel;
+        menu.ForeColor = DarkText;
+        menu.Renderer = new ToolStripProfessionalRenderer(new DarkColorTable());
+        StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items);
     }
 
