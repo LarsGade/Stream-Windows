@@ -203,7 +203,8 @@ public sealed class MainForm : Form
     private readonly ListBox _seriesSeasonsList = new();
     private readonly ListBox _seriesEpisodesList = new();
     private readonly ListBox _channelCategoriesList = new();
-    private readonly TreeView _localVideosTree = new();
+    private readonly ListBox _localVideosList = new();
+    private readonly Button _localVideosBackButton = new();
     private readonly SplitContainer _channelsTabSplit = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
@@ -427,6 +428,7 @@ public sealed class MainForm : Form
     private bool _localVideosEnabled;
     private bool _suppressLocalVideosToggle;
     private string? _localVideosFolderPath;
+    private string? _activeLocalVideosFolderPath;
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
@@ -1179,7 +1181,7 @@ public sealed class MainForm : Form
         _restoreWindowImageButton.Dock = DockStyle.None;
         _restoreWindowImageButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _restoreWindowImageButton.Margin = Padding.Empty;
-        _restoreWindowImageButton.Location = new Point(0, 16);
+        _restoreWindowImageButton.Location = new Point(12, 16);
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
         _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
         _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
@@ -1233,7 +1235,7 @@ public sealed class MainForm : Form
 
     private void PositionHeaderImageButtons()
     {
-        _restoreWindowImageButton.Location = new Point(0, 16);
+        _restoreWindowImageButton.Location = new Point(12, 16);
     }
 
     private void PositionAppLogo()
@@ -3137,13 +3139,35 @@ public sealed class MainForm : Form
     private TabPage CreateLocalVideosTab()
     {
         var page = new TabPage("Lokale videoer") { Padding = Padding.Empty };
-        _localVideosTree.Dock = DockStyle.Fill;
-        _localVideosTree.HideSelection = false;
-        _localVideosTree.PathSeparator = Path.DirectorySeparatorChar.ToString();
-        _localVideosTree.BeforeExpand += (_, e) => PopulateLocalVideoDirectoryNode(e.Node);
-        _localVideosTree.NodeMouseDoubleClick += (_, e) => OpenLocalVideoNode(e.Node);
-        page.Controls.Add(_localVideosTree);
-        RefreshLocalVideosTree();
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        _localVideosBackButton.Text = "◀ Tilbage";
+        _localVideosBackButton.AutoSize = false;
+        _localVideosBackButton.Size = new Size(132, 36);
+        _localVideosBackButton.Location = new Point(8, 8);
+        _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
+        _localVideosBackButton.Visible = false;
+        _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
+
+        var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
+        header.Controls.Add(_localVideosBackButton);
+        root.Controls.Add(header, 0, 0);
+
+        _localVideosList.Dock = DockStyle.Fill;
+        _localVideosList.Font = new Font(Font.FontFamily, 10);
+        ConfigureCleanListBox(_localVideosList);
+        _localVideosList.DoubleClick += (_, _) => HandleLocalVideosListAction();
+        AttachEnterKeyAction(_localVideosList, () =>
+        {
+            HandleLocalVideosListAction();
+            return Task.CompletedTask;
+        });
+        root.Controls.Add(CreateCleanListFrame(_localVideosList), 0, 1);
+        page.Controls.Add(root);
+        RefreshLocalVideosList();
         return page;
     }
 
@@ -3211,102 +3235,106 @@ public sealed class MainForm : Form
         }
 
         _localVideosFolderPath = dialog.SelectedPath;
+        _activeLocalVideosFolderPath = _localVideosFolderPath;
         return true;
     }
 
     private void ApplyLocalVideosStateChanged()
     {
-        RefreshLocalVideosTree();
+        RefreshLocalVideosList();
         ApplyTabVisibility();
         UpdateTabButtonStates();
         SaveState();
     }
 
-    private void RefreshLocalVideosTree()
+    private void RefreshLocalVideosList()
     {
-        _localVideosTree.BeginUpdate();
-        try
+        if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
         {
-            _localVideosTree.Nodes.Clear();
-            if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
-            {
-                return;
-            }
-
-            var root = CreateLocalVideoDirectoryNode(_localVideosFolderPath);
-            PopulateLocalVideoDirectoryNode(root);
-            _localVideosTree.Nodes.Add(root);
-            root.Expand();
-        }
-        finally
-        {
-            _localVideosTree.EndUpdate();
-        }
-    }
-
-    private TreeNode CreateLocalVideoDirectoryNode(string directoryPath)
-    {
-        var directory = new DirectoryInfo(directoryPath);
-        var node = new TreeNode(directory.Name.Length == 0 ? directory.FullName : directory.Name) { Tag = directory.FullName };
-        node.Nodes.Add(new TreeNode("...") { Tag = null });
-        return node;
-    }
-
-    private void PopulateLocalVideoDirectoryNode(TreeNode node)
-    {
-        if (node.Tag is not string directoryPath || !Directory.Exists(directoryPath))
-        {
+            _activeLocalVideosFolderPath = null;
+            _localVideosList.Items.Clear();
+            _localVideosBackButton.Visible = false;
             return;
         }
 
-        if (node.Nodes.Count != 1 || node.Nodes[0].Tag is not null)
-        {
-            return;
-        }
+        var targetFolder = !string.IsNullOrWhiteSpace(_activeLocalVideosFolderPath) && Directory.Exists(_activeLocalVideosFolderPath)
+            ? _activeLocalVideosFolderPath
+            : _localVideosFolderPath;
+        PopulateLocalVideosList(targetFolder);
+    }
 
-        node.Nodes.Clear();
+    private void PopulateLocalVideosList(string directoryPath)
+    {
+        _activeLocalVideosFolderPath = directoryPath;
+        _localVideosList.BeginUpdate();
         try
         {
+            _localVideosList.Items.Clear();
             foreach (var directory in Directory.EnumerateDirectories(directoryPath).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
             {
-                node.Nodes.Add(CreateLocalVideoDirectoryNode(directory));
+                _localVideosList.Items.Add(new LocalVideoBrowserItem(directory, Path.GetFileName(directory), IsDirectory: true));
             }
 
             foreach (var file in Directory.EnumerateFiles(directoryPath).Where(IsLocalVideoFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
             {
-                node.Nodes.Add(new TreeNode(Path.GetFileName(file)) { Tag = file });
+                _localVideosList.Items.Add(new LocalVideoBrowserItem(file, Path.GetFileNameWithoutExtension(file), IsDirectory: false));
             }
         }
         catch (UnauthorizedAccessException)
         {
-            node.Nodes.Add(new TreeNode(L("Ingen adgang", "Access denied")) { Tag = null });
+            _localVideosList.Items.Add(new LocalVideoBrowserItem(directoryPath, L("Ingen adgang", "Access denied"), IsDirectory: false, IsMessage: true));
         }
         catch (IOException)
         {
-            node.Nodes.Add(new TreeNode(L("Kan ikke læse mappen", "Cannot read folder")) { Tag = null });
+            _localVideosList.Items.Add(new LocalVideoBrowserItem(directoryPath, L("Kan ikke læse mappen", "Cannot read folder"), IsDirectory: false, IsMessage: true));
         }
+        finally
+        {
+            _localVideosList.EndUpdate();
+        }
+
+        _localVideosBackButton.Visible = !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Path.GetFullPath(_localVideosFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void NavigateLocalVideosBack()
+    {
+        if (string.IsNullOrWhiteSpace(_activeLocalVideosFolderPath) || string.IsNullOrWhiteSpace(_localVideosFolderPath))
+        {
+            return;
+        }
+
+        var root = Path.GetFullPath(_localVideosFolderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = Path.GetFullPath(_activeLocalVideosFolderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(root, current, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var parent = Directory.GetParent(current)?.FullName;
+        PopulateLocalVideosList(string.IsNullOrWhiteSpace(parent) || !parent.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? root : parent);
+    }
+
+    private void HandleLocalVideosListAction()
+    {
+        if (_localVideosList.SelectedItem is not LocalVideoBrowserItem selected || selected.IsMessage)
+        {
+            return;
+        }
+
+        if (selected.IsDirectory)
+        {
+            PopulateLocalVideosList(selected.Path);
+            return;
+        }
+
+        _ = PlayItemAsync(new PlaylistItem(selected.DisplayName, new Uri(selected.Path).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-videos"));
     }
 
     private static bool IsLocalVideoFile(string filePath)
     {
         return Path.GetExtension(filePath).ToLowerInvariant() is ".mp4" or ".mkv" or ".avi" or ".mov" or ".wmv" or ".m4v" or ".ts" or ".webm" or ".mpg" or ".mpeg";
-    }
-
-    private static void OpenLocalVideoNode(TreeNode node)
-    {
-        if (node.Tag is not string filePath || Directory.Exists(filePath) || !File.Exists(filePath))
-        {
-            return;
-        }
-
-        try
-        {
-            Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true });
-        }
-        catch
-        {
-            // Keep the local video browser usable even if Windows cannot open the selected file.
-        }
     }
 
     private TabPage CreateSeriesTab()
@@ -17414,7 +17442,7 @@ public sealed class MainForm : Form
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
-            RefreshLocalVideosTree();
+            RefreshLocalVideosList();
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
@@ -18812,6 +18840,12 @@ public sealed class MainForm : Form
         public override string ToString() => Name;
     }
 
+
+
+    private sealed record LocalVideoBrowserItem(string Path, string DisplayName, bool IsDirectory, bool IsMessage = false)
+    {
+        public override string ToString() => IsDirectory ? $"📁 {DisplayName}" : DisplayName;
+    }
 
     private sealed class FavoriteChannelImage
     {
