@@ -181,9 +181,10 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
     private readonly Label _searchLabel = new();
+    private readonly Panel _frontSearchBoxHost = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
-    private readonly PictureBox _clearSearchIcon = new();
+    private readonly Label _clearSearchIcon = new();
     private readonly Button _headerMenuButton = new();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
@@ -1064,13 +1065,37 @@ public sealed class MainForm : Form
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
         panel.Controls.Add(_searchLabel, 1, 0);
         _searchLabel.BringToFront();
+        _frontSearchBoxHost.AutoSize = false;
+        _frontSearchBoxHost.Dock = DockStyle.None;
+        _frontSearchBoxHost.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _frontSearchBoxHost.Height = 28;
+        _frontSearchBoxHost.MinimumSize = new Size(0, 28);
+        _frontSearchBoxHost.MaximumSize = new Size(0, 28);
+        _frontSearchBoxHost.Margin = new Padding(8, 16, 0, 2);
+        _frontSearchBoxHost.Padding = new Padding(4, 4, 0, 0);
+        _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
+        _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+
+        _clearSearchIcon.AutoSize = false;
+        _clearSearchIcon.Dock = DockStyle.Right;
+        _clearSearchIcon.Width = 24;
+        _clearSearchIcon.Margin = Padding.Empty;
+        _clearSearchIcon.Text = "X";
+        _clearSearchIcon.TextAlign = ContentAlignment.MiddleCenter;
+        _clearSearchIcon.Cursor = Cursors.Hand;
+        _clearSearchIcon.BackColor = _frontSearchBoxHost.BackColor;
+        _clearSearchIcon.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        _clearSearchIcon.AccessibleName = L("Ryd søgning", "Clear search");
+        _clearSearchIcon.Click += (_, _) => ClearSearchAndApplyFilter();
+
         _frontSearchBox.AutoSize = false;
-        _frontSearchBox.Dock = DockStyle.None;
-        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        _frontSearchBox.Height = 28;
-        _frontSearchBox.MinimumSize = new Size(0, 28);
-        _frontSearchBox.MaximumSize = new Size(0, 28);
-        _frontSearchBox.Margin = new Padding(4, 16, 0, 2);
+        _frontSearchBox.Dock = DockStyle.Fill;
+        _frontSearchBox.BorderStyle = BorderStyle.None;
+        _frontSearchBox.Height = 20;
+        _frontSearchBox.MinimumSize = new Size(0, 20);
+        _frontSearchBox.Margin = Padding.Empty;
+        _frontSearchBox.BackColor = _frontSearchBoxHost.BackColor;
+        _frontSearchBox.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -1083,21 +1108,9 @@ public sealed class MainForm : Form
             _searchDebounceTimer.Start();
             UpdateClearSearchIconVisibility();
         };
-        panel.Controls.Add(_frontSearchBox, 2, 0);
-
-        _clearSearchIcon.AutoSize = false;
-        _clearSearchIcon.Width = SearchIconSize;
-        _clearSearchIcon.Height = SearchIconSize;
-        _clearSearchIcon.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _clearSearchIcon.Margin = new Padding(0, 16, 4, 2);
-        _clearSearchIcon.SizeMode = PictureBoxSizeMode.CenterImage;
-        _clearSearchIcon.Cursor = Cursors.Hand;
-        _clearSearchIcon.BackColor = _frontSearchBox.BackColor;
-        _clearSearchIcon.Image = GetButtonImage(ClearSearchButtonImageFileName);
-        _clearSearchIcon.AccessibleName = L("Ryd søgning", "Clear search");
-        _clearSearchIcon.Click += (_, _) => ClearSearchAndApplyFilter();
-        panel.Controls.Add(_clearSearchIcon, 2, 0);
-        _clearSearchIcon.BringToFront();
+        _frontSearchBoxHost.Controls.Add(_frontSearchBox);
+        _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
+        panel.Controls.Add(_frontSearchBoxHost, 2, 0);
         UpdateClearSearchIconVisibility();
 
         _clearSearchButton.Visible = false;
@@ -1336,10 +1349,10 @@ public sealed class MainForm : Form
 
     private void UpdateClearSearchIconVisibility()
     {
-        _clearSearchIcon.Visible = _frontSearchBox.Visible
-            && !string.IsNullOrEmpty(_frontSearchBox.Text)
-            && _clearSearchIcon.Image is not null;
-        _clearSearchIcon.BackColor = _frontSearchBox.BackColor;
+        _clearSearchIcon.Visible = _frontSearchBoxHost.Visible
+            && _frontSearchBox.Visible
+            && !string.IsNullOrEmpty(_frontSearchBox.Text);
+        _clearSearchIcon.BackColor = _frontSearchBoxHost.BackColor;
     }
 
     protected override async void OnShown(EventArgs e)
@@ -13772,6 +13785,7 @@ public sealed class MainForm : Form
     {
         var showSearchControls = WindowState == FormWindowState.Maximized;
         _searchLabel.Visible = showSearchControls;
+        _frontSearchBoxHost.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = false;
         UpdateClearSearchIconVisibility();
@@ -17765,10 +17779,19 @@ public sealed class MainForm : Form
                 _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
                 _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
             }
+            else if (ReferenceEquals(c, _frontSearchBoxHost))
+            {
+                c.BackColor = useDark ? DarkInput : SystemColors.Window;
+                _frontSearchBox.BackColor = c.BackColor;
+                _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
+                _clearSearchIcon.BackColor = c.BackColor;
+                _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
+                UpdateClearSearchIconVisibility();
+            }
             else if (ReferenceEquals(c, _clearSearchIcon))
             {
-                c.BackColor = _frontSearchBox.BackColor;
-                _clearSearchIcon.Image = GetButtonImage(ClearSearchButtonImageFileName);
+                c.BackColor = _frontSearchBoxHost.BackColor;
+                c.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
             }
             else if (ReferenceEquals(c, _expiryPopupPanel))
