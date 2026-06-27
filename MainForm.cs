@@ -560,6 +560,7 @@ public sealed class MainForm : Form
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
     private const int SearchMenuColumnWidth = 42;
+    private const int HeaderMenuIconButtonSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 54;
     private const int SearchClearButtonColumnWidth = 70;
@@ -1022,13 +1023,15 @@ public sealed class MainForm : Form
         _headerMenuButton.AutoSize = false;
         _headerMenuButton.Dock = DockStyle.None;
         _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-        _headerMenuButton.Height = 28;
-        _headerMenuButton.Width = SearchMenuColumnWidth;
-        _headerMenuButton.Margin = new Padding(0, 16, 0, 2);
+        _headerMenuButton.Height = HeaderMenuIconButtonSize;
+        _headerMenuButton.Width = HeaderMenuIconButtonSize;
+        _headerMenuButton.Margin = new Padding((SearchMenuColumnWidth - HeaderMenuIconButtonSize) / 2, 16, 0, 2);
         _headerMenuButton.TabStop = false;
         _headerMenuButton.Cursor = Cursors.Hand;
         _headerMenuButton.FlatStyle = FlatStyle.Flat;
         _headerMenuButton.FlatAppearance.BorderSize = 0;
+        _headerMenuButton.FlatAppearance.MouseOverBackColor = DarkAccent;
+        _headerMenuButton.FlatAppearance.MouseDownBackColor = DarkAccentHover;
         _headerMenuButton.UseVisualStyleBackColor = false;
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         ApplyHeaderMenuButtonImage();
@@ -13719,9 +13722,11 @@ public sealed class MainForm : Form
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
         ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
-        _headerMenuButton.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
-        _headerMenuButton.Margin = showSearchControls ? new Padding(0, 16, 0, 2) : new Padding(0, 10, 0, 0);
+        _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
+        _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
+        _headerMenuButton.Margin = showSearchControls
+            ? new Padding((SearchMenuColumnWidth - HeaderMenuIconButtonSize) / 2, 16, 0, 2)
+            : new Padding((SearchExpandButtonColumnWidth - PlaybackIconButtonSize.Height) / 2, 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
@@ -17804,6 +17809,8 @@ public sealed class MainForm : Form
                 {
                     b.FlatStyle = FlatStyle.Flat;
                     b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.MouseOverBackColor = DarkAccent;
+                    b.FlatAppearance.MouseDownBackColor = DarkAccentHover;
                     b.Padding = Padding.Empty;
                     b.BackColor = _darkMode ? DarkSurface : Color.Black;
                     b.ForeColor = Color.White;
