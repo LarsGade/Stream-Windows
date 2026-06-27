@@ -1067,7 +1067,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.Height = 28;
         _frontSearchBoxHost.MinimumSize = new Size(0, 28);
         _frontSearchBoxHost.MaximumSize = new Size(0, 28);
-        _frontSearchBoxHost.Margin = new Padding(8, 16, 0, 2);
+        _frontSearchBoxHost.Margin = new Padding(14, 16, 0, 2);
         _frontSearchBoxHost.Padding = new Padding(4, 4, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
@@ -1092,6 +1092,7 @@ public sealed class MainForm : Form
         _frontSearchBox.Margin = Padding.Empty;
         _frontSearchBox.BackColor = _frontSearchBoxHost.BackColor;
         _frontSearchBox.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        _frontSearchBox.PlaceholderText = "Søg efter en kanal, film eller serie";
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -14449,6 +14450,7 @@ public sealed class MainForm : Form
         _searchLabel.Text = string.Empty;
         _searchLabel.Image = null;
         _searchLabel.Visible = false;
+        _frontSearchBox.PlaceholderText = "Søg efter en kanal, film eller serie";
         ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
