@@ -3701,10 +3701,10 @@ public sealed class MainForm : Form
         _currentLocalPictureFiles.Clear();
         _localPicturePreviousButton.Visible = false;
         _localPictureNextButton.Visible = false;
+        CloseLocalPictureFullscreen();
         _localPictureViewer.Visible = false;
         _localPictureViewer.Image?.Dispose();
         _localPictureViewer.Image = null;
-        CloseLocalPictureFullscreen();
         ApplyLocalPictureControlMode();
     }
 
@@ -3847,9 +3847,15 @@ public sealed class MainForm : Form
     private void CloseLocalPictureFullscreen()
     {
         var form = _localPictureFullscreenForm;
+        var fullscreenBox = _localPictureFullscreenBox;
         _localPictureFullscreenForm = null;
         _localPictureFullscreenBox = null;
         _localPictureFullscreenControlsHideTimer.Stop();
+        if (fullscreenBox is not null)
+        {
+            fullscreenBox.Image = null;
+        }
+
         form?.Close();
         form?.Dispose();
         if (_localPictureViewer.Visible)
@@ -6305,6 +6311,10 @@ public sealed class MainForm : Form
     private async Task HandleTabChangedAsync()
     {
         UpdateTabButtonStates();
+        if (!string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal) && (_localPictureViewer.Visible || _localPictureViewer.Image is not null))
+        {
+            HideLocalPictureViewer();
+        }
         _suppressPlaybackControlLayout = true;
         SuspendPlaybackControlRedraw();
         _layout.SuspendLayout();
@@ -14246,10 +14256,16 @@ public sealed class MainForm : Form
         MoveControlToPlaybackFlow(_fullscreenButton);
         _castButton.Visible = true;
         _fullscreenButton.Visible = true;
-        _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 0);
-        _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 1);
-        _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 2);
-        _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 3);
+        if (_playbackButtonsFlow.Controls.Contains(_castButton)
+            && _playbackButtonsFlow.Controls.Contains(_localPicturePreviousButton)
+            && _playbackButtonsFlow.Controls.Contains(_localPictureNextButton)
+            && _playbackButtonsFlow.Controls.Contains(_fullscreenButton))
+        {
+            _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 0);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 1);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 2);
+            _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 3);
+        }
         ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
         ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
