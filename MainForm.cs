@@ -1012,7 +1012,7 @@ public sealed class MainForm : Form
     private Control BuildSearchBar()
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(0, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
@@ -1023,7 +1023,8 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.None;
         _menu.Height = 28;
         _menu.Width = SearchMenuColumnWidth;
-        _menu.Margin = Padding.Empty;
+        _menu.Margin = new Padding(0, 16, 0, 2);
+        panel.Controls.Add(_menu, 0, 0);
 
         _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
         _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
@@ -1122,7 +1123,6 @@ public sealed class MainForm : Form
         clockPanel.Controls.Add(_clockLabel, 0, 0);
         clockPanel.Controls.Add(_dateLabel, 0, 1);
         _appLogoHost.Controls.Add(clockPanel);
-        _appLogoHost.Controls.Add(_menu);
         ConfigureDownloadMinimizedButton();
         _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
         _restoreWindowImageButton.Cursor = Cursors.Hand;
@@ -1138,7 +1138,6 @@ public sealed class MainForm : Form
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
         _restoreWindowImageButton.BringToFront();
-        _menu.BringToFront();
         _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
         panel.Controls.Add(_appLogoHost, 4, 0);
@@ -1186,10 +1185,6 @@ public sealed class MainForm : Form
     private void PositionHeaderImageButtons()
     {
         _restoreWindowImageButton.Location = new Point(8, 16);
-        var menuWidth = WindowState == FormWindowState.Maximized ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
-        _menu.Width = menuWidth;
-        _menu.Height = WindowState == FormWindowState.Maximized ? 28 : PlaybackIconButtonSize.Height;
-        _menu.Location = new Point(Math.Max(0, _appLogoHost.ClientSize.Width - menuWidth - 8), 16);
     }
 
     private void PositionAppLogo()
@@ -13698,12 +13693,15 @@ public sealed class MainForm : Form
         _settingsMenu.DisplayStyle = _settingsMenu.Image is null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.Image;
         _settingsMenu.Size = new Size(showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth, showSearchControls ? 28 : PlaybackIconButtonSize.Height);
         _settingsMenu.Font = Font;
+        _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+        _menu.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
+        _menu.Margin = showSearchControls ? new Padding(0, 16, 0, 2) : new Padding(0, 10, 0, 0);
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
-            searchLayout.ColumnStyles[0].Width = 0;
+            searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
             searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
             searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
@@ -13718,7 +13716,7 @@ public sealed class MainForm : Form
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
         var targetRightEdge = GetTabListRightEdge();
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
