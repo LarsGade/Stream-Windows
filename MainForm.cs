@@ -3458,6 +3458,7 @@ public sealed class MainForm : Form
         _localPicturesList.Dock = DockStyle.Fill;
         _localPicturesList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localPicturesList);
+        ApplyLocalPicturesListTheme();
         _localPicturesList.DoubleClick += (_, _) => HandleLocalPicturesListAction();
         AttachEnterKeyAction(_localPicturesList, () =>
         {
@@ -3542,9 +3543,23 @@ public sealed class MainForm : Form
     private void ApplyLocalPicturesStateChanged()
     {
         RefreshLocalPicturesList();
+        ApplyLocalPicturesListTheme();
+        if (_localPicturesTabPage is not null)
+        {
+            ApplyThemeRecursive(_localPicturesTabPage, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
+        }
+
         ApplyTabVisibility();
         UpdateTabButtonStates();
         SaveState();
+    }
+
+    private void ApplyLocalPicturesListTheme()
+    {
+        _localPicturesList.BackColor = _darkMode ? DarkInput : Color.White;
+        _localPicturesList.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        _localPicturesList.DrawMode = DrawMode.OwnerDrawFixed;
+        _localPicturesList.Invalidate();
     }
 
     private void RefreshLocalPicturesList()
@@ -3775,7 +3790,23 @@ public sealed class MainForm : Form
 
     private static bool IsLocalPictureFile(string filePath)
     {
-        return Path.GetExtension(filePath).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".gif" or ".webp";
+        var extension = Path.GetExtension(filePath).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            return false;
+        }
+
+        if (extension is ".jpg" or ".jpeg" or ".jpe" or ".jfif" or ".png" or ".bmp" or ".dib"
+            or ".rle" or ".gif" or ".tif" or ".tiff" or ".ico" or ".webp" or ".heic"
+            or ".heif" or ".wmf" or ".emf")
+        {
+            return true;
+        }
+
+        return ImageCodecInfo.GetImageDecoders()
+            .SelectMany(codec => codec.FilenameExtension.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            .Select(pattern => pattern.Trim().TrimStart('*').ToLowerInvariant())
+            .Any(patternExtension => string.Equals(patternExtension, extension, StringComparison.OrdinalIgnoreCase));
     }
 
     private TabPage CreateSeriesTab()
@@ -18795,7 +18826,7 @@ public sealed class MainForm : Form
                     b.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
                     b.FlatAppearance.MouseDownBackColor = useDark ? DarkPanel : SystemColors.Control;
                 }
-                else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
+                else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton) || ReferenceEquals(b, _localVideosBackButton) || ReferenceEquals(b, _localPicturesBackButton))
                 {
                     b.MinimumSize = new Size(132, 36);
                     b.Padding = new Padding(8, 2, 8, 2);
