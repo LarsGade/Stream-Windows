@@ -183,6 +183,7 @@ public sealed class MainForm : Form
     private readonly Label _searchLabel = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
+    private readonly Button _headerMenuButton = new();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
     private readonly FlowLayoutPanel _activeRecordingsStatusPanel = new();
@@ -562,7 +563,7 @@ public sealed class MainForm : Form
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 54;
     private const int SearchClearButtonColumnWidth = 70;
-    private const int SearchClearButtonRightAlignmentInset = 10;
+    private const int SearchClearButtonRightAlignmentInset = 0;
 
     private enum BrowserMode
     {
@@ -1018,13 +1019,30 @@ public sealed class MainForm : Form
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        _menu.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _menu.AutoSize = false;
-        _menu.Dock = DockStyle.None;
-        _menu.Height = 28;
-        _menu.Width = SearchMenuColumnWidth;
-        _menu.Margin = new Padding(0, 16, 0, 2);
-        panel.Controls.Add(_menu, 0, 0);
+        _headerMenuButton.AutoSize = false;
+        _headerMenuButton.Dock = DockStyle.None;
+        _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _headerMenuButton.Height = 28;
+        _headerMenuButton.Width = SearchMenuColumnWidth;
+        _headerMenuButton.Margin = new Padding(0, 16, 0, 2);
+        _headerMenuButton.TabStop = false;
+        _headerMenuButton.Cursor = Cursors.Hand;
+        _headerMenuButton.FlatStyle = FlatStyle.Flat;
+        _headerMenuButton.FlatAppearance.BorderSize = 0;
+        _headerMenuButton.UseVisualStyleBackColor = false;
+        _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
+        ApplyHeaderMenuButtonImage();
+        _headerMenuButton.Click += (_, _) =>
+        {
+            if (WindowState != FormWindowState.Maximized)
+            {
+                MaximizeFromHeaderButton();
+                return;
+            }
+
+            _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
+        };
+        panel.Controls.Add(_headerMenuButton, 0, 0);
 
         _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
         _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
@@ -13681,21 +13699,30 @@ public sealed class MainForm : Form
         _layout.Panel2Collapsed = hideSidebar;
     }
 
+    private void ApplyHeaderMenuButtonImage()
+    {
+        var showMenu = WindowState == FormWindowState.Maximized;
+        var imageFileName = showMenu ? MenuButtonImageFileName : MaximizeMenuImageFileName;
+        var fallbackText = showMenu ? "☰" : L("Maksimer", "Maximize");
+        var image = GetButtonImage(imageFileName);
+        _headerMenuButton.Image = image;
+        _headerMenuButton.Text = image is null ? fallbackText : string.Empty;
+        _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
+        _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
+        _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
+    }
+
     private void ApplySearchBarResponsiveVisibility()
     {
         var showSearchControls = WindowState == FormWindowState.Maximized;
         _searchLabel.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
-        _settingsMenu.Image = GetButtonImage(showSearchControls ? MenuButtonImageFileName : MaximizeMenuImageFileName);
-        _settingsMenu.Text = _settingsMenu.Image is null ? (showSearchControls ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
-        _settingsMenu.ImageScaling = ToolStripItemImageScaling.None;
-        _settingsMenu.DisplayStyle = _settingsMenu.Image is null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.Image;
-        _settingsMenu.Size = new Size(showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth, showSearchControls ? 28 : PlaybackIconButtonSize.Height);
-        _settingsMenu.Font = Font;
-        _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
-        _menu.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
-        _menu.Margin = showSearchControls ? new Padding(0, 16, 0, 2) : new Padding(0, 10, 0, 0);
+        ApplyHeaderMenuButtonImage();
+        _headerMenuButton.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+        _headerMenuButton.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
+        _headerMenuButton.Margin = showSearchControls ? new Padding(0, 16, 0, 2) : new Padding(0, 10, 0, 0);
+        _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
@@ -17771,6 +17798,16 @@ public sealed class MainForm : Form
                     b.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
                     b.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
                     b.Padding = Padding.Empty;
+                    ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
+                }
+                else if (ReferenceEquals(b, _headerMenuButton))
+                {
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.FlatAppearance.BorderSize = 0;
+                    b.Padding = Padding.Empty;
+                    b.BackColor = _darkMode ? DarkSurface : Color.Black;
+                    b.ForeColor = Color.White;
+                    ApplyHeaderMenuButtonImage();
                 }
                 else if (ReferenceEquals(b, _epgBackButton) || ReferenceEquals(b, _epgForwardButton))
                 {
