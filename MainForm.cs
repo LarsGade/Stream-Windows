@@ -136,6 +136,9 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _localVideosMenu = new("Lokale videoer");
     private readonly ToolStripMenuItem _localVideosEnableButton = new("Slå til");
     private readonly ToolStripMenuItem _localVideosChooseFolderButton = new("Vælg ny placering");
+    private readonly ToolStripMenuItem _localPicturesMenu = new("Lokale billeder");
+    private readonly ToolStripMenuItem _localPicturesEnableButton = new("Slå til");
+    private readonly ToolStripMenuItem _localPicturesChooseFolderButton = new("Vælg ny placering");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
     private readonly ToolStripMenuItem _clearFavoritesMenu = new("Ryd favoritter");
@@ -206,6 +209,8 @@ public sealed class MainForm : Form
     private readonly ListBox _channelCategoriesList = new();
     private readonly ListBox _localVideosList = new();
     private readonly Button _localVideosBackButton = new();
+    private readonly ListBox _localPicturesList = new();
+    private readonly Button _localPicturesBackButton = new();
     private readonly SplitContainer _channelsTabSplit = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
@@ -413,6 +418,7 @@ public sealed class MainForm : Form
     private readonly Button _moviesTabButton = new();
     private readonly Button _seriesTabButton = new();
     private readonly Button _localVideosTabButton = new();
+    private readonly Button _localPicturesTabButton = new();
     private readonly Button _favoritesTabButton = new();
     private readonly TableLayoutPanel _favoritesSubTabsRow = new();
     private readonly Button _favoriteChannelsSubTabButton = new();
@@ -423,6 +429,7 @@ public sealed class MainForm : Form
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
     private TabPage? _localVideosTabPage;
+    private TabPage? _localPicturesTabPage;
     private TabPage? _favoritesTabPage;
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
@@ -432,6 +439,16 @@ public sealed class MainForm : Form
     private bool _suppressLocalVideosToggle;
     private string? _localVideosFolderPath;
     private string? _activeLocalVideosFolderPath;
+    private bool _localPicturesEnabled;
+    private bool _suppressLocalPicturesToggle;
+    private string? _localPicturesFolderPath;
+    private string? _activeLocalPicturesFolderPath;
+    private readonly PictureBox _localPictureViewer = new();
+    private readonly Button _localPicturePreviousButton = new ReadableDisabledButton();
+    private readonly Button _localPictureNextButton = new ReadableDisabledButton();
+    private string? _currentLocalPicturePath;
+    private List<string> _currentLocalPictureFiles = [];
+    private Form? _localPictureFullscreenForm;
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
@@ -1811,6 +1828,10 @@ public sealed class MainForm : Form
         _localVideosEnableButton.Checked = _localVideosEnabled;
         _localVideosEnableButton.CheckedChanged += (_, _) => ToggleLocalVideosFromMenu();
         _localVideosChooseFolderButton.Click += (_, _) => ChooseLocalVideosFolderFromMenu();
+        _localPicturesEnableButton.CheckOnClick = true;
+        _localPicturesEnableButton.Checked = _localPicturesEnabled;
+        _localPicturesEnableButton.CheckedChanged += (_, _) => ToggleLocalPicturesFromMenu();
+        _localPicturesChooseFolderButton.Click += (_, _) => ChooseLocalPicturesFolderFromMenu();
         BuildDefaultTrackMenus();
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
         _hideTabsButton.CheckOnClick = true;
@@ -1965,6 +1986,9 @@ public sealed class MainForm : Form
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
+        _localPicturesMenu.DropDownItems.Add(_localPicturesEnableButton);
+        _localPicturesMenu.DropDownItems.Add(_localPicturesChooseFolderButton);
+        _settingsMenu.DropDownItems.Add(_localPicturesMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
@@ -2012,10 +2036,11 @@ public sealed class MainForm : Form
         _tabHost.Margin = Padding.Empty;
         _tabHost.Padding = Padding.Empty;
         _tabHost.ColumnCount = 1;
-        _tabHost.RowCount = 5;
+        _tabHost.RowCount = 6;
         _tabHost.RowStyles.Clear();
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? 36 : 0));
+        _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, _localPicturesEnabled ? 36 : 0));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -2058,6 +2083,15 @@ public sealed class MainForm : Form
         }, emphasize: true);
         _localVideosTabButton.Visible = _localVideosEnabled;
 
+        ConfigureTabButton(_localPicturesTabButton, "Lokale billeder", () =>
+        {
+            if (_localPicturesTabPage is not null)
+            {
+                _tabs.SelectedTab = _localPicturesTabPage;
+            }
+        }, emphasize: true);
+        _localPicturesTabButton.Visible = _localPicturesEnabled;
+
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
             if (_favoritesTabPage is not null)
@@ -2076,9 +2110,10 @@ public sealed class MainForm : Form
 
         _tabHost.Controls.Add(_mainTabsRow, 0, 0);
         _tabHost.Controls.Add(_localVideosTabButton, 0, 1);
-        _tabHost.Controls.Add(_favoritesTabButton, 0, 2);
-        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 3);
-        _tabHost.Controls.Add(_tabs, 0, 4);
+        _tabHost.Controls.Add(_localPicturesTabButton, 0, 2);
+        _tabHost.Controls.Add(_favoritesTabButton, 0, 3);
+        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 4);
+        _tabHost.Controls.Add(_tabs, 0, 5);
     }
 
     private static void ConfigureTabButtonRow(TableLayoutPanel row, int columns)
@@ -2128,6 +2163,7 @@ public sealed class MainForm : Form
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
         _localVideosTabPage = CreateLocalVideosTab();
+        _localPicturesTabPage = CreateLocalPicturesTab();
         _favoritesTabPage = CreateFavoritesTab();
         ApplyTabVisibility();
         if (_favoritesTabPage is not null && !_tabs.TabPages.Contains(_favoritesTabPage))
@@ -2758,7 +2794,16 @@ public sealed class MainForm : Form
 
         _fullscreenButton.Text = "Fuld skærm";
         ConfigureFullscreenButton();
-        _fullscreenButton.Click += (_, _) => ToggleVideoFullscreen();
+        _fullscreenButton.Click += (_, _) =>
+        {
+            if (_localPictureViewer.Visible)
+            {
+                ToggleLocalPictureFullscreen();
+                return;
+            }
+
+            ToggleVideoFullscreen();
+        };
 
         _castButton.Text = "Cast";
         ConfigurePlaybackControlButton(_castButton);
@@ -2867,10 +2912,20 @@ public sealed class MainForm : Form
         _progressLabel.MinimumSize = new Size(120, 0);
         _progressLabel.Margin = new Padding(0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
+        ConfigurePlaybackControlButton(_localPicturePreviousButton);
+        _localPicturePreviousButton.Text = L("Forrige", "Previous");
+        _localPicturePreviousButton.Visible = false;
+        _localPicturePreviousButton.Click += (_, _) => ShowAdjacentLocalPicture(-1);
+        ConfigurePlaybackControlButton(_localPictureNextButton);
+        _localPictureNextButton.Text = L("Næste", "Next");
+        _localPictureNextButton.Visible = false;
+        _localPictureNextButton.Click += (_, _) => ShowAdjacentLocalPicture(1);
         _progressRow.Controls.Clear();
         _progressRow.Controls.Add(_progressSlider, 0, 0);
         _progressRow.Controls.Add(_progressLabel, 1, 0);
 
+        _playbackButtonsFlow.Controls.Add(_localPicturePreviousButton);
+        _playbackButtonsFlow.Controls.Add(_localPictureNextButton);
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
         _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
@@ -3045,7 +3100,13 @@ public sealed class MainForm : Form
         _sportsBrowserPanel.Controls.Add(_sportsBrowserCloseButton);
         _sportsBrowserCloseButton.BringToFront();
 
+        _localPictureViewer.Dock = DockStyle.Fill;
+        _localPictureViewer.SizeMode = PictureBoxSizeMode.Zoom;
+        _localPictureViewer.BackColor = Color.Black;
+        _localPictureViewer.Visible = false;
+        _localPictureViewer.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleLocalPictureFullscreen(); };
         _videoSurfacePanel.Controls.Add(_videoView);
+        _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
@@ -3117,6 +3178,7 @@ public sealed class MainForm : Form
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_localPicturesTabPage, _localPicturesEnabled, Math.Min(4, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -3369,6 +3431,351 @@ public sealed class MainForm : Form
     private static bool IsLocalVideoFile(string filePath)
     {
         return Path.GetExtension(filePath).ToLowerInvariant() is ".mp4" or ".mkv" or ".avi" or ".mov" or ".wmv" or ".m4v" or ".ts" or ".webm" or ".mpg" or ".mpeg";
+    }
+
+
+
+    private TabPage CreateLocalPicturesTab()
+    {
+        var page = new TabPage("Lokale billeder") { Padding = Padding.Empty };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        _localPicturesBackButton.Text = "◀ Tilbage";
+        _localPicturesBackButton.AutoSize = false;
+        _localPicturesBackButton.Size = new Size(132, 36);
+        _localPicturesBackButton.Location = new Point(8, 8);
+        _localPicturesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _localPicturesBackButton.TextAlign = ContentAlignment.MiddleCenter;
+        _localPicturesBackButton.Visible = false;
+        _localPicturesBackButton.Click += (_, _) => NavigateLocalPicturesBack();
+
+        var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
+        header.Controls.Add(_localPicturesBackButton);
+        root.Controls.Add(header, 0, 0);
+
+        _localPicturesList.Dock = DockStyle.Fill;
+        _localPicturesList.Font = new Font(Font.FontFamily, 10);
+        ConfigureCleanListBox(_localPicturesList);
+        _localPicturesList.DoubleClick += (_, _) => HandleLocalPicturesListAction();
+        AttachEnterKeyAction(_localPicturesList, () =>
+        {
+            HandleLocalPicturesListAction();
+            return Task.CompletedTask;
+        });
+        root.Controls.Add(CreateCleanListFrame(_localPicturesList), 0, 1);
+        page.Controls.Add(root);
+        RefreshLocalPicturesList();
+        return page;
+    }
+
+    private void ToggleLocalPicturesFromMenu()
+    {
+        if (_suppressLocalPicturesToggle)
+        {
+            return;
+        }
+
+        if (_localPicturesEnableButton.Checked)
+        {
+            if (string.IsNullOrWhiteSpace(_localPicturesFolderPath) || !Directory.Exists(_localPicturesFolderPath))
+            {
+                if (!ChooseLocalPicturesFolder())
+                {
+                    _suppressLocalPicturesToggle = true;
+                    _localPicturesEnableButton.Checked = false;
+                    _suppressLocalPicturesToggle = false;
+                    return;
+                }
+            }
+
+            _localPicturesEnabled = true;
+        }
+        else
+        {
+            _localPicturesEnabled = false;
+            HideLocalPictureViewer();
+        }
+
+        ApplyLocalPicturesStateChanged();
+    }
+
+    private void ChooseLocalPicturesFolderFromMenu()
+    {
+        if (!ChooseLocalPicturesFolder())
+        {
+            return;
+        }
+
+        _localPicturesEnabled = true;
+        _suppressLocalPicturesToggle = true;
+        _localPicturesEnableButton.Checked = true;
+        _suppressLocalPicturesToggle = false;
+        ApplyLocalPicturesStateChanged();
+    }
+
+    private bool ChooseLocalPicturesFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = L("Vælg mappe med lokale billeder", "Choose folder with local pictures"),
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false
+        };
+
+        if (!string.IsNullOrWhiteSpace(_localPicturesFolderPath) && Directory.Exists(_localPicturesFolderPath))
+        {
+            dialog.SelectedPath = _localPicturesFolderPath;
+        }
+
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        {
+            return false;
+        }
+
+        _localPicturesFolderPath = dialog.SelectedPath;
+        _activeLocalPicturesFolderPath = _localPicturesFolderPath;
+        return true;
+    }
+
+    private void ApplyLocalPicturesStateChanged()
+    {
+        RefreshLocalPicturesList();
+        ApplyTabVisibility();
+        UpdateTabButtonStates();
+        SaveState();
+    }
+
+    private void RefreshLocalPicturesList()
+    {
+        if (!_localPicturesEnabled || string.IsNullOrWhiteSpace(_localPicturesFolderPath) || !Directory.Exists(_localPicturesFolderPath))
+        {
+            _activeLocalPicturesFolderPath = null;
+            _localPicturesList.Items.Clear();
+            _localPicturesBackButton.Visible = false;
+            return;
+        }
+
+        var targetFolder = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
+            ? _activeLocalPicturesFolderPath
+            : _localPicturesFolderPath;
+        PopulateLocalPicturesList(targetFolder);
+    }
+
+    private void PopulateLocalPicturesList(string directoryPath)
+    {
+        _activeLocalPicturesFolderPath = directoryPath;
+        _localPicturesList.BeginUpdate();
+        try
+        {
+            _localPicturesList.Items.Clear();
+            foreach (var directory in Directory.EnumerateDirectories(directoryPath).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
+            {
+                _localPicturesList.Items.Add(new LocalMediaBrowserItem(directory, Path.GetFileName(directory), IsDirectory: true));
+            }
+
+            foreach (var file in Directory.EnumerateFiles(directoryPath).Where(IsLocalPictureFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
+            {
+                _localPicturesList.Items.Add(new LocalMediaBrowserItem(file, Path.GetFileNameWithoutExtension(file), IsDirectory: false));
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _localPicturesList.Items.Add(new LocalMediaBrowserItem(directoryPath, L("Ingen adgang", "Access denied"), IsDirectory: false, IsMessage: true));
+        }
+        catch (IOException)
+        {
+            _localPicturesList.Items.Add(new LocalMediaBrowserItem(directoryPath, L("Kan ikke læse mappen", "Cannot read folder"), IsDirectory: false, IsMessage: true));
+        }
+        finally
+        {
+            _localPicturesList.EndUpdate();
+        }
+
+        _localPicturesBackButton.Visible = !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Path.GetFullPath(_localPicturesFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void NavigateLocalPicturesBack()
+    {
+        if (string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) || string.IsNullOrWhiteSpace(_localPicturesFolderPath))
+        {
+            return;
+        }
+
+        var root = Path.GetFullPath(_localPicturesFolderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = Path.GetFullPath(_activeLocalPicturesFolderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(root, current, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var parent = Directory.GetParent(current)?.FullName;
+        PopulateLocalPicturesList(string.IsNullOrWhiteSpace(parent) || !parent.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? root : parent);
+    }
+
+    private void HandleLocalPicturesListAction()
+    {
+        if (_localPicturesList.SelectedItem is not LocalMediaBrowserItem selected || selected.IsMessage)
+        {
+            return;
+        }
+
+        if (selected.IsDirectory)
+        {
+            PopulateLocalPicturesList(selected.Path);
+            return;
+        }
+
+        ShowLocalPicture(selected.Path);
+    }
+
+    private void ShowLocalPicture(string picturePath)
+    {
+        if (!File.Exists(picturePath))
+        {
+            return;
+        }
+
+        try
+        {
+            using var image = Image.FromFile(picturePath);
+            var copy = new Bitmap(image);
+            var oldImage = _localPictureViewer.Image;
+            _localPictureViewer.Image = copy;
+            oldImage?.Dispose();
+            _currentLocalPicturePath = picturePath;
+            _currentLocalPictureFiles = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
+                ? Directory.EnumerateFiles(_activeLocalPicturesFolderPath).Where(IsLocalPictureFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase).ToList()
+                : [picturePath];
+            _localPictureViewer.Visible = true;
+            _localPictureViewer.BringToFront();
+            _playerControls.Visible = true;
+            _localPicturePreviousButton.Visible = true;
+            _localPictureNextButton.Visible = true;
+            _fullscreenButton.Visible = true;
+            _castButton.Visible = true;
+            ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
+            ApplyPlaybackButtonImage(_fullscreenButton, FullscreenButtonImageFileName, L("Fuld skærm", "Fullscreen"));
+            UpdateLocalPictureNavigationButtons();
+            _playbackWindowHasShortcutFocus = true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"{L("Billedet kunne ikke åbnes", "The picture could not be opened")}: {ex.Message}", L("Lokale billeder", "Local pictures"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void HideLocalPictureViewer()
+    {
+        _currentLocalPicturePath = null;
+        _currentLocalPictureFiles.Clear();
+        _localPicturePreviousButton.Visible = false;
+        _localPictureNextButton.Visible = false;
+        _localPictureViewer.Visible = false;
+        _localPictureViewer.Image?.Dispose();
+        _localPictureViewer.Image = null;
+        CloseLocalPictureFullscreen();
+    }
+
+    private void ShowAdjacentLocalPicture(int direction)
+    {
+        if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || _currentLocalPictureFiles.Count == 0)
+        {
+            return;
+        }
+
+        var index = _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return;
+        }
+
+        var nextIndex = Math.Max(0, Math.Min(_currentLocalPictureFiles.Count - 1, index + direction));
+        if (nextIndex != index)
+        {
+            var reopenFullscreen = _localPictureFullscreenForm is not null;
+            CloseLocalPictureFullscreen();
+            ShowLocalPicture(_currentLocalPictureFiles[nextIndex]);
+            if (reopenFullscreen)
+            {
+                ToggleLocalPictureFullscreen();
+            }
+        }
+    }
+
+    private void UpdateLocalPictureNavigationButtons()
+    {
+        var index = string.IsNullOrWhiteSpace(_currentLocalPicturePath) ? -1 : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
+        _localPicturePreviousButton.Enabled = index > 0;
+        _localPictureNextButton.Enabled = index >= 0 && index < _currentLocalPictureFiles.Count - 1;
+    }
+
+    private void ToggleLocalPictureFullscreen()
+    {
+        if (_localPictureViewer.Image is null)
+        {
+            return;
+        }
+
+        if (_localPictureFullscreenForm is not null)
+        {
+            CloseLocalPictureFullscreen();
+            return;
+        }
+
+        var fullscreenBox = new PictureBox
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Black,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Image = _localPictureViewer.Image
+        };
+        var form = new Form
+        {
+            FormBorderStyle = FormBorderStyle.None,
+            WindowState = FormWindowState.Maximized,
+            BackColor = Color.Black,
+            KeyPreview = true
+        };
+        form.Controls.Add(fullscreenBox);
+        form.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F)
+            {
+                CloseLocalPictureFullscreen();
+            }
+            else if (e.KeyCode == Keys.Left)
+            {
+                ShowAdjacentLocalPicture(-1);
+            }
+            else if (e.KeyCode == Keys.Right)
+            {
+                ShowAdjacentLocalPicture(1);
+            }
+        };
+        _localPictureFullscreenForm = form;
+        ApplyPlaybackButtonImage(_fullscreenButton, ExitFullscreenButtonImageFileName, L("Luk fuld skærm", "Exit fullscreen"));
+        form.Show(this);
+    }
+
+    private void CloseLocalPictureFullscreen()
+    {
+        var form = _localPictureFullscreenForm;
+        _localPictureFullscreenForm = null;
+        form?.Close();
+        form?.Dispose();
+        if (_localPictureViewer.Visible)
+        {
+            ApplyPlaybackButtonImage(_fullscreenButton, FullscreenButtonImageFileName, L("Fuld skærm", "Fullscreen"));
+        }
+    }
+
+    private static bool IsLocalPictureFile(string filePath)
+    {
+        return Path.GetExtension(filePath).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".gif" or ".webp";
     }
 
     private TabPage CreateSeriesTab()
@@ -5666,20 +6073,23 @@ public sealed class MainForm : Form
         var showFavoritesSubTabs = selectedMainTab == "Favoritter" && !hideTabRows;
         _mainTabsRow.Visible = !hideTabRows;
         _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
+        _localPicturesTabButton.Visible = !hideTabRows && _localPicturesEnabled;
         _favoritesTabButton.Visible = !hideTabRows;
         _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
         if (_tabHost.RowStyles.Count > 4)
         {
             _tabHost.RowStyles[0].Height = hideTabRows ? 0 : 36;
             _tabHost.RowStyles[1].Height = hideTabRows || !_localVideosEnabled ? 0 : 36;
-            _tabHost.RowStyles[2].Height = hideTabRows ? 0 : 36;
-            _tabHost.RowStyles[3].Height = showFavoritesSubTabs ? 36 : 0;
+            _tabHost.RowStyles[2].Height = hideTabRows || !_localPicturesEnabled ? 0 : 36;
+            _tabHost.RowStyles[3].Height = hideTabRows ? 0 : 36;
+            _tabHost.RowStyles[4].Height = showFavoritesSubTabs ? 36 : 0;
         }
 
         StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler");
         StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
         StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
         StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
+        StyleTabButton(_localPicturesTabButton, selectedMainTab == "Lokale billeder");
         StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
@@ -6711,6 +7121,7 @@ public sealed class MainForm : Form
         CloseSportsStreamBrowser();
         HideCastImage();
         HideStartupScreenImage();
+        HideLocalPictureViewer();
         var started = _mediaPlayer.Play(media);
         if (!started)
         {
@@ -12022,6 +12433,22 @@ public sealed class MainForm : Form
             return false;
         }
 
+        if (_localPictureViewer.Visible)
+        {
+            switch (keyCode)
+            {
+                case Keys.F:
+                    ToggleLocalPictureFullscreen();
+                    return true;
+                case Keys.Left:
+                    ShowAdjacentLocalPicture(-1);
+                    return true;
+                case Keys.Right:
+                    ShowAdjacentLocalPicture(1);
+                    return true;
+            }
+        }
+
         if (_fullscreenForm is not null)
         {
             switch (keyCode)
@@ -12503,6 +12930,14 @@ public sealed class MainForm : Form
     private void ShowSubtitleMenu()
     {
         var menu = CreateContextMenuStrip();
+        var loadSubtitleItem = new ToolStripMenuItem(L("Indlæs undertekstfil", "Load subtitle file"))
+        {
+            Font = new Font(menu.Font, FontStyle.Bold)
+        };
+        loadSubtitleItem.Click += (_, _) => LoadExternalSubtitleFile();
+        menu.Items.Add(loadSubtitleItem);
+        menu.Items.Add(new ToolStripSeparator());
+
         if (_subtitleTracks.Count == 0)
         {
             menu.Items.Add("Ingen undertekster fundet").Enabled = false;
@@ -12523,6 +12958,34 @@ public sealed class MainForm : Form
         }
 
         menu.Show(_subtitleButton, new Point(0, _subtitleButton.Height));
+    }
+
+
+
+    private void LoadExternalSubtitleFile()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = L("Indlæs undertekstfil", "Load subtitle file"),
+            Filter = "SRT (*.srt)|*.srt",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        try
+        {
+            _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(dialog.FileName).AbsoluteUri, true);
+            ShowTemporaryStatus(L("Undertekstfil indlæst", "Subtitle file loaded"), 3000);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"{L("Undertekstfilen kunne ikke indlæses", "The subtitle file could not be loaded")}: {ex.Message}", L("Undertekster", "Subtitles"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ShowAudioMenu()
@@ -12778,6 +13241,8 @@ public sealed class MainForm : Form
             _playbackHoverMenu.Controls.Add(_playbackHoverMenuLabel);
         }
 
+        AttachPlaybackHoverMenu(_localPicturePreviousButton, () => L("Forrige", "Previous"));
+        AttachPlaybackHoverMenu(_localPictureNextButton, () => L("Næste", "Next"));
         AttachPlaybackHoverMenu(_seeLiveButton, () => L("Se LIVE", "Watch LIVE"));
         AttachPlaybackHoverMenu(_playPauseButton, () => _mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play"));
         AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
@@ -13567,6 +14032,8 @@ public sealed class MainForm : Form
         var orderedControls = new Control[]
         {
             _tvGuideButton,
+            _localPicturePreviousButton,
+            _localPictureNextButton,
             _seeLiveButton,
             _playPauseButton,
             _stopPlaybackButton,
@@ -13654,6 +14121,8 @@ public sealed class MainForm : Form
         foreach (Control child in _playbackButtonsFlow.Controls)
         {
             if (!ReferenceEquals(child, _seeLiveButton)
+                && !ReferenceEquals(child, _localPicturePreviousButton)
+                && !ReferenceEquals(child, _localPictureNextButton)
                 && !ReferenceEquals(child, _recordButtonIndicatorLabel))
             {
                 child.Visible = true;
@@ -14721,6 +15190,9 @@ public sealed class MainForm : Form
         _localVideosMenu.Text = L("Lokale videoer", "Local videos");
         _localVideosEnableButton.Text = L("Slå til", "Enable");
         _localVideosChooseFolderButton.Text = L("Vælg ny placering", "Choose new location");
+        _localPicturesMenu.Text = L("Lokale billeder", "Local pictures");
+        _localPicturesEnableButton.Text = L("Slå til", "Enable");
+        _localPicturesChooseFolderButton.Text = L("Vælg ny placering", "Choose new location");
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
         _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
@@ -14809,7 +15281,9 @@ public sealed class MainForm : Form
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
         if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
         if (_localVideosTabPage is not null) _localVideosTabPage.Text = L("Lokale videoer", "Local videos");
+        if (_localPicturesTabPage is not null) _localPicturesTabPage.Text = L("Lokale billeder", "Local pictures");
         _localVideosTabButton.Text = L("Lokale videoer", "Local videos");
+        _localPicturesTabButton.Text = L("Lokale billeder", "Local pictures");
         if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
         if (_favoritesSubTabs.TabPages["Kanaler"] is { } favoriteChannelsTab) favoriteChannelsTab.Text = L("Kanaler", "Channels");
         if (_favoritesSubTabs.TabPages["Film"] is { } favoriteMoviesTab) favoriteMoviesTab.Text = L("Film", "Movies");
@@ -16889,7 +17363,7 @@ public sealed class MainForm : Form
     {
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
-        _subtitleButton.Enabled = _mediaPlayer.IsPlaying && _subtitleTracks.Count > 1;
+        _subtitleButton.Enabled = _mediaPlayer.IsPlaying;
         _audioButton.Enabled = _mediaPlayer.IsPlaying && _audioTracks.Count > 1;
     }
 
@@ -17469,6 +17943,8 @@ public sealed class MainForm : Form
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
             _localVideosEnabled = state.LocalVideosEnabled && !string.IsNullOrWhiteSpace(state.LocalVideosFolderPath);
             _localVideosFolderPath = state.LocalVideosFolderPath;
+            _localPicturesEnabled = state.LocalPicturesEnabled && !string.IsNullOrWhiteSpace(state.LocalPicturesFolderPath);
+            _localPicturesFolderPath = state.LocalPicturesFolderPath;
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
@@ -17552,7 +18028,11 @@ public sealed class MainForm : Form
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
+            _suppressLocalPicturesToggle = true;
+            _localPicturesEnableButton.Checked = _localPicturesEnabled;
+            _suppressLocalPicturesToggle = false;
             RefreshLocalVideosList();
+            RefreshLocalPicturesList();
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
@@ -18022,6 +18502,8 @@ public sealed class MainForm : Form
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
                 LocalVideosEnabled = _localVideosEnabled,
                 LocalVideosFolderPath = _localVideosFolderPath,
+                LocalPicturesEnabled = _localPicturesEnabled,
+                LocalPicturesFolderPath = _localPicturesFolderPath,
                 HideChannelLogos = _hideChannelLogos,
                 SidebarHidden = _sidebarHidden,
                 BufferSizePreset = _bufferSizePreset,
@@ -18532,6 +19014,7 @@ public sealed class MainForm : Form
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             _playbackHoverMenu.Dispose();
+            HideLocalPictureViewer();
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
             _notifyIcon.Visible = false;
@@ -18958,6 +19441,11 @@ public sealed class MainForm : Form
         public override string ToString() => IsDirectory ? $"📁 {DisplayName}" : DisplayName;
     }
 
+    private sealed record LocalMediaBrowserItem(string Path, string DisplayName, bool IsDirectory, bool IsMessage = false)
+    {
+        public override string ToString() => IsDirectory ? $"📁 {DisplayName}" : DisplayName;
+    }
+
     private sealed class FavoriteChannelImage
     {
         public string? ImagePngBase64 { get; set; }
@@ -19008,6 +19496,8 @@ public sealed class MainForm : Form
         public bool HideTabsShowFavoritesOnly { get; set; }
         public bool LocalVideosEnabled { get; set; }
         public string? LocalVideosFolderPath { get; set; }
+        public bool LocalPicturesEnabled { get; set; }
+        public string? LocalPicturesFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
         public bool SidebarHidden { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
