@@ -562,7 +562,7 @@ public sealed class MainForm : Form
     private const int SearchMenuColumnWidth = 42;
     private const int HeaderMenuIconButtonSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
-    private const int SearchLabelColumnWidth = 54;
+    private const int SearchLabelColumnWidth = 28;
     private const int SearchClearButtonColumnWidth = 70;
     private const int SearchClearButtonRightAlignmentInset = 0;
 
@@ -2656,7 +2656,7 @@ public sealed class MainForm : Form
         ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
         _tvGuideButton.Click += async (_, _) => await ShowTvGuideAsync();
 
-        _seeLiveButton.Text = "Se LIVE";
+        _seeLiveButton.Text = "LIVE";
         _seeLiveButton.AccessibleName = "Se live";
         _seeLiveButton.Visible = false;
         ConfigureSeeLiveButton();
@@ -2679,16 +2679,7 @@ public sealed class MainForm : Form
         _castButton.Text = "Cast";
         ConfigurePlaybackControlButton(_castButton);
         _castButton.AccessibleName = "Cast";
-        _castButton.Click += async (_, _) =>
-        {
-            if (!string.IsNullOrWhiteSpace(_activeRendererName))
-            {
-                await StopCastingAsync();
-                return;
-            }
-
-            ShowCastMenu();
-        };
+        _castButton.Click += (_, _) => ShowCastMenu();
 
         ConfigureVlcButton();
         _vlcButton.Click += async (_, _) => await ToggleVlcPlaybackAsync();
@@ -10102,6 +10093,13 @@ public sealed class MainForm : Form
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds)
+    {
+        var x = bounds.Left + Math.Max(0, (bounds.Width - image.Width) / 2);
+        var y = bounds.Top + Math.Max(0, (bounds.Height - image.Height) / 2);
+        graphics.DrawImage(image, x, y, image.Width, image.Height);
+    }
+
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds)
     {
         var fill = GetFavoritePlayButtonBackColor();
@@ -10112,6 +10110,13 @@ public sealed class MainForm : Form
         using var borderPen = new Pen(border);
         graphics.FillRectangle(fillBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        var playImage = GetButtonImage(PlayButtonImageFileName);
+        if (playImage is not null)
+        {
+            DrawCenteredImage(graphics, playImage, bounds);
+            return;
+        }
+
         using var playButtonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
@@ -10210,6 +10215,16 @@ public sealed class MainForm : Form
         using var borderPen = new Pen(isNowPlaying ? Color.FromArgb(0, 90, 0) : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds);
+        if (string.Equals(text, PlayIconText, StringComparison.Ordinal))
+        {
+            var playImage = GetButtonImage(PlayButtonImageFileName);
+            if (playImage is not null)
+            {
+                DrawCenteredImage(graphics, playImage, bounds);
+                return;
+            }
+        }
+
         using var playButtonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
@@ -12486,14 +12501,6 @@ public sealed class MainForm : Form
 
     private void ApplyCastButtonVisualState()
     {
-        if (!string.IsNullOrWhiteSpace(_activeRendererName))
-        {
-            ApplyPlaybackButtonImage(_castButton, StopCastButtonImageFileName, "Stop cast");
-            ApplyStandardPlaybackButtonColors(_castButton);
-            ResizeCastButtonToCurrentText();
-            return;
-        }
-
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
         ApplyStandardPlaybackButtonColors(_castButton);
         ResizeCastButtonToCurrentText();
@@ -12814,19 +12821,22 @@ public sealed class MainForm : Form
     {
         _seeLiveButton.AutoSize = false;
         _seeLiveButton.Height = PlaybackIconButtonSize.Height;
-        _seeLiveButton.MinimumSize = new Size(86, PlaybackIconButtonSize.Height);
-        _seeLiveButton.MaximumSize = new Size(0, PlaybackIconButtonSize.Height);
+        _seeLiveButton.MinimumSize = PlaybackIconButtonSize;
+        _seeLiveButton.Width = PlaybackIconButtonSize.Width;
+        _seeLiveButton.MaximumSize = PlaybackIconButtonSize;
         _seeLiveButton.Padding = new Padding(8, 4, 8, 4);
         _seeLiveButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _seeLiveButton.Cursor = Cursors.Hand;
         _seeLiveButton.TabStop = false;
         _seeLiveButton.UseVisualStyleBackColor = false;
         _seeLiveButton.FlatStyle = FlatStyle.Flat;
-        _seeLiveButton.FlatAppearance.BorderColor = Color.DarkRed;
+        _seeLiveButton.FlatAppearance.BorderColor = Color.White;
+        _seeLiveButton.FlatAppearance.BorderSize = 1;
         _seeLiveButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
         _seeLiveButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
         _seeLiveButton.BackColor = Color.Red;
         _seeLiveButton.ForeColor = Color.White;
+        _seeLiveButton.Text = "LIVE";
         CenterButtonText(_seeLiveButton);
     }
 
@@ -13604,12 +13614,8 @@ public sealed class MainForm : Form
 
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
-            menu.Items.Add($"Caster til: {_activeRendererName}", null, (_, _) => { }).Enabled = false;
+            menu.Items.Add("Stop casting", null, async (_, _) => await StopCastingAsync());
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
-            ApplyContextMenuTheme(menu);
-            menu.Show(_castButton, new Point(0, _castButton.Height));
-            return;
         }
 
         if (_renderers.Count == 0)
@@ -13626,8 +13632,6 @@ public sealed class MainForm : Form
                     _activeRendererName = pair.Key;
                     ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
                     ShowCastImage();
-                    _castButton.Text = "Stop cast";
-                    _castButton.AccessibleName = "Stop cast";
                     ApplyCastButtonVisualState();
                     _statusLabel.Text = $"Caster til: {pair.Key}";
                 });
@@ -14330,12 +14334,10 @@ public sealed class MainForm : Form
             ? L("Stop optagelse", "Stop recording")
             : L("Optag", "Record");
         _tvGuideButton.Text = "TV-Guide";
-        _seeLiveButton.Text = L("Se LIVE", "Watch LIVE");
+        _seeLiveButton.Text = "LIVE";
         _fullscreenButton.Text = _fullscreenForm is not null
             ? L("Luk fuld skærm", "Exit fullscreen")
             : L("Fuld skærm", "Fullscreen");
-        _castButton.Text = string.IsNullOrWhiteSpace(_activeRendererName) ? L("Cast", "Cast") : "Stop cast";
-        _castButton.AccessibleName = _castButton.Text;
         ApplyCastButtonVisualState();
         _stopPlaybackButton.Text = L("Stop", "Stop");
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
