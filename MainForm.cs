@@ -535,6 +535,7 @@ public sealed class MainForm : Form
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 72;
+    private const int FavoriteNowPlayingButtonWidth = 112;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 32;
@@ -559,11 +560,11 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
-    private const int SearchMenuColumnWidth = 36;
+    private const int SearchMenuColumnWidth = 32;
     private const int HeaderMenuIconButtonSize = 28;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
-    private const int SearchLabelColumnWidth = 42;
+    private const int SearchLabelColumnWidth = 36;
     private const int SearchClearButtonColumnWidth = 70;
     private const int SearchClearButtonRightAlignmentInset = 0;
 
@@ -1026,7 +1027,7 @@ public sealed class MainForm : Form
         _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _headerMenuButton.Height = HeaderMenuIconButtonSize;
         _headerMenuButton.Width = HeaderMenuIconButtonSize;
-        _headerMenuButton.Margin = new Padding(4, 16, 4, 2);
+        _headerMenuButton.Margin = new Padding(1, 16, 3, 2);
         _headerMenuButton.TabStop = false;
         _headerMenuButton.Cursor = Cursors.Hand;
         _headerMenuButton.FlatStyle = FlatStyle.Flat;
@@ -1056,7 +1057,7 @@ public sealed class MainForm : Form
         _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _searchLabel.Height = SearchIconSize;
         _searchLabel.Width = SearchIconSize;
-        _searchLabel.Margin = new Padding(6, 16, 8, 2);
+        _searchLabel.Margin = new Padding(4, 16, 2, 2);
         _searchLabel.TextAlign = ContentAlignment.MiddleCenter;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
@@ -1068,7 +1069,7 @@ public sealed class MainForm : Form
         _frontSearchBox.Height = 28;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.MaximumSize = new Size(0, 28);
-        _frontSearchBox.Margin = new Padding(8, 16, 0, 2);
+        _frontSearchBox.Margin = new Padding(4, 16, 0, 2);
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -10097,6 +10098,16 @@ public sealed class MainForm : Form
             buttonHeight);
     }
 
+    private Rectangle GetFavoriteNowPlayingButtonBounds(Rectangle itemBounds)
+    {
+        var buttonHeight = Math.Min(32, Math.Max(20, itemBounds.Height - 6));
+        return new Rectangle(
+            itemBounds.Right - FavoriteNowPlayingButtonWidth - FavoritePlayButtonHorizontalMargin,
+            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
+            FavoriteNowPlayingButtonWidth,
+            buttonHeight);
+    }
+
     private Font CreateFavoritePlayButtonFont()
     {
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
@@ -10162,7 +10173,7 @@ public sealed class MainForm : Form
     {
         if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
         {
-            return FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+            return FavoriteNowPlayingButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
@@ -10201,7 +10212,7 @@ public sealed class MainForm : Form
 
         if (IsCurrentlyPlayingFavorite(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), "Afspiller nu", isNowPlaying: true);
+            DrawFavoriteActionButton(graphics, GetFavoriteNowPlayingButtonBounds(bounds), "Afspiller nu", isNowPlaying: true);
             return;
         }
 
@@ -13758,7 +13769,7 @@ public sealed class MainForm : Form
         _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
-            ? new Padding(4, 16, 4, 2)
+            ? new Padding(1, 16, 3, 2)
             : new Padding((SearchExpandButtonColumnWidth - PlaybackIconButtonSize.Height) / 2, 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
