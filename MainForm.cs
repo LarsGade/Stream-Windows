@@ -13774,11 +13774,10 @@ public sealed class MainForm : Form
     private void ApplyHeaderMenuButtonImage()
     {
         var showMenu = WindowState == FormWindowState.Maximized;
-        var imageFileName = showMenu ? MenuButtonImageFileName : MaximizeMenuImageFileName;
-        var fallbackText = showMenu ? "☰" : L("Maksimer", "Maximize");
-        var image = GetButtonImage(imageFileName);
+        var image = showMenu ? null : GetButtonImage(MaximizeMenuImageFileName);
         _headerMenuButton.Image = image;
-        _headerMenuButton.Text = image is null ? fallbackText : string.Empty;
+        _headerMenuButton.Text = showMenu || image is null ? (showMenu ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
+        _headerMenuButton.Font = Font;
         _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
         _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
         _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
