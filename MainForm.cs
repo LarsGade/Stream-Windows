@@ -183,6 +183,7 @@ public sealed class MainForm : Form
     private readonly Label _searchLabel = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Button _clearSearchButton = new();
+    private readonly PictureBox _clearSearchIcon = new();
     private readonly Button _headerMenuButton = new();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
@@ -565,7 +566,7 @@ public sealed class MainForm : Form
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 36;
-    private const int SearchClearButtonColumnWidth = 70;
+    private const int SearchClearButtonColumnWidth = 0;
     private const int SearchClearButtonRightAlignmentInset = 0;
 
     private enum BrowserMode
@@ -1080,21 +1081,26 @@ public sealed class MainForm : Form
         {
             _searchDebounceTimer.Stop();
             _searchDebounceTimer.Start();
+            UpdateClearSearchIconVisibility();
         };
         panel.Controls.Add(_frontSearchBox, 2, 0);
 
-        _clearSearchButton.Text = "Ryd";
-        _clearSearchButton.AutoSize = false;
-        _clearSearchButton.Dock = DockStyle.None;
-        _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        _clearSearchButton.Height = _frontSearchBox.Height;
-        _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.Height);
-        _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.Height);
-        _clearSearchButton.Margin = new Padding(8, 16, 0, 2);
-        ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
-        _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
-        panel.Controls.Add(_clearSearchButton, 3, 0);
+        _clearSearchIcon.AutoSize = false;
+        _clearSearchIcon.Width = SearchIconSize;
+        _clearSearchIcon.Height = SearchIconSize;
+        _clearSearchIcon.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _clearSearchIcon.Margin = new Padding(0, 16, 4, 2);
+        _clearSearchIcon.SizeMode = PictureBoxSizeMode.CenterImage;
+        _clearSearchIcon.Cursor = Cursors.Hand;
+        _clearSearchIcon.BackColor = _frontSearchBox.BackColor;
+        _clearSearchIcon.Image = GetButtonImage(ClearSearchButtonImageFileName);
+        _clearSearchIcon.AccessibleName = L("Ryd søgning", "Clear search");
+        _clearSearchIcon.Click += (_, _) => ClearSearchAndApplyFilter();
+        panel.Controls.Add(_clearSearchIcon, 2, 0);
+        _clearSearchIcon.BringToFront();
+        UpdateClearSearchIconVisibility();
 
+        _clearSearchButton.Visible = false;
 
         ConfigureActiveRecordingsStatusPanel();
 
@@ -1324,7 +1330,16 @@ public sealed class MainForm : Form
             _frontSearchBox.Text = string.Empty;
         }
 
+        UpdateClearSearchIconVisibility();
         ApplySearchFilter();
+    }
+
+    private void UpdateClearSearchIconVisibility()
+    {
+        _clearSearchIcon.Visible = _frontSearchBox.Visible
+            && !string.IsNullOrEmpty(_frontSearchBox.Text)
+            && _clearSearchIcon.Image is not null;
+        _clearSearchIcon.BackColor = _frontSearchBox.BackColor;
     }
 
     protected override async void OnShown(EventArgs e)
@@ -2616,7 +2631,6 @@ public sealed class MainForm : Form
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
         _playbackButtonsContainer.Controls.Add(_vlcButton);
         _tvGuideButton.BringToFront();
-        _fullscreenButton.BringToFront();
         _castButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
@@ -2811,9 +2825,9 @@ public sealed class MainForm : Form
         _volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
         _playbackButtonsFlow.Controls.Add(_volumePanel);
         _playbackButtonsFlow.Controls.Add(_fullscreenButton);
-        _playbackButtonsFlow.Controls.Add(_castButton);
         _playbackButtonsFlow.Controls.Add(_subtitleButton);
         _playbackButtonsFlow.Controls.Add(_audioButton);
+        _playbackButtonsFlow.Controls.Add(_castButton);
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -13124,8 +13138,7 @@ public sealed class MainForm : Form
     private int GetRightPlaybackButtonsReservedWidth()
     {
         var indicatorWidth = _recordButtonIndicatorLabel.Visible ? _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal : 0;
-        return _fullscreenButton.Width + _fullscreenButton.Margin.Horizontal
-            + _castButton.Width + _castButton.Margin.Horizontal
+        return _castButton.Width + _castButton.Margin.Horizontal
             + _recordButton.Width + _recordButton.Margin.Horizontal
             + indicatorWidth
             + _vlcButton.Width + _vlcButton.Margin.Horizontal
@@ -13155,8 +13168,6 @@ public sealed class MainForm : Form
         x -= _castButton.Width + _castButton.Margin.Horizontal;
         SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), y));
 
-        x -= _fullscreenButton.Width + _fullscreenButton.Margin.Horizontal;
-        SetControlLocationIfChanged(_fullscreenButton, new Point(Math.Max(8, x), y));
     }
 
     private static void SetControlLocationIfChanged(Control control, Point location)
@@ -13203,9 +13214,9 @@ public sealed class MainForm : Form
             _stopPlaybackButton,
             _muteButton,
             _volumePanel,
+            _fullscreenButton,
             _subtitleButton,
             _audioButton,
-            _fullscreenButton,
             _castButton,
             _recordButton,
             _recordButtonIndicatorLabel,
@@ -13223,7 +13234,6 @@ public sealed class MainForm : Form
 
     private void MoveRightPlaybackButtonsToFlow()
     {
-        MoveControlToPlaybackFlow(_fullscreenButton);
         MoveControlToPlaybackFlow(_castButton);
         MoveControlToPlaybackFlow(_recordButton);
         MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
@@ -13232,12 +13242,11 @@ public sealed class MainForm : Form
 
     private void MoveRightPlaybackButtonsToContainer()
     {
-        MoveControlToPlaybackContainer(_fullscreenButton);
+        MoveControlToPlaybackFlow(_fullscreenButton);
         MoveControlToPlaybackContainer(_castButton);
         MoveControlToPlaybackContainer(_recordButton);
         MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
         MoveControlToPlaybackContainer(_vlcButton);
-        _fullscreenButton.BringToFront();
         _castButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
@@ -13764,7 +13773,8 @@ public sealed class MainForm : Form
         var showSearchControls = WindowState == FormWindowState.Maximized;
         _searchLabel.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
-        _clearSearchButton.Visible = showSearchControls;
+        _clearSearchButton.Visible = false;
+        UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
         _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
@@ -13780,7 +13790,7 @@ public sealed class MainForm : Form
             searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
             searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
-            searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
+            searchLayout.ColumnStyles[3].Width = 0;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
             searchLayout.PerformLayout();
@@ -17754,6 +17764,12 @@ public sealed class MainForm : Form
                 _activeRecordingsStatusLink.VisitedLinkColor = Color.White;
                 _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
                 _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
+            }
+            else if (ReferenceEquals(c, _clearSearchIcon))
+            {
+                c.BackColor = _frontSearchBox.BackColor;
+                _clearSearchIcon.Image = GetButtonImage(ClearSearchButtonImageFileName);
+                UpdateClearSearchIconVisibility();
             }
             else if (ReferenceEquals(c, _expiryPopupPanel))
             {
