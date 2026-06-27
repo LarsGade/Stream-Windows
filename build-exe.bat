@@ -5,10 +5,10 @@ set "PROJECT=IPTVPlayer.csproj"
 set "SCRIPT_DIR=%~dp0"
 set "PROJECT_PATH=%SCRIPT_DIR%%PROJECT%"
 set "OUT_DIR=%SCRIPT_DIR%dist\win-x64"
-set "EXE_PATH=%OUT_DIR%\StreetStream.exe"
+set "EXE_PATH=%OUT_DIR%\Stream.exe"
 set "LEGACY_EXE_PATH=%OUT_DIR%\STREAM.exe"
 set "LOG_PATH=%SCRIPT_DIR%build.log"
-set "APP_NAME=StreetStream"
+set "APP_NAME=Stream"
 set "RESET_HELPER_PATH=%OUT_DIR%\Fjern alt.bat"
 
 pushd "%SCRIPT_DIR%"
@@ -66,24 +66,24 @@ echo [5/5] Creating optional reset helper...
 (
   echo @echo off
   echo setlocal EnableExtensions
-  echo echo Fjerner StreetStream-genveje og nulstiller appen...
+  echo echo Fjerner Stream-genveje og nulstiller appen...
   echo for %%%%F in ^(
-  echo   "%%USERPROFILE%%\Desktop\StreetStream.lnk"
-  echo   "%%PUBLIC%%\Desktop\StreetStream.lnk"
-  echo   "%%APPDATA%%\Microsoft\Windows\Start Menu\Programs\StreetStream.lnk"
-  echo   "%%ProgramData%%\Microsoft\Windows\Start Menu\Programs\StreetStream.lnk"
-  echo   "%%APPDATA%%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\StreetStream.lnk"
+  echo   "%%USERPROFILE%%\Desktop\Stream.lnk"
+  echo   "%%PUBLIC%%\Desktop\Stream.lnk"
+  echo   "%%APPDATA%%\Microsoft\Windows\Start Menu\Programs\Stream.lnk"
+  echo   "%%ProgramData%%\Microsoft\Windows\Start Menu\Programs\Stream.lnk"
+  echo   "%%APPDATA%%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Stream.lnk"
   echo ^) do ^(
   echo   if exist "%%%%~F" del /f /q "%%%%~F"
   echo ^)
   echo for %%%%R in ^("%%APPDATA%%" "%%LOCALAPPDATA%%"^) do ^(
   echo   if not "%%%%~R"=="" ^(
-  echo     for %%%%D in ^("StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer"^) do ^(
+  echo     for %%%%D in ^("Stream" "StreetStream" "GadeStream" "GADE Streaming" "Streamy" "IPTVPlayer"^) do ^(
   echo       if exist "%%%%~R\%%%%~D" rmdir /s /q "%%%%~R\%%%%~D"
   echo     ^)
   echo   ^)
   echo ^)
-  echo echo StreetStream er nulstillet, og genveje er fjernet.
+  echo echo Stream er nulstillet, og genveje er fjernet.
   echo pause
 ) > "%RESET_HELPER_PATH%"
 if errorlevel 1 goto :error

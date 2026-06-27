@@ -1,4 +1,4 @@
-# StreetStream (Windows)
+# Stream (Windows)
 
 Windows streaming-app med Xtream credentials og LibVLC.
 
@@ -50,7 +50,7 @@ Scriptet gør nu følgende:
 1. Finder projektmappen automatisk
 2. Kører `dotnet restore`
 3. Kører `dotnet publish`
-4. Verificerer at `dist/win-x64/StreetStream.exe` og CI-kompatibilitetskopien `dist/win-x64/STREAM.exe` findes
+4. Verificerer at `dist/win-x64/Stream.exe` og CI-kompatibilitetskopien `dist/win-x64/STREAM.exe` findes
 5. Opretter en valgfri nulstillingshjælper i `dist/win-x64/Fjern alt.bat`
 6. Gemmer build-output i `build.log`
 
@@ -60,9 +60,9 @@ Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fe
 
 Output:
 
-`dist/win-x64/StreetStream.exe`
+`dist/win-x64/Stream.exe`
 
-> Kør `StreetStream.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen. `STREAM.exe` oprettes også som kompatibilitetskopi til eksisterende build/deployment-checks.
+> Kør `Stream.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen. `STREAM.exe` oprettes også som kompatibilitetskopi til eksisterende build/deployment-checks.
 
 ## Opret ny branch
 

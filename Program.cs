@@ -7,8 +7,8 @@ namespace IPTVPlayer;
 
 internal static class Program
 {
-    private const string SingleInstanceMutexName = "StreetStream.SingleInstance";
-    private const string ShowExistingInstanceEventName = "StreetStream.ShowExistingInstance";
+    private const string SingleInstanceMutexName = "Stream.SingleInstance";
+    private const string ShowExistingInstanceEventName = "Stream.ShowExistingInstance";
 
     [STAThread]
     private static void Main(string[] args)
@@ -40,10 +40,10 @@ internal static class Program
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
-            MessageBox.Show($"Uventet fejl:\n\n{e.Exception}", "StreetStream - Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Uventet fejl:\n\n{e.Exception}", "Stream - Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "StreetStream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "Stream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         ApplicationConfiguration.Initialize();
         using var shutdownEvent = new ManualResetEvent(false);
@@ -83,7 +83,7 @@ internal static class Program
         })
         {
             IsBackground = true,
-            Name = "StreetStream existing instance activation"
+            Name = "Stream existing instance activation"
         };
         activationThread.Start();
         return activationThread;

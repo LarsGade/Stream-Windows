@@ -54,7 +54,7 @@ public sealed class MainForm : Form
     private const string RecordButtonImageFileName = "optag.png";
     private const string StopRecordButtonImageFileName = "stopoptag.png";
     private const string VlcButtonImageFileName = "vlc.png";
-    private const string StreetStreamButtonImageFileName = "lukvlc.png";
+    private const string StreamButtonImageFileName = "lukvlc.png";
     private const string MaximizeMenuImageFileName = "maksimer.png";
     private const string MenuButtonImageFileName = "menu.png";
     private const string RestoreWindowImageFileName = "minimer.png";
@@ -328,7 +328,7 @@ public sealed class MainForm : Form
     private readonly ToolTip _playlistItemToolTip = new();
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
-    private readonly ToolStripMenuItem _exitStreetStreamTrayButton = new("Luk StreetStream");
+    private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
@@ -586,7 +586,7 @@ public sealed class MainForm : Form
     public MainForm(bool startedWithWindows = false)
     {
         _startedWithWindows = startedWithWindows;
-        Text = "StreetStream";
+        Text = "Stream";
         ShowIcon = false;
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = true;
@@ -605,8 +605,11 @@ public sealed class MainForm : Form
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         _stateFilePath = Path.Combine(
             appDataFolder,
-            "StreetStream",
+            "Stream",
             "appstate.json");
+        MigrateLegacyStateFile(
+            Path.Combine(appDataFolder, "StreetStream", "appstate.json"),
+            _stateFilePath);
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "GadeStream", "appstate.json"),
             _stateFilePath);
@@ -621,7 +624,7 @@ public sealed class MainForm : Form
             _stateFilePath);
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "StreetStream Optagelser");
+            "Stream Optagelser");
 
         _stateSaveDebounceTimer.Interval = 750;
         _stateSaveDebounceTimer.Tick += (_, _) =>
@@ -791,14 +794,14 @@ public sealed class MainForm : Form
         _windowsViewMenu.DropDownItems.Add(_openMinimizedButton);
         _windowsViewMenu.DropDownItems.Add(_trayOnlyButton);
 
-        _exitStreetStreamTrayButton.Click += (_, _) =>
+        _exitStreamTrayButton.Click += (_, _) =>
         {
             _allowExitFromTray = true;
             Close();
         };
-        _notifyIconMenu.Items.Add(_exitStreetStreamTrayButton);
+        _notifyIconMenu.Items.Add(_exitStreamTrayButton);
         _notifyIcon.ContextMenuStrip = _notifyIconMenu;
-        _notifyIcon.Text = "StreetStream";
+        _notifyIcon.Text = "Stream";
         _notifyIcon.DoubleClick += (_, _) =>
         {
             RestoreFromNotificationArea();
@@ -894,7 +897,7 @@ public sealed class MainForm : Form
                 return;
             }
 
-            const string valueName = "StreetStream";
+            const string valueName = "Stream";
             if (_openWithWindows)
             {
                 var exePath = Application.ExecutablePath;
@@ -1009,19 +1012,18 @@ public sealed class MainForm : Form
     private Control BuildSearchBar()
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(0, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        _menu.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _menu.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _menu.AutoSize = false;
         _menu.Dock = DockStyle.None;
         _menu.Height = 28;
         _menu.Width = SearchMenuColumnWidth;
-        _menu.Margin = new Padding(0, 16, 0, 2);
-        panel.Controls.Add(_menu, 0, 0);
+        _menu.Margin = Padding.Empty;
 
         _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
         _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
@@ -1074,7 +1076,11 @@ public sealed class MainForm : Form
         _appLogoHost.Dock = DockStyle.Fill;
         _appLogoHost.Margin = Padding.Empty;
         _appLogoHost.Padding = Padding.Empty;
-        _appLogoHost.Resize += (_, _) => PositionAppLogo();
+        _appLogoHost.Resize += (_, _) =>
+        {
+            PositionAppLogo();
+            PositionHeaderImageButtons();
+        };
 
         _expiryWarningImageBox.SizeMode = PictureBoxSizeMode.Zoom;
         _expiryWarningImageBox.Size = AppLogoDisplaySize;
@@ -1116,12 +1122,15 @@ public sealed class MainForm : Form
         clockPanel.Controls.Add(_clockLabel, 0, 0);
         clockPanel.Controls.Add(_dateLabel, 0, 1);
         _appLogoHost.Controls.Add(clockPanel);
+        _appLogoHost.Controls.Add(_menu);
         ConfigureDownloadMinimizedButton();
         _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
         _restoreWindowImageButton.Cursor = Cursors.Hand;
         _restoreWindowImageButton.Size = new Size(28, 28);
-        _restoreWindowImageButton.Dock = DockStyle.Left;
-        _restoreWindowImageButton.Margin = new Padding(8, 16, 0, 2);
+        _restoreWindowImageButton.Dock = DockStyle.None;
+        _restoreWindowImageButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _restoreWindowImageButton.Margin = Padding.Empty;
+        _restoreWindowImageButton.Location = new Point(8, 16);
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
         _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
         _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
@@ -1129,10 +1138,12 @@ public sealed class MainForm : Form
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
         _restoreWindowImageButton.BringToFront();
+        _menu.BringToFront();
         _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
         panel.Controls.Add(_appLogoHost, 4, 0);
         PositionAppLogo();
+        PositionHeaderImageButtons();
         return panel;
     }
 
@@ -1170,6 +1181,15 @@ public sealed class MainForm : Form
             };
 
         return $"{date.ToString("MMM", CultureInfo.InvariantCulture)}. {date.Day}{suffix} {date.Year}";
+    }
+
+    private void PositionHeaderImageButtons()
+    {
+        _restoreWindowImageButton.Location = new Point(8, 16);
+        var menuWidth = WindowState == FormWindowState.Maximized ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+        _menu.Width = menuWidth;
+        _menu.Height = WindowState == FormWindowState.Maximized ? 28 : PlaybackIconButtonSize.Height;
+        _menu.Location = new Point(Math.Max(0, _appLogoHost.ClientSize.Width - menuWidth - 8), 16);
     }
 
     private void PositionAppLogo()
@@ -1394,7 +1414,7 @@ public sealed class MainForm : Form
             var title = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "StreetStream",
+                Text = "Stream",
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(Font.FontFamily, 42, FontStyle.Bold),
                 ForeColor = Color.White,
@@ -12558,8 +12578,8 @@ public sealed class MainForm : Form
     private void UpdateVlcButtonState()
     {
         var isPlayingInVlc = IsVlcPlaybackActive();
-        var vlcText = isPlayingInVlc ? L("Afspil i StreetStream", "Play in StreetStream") : L("Afspil i VLC", "Play in VLC");
-        ApplyPlaybackButtonImage(_vlcButton, isPlayingInVlc ? StreetStreamButtonImageFileName : VlcButtonImageFileName, vlcText);
+        var vlcText = isPlayingInVlc ? L("Afspil i Stream", "Play in Stream") : L("Afspil i VLC", "Play in VLC");
+        ApplyPlaybackButtonImage(_vlcButton, isPlayingInVlc ? StreamButtonImageFileName : VlcButtonImageFileName, vlcText);
         _vlcButton.Enabled = isPlayingInVlc || (_currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url));
         ConfigureVlcButton();
         CenterButtonText(_vlcButton);
@@ -12690,7 +12710,7 @@ public sealed class MainForm : Form
             catch (Exception ex)
             {
                 RestorePlaybackStatus();
-                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i StreetStream", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i Stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         finally
@@ -13678,14 +13698,12 @@ public sealed class MainForm : Form
         _settingsMenu.DisplayStyle = _settingsMenu.Image is null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.Image;
         _settingsMenu.Size = new Size(showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth, showSearchControls ? 28 : PlaybackIconButtonSize.Height);
         _settingsMenu.Font = Font;
-        _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
-        _menu.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
-        _menu.Margin = showSearchControls ? new Padding(0, 16, 0, 2) : new Padding(0, 10, 0, 0);
+        PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
-            searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+            searchLayout.ColumnStyles[0].Width = 0;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
             searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
             searchLayout.ColumnStyles[3].Width = showSearchControls ? SearchClearButtonColumnWidth : 0;
@@ -13700,7 +13718,7 @@ public sealed class MainForm : Form
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
         var targetRightEdge = GetTabListRightEdge();
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
@@ -14052,7 +14070,7 @@ public sealed class MainForm : Form
         ["Pause"] = "Pause",
         ["Afspil i VLC"] = "Play in VLC",
         ["Stop"] = "Stop",
-        ["Afspil i StreetStream"] = "Play in StreetStream",
+        ["Afspil i Stream"] = "Play in Stream",
         ["Annuller"] = "Cancel",
         ["Gem"] = "Save",
         ["OK"] = "OK",
@@ -14269,7 +14287,7 @@ public sealed class MainForm : Form
         _minimizeCloseToTrayButton.Text = L("Minimer/Luk til meddelelsesområde", "Minimize/close to notification area");
         _openMinimizedButton.Text = L("Åbn minimeret", "Open minimized");
         _trayOnlyButton.Text = L("Vis kun i meddelelsesområdet", "Show only in notification area");
-        _exitStreetStreamTrayButton.Text = L("Luk StreetStream", "Exit StreetStream");
+        _exitStreamTrayButton.Text = L("Luk Stream", "Exit Stream");
         _languageDanishButton.Text = "Dansk";
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
@@ -17237,7 +17255,7 @@ public sealed class MainForm : Form
     private void ClearAppCacheAndRestart()
     {
         var result = ShowConfirmationDialog(
-            "Vil du rydde appens cache og genstarte StreetStream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
+            "Vil du rydde appens cache og genstarte Stream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
             "Ryd cache",
             MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
@@ -17276,7 +17294,7 @@ public sealed class MainForm : Form
     private void ResetAppAndRestart()
     {
         var result = ShowConfirmationDialog(
-            "Vil du nulstille StreetStream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
+            "Vil du nulstille Stream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
             "Nulstil app",
             MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
@@ -17333,7 +17351,7 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"StreetStream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"Stream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         if (restartStarted)
@@ -17379,7 +17397,7 @@ public sealed class MainForm : Form
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
-        _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "StreetStream Optagelser");
+        _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
     }
 
     private void ResetIconAndImageSettings()
@@ -17409,7 +17427,7 @@ public sealed class MainForm : Form
     private void DeleteAppStateDirectories()
     {
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        foreach (var folderName in new[] { "StreetStream", "GadeStream", "GADE Streaming", "Streamy", "IPTVPlayer" })
+        foreach (var folderName in new[] { "Stream", "StreetStream", "GadeStream", "GADE Streaming", "Streamy", "IPTVPlayer" })
         {
             var path = Path.Combine(appDataFolder, folderName);
             if (Directory.Exists(path))
