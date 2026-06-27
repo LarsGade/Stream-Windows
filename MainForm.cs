@@ -5018,6 +5018,7 @@ public sealed class MainForm : Form
 
     private DialogResult ShowInMainWindowDialog(Form dialog)
     {
+        ApplyDialogTheme(dialog);
         return dialog.ShowDialog(this);
     }
 
@@ -7684,6 +7685,8 @@ public sealed class MainForm : Form
             {
                 ShowAllChannelsSchedule();
             }
+
+            ApplyDynamicDialogContentTheme(contentHost);
         }
 
         root.Controls.Add(headerPanel, 0, 0);
@@ -16861,9 +16864,20 @@ public sealed class MainForm : Form
         dialog.ForeColor = fore;
         dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog, dialogDarkMode);
         ApplyTitleBarTheme(dialog, dialogDarkMode);
+        ApplyNativeScrollBarTheme(dialog, dialogDarkMode);
         ApplyLanguageRecursive(dialog);
         ApplyThemeRecursive(dialog, back, fore, forceDark: dialogDarkMode);
         ApplyContextMenuThemesRecursive(dialog);
+    }
+
+    private void ApplyDynamicDialogContentTheme(Control content)
+    {
+        content.BackColor = DarkSurface;
+        content.ForeColor = DarkText;
+        ApplyNativeScrollBarTheme(content, darkMode: true);
+        ApplyLanguageRecursive(content);
+        ApplyThemeRecursive(content, DarkSurface, DarkText, forceDark: true);
+        ApplyContextMenuThemesRecursive(content);
     }
 
     private void ApplyContextMenuThemesRecursive(Control parent)
