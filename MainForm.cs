@@ -39,6 +39,25 @@ public sealed class MainForm : Form
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
     private const string EnglishStartupSplashFileName = "opstart-eng.png";
+    private const string PlayButtonImageFileName = "play.png";
+    private const string PauseButtonImageFileName = "pause.png";
+    private const string StopButtonImageFileName = "stop.png";
+    private const string TvGuideButtonImageFileName = "guide.png";
+    private const string MuteButtonImageFileName = "lydlos.png";
+    private const string SoundOnButtonImageFileName = "lyd.png";
+    private const string SubtitlesButtonImageFileName = "undertekster.png";
+    private const string AudioTrackButtonImageFileName = "lydspor.png";
+    private const string FullscreenButtonImageFileName = "fuld.png";
+    private const string ExitFullscreenButtonImageFileName = "lukfuld.png";
+    private const string CastButtonImageFileName = "cast2.png";
+    private const string StopCastButtonImageFileName = "stopcast.png";
+    private const string RecordButtonImageFileName = "optag.png";
+    private const string StopRecordButtonImageFileName = "stopoptag.png";
+    private const string VlcButtonImageFileName = "vlc.png";
+    private const string StreetStreamButtonImageFileName = "lukvlc.png";
+    private const string MaximizeMenuImageFileName = "maksimer.png";
+    private const string MenuButtonImageFileName = "menu.png";
+    private const string RestoreWindowImageFileName = "minimer.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -207,6 +226,7 @@ public sealed class MainForm : Form
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new FlickerFreeLabel();
     private readonly Label _dateLabel = new FlickerFreeLabel();
+    private readonly PictureBox _restoreWindowImageButton = new();
     private readonly Panel _appLogoHost = new();
     private readonly PictureBox _appLogoBox = new();
     private readonly PictureBox _expiryWarningImageBox = new();
@@ -279,6 +299,7 @@ public sealed class MainForm : Form
     private readonly Button _tvGuideButton = new ReadableDisabledButton();
     private readonly Button _seeLiveButton = new ReadableDisabledButton();
     private readonly Button _playPauseButton = new ReadableDisabledButton();
+    private readonly Dictionary<string, Image> _buttonImages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Button _stopPlaybackButton = new ReadableDisabledButton();
     private readonly Button _fullscreenButton = new ReadableDisabledButton();
     private readonly Button _castButton = new ReadableDisabledButton();
@@ -622,6 +643,7 @@ public sealed class MainForm : Form
         ConfigureNativeDarkModeSupport();
         BuildLayout();
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
+        Resize += (_, _) => UpdateRestoreWindowImageButtonVisibility();
         SizeChanged += (_, _) =>
         {
             if (WindowState == FormWindowState.Minimized)
@@ -670,9 +692,10 @@ public sealed class MainForm : Form
             ApplyAppIcon();
         }
 
-        if (string.IsNullOrWhiteSpace(_appLogoPngBase64))
+        var bundledBannerBase64 = TryReadAssetAsBase64(DefaultAppBannerFileName);
+        if (!string.IsNullOrWhiteSpace(bundledBannerBase64))
         {
-            _appLogoPngBase64 = TryReadAssetAsBase64(DefaultAppBannerFileName);
+            _appLogoPngBase64 = bundledBannerBase64;
             ApplyAppLogo();
         }
 
@@ -965,6 +988,11 @@ public sealed class MainForm : Form
         InitializeInAppDialogHost();
     }
 
+    private void UpdateRestoreWindowImageButtonVisibility()
+    {
+        _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
+    }
+
     private Control BuildFooter()
     {
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 10, 2) };
@@ -973,6 +1001,15 @@ public sealed class MainForm : Form
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
+        _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
+        _restoreWindowImageButton.Cursor = Cursors.Hand;
+        _restoreWindowImageButton.Size = new Size(24, 22);
+        _restoreWindowImageButton.Dock = DockStyle.Right;
+        _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
+        _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
+        _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
+        panel.Controls.Add(_restoreWindowImageButton);
+        _restoreWindowImageButton.BringToFront();
         return panel;
     }
 
@@ -2547,17 +2584,20 @@ public sealed class MainForm : Form
 
         _subtitleButton.Text = "Undertekster";
         ConfigurePlaybackControlButton(_subtitleButton);
+        ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         _subtitleButton.Enabled = false;
         _subtitleButton.Click += (_, _) => ShowSubtitleMenu();
 
         _audioButton.Text = "Lydspor";
         ConfigurePlaybackControlButton(_audioButton);
+        ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
         _audioButton.Visible = true;
         _audioButton.Enabled = false;
         _audioButton.Click += (_, _) => ShowAudioMenu();
 
         _recordButton.Text = "Optag";
         ConfigureRecordButton();
+        UpdateRecordButtonIcon();
         _recordButton.Enabled = false;
         _recordButton.Click += async (_, _) => await ToggleLiveRecordingAsync();
         ConfigureRecordingIndicator(showIndicator: false);
@@ -2567,6 +2607,7 @@ public sealed class MainForm : Form
         _tvGuideButton.AccessibleName = "TV-Guide";
         _tvGuideButton.Visible = false;
         ConfigureTvGuideButton();
+        ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
         _tvGuideButton.Click += async (_, _) => await ShowTvGuideAsync();
 
         _seeLiveButton.Text = "Se LIVE";
@@ -2575,12 +2616,13 @@ public sealed class MainForm : Form
         ConfigureSeeLiveButton();
         _seeLiveButton.Click += (_, _) => ReturnToLivePlayback();
 
-        _playPauseButton.Text = PlayIconText;
         ConfigurePlaybackIconButton();
+        UpdatePlayPauseButtonText();
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _stopPlaybackButton.Text = "Stop";
         ConfigurePlaybackControlButton(_stopPlaybackButton);
+        ApplyPlaybackButtonImage(_stopPlaybackButton, StopButtonImageFileName, L("Stop", "Stop"));
         _stopPlaybackButton.Enabled = false;
         _stopPlaybackButton.Click += (_, _) => StopPlaybackFromButton();
 
@@ -11478,6 +11520,7 @@ public sealed class MainForm : Form
     {
         _fullscreenButton.Text = _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen");
         ConfigureFullscreenButton();
+        ApplyPlaybackButtonImage(_fullscreenButton, _fullscreenForm is null ? FullscreenButtonImageFileName : ExitFullscreenButtonImageFileName, _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
         RecenterPlaybackButtons();
     }
 
@@ -12377,6 +12420,12 @@ public sealed class MainForm : Form
         CenterButtonText(_recordButton);
     }
 
+    private void UpdateRecordButtonIcon()
+    {
+        var isStoppingRecording = _recordButton.Text == L("Stop optagelse", "Stop recording") || _recordButton.Text == "Stop optagelse" || _recordButton.Text == "Stop recording";
+        ApplyPlaybackButtonImage(_recordButton, isStoppingRecording ? StopRecordButtonImageFileName : RecordButtonImageFileName, isStoppingRecording ? L("Stop optagelse", "Stop recording") : L("Optag", "Record"));
+    }
+
     private void ConfigureRecordingIndicator(bool showIndicator)
     {
         _recordButtonIndicatorLabel.AutoSize = true;
@@ -12403,14 +12452,14 @@ public sealed class MainForm : Form
         _tvGuideButton.BackColor = Color.FromArgb(0, 90, 35);
         _tvGuideButton.ForeColor = Color.White;
         CenterButtonText(_tvGuideButton);
+        ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
     }
 
     private void ApplyCastButtonVisualState()
     {
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
-            _castButton.Text = "Stop cast";
-            _castButton.AccessibleName = "Stop cast";
+            ApplyPlaybackButtonImage(_castButton, StopCastButtonImageFileName, "Stop cast");
             _castButton.FlatAppearance.BorderColor = Color.DarkRed;
             _castButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
             _castButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
@@ -12420,8 +12469,7 @@ public sealed class MainForm : Form
             return;
         }
 
-        _castButton.Text = L("Cast", "Cast");
-        _castButton.AccessibleName = _castButton.Text;
+        ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
         _castButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
         _castButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
         _castButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
@@ -12456,8 +12504,7 @@ public sealed class MainForm : Form
 
     private void UpdateMuteButtonIcon()
     {
-        _muteButton.Text = _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute");
-        _muteButton.AccessibleName = _isMuted ? L("Slå lyd til", "Turn sound on") : L("Lydløs", "Mute");
+        ApplyPlaybackButtonImage(_muteButton, _isMuted ? SoundOnButtonImageFileName : MuteButtonImageFileName, _isMuted ? L("Slå lyd til", "Turn sound on") : L("Lydløs", "Mute"));
         ApplyMuteButtonVisualState();
     }
 
@@ -12519,7 +12566,10 @@ public sealed class MainForm : Form
         _vlcButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         _vlcButton.UseVisualStyleBackColor = false;
         _vlcButton.FlatStyle = FlatStyle.Flat;
-        _vlcButton.AccessibleName = L("Afspil i VLC", "Play in VLC");
+        if (string.IsNullOrWhiteSpace(_vlcButton.AccessibleName))
+        {
+            _vlcButton.AccessibleName = L("Afspil i VLC", "Play in VLC");
+        }
         _vlcButton.TextAlign = ContentAlignment.MiddleCenter;
         _vlcButton.AutoEllipsis = false;
         ApplyVlcButtonVisualState();
@@ -12539,8 +12589,8 @@ public sealed class MainForm : Form
     private void UpdateVlcButtonState()
     {
         var isPlayingInVlc = IsVlcPlaybackActive();
-        _vlcButton.Text = isPlayingInVlc ? L("Afspil i StreetStream", "Play in StreetStream") : L("Afspil i VLC", "Play in VLC");
-        _vlcButton.AccessibleName = _vlcButton.Text;
+        var vlcText = isPlayingInVlc ? L("Afspil i StreetStream", "Play in StreetStream") : L("Afspil i VLC", "Play in VLC");
+        ApplyPlaybackButtonImage(_vlcButton, isPlayingInVlc ? StreetStreamButtonImageFileName : VlcButtonImageFileName, vlcText);
         _vlcButton.Enabled = isPlayingInVlc || (_currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url));
         ConfigureVlcButton();
         CenterButtonText(_vlcButton);
@@ -12805,11 +12855,60 @@ public sealed class MainForm : Form
         _playPauseButton.AutoEllipsis = false;
     }
 
+    private Image? GetButtonImage(string fileName)
+    {
+        if (_buttonImages.TryGetValue(fileName, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var path = FindBundledAssetPath(fileName);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var sourceImage = Image.FromFile(path);
+            var imageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+            var image = new Bitmap(sourceImage, new Size(imageSize, imageSize));
+            _buttonImages[fileName] = image;
+            return image;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText)
+    {
+        var image = GetButtonImage(imageFileName);
+        button.Image = image;
+        button.AccessibleName = accessibleText;
+        button.Text = image is null ? accessibleText : string.Empty;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
+        button.AutoEllipsis = false;
+        if (image is not null)
+        {
+            button.MinimumSize = PlaybackIconButtonSize;
+            button.Size = PlaybackIconButtonSize;
+            button.MaximumSize = PlaybackIconButtonSize;
+        }
+    }
+
     private void UpdatePlayPauseButtonText()
     {
         var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
-        _playPauseButton.Text = isPlaying ? L("Pause", "Pause") : L("Afspil", "Play");
-        _playPauseButton.AccessibleName = _playPauseButton.Text;
+        var playText = L("Afspil", "Play");
+        var pauseText = L("Pause", "Pause");
+        ApplyPlaybackButtonImage(
+            _playPauseButton,
+            isPlaying ? PauseButtonImageFileName : PlayButtonImageFileName,
+            isPlaying ? pauseText : playText);
         _stopPlaybackButton.Enabled = _currentPlayingItem is not null || _mediaPlayer.IsPlaying;
         UpdateSeeLiveButtonVisibility();
     }
@@ -13619,7 +13718,9 @@ public sealed class MainForm : Form
         _searchLabel.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
-        _settingsMenu.Text = showSearchControls ? "☰" : "Udvid";
+        _settingsMenu.Text = string.Empty;
+        _settingsMenu.Image = GetButtonImage(showSearchControls ? MenuButtonImageFileName : MaximizeMenuImageFileName);
+        _settingsMenu.ImageScaling = ToolStripItemImageScaling.None;
         _settingsMenu.Font = Font;
         _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _menu.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
@@ -14233,6 +14334,12 @@ public sealed class MainForm : Form
         _castButton.AccessibleName = _castButton.Text;
         ApplyCastButtonVisualState();
         _stopPlaybackButton.Text = L("Stop", "Stop");
+        ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
+        ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
+        UpdateRecordButtonIcon();
+        ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
+        ApplyPlaybackButtonImage(_stopPlaybackButton, StopButtonImageFileName, L("Stop", "Stop"));
+        ApplyPlaybackButtonImage(_fullscreenButton, _fullscreenForm is null ? FullscreenButtonImageFileName : ExitFullscreenButtonImageFileName, _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
         _sportsBrowserCloseButton.Text = L("Luk", "Close");
         _expiryPopupCloseButton.Text = "OK";
         UpdatePlayPauseButtonText();
@@ -16050,6 +16157,7 @@ public sealed class MainForm : Form
 
         _recordButton.Text = isCurrentChannelRecording ? L("Stop optagelse", "Stop recording") : L("Optag", "Record");
         ConfigureRecordButton();
+        UpdateRecordButtonIcon();
         ConfigureRecordingIndicator(isCurrentChannelRecording);
         _recordButton.Enabled = isCurrentChannelRecording || canStartRecording;
         UpdateActiveRecordingsIndicator();
@@ -17929,6 +18037,12 @@ public sealed class MainForm : Form
             _screenImageBox.Image = null;
             _castImageBox.Image?.Dispose();
             _castImageBox.Image = null;
+            _playPauseButton.Image = null;
+            foreach (var image in _buttonImages.Values)
+            {
+                image.Dispose();
+            }
+            _buttonImages.Clear();
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }

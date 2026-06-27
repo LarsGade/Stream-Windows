@@ -25,6 +25,25 @@
     <Content Include="opstart-eng.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng.png')" />
     <Content Include="Screen.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Screen.png')" />
     <Content Include="cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast.png')" />
+    <Content Include="play.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('play.png')" />
+    <Content Include="guide.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('guide.png')" />
+    <Content Include="pause.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('pause.png')" />
+    <Content Include="stop.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stop.png')" />
+    <Content Include="lydlos.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydlos.png')" />
+    <Content Include="lyd.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lyd.png')" />
+    <Content Include="undertekster.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('undertekster.png')" />
+    <Content Include="lydspor.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydspor.png')" />
+    <Content Include="fuld.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('fuld.png')" />
+    <Content Include="lukfuld.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukfuld.png')" />
+    <Content Include="cast2.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast2.png')" />
+    <Content Include="stopcast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stopcast.png')" />
+    <Content Include="optag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('optag.png')" />
+    <Content Include="stopoptag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stopoptag.png')" />
+    <Content Include="vlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc.png')" />
+    <Content Include="lukvlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc.png')" />
+    <Content Include="maksimer.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('maksimer.png')" />
+    <Content Include="menu.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('menu.png')" />
+    <Content Include="minimer.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('minimer.png')" />
     <Content Include="Cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Cast.png')" />
     <Content Include="0.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('0.png')" />
     <Content Include="1.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('1.png')" />
