@@ -593,7 +593,7 @@ public sealed class MainForm : Form
     {
         _startedWithWindows = startedWithWindows;
         Text = "Stream";
-        ShowIcon = false;
+        ShowIcon = true;
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = true;
         MinimizeBox = true;
@@ -696,12 +696,7 @@ public sealed class MainForm : Form
 
     private void ApplyBundledBrandingAssets()
     {
-        var bundledIconBase64 = TryReadAssetAsBase64(DefaultAppIconFileName);
-        if (!string.IsNullOrWhiteSpace(bundledIconBase64))
-        {
-            _appIconIcoBase64 = bundledIconBase64;
-            ApplyAppIcon();
-        }
+        ApplyDefaultAppIcon();
 
         var bundledBannerBase64 = TryReadAssetAsBase64(DefaultAppBannerFileName);
         if (!string.IsNullOrWhiteSpace(bundledBannerBase64))
@@ -14011,6 +14006,34 @@ public sealed class MainForm : Form
 
         _appLogoImage.Dispose();
         _appLogoImage = null;
+    }
+
+    private void ApplyDefaultAppIcon()
+    {
+        var bundledIconBase64 = TryReadAssetAsBase64(DefaultAppIconFileName);
+        if (!string.IsNullOrWhiteSpace(bundledIconBase64))
+        {
+            _appIconIcoBase64 = bundledIconBase64;
+            ApplyAppIcon();
+            return;
+        }
+
+        try
+        {
+            var executableIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (executableIcon is not null)
+            {
+                DisposeAppIcon();
+                _appIcon = executableIcon;
+                Icon = _appIcon;
+                ShowIcon = true;
+                UpdateNotificationIconIcon();
+            }
+        }
+        catch
+        {
+            // Keep the default WinForms icon if neither ikon.ico nor the executable icon can be loaded.
+        }
     }
 
     private void ApplyAppIcon()
