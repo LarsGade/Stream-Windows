@@ -25,6 +25,7 @@
     <Content Include="opstart-eng.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng.png')" />
     <Content Include="Screen.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Screen.png')" />
     <Content Include="cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast.png')" />
+    <Content Include="play.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('play.png')" />
     <Content Include="Cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Cast.png')" />
     <Content Include="0.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('0.png')" />
     <Content Include="1.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('1.png')" />

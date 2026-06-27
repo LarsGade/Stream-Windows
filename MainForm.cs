@@ -39,6 +39,7 @@ public sealed class MainForm : Form
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
     private const string EnglishStartupSplashFileName = "opstart-eng.png";
+    private const string PlayButtonImageFileName = "play.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -279,6 +280,7 @@ public sealed class MainForm : Form
     private readonly Button _tvGuideButton = new ReadableDisabledButton();
     private readonly Button _seeLiveButton = new ReadableDisabledButton();
     private readonly Button _playPauseButton = new ReadableDisabledButton();
+    private Image? _playButtonImage;
     private readonly Button _stopPlaybackButton = new ReadableDisabledButton();
     private readonly Button _fullscreenButton = new ReadableDisabledButton();
     private readonly Button _castButton = new ReadableDisabledButton();
@@ -2575,8 +2577,9 @@ public sealed class MainForm : Form
         ConfigureSeeLiveButton();
         _seeLiveButton.Click += (_, _) => ReturnToLivePlayback();
 
-        _playPauseButton.Text = PlayIconText;
         ConfigurePlaybackIconButton();
+        LoadPlayButtonImage();
+        UpdatePlayPauseButtonText();
         _playPauseButton.Click += (_, _) => TogglePlayPause();
 
         _stopPlaybackButton.Text = "Stop";
@@ -12805,11 +12808,39 @@ public sealed class MainForm : Form
         _playPauseButton.AutoEllipsis = false;
     }
 
+    private void LoadPlayButtonImage()
+    {
+        if (_playButtonImage is not null)
+        {
+            return;
+        }
+
+        var playImagePath = FindBundledAssetPath(PlayButtonImageFileName);
+        if (string.IsNullOrWhiteSpace(playImagePath))
+        {
+            return;
+        }
+
+        try
+        {
+            using var sourceImage = Image.FromFile(playImagePath);
+            var imageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+            _playButtonImage = new Bitmap(sourceImage, new Size(imageSize, imageSize));
+        }
+        catch
+        {
+            _playButtonImage = null;
+        }
+    }
+
     private void UpdatePlayPauseButtonText()
     {
         var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
-        _playPauseButton.Text = isPlaying ? L("Pause", "Pause") : L("Afspil", "Play");
-        _playPauseButton.AccessibleName = _playPauseButton.Text;
+        var playText = L("Afspil", "Play");
+        var pauseText = L("Pause", "Pause");
+        _playPauseButton.Image = isPlaying ? null : _playButtonImage;
+        _playPauseButton.Text = isPlaying || _playButtonImage is null ? (isPlaying ? pauseText : playText) : string.Empty;
+        _playPauseButton.AccessibleName = isPlaying ? pauseText : playText;
         _stopPlaybackButton.Enabled = _currentPlayingItem is not null || _mediaPlayer.IsPlaying;
         UpdateSeeLiveButtonVisibility();
     }
@@ -17929,6 +17960,9 @@ public sealed class MainForm : Form
             _screenImageBox.Image = null;
             _castImageBox.Image?.Dispose();
             _castImageBox.Image = null;
+            _playPauseButton.Image = null;
+            _playButtonImage?.Dispose();
+            _playButtonImage = null;
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
