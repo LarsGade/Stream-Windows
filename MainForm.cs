@@ -13962,6 +13962,7 @@ public sealed class MainForm : Form
         UpdateTvGuideButtonVisibility();
         UpdateVlcButtonState();
         RestorePlaybackControlVisibility();
+        ApplyLocalPictureControlMode();
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
         const bool useWrappedLayout = true;
@@ -13970,6 +13971,7 @@ public sealed class MainForm : Form
         try
         {
             ConfigurePlaybackWrapMode(useWrappedLayout);
+            ApplyLocalPictureControlMode();
 
             var leftReserved = 0;
             var rightReserved = 0;
@@ -14207,17 +14209,24 @@ public sealed class MainForm : Form
 
     private bool IsLocalPictureModeActive()
     {
-        return _localPictureViewer.Visible || string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
+        return _localPictureViewer.Image is not null || string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
     }
 
     private void ApplyLocalPictureControlMode()
     {
         var pictureMode = IsLocalPictureModeActive();
+        var localPicturesTabSelected = string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
         _localPicturePreviousButton.Visible = pictureMode;
         _localPictureNextButton.Visible = pictureMode;
         if (!pictureMode)
         {
             return;
+        }
+
+        if (localPicturesTabSelected && !_localPictureViewer.Visible)
+        {
+            _localPictureViewer.Visible = true;
+            _localPictureViewer.BringToFront();
         }
 
         _playerControls.Visible = true;
