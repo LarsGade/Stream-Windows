@@ -559,10 +559,11 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
-    private const int SearchMenuColumnWidth = 32;
+    private const int SearchMenuColumnWidth = 36;
     private const int HeaderMenuIconButtonSize = 28;
+    private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
-    private const int SearchLabelColumnWidth = 32;
+    private const int SearchLabelColumnWidth = 42;
     private const int SearchClearButtonColumnWidth = 70;
     private const int SearchClearButtonRightAlignmentInset = 0;
 
@@ -1025,7 +1026,7 @@ public sealed class MainForm : Form
         _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _headerMenuButton.Height = HeaderMenuIconButtonSize;
         _headerMenuButton.Width = HeaderMenuIconButtonSize;
-        _headerMenuButton.Margin = new Padding((SearchMenuColumnWidth - HeaderMenuIconButtonSize) / 2, 16, 0, 2);
+        _headerMenuButton.Margin = new Padding(4, 16, 4, 2);
         _headerMenuButton.TabStop = false;
         _headerMenuButton.Cursor = Cursors.Hand;
         _headerMenuButton.FlatStyle = FlatStyle.Flat;
@@ -1053,8 +1054,9 @@ public sealed class MainForm : Form
         _searchLabel.AutoSize = false;
         _searchLabel.Dock = DockStyle.None;
         _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        _searchLabel.Height = 28;
-        _searchLabel.Margin = new Padding(0, 16, 0, 2);
+        _searchLabel.Height = SearchIconSize;
+        _searchLabel.Width = SearchIconSize;
+        _searchLabel.Margin = new Padding(6, 16, 8, 2);
         _searchLabel.TextAlign = ContentAlignment.MiddleCenter;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
@@ -1066,7 +1068,7 @@ public sealed class MainForm : Form
         _frontSearchBox.Height = 28;
         _frontSearchBox.MinimumSize = new Size(0, 28);
         _frontSearchBox.MaximumSize = new Size(0, 28);
-        _frontSearchBox.Margin = new Padding(0, 16, 0, 2);
+        _frontSearchBox.Margin = new Padding(8, 16, 0, 2);
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -1084,9 +1086,9 @@ public sealed class MainForm : Form
         _clearSearchButton.AutoSize = false;
         _clearSearchButton.Dock = DockStyle.None;
         _clearSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        _clearSearchButton.Height = _frontSearchBox.MinimumSize.Height;
-        _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
-        _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+        _clearSearchButton.Height = _frontSearchBox.Height;
+        _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.Height);
+        _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.Height);
         _clearSearchButton.Margin = new Padding(8, 16, 0, 2);
         ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
@@ -9661,7 +9663,7 @@ public sealed class MainForm : Form
 
     private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkInput : SystemColors.ControlLight;
 
-    private Color GetFavoritePlayButtonHoverColor() => _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+    private Color GetFavoritePlayButtonHoverColor() => DarkAccentHover;
 
     private Color GetFavoritePlayButtonBorderColor() => _darkMode ? DarkBorder : Color.Silver;
 
@@ -10212,15 +10214,16 @@ public sealed class MainForm : Form
 
         if (ShouldShowFavoritesSimplePlayButton(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText);
+            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText, isHovered: _favoritesSimplePlayButtonHoverIndex == _favoritesSimpleList.SelectedIndex);
         }
     }
 
-    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false)
+    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool isHovered = false)
     {
         var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
         using var backBrush = new SolidBrush(isNowPlaying
             ? Color.FromArgb(0, 128, 0)
+            : isPlayButton && isHovered ? GetFavoritePlayButtonHoverColor()
             : isPlayButton ? GetFavoritePlayButtonBackColor() : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent));
         using var borderPen = new Pen(isNowPlaying
             ? Color.FromArgb(0, 90, 0)
@@ -10594,7 +10597,12 @@ public sealed class MainForm : Form
 
     private void FavoritesSimpleListMouseLeave(object? sender, EventArgs e)
     {
+        var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = -1;
+        if (previousHoverIndex >= 0 && previousHoverIndex < _favoritesSimpleList.Items.Count)
+        {
+            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(previousHoverIndex));
+        }
         _favoritesSimpleList.Cursor = Cursors.Default;
         HidePlaylistItemTooltip(_favoritesSimpleList);
     }
@@ -10608,8 +10616,17 @@ public sealed class MainForm : Form
             return;
         }
 
+        var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = hoverIndex;
         _favoritesSimpleList.Cursor = hoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
+        if (previousHoverIndex >= 0 && previousHoverIndex < _favoritesSimpleList.Items.Count)
+        {
+            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(previousHoverIndex));
+        }
+        if (hoverIndex >= 0 && hoverIndex < _favoritesSimpleList.Items.Count)
+        {
+            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(hoverIndex));
+        }
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
@@ -13741,7 +13758,7 @@ public sealed class MainForm : Form
         _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
-            ? new Padding((SearchMenuColumnWidth - HeaderMenuIconButtonSize) / 2, 16, 0, 2)
+            ? new Padding(4, 16, 4, 2)
             : new Padding((SearchExpandButtonColumnWidth - PlaybackIconButtonSize.Height) / 2, 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
@@ -17814,8 +17831,9 @@ public sealed class MainForm : Form
                 }
                 else if (ReferenceEquals(b, _clearSearchButton))
                 {
-                    b.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
-                    b.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
+                    b.Height = _frontSearchBox.Height;
+                    b.MinimumSize = new Size(0, _frontSearchBox.Height);
+                    b.MaximumSize = new Size(0, _frontSearchBox.Height);
                     b.Padding = Padding.Empty;
                     ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
                 }
