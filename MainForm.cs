@@ -449,6 +449,8 @@ public sealed class MainForm : Form
     private string? _currentLocalPicturePath;
     private List<string> _currentLocalPictureFiles = [];
     private Form? _localPictureFullscreenForm;
+    private PictureBox? _localPictureFullscreenBox;
+    private readonly System.Windows.Forms.Timer _localPictureFullscreenControlsHideTimer = new();
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
@@ -3105,6 +3107,7 @@ public sealed class MainForm : Form
         _localPictureViewer.BackColor = Color.Black;
         _localPictureViewer.Visible = false;
         _localPictureViewer.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleLocalPictureFullscreen(); };
+        _localPictureFullscreenControlsHideTimer.Interval = 1800;
         _videoSurfacePanel.Controls.Add(_videoView);
         _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
@@ -3660,6 +3663,10 @@ public sealed class MainForm : Form
             var copy = new Bitmap(image);
             var oldImage = _localPictureViewer.Image;
             _localPictureViewer.Image = copy;
+            if (_localPictureFullscreenBox is not null)
+            {
+                _localPictureFullscreenBox.Image = copy;
+            }
             oldImage?.Dispose();
             _currentLocalPicturePath = picturePath;
             _currentLocalPictureFiles = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
@@ -3676,6 +3683,7 @@ public sealed class MainForm : Form
             ApplyPlaybackButtonImage(_fullscreenButton, FullscreenButtonImageFileName, L("Fuld skærm", "Fullscreen"));
             UpdateLocalPictureNavigationButtons();
             _playbackWindowHasShortcutFocus = true;
+            ApplyLocalPictureControlMode();
         }
         catch (Exception ex)
         {
@@ -3693,6 +3701,7 @@ public sealed class MainForm : Form
         _localPictureViewer.Image?.Dispose();
         _localPictureViewer.Image = null;
         CloseLocalPictureFullscreen();
+        ApplyLocalPictureControlMode();
     }
 
     private void ShowAdjacentLocalPicture(int direction)
@@ -3711,13 +3720,7 @@ public sealed class MainForm : Form
         var nextIndex = Math.Max(0, Math.Min(_currentLocalPictureFiles.Count - 1, index + direction));
         if (nextIndex != index)
         {
-            var reopenFullscreen = _localPictureFullscreenForm is not null;
-            CloseLocalPictureFullscreen();
             ShowLocalPicture(_currentLocalPictureFiles[nextIndex]);
-            if (reopenFullscreen)
-            {
-                ToggleLocalPictureFullscreen();
-            }
         }
     }
 
@@ -3726,6 +3729,45 @@ public sealed class MainForm : Form
         var index = string.IsNullOrWhiteSpace(_currentLocalPicturePath) ? -1 : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
         _localPicturePreviousButton.Enabled = index > 0;
         _localPictureNextButton.Enabled = index >= 0 && index < _currentLocalPictureFiles.Count - 1;
+    }
+
+
+
+    private Panel BuildLocalPictureFullscreenControls()
+    {
+        var panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 58,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = new Padding(12, 8, 12, 8),
+            BackColor = Color.FromArgb(210, 0, 0, 0)
+        };
+
+        Button CreateButton(string text, Action action)
+        {
+            var button = new Button
+            {
+                Text = text,
+                Width = 112,
+                Height = 38,
+                Margin = new Padding(0, 0, 10, 0),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = DarkInput,
+                ForeColor = Color.White,
+                UseVisualStyleBackColor = false,
+                Cursor = Cursors.Hand
+            };
+            button.FlatAppearance.BorderColor = Color.White;
+            button.Click += (_, _) => action();
+            return button;
+        }
+
+        panel.Controls.Add(CreateButton(L("Forrige", "Previous"), () => ShowAdjacentLocalPicture(-1)));
+        panel.Controls.Add(CreateButton(L("Næste", "Next"), () => ShowAdjacentLocalPicture(1)));
+        panel.Controls.Add(CreateButton(L("Luk fuld skærm", "Exit fullscreen"), CloseLocalPictureFullscreen));
+        return panel;
     }
 
     private void ToggleLocalPictureFullscreen()
@@ -3748,6 +3790,7 @@ public sealed class MainForm : Form
             SizeMode = PictureBoxSizeMode.Zoom,
             Image = _localPictureViewer.Image
         };
+        _localPictureFullscreenBox = fullscreenBox;
         var form = new Form
         {
             FormBorderStyle = FormBorderStyle.None,
@@ -3755,7 +3798,28 @@ public sealed class MainForm : Form
             BackColor = Color.Black,
             KeyPreview = true
         };
+        var fullscreenControls = BuildLocalPictureFullscreenControls();
+        fullscreenControls.Visible = false;
+        void ShowFullscreenControls()
+        {
+            fullscreenControls.Visible = true;
+            fullscreenControls.BringToFront();
+            _localPictureFullscreenControlsHideTimer.Stop();
+            _localPictureFullscreenControlsHideTimer.Tick -= HideLocalPictureFullscreenControls;
+            _localPictureFullscreenControlsHideTimer.Tick += HideLocalPictureFullscreenControls;
+            _localPictureFullscreenControlsHideTimer.Start();
+        }
+        void HideLocalPictureFullscreenControls(object? sender, EventArgs e)
+        {
+            _localPictureFullscreenControlsHideTimer.Stop();
+            fullscreenControls.Visible = false;
+        }
+
+        fullscreenBox.MouseMove += (_, _) => ShowFullscreenControls();
+        fullscreenBox.Click += (_, _) => ShowAdjacentLocalPicture(1);
+        form.MouseMove += (_, _) => ShowFullscreenControls();
         form.Controls.Add(fullscreenBox);
+        form.Controls.Add(fullscreenControls);
         form.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F)
@@ -3780,6 +3844,8 @@ public sealed class MainForm : Form
     {
         var form = _localPictureFullscreenForm;
         _localPictureFullscreenForm = null;
+        _localPictureFullscreenBox = null;
+        _localPictureFullscreenControlsHideTimer.Stop();
         form?.Close();
         form?.Dispose();
         if (_localPictureViewer.Visible)
@@ -6318,6 +6384,7 @@ public sealed class MainForm : Form
             _layout.ResumeLayout(performLayout: false);
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
+            ApplyLocalPictureControlMode();
             RecenterPlaybackButtons();
             ResumePlaybackControlRedraw();
         }
@@ -6325,6 +6392,7 @@ public sealed class MainForm : Form
         BeginInvokeIfReady(() =>
         {
             EnsurePlaybackControlsVisible();
+            ApplyLocalPictureControlMode();
             RecenterPlaybackButtons();
         });
     }
@@ -14131,6 +14199,51 @@ public sealed class MainForm : Form
         _playbackButtonsContainer.Controls.Add(control);
     }
 
+
+
+    private bool IsLocalPictureModeActive()
+    {
+        return _localPictureViewer.Visible || string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
+    }
+
+    private void ApplyLocalPictureControlMode()
+    {
+        var pictureMode = IsLocalPictureModeActive();
+        _localPicturePreviousButton.Visible = pictureMode;
+        _localPictureNextButton.Visible = pictureMode;
+        if (!pictureMode)
+        {
+            return;
+        }
+
+        _playerControls.Visible = true;
+        _progressRow.Visible = false;
+        _playPauseButton.Visible = false;
+        _stopPlaybackButton.Visible = false;
+        _muteButton.Visible = false;
+        _volumePanel.Visible = false;
+        _subtitleButton.Visible = false;
+        _audioButton.Visible = false;
+        _recordButton.Visible = false;
+        _recordButtonIndicatorLabel.Visible = false;
+        _vlcButton.Visible = false;
+        _tvGuideButton.Visible = false;
+        _seeLiveButton.Visible = false;
+        MoveControlToPlaybackFlow(_castButton);
+        MoveControlToPlaybackFlow(_fullscreenButton);
+        _castButton.Visible = true;
+        _fullscreenButton.Visible = true;
+        _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 0);
+        _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 1);
+        _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 2);
+        _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 3);
+        ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
+        ApplyPlaybackButtonImage(_fullscreenButton,
+            _localPictureFullscreenForm is null ? FullscreenButtonImageFileName : ExitFullscreenButtonImageFileName,
+            _localPictureFullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
+        UpdateLocalPictureNavigationButtons();
+    }
+
     private void RestorePlaybackControlVisibility()
     {
         _playerControls.Visible = true;
@@ -14176,6 +14289,7 @@ public sealed class MainForm : Form
         }
 
         RestorePlaybackControlVisibility();
+        ApplyLocalPictureControlMode();
         _playerControls.BringToFront();
         RecenterPlaybackButtons();
         if (_fullscreenForm is not null)
@@ -19042,6 +19156,7 @@ public sealed class MainForm : Form
             _startupNetworkRetryTimer.Dispose();
             _playbackLayoutRefreshTimer.Stop();
             _playbackLayoutRefreshTimer.Dispose();
+            _localPictureFullscreenControlsHideTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             _playbackHoverMenu.Dispose();
