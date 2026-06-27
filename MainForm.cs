@@ -562,7 +562,7 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
-    private const int SearchMenuColumnWidth = 28;
+    private const int SearchMenuColumnWidth = 40;
     private const int HeaderMenuIconButtonSize = 28;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
@@ -1067,7 +1067,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.Height = 28;
         _frontSearchBoxHost.MinimumSize = new Size(0, 28);
         _frontSearchBoxHost.MaximumSize = new Size(0, 28);
-        _frontSearchBoxHost.Margin = new Padding(14, 16, 0, 2);
+        _frontSearchBoxHost.Margin = new Padding(20, 16, 0, 2);
         _frontSearchBoxHost.Padding = new Padding(4, 4, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
@@ -1170,7 +1170,7 @@ public sealed class MainForm : Form
         _restoreWindowImageButton.Dock = DockStyle.None;
         _restoreWindowImageButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _restoreWindowImageButton.Margin = Padding.Empty;
-        _restoreWindowImageButton.Location = new Point(8, 16);
+        _restoreWindowImageButton.Location = new Point(0, 16);
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
         _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
         _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
@@ -1224,7 +1224,7 @@ public sealed class MainForm : Form
 
     private void PositionHeaderImageButtons()
     {
-        _restoreWindowImageButton.Location = new Point(8, 16);
+        _restoreWindowImageButton.Location = new Point(0, 16);
     }
 
     private void PositionAppLogo()
