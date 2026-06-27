@@ -179,6 +179,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _startupChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
+    private readonly ToolStripMenuItem _startupLocalVideos = new("Lokale videoer");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("Kanaler");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
@@ -334,6 +335,8 @@ public sealed class MainForm : Form
     private readonly Panel _inAppDialogOverlay = new();
     private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
+    private readonly Form _playbackHoverMenu = new();
+    private readonly Label _playbackHoverMenuLabel = new();
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
@@ -1079,9 +1082,10 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.MinimumSize = new Size(0, 28);
         _frontSearchBoxHost.MaximumSize = new Size(0, 28);
         _frontSearchBoxHost.Margin = new Padding(24, 16, 0, 2);
-        _frontSearchBoxHost.Padding = new Padding(4, 4, 0, 0);
+        _frontSearchBoxHost.Padding = new Padding(4, 3, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        _frontSearchBoxHost.Resize += (_, _) => UpdateFrontSearchBoxVerticalPadding();
 
         _clearSearchIcon.AutoSize = false;
         _clearSearchIcon.Dock = DockStyle.Right;
@@ -1118,6 +1122,7 @@ public sealed class MainForm : Form
         };
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
+        UpdateFrontSearchBoxVerticalPadding();
         panel.Controls.Add(_frontSearchBoxHost, 2, 0);
         UpdateClearSearchIconVisibility();
 
@@ -1195,6 +1200,23 @@ public sealed class MainForm : Form
         PositionAppLogo();
         PositionHeaderImageButtons();
         return panel;
+    }
+
+
+
+    private void UpdateFrontSearchBoxVerticalPadding()
+    {
+        if (_frontSearchBoxHost.ClientSize.Height <= 0)
+        {
+            return;
+        }
+
+        var verticalPadding = Math.Max(0, (_frontSearchBoxHost.ClientSize.Height - _frontSearchBox.Height) / 2 - 1);
+        var desiredPadding = new Padding(4, verticalPadding, 0, 0);
+        if (_frontSearchBoxHost.Padding != desiredPadding)
+        {
+            _frontSearchBoxHost.Padding = desiredPadding;
+        }
     }
 
     private void UpdateClockAndDateLabels()
@@ -1506,6 +1528,9 @@ public sealed class MainForm : Form
         _startupChannels.Checked = _startupTab == "Kanaler";
         _startupMovies.Checked = _startupTab == "Film";
         _startupSeries.Checked = _startupTab == "Serier";
+        _startupLocalVideos.Checked = _startupTab == "Lokale videoer";
+        _startupLocalVideos.Enabled = _localVideosEnabled;
+        _startupLocalVideos.Visible = _localVideosEnabled;
         _startupFavorites.Checked = _startupTab == "Favoritter";
         _startupFavoritesChannels.Checked = _startupFavoritesSubTab == "Kanaler";
         _startupFavoritesMovies.Checked = _startupFavoritesSubTab == "Film";
@@ -1854,6 +1879,7 @@ public sealed class MainForm : Form
         _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
+        _startupLocalVideos.Click += (_, _) => SetStartupTab("Lokale videoer");
         _startupFavorites.Click += (_, _) => SetStartupTab("Favoritter");
         _startupFavoritesChannels.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Kanaler");
         _startupFavoritesMovies.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Film");
@@ -1894,6 +1920,7 @@ public sealed class MainForm : Form
         _startupTabMenu.DropDownItems.Add(_startupChannels);
         _startupTabMenu.DropDownItems.Add(_startupMovies);
         _startupTabMenu.DropDownItems.Add(_startupSeries);
+        _startupTabMenu.DropDownItems.Add(_startupLocalVideos);
         _startupTabMenu.DropDownItems.Add(_startupFavorites);
         _startupFavorites.DropDownItems.Add(_startupFavoritesChannels);
         _startupFavorites.DropDownItems.Add(_startupFavoritesMovies);
@@ -2868,6 +2895,7 @@ public sealed class MainForm : Form
         _playbackButtonsFlow.Controls.Add(_subtitleButton);
         _playbackButtonsFlow.Controls.Add(_audioButton);
         _playbackButtonsFlow.Controls.Add(_castButton);
+        ConfigurePlaybackHoverMenus();
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -3242,6 +3270,12 @@ public sealed class MainForm : Form
     private void ApplyLocalVideosStateChanged()
     {
         RefreshLocalVideosList();
+        if (!_localVideosEnabled && string.Equals(_startupTab, "Lokale videoer", StringComparison.Ordinal))
+        {
+            _startupTab = "Favoritter";
+        }
+
+        UpdateStartupTabChecks();
         ApplyTabVisibility();
         UpdateTabButtonStates();
         SaveState();
@@ -9791,6 +9825,8 @@ public sealed class MainForm : Form
         {
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
+            playButton.TextImageRelation = TextImageRelation.Overlay;
+            playButton.Padding = Padding.Empty;
         }
 
         playButton.Click += async (_, _) =>
@@ -12719,6 +12755,79 @@ public sealed class MainForm : Form
     }
 
 
+
+
+    private void ConfigurePlaybackHoverMenus()
+    {
+        _playbackHoverMenu.FormBorderStyle = FormBorderStyle.None;
+        _playbackHoverMenu.ShowInTaskbar = false;
+        _playbackHoverMenu.StartPosition = FormStartPosition.Manual;
+        _playbackHoverMenu.TopMost = true;
+        _playbackHoverMenu.Opacity = 0.5;
+        _playbackHoverMenu.BackColor = Color.Black;
+        _playbackHoverMenu.Padding = Padding.Empty;
+
+        _playbackHoverMenuLabel.AutoSize = true;
+        _playbackHoverMenuLabel.BackColor = Color.Black;
+        _playbackHoverMenuLabel.ForeColor = Color.White;
+        _playbackHoverMenuLabel.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
+        _playbackHoverMenuLabel.Padding = new Padding(10, 6, 10, 6);
+        _playbackHoverMenuLabel.TextAlign = ContentAlignment.MiddleCenter;
+        if (!_playbackHoverMenu.Controls.Contains(_playbackHoverMenuLabel))
+        {
+            _playbackHoverMenu.Controls.Add(_playbackHoverMenuLabel);
+        }
+
+        AttachPlaybackHoverMenu(_seeLiveButton, () => L("Se LIVE", "Watch LIVE"));
+        AttachPlaybackHoverMenu(_playPauseButton, () => _mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play"));
+        AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
+        AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
+        AttachPlaybackHoverMenu(_fullscreenButton, () => _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
+        AttachPlaybackHoverMenu(_subtitleButton, () => L("Undertekster", "Subtitles"));
+        AttachPlaybackHoverMenu(_audioButton, () => L("Lydspor", "Audio tracks"));
+        AttachPlaybackHoverMenu(_castButton, () => L("Cast", "Cast"));
+        AttachPlaybackHoverMenu(_recordButton, () => _recordButton.Text == L("Stop optagelse", "Stop recording") || _recordButton.Text == "Stop optagelse" || _recordButton.Text == "Stop recording" ? L("Stop optagelse", "Stop recording") : L("Optag", "Record"));
+        AttachPlaybackHoverMenu(_tvGuideButton, () => "TV-Guide");
+        AttachPlaybackHoverMenu(_vlcButton, () => _vlcButton.AccessibleName ?? _vlcButton.Text);
+    }
+
+    private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
+    {
+        control.MouseEnter += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
+        control.MouseMove += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
+        control.MouseLeave += (_, _) => HidePlaybackHoverMenu();
+        control.VisibleChanged += (_, _) => { if (!control.Visible) HidePlaybackHoverMenu(); };
+    }
+
+    private void ShowPlaybackHoverMenu(Control control, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !control.Visible || !control.Enabled)
+        {
+            HidePlaybackHoverMenu();
+            return;
+        }
+
+        _playbackHoverMenuLabel.Text = text;
+        var preferredSize = _playbackHoverMenuLabel.GetPreferredSize(Size.Empty);
+        _playbackHoverMenu.ClientSize = preferredSize;
+        _playbackHoverMenuLabel.Location = Point.Empty;
+        _playbackHoverMenuLabel.Size = preferredSize;
+        var screenLocation = control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height - 8));
+        _playbackHoverMenu.Location = screenLocation;
+        if (!_playbackHoverMenu.Visible)
+        {
+            _playbackHoverMenu.Show(this);
+        }
+    }
+
+    private void HidePlaybackHoverMenu()
+    {
+        if (_playbackHoverMenu.Visible)
+        {
+            _playbackHoverMenu.Hide();
+        }
+    }
+
     private void ConfigureFullscreenButton()
     {
         ConfigurePlaybackControlButton(_fullscreenButton);
@@ -14637,6 +14746,7 @@ public sealed class MainForm : Form
         _startupChannels.Text = L("Kanaler", "Channels");
         _startupMovies.Text = L("Film", "Movies");
         _startupSeries.Text = L("Serier", "Series");
+        _startupLocalVideos.Text = L("Lokale videoer", "Local videos");
         _startupFavorites.Text = L("Favoritter", "Favorites");
         _startupFavoritesChannels.Text = L("Kanaler", "Channels");
         _startupFavoritesMovies.Text = L("Film", "Movies");
@@ -18421,6 +18531,7 @@ public sealed class MainForm : Form
             _playbackLayoutRefreshTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
+            _playbackHoverMenu.Dispose();
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
             _notifyIcon.Visible = false;
