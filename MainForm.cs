@@ -566,7 +566,7 @@ public sealed class MainForm : Form
     private const int HeaderMenuIconButtonSize = 28;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
-    private const int SearchLabelColumnWidth = 36;
+    private const int SearchLabelColumnWidth = 0;
     private const int SearchClearButtonColumnWidth = 0;
     private const int SearchClearButtonRightAlignmentInset = 0;
 
@@ -1046,8 +1046,9 @@ public sealed class MainForm : Form
         };
         panel.Controls.Add(_headerMenuButton, 0, 0);
 
-        _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
-        _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
+        _searchLabel.Image = null;
+        _searchLabel.Text = string.Empty;
+        _searchLabel.Visible = false;
         _searchLabel.ImageAlign = ContentAlignment.MiddleCenter;
         _searchLabel.AutoSize = false;
         _searchLabel.Dock = DockStyle.None;
@@ -13769,9 +13770,9 @@ public sealed class MainForm : Form
     private void ApplyHeaderMenuButtonImage()
     {
         var showMenu = WindowState == FormWindowState.Maximized;
-        var image = showMenu ? null : GetButtonImage(MaximizeMenuImageFileName);
+        var image = GetButtonImage(showMenu ? MenuButtonImageFileName : MaximizeMenuImageFileName);
         _headerMenuButton.Image = image;
-        _headerMenuButton.Text = showMenu || image is null ? (showMenu ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
+        _headerMenuButton.Text = image is null ? (showMenu ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
         _headerMenuButton.Font = Font;
         _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
         _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
@@ -13781,7 +13782,7 @@ public sealed class MainForm : Form
     private void ApplySearchBarResponsiveVisibility()
     {
         var showSearchControls = WindowState == FormWindowState.Maximized;
-        _searchLabel.Visible = showSearchControls;
+        _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = false;
@@ -14445,10 +14446,10 @@ public sealed class MainForm : Form
         _channelsBackButton.Text = L("◀ Tilbage", "◀ Back");
         _seriesBackButton.Text = L("◀ Tilbage", "◀ Back");
         _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
-        _searchLabel.Text = L("Søg:", "Search:");
+        _searchLabel.Text = string.Empty;
+        _searchLabel.Image = null;
+        _searchLabel.Visible = false;
         ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
-        _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
-        _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
