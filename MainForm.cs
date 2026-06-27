@@ -60,6 +60,8 @@ public sealed class MainForm : Form
     private const string RestoreWindowImageFileName = "minimer.png";
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
+    private const string NextPictureButtonImageFileName = "frem.png";
+    private const string PreviousPictureButtonImageFileName = "tilbage.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -2915,11 +2917,11 @@ public sealed class MainForm : Form
         _progressLabel.Margin = new Padding(0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
         ConfigurePlaybackControlButton(_localPicturePreviousButton);
-        _localPicturePreviousButton.Text = L("Forrige", "Previous");
+        ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
         _localPicturePreviousButton.Visible = false;
         _localPicturePreviousButton.Click += (_, _) => ShowAdjacentLocalPicture(-1);
         ConfigurePlaybackControlButton(_localPictureNextButton);
-        _localPictureNextButton.Text = L("Næste", "Next");
+        ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
         _localPictureNextButton.Visible = false;
         _localPictureNextButton.Click += (_, _) => ShowAdjacentLocalPicture(1);
         _progressRow.Controls.Clear();
@@ -3684,6 +3686,8 @@ public sealed class MainForm : Form
             UpdateLocalPictureNavigationButtons();
             _playbackWindowHasShortcutFocus = true;
             ApplyLocalPictureControlMode();
+            RecenterPlaybackButtons();
+            CastCurrentLocalPictureIfActive();
         }
         catch (Exception ex)
         {
@@ -14234,9 +14238,11 @@ public sealed class MainForm : Form
         _castButton.Visible = true;
         _fullscreenButton.Visible = true;
         _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 0);
-        _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 1);
-        _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 2);
+        _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 1);
+        _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 2);
         _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 3);
+        ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
+        ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
         ApplyPlaybackButtonImage(_fullscreenButton,
             _localPictureFullscreenForm is null ? FullscreenButtonImageFileName : ExitFullscreenButtonImageFileName,
@@ -14629,8 +14635,79 @@ public sealed class MainForm : Form
         }
     }
 
+
+
+    private void ShowLocalPictureCastMenu()
+    {
+        var menu = CreateContextMenuStrip();
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        {
+            menu.Items.Add("Stop casting", null, async (_, _) => await StopCastingAsync());
+            menu.Items.Add(new ToolStripSeparator());
+        }
+
+        if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || !File.Exists(_currentLocalPicturePath))
+        {
+            menu.Items.Add(L("Vælg et billede først", "Choose a picture first"), null, (_, _) => { }).Enabled = false;
+        }
+        else if (_renderers.Count == 0)
+        {
+            menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
+        }
+        else
+        {
+            foreach (var pair in _renderers.OrderBy(x => x.Key))
+            {
+                menu.Items.Add(pair.Key, null, (_, _) => StartLocalPictureCasting(pair.Key, pair.Value));
+            }
+        }
+
+        ApplyContextMenuTheme(menu);
+        menu.Show(_castButton, new Point(0, _castButton.Height));
+    }
+
+    private void StartLocalPictureCasting(string rendererName, RendererItem renderer)
+    {
+        _mediaPlayer.SetRenderer(renderer);
+        _activeRendererName = rendererName;
+        CastCurrentLocalPictureIfActive();
+        ShowCastImage();
+        ApplyCastButtonVisualState();
+        _statusLabel.Text = $"Caster billede til: {rendererName}";
+    }
+
+    private void CastCurrentLocalPictureIfActive()
+    {
+        if (string.IsNullOrWhiteSpace(_activeRendererName)
+            || string.IsNullOrWhiteSpace(_currentLocalPicturePath)
+            || !File.Exists(_currentLocalPicturePath)
+            || _renderers.TryGetValue(_activeRendererName, out var renderer) == false)
+        {
+            return;
+        }
+
+        try
+        {
+            _mediaPlayer.SetRenderer(renderer);
+            using var media = new Media(_libVlc, new Uri(_currentLocalPicturePath));
+            media.AddOption(":image-duration=86400");
+            _mediaPlayer.Play(media);
+            _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
+        }
+        catch (Exception ex)
+        {
+            _statusLabel.Text = $"Casting af billede fejlede: {ex.Message}";
+        }
+    }
+
     private void ShowCastMenu()
     {
+        if (IsLocalPictureModeActive())
+        {
+            ShowLocalPictureCastMenu();
+            return;
+        }
+
         var menu = CreateContextMenuStrip();
 
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
