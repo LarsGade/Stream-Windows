@@ -13676,7 +13676,8 @@ public sealed class MainForm : Form
 
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
-            menu.Items.Add("Stop casting", null, async (_, _) => await StopCastingAsync());
+            var stopCastItem = menu.Items.Add("Stop cast", null, async (_, _) => await StopCastingAsync());
+            stopCastItem.Font = new Font(menu.Font, menu.Font.Style | FontStyle.Bold);
             menu.Items.Add(new ToolStripSeparator());
         }
 
