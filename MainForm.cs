@@ -144,7 +144,6 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
-    private readonly ToolStripMenuItem _localVideosButton = new("Lokale videoer");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
@@ -201,7 +200,6 @@ public sealed class MainForm : Form
     private readonly ListBox _seriesSeasonsList = new();
     private readonly ListBox _seriesEpisodesList = new();
     private readonly ListBox _channelCategoriesList = new();
-    private readonly TreeView _localVideosTree = new();
     private readonly SplitContainer _channelsTabSplit = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
@@ -406,7 +404,6 @@ public sealed class MainForm : Form
     private readonly Button _channelsTabButton = new();
     private readonly Button _moviesTabButton = new();
     private readonly Button _seriesTabButton = new();
-    private readonly Button _localVideosTabButton = new();
     private readonly Button _favoritesTabButton = new();
     private readonly TableLayoutPanel _favoritesSubTabsRow = new();
     private readonly Button _favoriteChannelsSubTabButton = new();
@@ -416,15 +413,11 @@ public sealed class MainForm : Form
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
-    private TabPage? _localVideosTabPage;
     private TabPage? _favoritesTabPage;
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
     private bool _hideTabsShowFavoritesOnly;
-    private bool _localVideosEnabled;
-    private bool _suppressLocalVideosToggle;
-    private string? _localVideosFolderPath;
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
@@ -556,7 +549,6 @@ public sealed class MainForm : Form
     private const int FavoriteListHorizontalPadding = 5;
     private const int MainTabSlotWidth = 128;
     private const int MainTabSlotCount = 4;
-    private const int SearchBoxMaxWidth = 96;
     private const string PlayIconText = "Afspil";
     private const string PauseIconText = "Pause";
     private const int VolumePercentMinimum = 0;
@@ -1928,7 +1920,6 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
-        _hideMenu.DropDownItems.Add(_localVideosButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
@@ -1974,10 +1965,9 @@ public sealed class MainForm : Form
         _tabHost.Margin = Padding.Empty;
         _tabHost.Padding = Padding.Empty;
         _tabHost.ColumnCount = 1;
-        _tabHost.RowCount = 5;
+        _tabHost.RowCount = 4;
         _tabHost.RowStyles.Clear();
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? 36 : 0));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -2011,15 +2001,6 @@ public sealed class MainForm : Form
         _mainTabsRow.Controls.Add(_moviesTabButton, 1, 0);
         _mainTabsRow.Controls.Add(_seriesTabButton, 2, 0);
 
-        ConfigureTabButton(_localVideosTabButton, "Lokale videoer", () =>
-        {
-            if (_localVideosTabPage is not null)
-            {
-                _tabs.SelectedTab = _localVideosTabPage;
-            }
-        }, emphasize: true);
-        _localVideosTabButton.Visible = _localVideosEnabled;
-
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
             if (_favoritesTabPage is not null)
@@ -2037,10 +2018,9 @@ public sealed class MainForm : Form
         _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
 
         _tabHost.Controls.Add(_mainTabsRow, 0, 0);
-        _tabHost.Controls.Add(_localVideosTabButton, 0, 1);
-        _tabHost.Controls.Add(_favoritesTabButton, 0, 2);
-        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 3);
-        _tabHost.Controls.Add(_tabs, 0, 4);
+        _tabHost.Controls.Add(_favoritesTabButton, 0, 1);
+        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 2);
+        _tabHost.Controls.Add(_tabs, 0, 3);
     }
 
     private static void ConfigureTabButtonRow(TableLayoutPanel row, int columns)
@@ -2089,7 +2069,6 @@ public sealed class MainForm : Form
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
-        _localVideosTabPage = CreateLocalVideosTab();
         _favoritesTabPage = CreateFavoritesTab();
         ApplyTabVisibility();
         if (_favoritesTabPage is not null && !_tabs.TabPages.Contains(_favoritesTabPage))
@@ -3077,7 +3056,6 @@ public sealed class MainForm : Form
         ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -3121,148 +3099,6 @@ public sealed class MainForm : Form
         else if (_tabs.TabPages.Contains(tabPage))
         {
             _tabs.TabPages.Remove(tabPage);
-        }
-    }
-
-
-    private TabPage CreateLocalVideosTab()
-    {
-        var page = new TabPage("Lokale videoer") { Padding = Padding.Empty };
-        _localVideosTree.Dock = DockStyle.Fill;
-        _localVideosTree.HideSelection = false;
-        _localVideosTree.PathSeparator = Path.DirectorySeparatorChar.ToString();
-        _localVideosTree.BeforeExpand += (_, e) => PopulateLocalVideoDirectoryNode(e.Node);
-        _localVideosTree.NodeMouseDoubleClick += (_, e) => OpenLocalVideoNode(e.Node);
-        page.Controls.Add(_localVideosTree);
-        RefreshLocalVideosTree();
-        return page;
-    }
-
-    private void ToggleLocalVideosFromMenu()
-    {
-        if (_suppressLocalVideosToggle)
-        {
-            return;
-        }
-
-        if (_localVideosButton.Checked)
-        {
-            using var dialog = new FolderBrowserDialog
-            {
-                Description = L("Vælg mappe med lokale videoer", "Choose folder with local videos"),
-                UseDescriptionForTitle = true,
-                ShowNewFolderButton = false
-            };
-
-            if (!string.IsNullOrWhiteSpace(_localVideosFolderPath) && Directory.Exists(_localVideosFolderPath))
-            {
-                dialog.SelectedPath = _localVideosFolderPath;
-            }
-
-            if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
-            {
-                _localVideosButton.Checked = false;
-                return;
-            }
-
-            _localVideosFolderPath = dialog.SelectedPath;
-            _localVideosEnabled = true;
-        }
-        else
-        {
-            _localVideosEnabled = false;
-        }
-
-        RefreshLocalVideosTree();
-        ApplyTabVisibility();
-        UpdateTabButtonStates();
-        SaveState();
-    }
-
-    private void RefreshLocalVideosTree()
-    {
-        _localVideosTree.BeginUpdate();
-        try
-        {
-            _localVideosTree.Nodes.Clear();
-            if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
-            {
-                return;
-            }
-
-            var root = CreateLocalVideoDirectoryNode(_localVideosFolderPath);
-            PopulateLocalVideoDirectoryNode(root);
-            _localVideosTree.Nodes.Add(root);
-            root.Expand();
-        }
-        finally
-        {
-            _localVideosTree.EndUpdate();
-        }
-    }
-
-    private TreeNode CreateLocalVideoDirectoryNode(string directoryPath)
-    {
-        var directory = new DirectoryInfo(directoryPath);
-        var node = new TreeNode(directory.Name.Length == 0 ? directory.FullName : directory.Name) { Tag = directory.FullName };
-        node.Nodes.Add(new TreeNode("...") { Tag = null });
-        return node;
-    }
-
-    private void PopulateLocalVideoDirectoryNode(TreeNode node)
-    {
-        if (node.Tag is not string directoryPath || !Directory.Exists(directoryPath))
-        {
-            return;
-        }
-
-        if (node.Nodes.Count != 1 || node.Nodes[0].Tag is not null)
-        {
-            return;
-        }
-
-        node.Nodes.Clear();
-        try
-        {
-            foreach (var directory in Directory.EnumerateDirectories(directoryPath).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
-            {
-                node.Nodes.Add(CreateLocalVideoDirectoryNode(directory));
-            }
-
-            foreach (var file in Directory.EnumerateFiles(directoryPath).Where(IsLocalVideoFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
-            {
-                node.Nodes.Add(new TreeNode(Path.GetFileName(file)) { Tag = file });
-            }
-        }
-        catch (UnauthorizedAccessException)
-        {
-            node.Nodes.Add(new TreeNode(L("Ingen adgang", "Access denied")) { Tag = null });
-        }
-        catch (IOException)
-        {
-            node.Nodes.Add(new TreeNode(L("Kan ikke læse mappen", "Cannot read folder")) { Tag = null });
-        }
-    }
-
-    private static bool IsLocalVideoFile(string filePath)
-    {
-        return Path.GetExtension(filePath).ToLowerInvariant() is ".mp4" or ".mkv" or ".avi" or ".mov" or ".wmv" or ".m4v" or ".ts" or ".webm" or ".mpg" or ".mpeg";
-    }
-
-    private static void OpenLocalVideoNode(TreeNode node)
-    {
-        if (node.Tag is not string filePath || Directory.Exists(filePath) || !File.Exists(filePath))
-        {
-            return;
-        }
-
-        try
-        {
-            Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true });
-        }
-        catch
-        {
-            // Keep the local video browser usable even if Windows cannot open the selected file.
         }
     }
 
@@ -5560,21 +5396,18 @@ public sealed class MainForm : Form
         var hideTabRows = _hideTabsShowFavoritesOnly || hideTabsForEpgView;
         var showFavoritesSubTabs = selectedMainTab == "Favoritter" && !hideTabRows;
         _mainTabsRow.Visible = !hideTabRows;
-        _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
         _favoritesTabButton.Visible = !hideTabRows;
         _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
-        if (_tabHost.RowStyles.Count > 4)
+        if (_tabHost.RowStyles.Count > 2)
         {
             _tabHost.RowStyles[0].Height = hideTabRows ? 0 : 36;
-            _tabHost.RowStyles[1].Height = hideTabRows || !_localVideosEnabled ? 0 : 36;
-            _tabHost.RowStyles[2].Height = hideTabRows ? 0 : 36;
-            _tabHost.RowStyles[3].Height = showFavoritesSubTabs ? 36 : 0;
+            _tabHost.RowStyles[1].Height = hideTabRows ? 0 : 36;
+            _tabHost.RowStyles[2].Height = showFavoritesSubTabs ? 36 : 0;
         }
 
         StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler");
         StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
         StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
-        StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
         StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
@@ -13980,8 +13813,7 @@ public sealed class MainForm : Form
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
         var targetRightEdge = GetTabListRightEdge();
-        var availableWidth = targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth;
-        return Math.Max(0, Math.Min(SearchBoxMaxWidth, availableWidth));
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
@@ -14304,7 +14136,6 @@ public sealed class MainForm : Form
         ["Skjul"] = "Hide",
         ["Skjul kategorier"] = "Hide categories",
         ["Skjul faner"] = "Hide tabs",
-        ["Lokale videoer"] = "Local videos",
         ["Skjul kanallogoer"] = "Hide channel logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis Film"] = "Show Movies",
@@ -14549,7 +14380,6 @@ public sealed class MainForm : Form
         _hideMenu.Text = L("Skjul", "Hide");
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
         _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
-        _localVideosButton.Text = L("Lokale videoer", "Local videos");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
         _showChannelsTabButton.Text = L("Vis Kanaler", "Show Channels");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
@@ -14623,8 +14453,6 @@ public sealed class MainForm : Form
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
         if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
-        if (_localVideosTabPage is not null) _localVideosTabPage.Text = L("Lokale videoer", "Local videos");
-        _localVideosTabButton.Text = L("Lokale videoer", "Local videos");
         if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
         if (_favoritesSubTabs.TabPages["Kanaler"] is { } favoriteChannelsTab) favoriteChannelsTab.Text = L("Kanaler", "Channels");
         if (_favoritesSubTabs.TabPages["Film"] is { } favoriteMoviesTab) favoriteMoviesTab.Text = L("Film", "Movies");
@@ -17282,11 +17110,6 @@ public sealed class MainForm : Form
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
-            _localVideosEnabled = state.LocalVideosEnabled && !string.IsNullOrWhiteSpace(state.LocalVideosFolderPath);
-            _localVideosFolderPath = state.LocalVideosFolderPath;
-            _suppressLocalVideosToggle = true;
-            _localVideosButton.Checked = _localVideosEnabled;
-            _suppressLocalVideosToggle = false;
             _hideChannelLogos = state.HideChannelLogos;
             _hideChannelLogosButton.Checked = _hideChannelLogos;
             _sidebarHidden = state.SidebarHidden;
@@ -17364,10 +17187,6 @@ public sealed class MainForm : Form
             _showChannelsTabButton.Checked = _showChannelsTab;
             _showMoviesTabButton.Checked = _showMoviesTab;
             _showSeriesTabButton.Checked = _showSeriesTab;
-            _suppressLocalVideosToggle = true;
-            _localVideosButton.Checked = _localVideosEnabled;
-            _suppressLocalVideosToggle = false;
-            RefreshLocalVideosTree();
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
@@ -17835,8 +17654,6 @@ public sealed class MainForm : Form
                 ShowMoviesTab = _showMoviesTab,
                 ShowSeriesTab = _showSeriesTab,
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
-                LocalVideosEnabled = _localVideosEnabled,
-                LocalVideosFolderPath = _localVideosFolderPath,
                 HideChannelLogos = _hideChannelLogos,
                 SidebarHidden = _sidebarHidden,
                 BufferSizePreset = _bufferSizePreset,
@@ -18152,7 +17969,7 @@ public sealed class MainForm : Form
                 textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
             }
-            else if (c is ListBox or ComboBox or TabPage or DataGridView or TreeView)
+            else if (c is ListBox or ComboBox or TabPage or DataGridView)
             {
                 c.BackColor = useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
@@ -18814,8 +18631,6 @@ public sealed class MainForm : Form
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
         public bool HideTabsShowFavoritesOnly { get; set; }
-        public bool LocalVideosEnabled { get; set; }
-        public string? LocalVideosFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
         public bool SidebarHidden { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
