@@ -58,6 +58,8 @@ public sealed class MainForm : Form
     private const string MaximizeMenuImageFileName = "maksimer.png";
     private const string MenuButtonImageFileName = "menu.png";
     private const string RestoreWindowImageFileName = "minimer.png";
+    private const string ClearSearchButtonImageFileName = "ryd.png";
+    private const string SearchLabelImageFileName = "soeg.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -1001,15 +1003,6 @@ public sealed class MainForm : Form
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
-        _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
-        _restoreWindowImageButton.Cursor = Cursors.Hand;
-        _restoreWindowImageButton.Size = new Size(24, 22);
-        _restoreWindowImageButton.Dock = DockStyle.Right;
-        _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
-        _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
-        _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
-        panel.Controls.Add(_restoreWindowImageButton);
-        _restoreWindowImageButton.BringToFront();
         return panel;
     }
 
@@ -1030,13 +1023,15 @@ public sealed class MainForm : Form
         _menu.Margin = new Padding(0, 16, 0, 2);
         panel.Controls.Add(_menu, 0, 0);
 
-        _searchLabel.Text = "Søg:";
+        _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
+        _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
+        _searchLabel.ImageAlign = ContentAlignment.MiddleCenter;
         _searchLabel.AutoSize = false;
         _searchLabel.Dock = DockStyle.None;
         _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _searchLabel.Height = 28;
         _searchLabel.Margin = new Padding(0, 16, 0, 2);
-        _searchLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _searchLabel.TextAlign = ContentAlignment.MiddleCenter;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
         panel.Controls.Add(_searchLabel, 1, 0);
@@ -1069,6 +1064,7 @@ public sealed class MainForm : Form
         _clearSearchButton.MinimumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
         _clearSearchButton.MaximumSize = new Size(0, _frontSearchBox.MinimumSize.Height);
         _clearSearchButton.Margin = new Padding(8, 16, 0, 2);
+        ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
         _clearSearchButton.Click += (_, _) => ClearSearchAndApplyFilter();
         panel.Controls.Add(_clearSearchButton, 3, 0);
 
@@ -1121,8 +1117,18 @@ public sealed class MainForm : Form
         clockPanel.Controls.Add(_dateLabel, 0, 1);
         _appLogoHost.Controls.Add(clockPanel);
         ConfigureDownloadMinimizedButton();
+        _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
+        _restoreWindowImageButton.Cursor = Cursors.Hand;
+        _restoreWindowImageButton.Size = new Size(28, 28);
+        _restoreWindowImageButton.Dock = DockStyle.Left;
+        _restoreWindowImageButton.Margin = new Padding(8, 16, 0, 2);
+        _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
+        _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
+        _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
+        _appLogoHost.Controls.Add(_restoreWindowImageButton);
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
+        _restoreWindowImageButton.BringToFront();
         _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
         panel.Controls.Add(_appLogoHost, 4, 0);
@@ -1582,6 +1588,10 @@ public sealed class MainForm : Form
         _menu.Dock = DockStyle.None;
         _menu.AutoSize = false;
         _settingsMenu.ToolTipText = "Indstillinger";
+        _settingsMenu.AutoSize = false;
+        _settingsMenu.Size = new Size(SearchMenuColumnWidth, 28);
+        _settingsMenu.DisplayStyle = ToolStripItemDisplayStyle.Image;
+        _settingsMenu.ImageAlign = ContentAlignment.MiddleCenter;
         _menu.MenuActivate += (_, _) => SuppressPlaybackPointerInputBriefly();
         _menu.MenuDeactivate += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownOpened += (_, _) => SuppressPlaybackPointerInputBriefly();
@@ -12358,33 +12368,25 @@ public sealed class MainForm : Form
     private void ConfigureFullscreenButton()
     {
         ConfigurePlaybackControlButton(_fullscreenButton);
-        var normalWidth = GetPlaybackTextButtonWidth(_fullscreenButton, L("Fuld skærm", "Fullscreen"));
-        var fullscreenWidth = GetPlaybackTextButtonWidth(_fullscreenButton, L("Luk fuld skærm", "Exit fullscreen"));
-        var buttonWidth = Math.Max(normalWidth, fullscreenWidth);
-        _fullscreenButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
-        _fullscreenButton.Width = buttonWidth;
-        _fullscreenButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        _fullscreenButton.MinimumSize = PlaybackIconButtonSize;
+        _fullscreenButton.Width = PlaybackIconButtonSize.Width;
+        _fullscreenButton.MaximumSize = PlaybackIconButtonSize;
         CenterButtonText(_fullscreenButton);
         ApplyFullscreenButtonVisualState();
     }
 
+    private void ApplyStandardPlaybackButtonColors(Button button)
+    {
+        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+    }
+
     private void ApplyFullscreenButtonVisualState()
     {
-        if (_fullscreenForm is not null)
-        {
-            _fullscreenButton.FlatAppearance.BorderColor = Color.DarkRed;
-            _fullscreenButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
-            _fullscreenButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
-            _fullscreenButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-            _fullscreenButton.ForeColor = Color.Red;
-            return;
-        }
-
-        _fullscreenButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-        _fullscreenButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        _fullscreenButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-        _fullscreenButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        _fullscreenButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        ApplyStandardPlaybackButtonColors(_fullscreenButton);
     }
 
     private static int GetPlaybackTextButtonWidth(Button button, string text)
@@ -12399,11 +12401,9 @@ public sealed class MainForm : Form
         button.Height = PlaybackIconButtonSize.Height;
         button.Padding = new Padding(8, 4, 8, 4);
         button.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
-        var text = string.IsNullOrWhiteSpace(button.Text) ? button.AccessibleName : button.Text;
-        var buttonWidth = GetPlaybackTextButtonWidth(button, string.IsNullOrWhiteSpace(text) ? " " : text);
-        button.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
-        button.Width = buttonWidth;
-        button.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        button.MinimumSize = PlaybackIconButtonSize;
+        button.Width = PlaybackIconButtonSize.Width;
+        button.MaximumSize = PlaybackIconButtonSize;
         button.Cursor = Cursors.Hand;
         button.TabStop = false;
         CenterButtonText(button);
@@ -12412,11 +12412,6 @@ public sealed class MainForm : Form
     private void ConfigureRecordButton()
     {
         ConfigurePlaybackControlButton(_recordButton);
-        var textSize = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(_recordButton.Text) ? L("Optag", "Record") : _recordButton.Text, _recordButton.Font);
-        var buttonWidth = Math.Max(PlaybackControlButtonMinWidth, textSize.Width + _recordButton.Padding.Horizontal + 12);
-        _recordButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
-        _recordButton.Width = buttonWidth;
-        _recordButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
         CenterButtonText(_recordButton);
     }
 
@@ -12443,14 +12438,12 @@ public sealed class MainForm : Form
     private void ConfigureTvGuideButton()
     {
         ConfigurePlaybackControlButton(_tvGuideButton);
-        _tvGuideButton.MinimumSize = new Size(96, PlaybackIconButtonSize.Height);
+        _tvGuideButton.MinimumSize = PlaybackIconButtonSize;
+        _tvGuideButton.Width = PlaybackIconButtonSize.Width;
+        _tvGuideButton.MaximumSize = PlaybackIconButtonSize;
         _tvGuideButton.UseVisualStyleBackColor = false;
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
-        _tvGuideButton.FlatAppearance.BorderColor = Color.FromArgb(0, 70, 28);
-        _tvGuideButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(0, 110, 42);
-        _tvGuideButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(0, 70, 28);
-        _tvGuideButton.BackColor = Color.FromArgb(0, 90, 35);
-        _tvGuideButton.ForeColor = Color.White;
+        ApplyStandardPlaybackButtonColors(_tvGuideButton);
         CenterButtonText(_tvGuideButton);
         ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
     }
@@ -12460,30 +12453,21 @@ public sealed class MainForm : Form
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
             ApplyPlaybackButtonImage(_castButton, StopCastButtonImageFileName, "Stop cast");
-            _castButton.FlatAppearance.BorderColor = Color.DarkRed;
-            _castButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
-            _castButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
-            _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-            _castButton.ForeColor = Color.Red;
+            ApplyStandardPlaybackButtonColors(_castButton);
             ResizeCastButtonToCurrentText();
             return;
         }
 
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
-        _castButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-        _castButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        _castButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-        _castButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        _castButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        ApplyStandardPlaybackButtonColors(_castButton);
         ResizeCastButtonToCurrentText();
     }
 
     private void ResizeCastButtonToCurrentText()
     {
-        var width = GetNaturalPlaybackButtonWidth(_castButton);
-        _castButton.Width = width;
-        _castButton.MinimumSize = new Size(width, PlaybackIconButtonSize.Height);
-        _castButton.MaximumSize = new Size(width, PlaybackIconButtonSize.Height);
+        _castButton.Width = PlaybackIconButtonSize.Width;
+        _castButton.MinimumSize = PlaybackIconButtonSize;
+        _castButton.MaximumSize = PlaybackIconButtonSize;
         CenterButtonText(_castButton);
         RecenterPlaybackButtons();
     }
@@ -12504,27 +12488,13 @@ public sealed class MainForm : Form
 
     private void UpdateMuteButtonIcon()
     {
-        ApplyPlaybackButtonImage(_muteButton, _isMuted ? SoundOnButtonImageFileName : MuteButtonImageFileName, _isMuted ? L("Slå lyd til", "Turn sound on") : L("Lydløs", "Mute"));
+        ApplyPlaybackButtonImage(_muteButton, _isMuted ? MuteButtonImageFileName : SoundOnButtonImageFileName, _isMuted ? L("Lydløs", "Muted") : L("Lyd til", "Sound on"));
         ApplyMuteButtonVisualState();
     }
 
     private void ApplyMuteButtonVisualState()
     {
-        if (_isMuted)
-        {
-            _muteButton.FlatAppearance.BorderColor = Color.DarkRed;
-            _muteButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(210, 0, 0);
-            _muteButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
-            _muteButton.BackColor = Color.Red;
-            _muteButton.ForeColor = Color.White;
-            return;
-        }
-
-        _muteButton.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-        _muteButton.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        _muteButton.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-        _muteButton.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        _muteButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        ApplyStandardPlaybackButtonColors(_muteButton);
     }
 
     private void ToggleMuteFromButton()
@@ -12560,10 +12530,9 @@ public sealed class MainForm : Form
     private void ConfigureVlcButton()
     {
         ConfigurePlaybackControlButton(_vlcButton);
-        var buttonWidth = GetVlcButtonWidth(_vlcButton.Text);
-        _vlcButton.MinimumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
-        _vlcButton.Width = buttonWidth;
-        _vlcButton.MaximumSize = new Size(buttonWidth, PlaybackIconButtonSize.Height);
+        _vlcButton.MinimumSize = PlaybackIconButtonSize;
+        _vlcButton.Width = PlaybackIconButtonSize.Width;
+        _vlcButton.MaximumSize = PlaybackIconButtonSize;
         _vlcButton.UseVisualStyleBackColor = false;
         _vlcButton.FlatStyle = FlatStyle.Flat;
         if (string.IsNullOrWhiteSpace(_vlcButton.AccessibleName))
@@ -12577,7 +12546,7 @@ public sealed class MainForm : Form
 
     private int GetReservedVlcButtonWidth()
     {
-        return Math.Max(GetVlcButtonWidth(L("Afspil i VLC", "Play in VLC")), GetVlcButtonWidth(L("Afspil i StreetStream", "Play in StreetStream")));
+        return PlaybackIconButtonSize.Width;
     }
 
     private int GetVlcButtonWidth(string? text)
@@ -12599,21 +12568,7 @@ public sealed class MainForm : Form
 
     private void ApplyVlcButtonVisualState()
     {
-        if (IsVlcPlaybackActive())
-        {
-            _vlcButton.FlatAppearance.BorderColor = Color.FromArgb(10, 73, 145);
-            _vlcButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(30, 116, 205);
-            _vlcButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(10, 73, 145);
-            _vlcButton.BackColor = Color.FromArgb(20, 94, 175);
-            _vlcButton.ForeColor = Color.White;
-            return;
-        }
-
-        _vlcButton.FlatAppearance.BorderColor = Color.FromArgb(120, 60, 0);
-        _vlcButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(205, 105, 0);
-        _vlcButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(120, 60, 0);
-        _vlcButton.BackColor = Color.FromArgb(170, 82, 0);
-        _vlcButton.ForeColor = Color.White;
+        ApplyStandardPlaybackButtonColors(_vlcButton);
     }
 
     private bool IsVlcPlaybackActive()
@@ -12900,6 +12855,18 @@ public sealed class MainForm : Form
         }
     }
 
+    private void ApplySearchButtonImage(Button button, string imageFileName, string accessibleText)
+    {
+        var image = GetButtonImage(imageFileName);
+        button.Image = image;
+        button.AccessibleName = accessibleText;
+        button.Text = image is null ? accessibleText : string.Empty;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
+        button.AutoEllipsis = false;
+    }
+
     private void UpdatePlayPauseButtonText()
     {
         var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
@@ -13048,20 +13015,7 @@ public sealed class MainForm : Form
 
     private int GetNaturalPlaybackButtonWidth(Button button)
     {
-        var text = string.IsNullOrWhiteSpace(button.Text) ? button.AccessibleName : button.Text;
-        if (ReferenceEquals(button, _playPauseButton) || ReferenceEquals(button, _stopPlaybackButton) || ReferenceEquals(button, _muteButton))
-        {
-            return PlaybackIconButtonSize.Width;
-        }
-
-        if (ReferenceEquals(button, _vlcButton))
-        {
-            return GetVlcButtonWidth(string.IsNullOrWhiteSpace(text) ? L("Afspil i VLC", "Play in VLC") : text);
-        }
-
-        var measured = TextRenderer.MeasureText(string.IsNullOrWhiteSpace(text) ? " " : text, button.Font);
-        var extraWidth = ReferenceEquals(button, _castButton) && !string.IsNullOrWhiteSpace(_activeRendererName) ? 24 : 10;
-        return Math.Max(PlaybackControlButtonMinWidth, measured.Width + button.Padding.Horizontal + extraWidth);
+        return PlaybackIconButtonSize.Width;
     }
 
     private int GetVisiblePlaybackFlowControlsWidth()
@@ -13718,9 +13672,11 @@ public sealed class MainForm : Form
         _searchLabel.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = showSearchControls;
-        _settingsMenu.Text = string.Empty;
         _settingsMenu.Image = GetButtonImage(showSearchControls ? MenuButtonImageFileName : MaximizeMenuImageFileName);
+        _settingsMenu.Text = _settingsMenu.Image is null ? (showSearchControls ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
         _settingsMenu.ImageScaling = ToolStripItemImageScaling.None;
+        _settingsMenu.DisplayStyle = _settingsMenu.Image is null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.Image;
+        _settingsMenu.Size = new Size(showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth, showSearchControls ? 28 : PlaybackIconButtonSize.Height);
         _settingsMenu.Font = Font;
         _menu.Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _menu.Height = showSearchControls ? 28 : PlaybackIconButtonSize.Height;
@@ -14351,7 +14307,9 @@ public sealed class MainForm : Form
         _seriesBackButton.Text = L("◀ Tilbage", "◀ Back");
         _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
         _searchLabel.Text = L("Søg:", "Search:");
-        _clearSearchButton.Text = L("Ryd", "Clear");
+        ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
+        _searchLabel.Image = GetButtonImage(SearchLabelImageFileName);
+        _searchLabel.Text = _searchLabel.Image is null ? L("Søg:", "Search:") : string.Empty;
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");

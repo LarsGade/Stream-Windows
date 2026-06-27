@@ -44,6 +44,8 @@
     <Content Include="maksimer.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('maksimer.png')" />
     <Content Include="menu.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('menu.png')" />
     <Content Include="minimer.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('minimer.png')" />
+    <Content Include="soeg.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('soeg.png')" />
+    <Content Include="ryd.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ryd.png')" />
     <Content Include="Cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Cast.png')" />
     <Content Include="0.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('0.png')" />
     <Content Include="1.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('1.png')" />
