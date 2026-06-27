@@ -534,7 +534,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
-    private const int FavoritePlayButtonWidth = 116;
+    private const int FavoritePlayButtonWidth = 72;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 32;
@@ -559,10 +559,10 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
-    private const int SearchMenuColumnWidth = 42;
+    private const int SearchMenuColumnWidth = 32;
     private const int HeaderMenuIconButtonSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
-    private const int SearchLabelColumnWidth = 28;
+    private const int SearchLabelColumnWidth = 32;
     private const int SearchClearButtonColumnWidth = 70;
     private const int SearchClearButtonRightAlignmentInset = 0;
 
@@ -1030,10 +1030,10 @@ public sealed class MainForm : Form
         _headerMenuButton.Cursor = Cursors.Hand;
         _headerMenuButton.FlatStyle = FlatStyle.Flat;
         _headerMenuButton.FlatAppearance.BorderSize = 0;
-        _headerMenuButton.FlatAppearance.MouseOverBackColor = DarkAccent;
-        _headerMenuButton.FlatAppearance.MouseDownBackColor = DarkAccentHover;
         _headerMenuButton.UseVisualStyleBackColor = false;
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
+        _headerMenuButton.FlatAppearance.MouseOverBackColor = _headerMenuButton.BackColor;
+        _headerMenuButton.FlatAppearance.MouseDownBackColor = _headerMenuButton.BackColor;
         ApplyHeaderMenuButtonImage();
         _headerMenuButton.Click += (_, _) =>
         {
@@ -9520,6 +9520,13 @@ public sealed class MainForm : Form
             AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
+        playButton.Image = GetButtonImage(PlayButtonImageFileName);
+        if (playButton.Image is not null)
+        {
+            playButton.Text = string.Empty;
+            playButton.ImageAlign = ContentAlignment.MiddleCenter;
+        }
+
         playButton.Click += async (_, _) =>
         {
             SelectFavoriteTimelineItem(favorite);
@@ -9631,7 +9638,7 @@ public sealed class MainForm : Form
             if (child is Button button)
             {
                 button.BackColor = GetFavoritePlayButtonBackColor();
-                button.ForeColor = Color.White;
+                button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
                 button.Visible = selected;
                 button.FlatAppearance.BorderColor = GetFavoritePlayButtonBorderColor();
                 button.FlatAppearance.MouseOverBackColor = GetFavoritePlayButtonHoverColor();
@@ -9652,11 +9659,11 @@ public sealed class MainForm : Form
 
     private Color GetFavoriteSelectionBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
 
-    private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+    private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkInput : SystemColors.ControlLight;
 
-    private Color GetFavoritePlayButtonHoverColor() => DarkFavoriteAccentHover;
+    private Color GetFavoritePlayButtonHoverColor() => _darkMode ? DarkAccentHover : SystemColors.ControlLight;
 
-    private Color GetFavoritePlayButtonBorderColor() => _darkMode ? DarkText : LightFavoriteAccent;
+    private Color GetFavoritePlayButtonBorderColor() => _darkMode ? DarkBorder : Color.Silver;
 
     private static bool IsSameFavoriteTimelineItem(PlaylistItem? left, PlaylistItem? right)
     {
@@ -10211,11 +10218,16 @@ public sealed class MainForm : Form
 
     private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false)
     {
-        using var backBrush = new SolidBrush(isNowPlaying ? Color.FromArgb(0, 128, 0) : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent));
-        using var borderPen = new Pen(isNowPlaying ? Color.FromArgb(0, 90, 0) : (_darkMode ? DarkBorder : Color.Silver));
+        var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
+        using var backBrush = new SolidBrush(isNowPlaying
+            ? Color.FromArgb(0, 128, 0)
+            : isPlayButton ? GetFavoritePlayButtonBackColor() : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent));
+        using var borderPen = new Pen(isNowPlaying
+            ? Color.FromArgb(0, 90, 0)
+            : isPlayButton ? GetFavoritePlayButtonBorderColor() : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds);
-        if (string.Equals(text, PlayIconText, StringComparison.Ordinal))
+        if (isPlayButton)
         {
             var playImage = GetButtonImage(PlayButtonImageFileName);
             if (playImage is not null)
@@ -17815,6 +17827,8 @@ public sealed class MainForm : Form
                     b.FlatAppearance.MouseDownBackColor = DarkAccentHover;
                     b.Padding = Padding.Empty;
                     b.BackColor = _darkMode ? DarkSurface : Color.Black;
+                    b.FlatAppearance.MouseOverBackColor = b.BackColor;
+                    b.FlatAppearance.MouseDownBackColor = b.BackColor;
                     b.ForeColor = Color.White;
                     ApplyHeaderMenuButtonImage();
                 }
