@@ -562,7 +562,7 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
-    private const int SearchMenuColumnWidth = 32;
+    private const int SearchMenuColumnWidth = 28;
     private const int HeaderMenuIconButtonSize = 28;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
@@ -1029,7 +1029,7 @@ public sealed class MainForm : Form
         _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _headerMenuButton.Height = HeaderMenuIconButtonSize;
         _headerMenuButton.Width = HeaderMenuIconButtonSize;
-        _headerMenuButton.Margin = new Padding(1, 16, 3, 2);
+        _headerMenuButton.Margin = new Padding(0, 16, 0, 2);
         _headerMenuButton.TabStop = false;
         _headerMenuButton.Cursor = Cursors.Hand;
         _headerMenuButton.FlatStyle = FlatStyle.Flat;
@@ -1073,7 +1073,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.MaximumSize = new Size(0, 28);
         _frontSearchBoxHost.Margin = new Padding(8, 16, 0, 2);
         _frontSearchBoxHost.Padding = new Padding(4, 4, 0, 0);
-        _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
+        _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
 
         _clearSearchIcon.AutoSize = false;
@@ -13796,7 +13796,7 @@ public sealed class MainForm : Form
         _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
-            ? new Padding(1, 16, 3, 2)
+            ? new Padding(0, 16, 0, 2)
             : new Padding((SearchExpandButtonColumnWidth - PlaybackIconButtonSize.Height) / 2, 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
@@ -17941,7 +17941,9 @@ public sealed class MainForm : Form
             }
             else if (c is TextBox textBox)
             {
-                textBox.BorderStyle = useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
+                textBox.BorderStyle = ReferenceEquals(textBox, _frontSearchBox)
+                    ? BorderStyle.None
+                    : useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
                 textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
             }
