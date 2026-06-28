@@ -3624,9 +3624,9 @@ public sealed class MainForm : Form
     {
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.BorderColor = Color.Transparent;
         button.UseVisualStyleBackColor = false;
         button.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
         button.FlatAppearance.MouseDownBackColor = button.BackColor;
         button.Cursor = Cursors.Hand;
