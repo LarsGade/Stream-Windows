@@ -66,9 +66,13 @@ public sealed class MainForm : Form
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
     private const string BackButtonImageFileName = "back.png";
     private const string SidebarChannelsImageFileName = "TV.png";
+    private const string SidebarChannelsSelectedImageFileName = "tvvalgt.png";
     private const string SidebarMoviesImageFileName = "film.png";
+    private const string SidebarMoviesSelectedImageFileName = "filmvalgt.png";
     private const string SidebarSeriesImageFileName = "serier.png";
+    private const string SidebarSeriesSelectedImageFileName = "seriervalgt.png";
     private const string SidebarLocalVideosImageFileName = "lokal.png";
+    private const string SidebarLocalVideosSelectedImageFileName = "lokalvalgt.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -2198,16 +2202,10 @@ public sealed class MainForm : Form
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = new Padding(0, 4, 0, 0);
         _sidebarNav.ColumnCount = 1;
-        _sidebarNav.RowCount = 9;
+        _sidebarNav.RowCount = 5;
         _sidebarNav.ColumnStyles.Clear();
         _sidebarNav.RowStyles.Clear();
         _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 3; i++)
-        {
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
-        }
-
-        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
         for (var i = 0; i < 3; i++)
         {
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
@@ -2250,6 +2248,30 @@ public sealed class MainForm : Form
             }
         });
         _localVideosTabButton.Visible = _localVideosEnabled;
+        AttachSidebarListScopeMenu(_channelsTabButton, "Kanaler", () =>
+        {
+            if (_channelsTabPage is not null)
+            {
+                _tabs.SelectedTab = _channelsTabPage;
+                ResetChannelsToRoot();
+            }
+        }, () => ShowFavoriteSidebarTab("Kanaler"));
+        AttachSidebarListScopeMenu(_moviesTabButton, "Film", () =>
+        {
+            if (_moviesTabPage is not null)
+            {
+                _tabs.SelectedTab = _moviesTabPage;
+                ResetMoviesToRoot();
+            }
+        }, () => ShowFavoriteSidebarTab("Film"));
+        AttachSidebarListScopeMenu(_seriesTabButton, "Serier", () =>
+        {
+            if (_seriesTabPage is not null)
+            {
+                _tabs.SelectedTab = _seriesTabPage;
+                ResetSeriesToRoot();
+            }
+        }, () => ShowFavoriteSidebarTab("Serier"));
 
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
@@ -2263,18 +2285,10 @@ public sealed class MainForm : Form
         ConfigureSidebarTabButton(_favoriteMoviesSubTabButton, "Film (Favoritter)", SidebarFavoriteMoviesImageFileName, () => ShowFavoriteSidebarTab("Film"), useFavoriteAccent: true);
         ConfigureSidebarTabButton(_favoriteSeriesSubTabButton, "Serier (Favoritter)", SidebarFavoriteSeriesImageFileName, () => ShowFavoriteSidebarTab("Serier"), useFavoriteAccent: true);
 
-        _sidebarSeparator.Dock = DockStyle.Fill;
-        _sidebarSeparator.Margin = new Padding(8, 5, 8, 5);
-        _sidebarSeparator.BorderStyle = BorderStyle.Fixed3D;
-
-        _sidebarNav.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
-        _sidebarNav.Controls.Add(_favoriteMoviesSubTabButton, 0, 1);
-        _sidebarNav.Controls.Add(_favoriteSeriesSubTabButton, 0, 2);
-        _sidebarNav.Controls.Add(_sidebarSeparator, 0, 3);
-        _sidebarNav.Controls.Add(_channelsTabButton, 0, 4);
-        _sidebarNav.Controls.Add(_moviesTabButton, 0, 5);
-        _sidebarNav.Controls.Add(_seriesTabButton, 0, 6);
-        _sidebarNav.Controls.Add(_localVideosTabButton, 0, 7);
+        _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
+        _sidebarNav.Controls.Add(_moviesTabButton, 0, 1);
+        _sidebarNav.Controls.Add(_seriesTabButton, 0, 2);
+        _sidebarNav.Controls.Add(_localVideosTabButton, 0, 3);
     }
 
     private void ConfigureSidebarTabButton(Button button, string accessibleName, string imageFileName, Action onClick, bool useFavoriteAccent = false)
@@ -2293,6 +2307,20 @@ public sealed class MainForm : Form
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
         button.Click += (_, _) => onClick();
+    }
+
+    private void AttachSidebarListScopeMenu(Button button, string tabName, Action showAll, Action showFavorites)
+    {
+        var menu = CreateContextMenuStrip();
+        menu.Items.Add(L("Favoritter", "Favorites"), null, (_, _) => showFavorites());
+        menu.Items.Add(L("Hele listen", "Full list"), null, (_, _) => showAll());
+        button.MouseEnter += (_, _) =>
+        {
+            if (!menu.Visible && button.Visible && button.Enabled)
+            {
+                menu.Show(button, new Point(button.Width, 0));
+            }
+        };
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
@@ -4420,6 +4448,8 @@ public sealed class MainForm : Form
         }
     }
 
+    private Color GetListSelectionBackColor() => _darkMode ? DarkAccent : SystemColors.Highlight;
+
     private void DrawPlaylistListItem(object? sender, DrawItemEventArgs e)
     {
         if (sender is not ListBox list || e.Index < 0 || e.Index >= list.Items.Count)
@@ -4427,7 +4457,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        e.DrawBackground();
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        var backColor = selected ? GetListSelectionBackColor() : list.BackColor;
+        using (var backBrush = new SolidBrush(backColor))
+        {
+            e.Graphics.FillRectangle(backBrush, e.Bounds);
+        }
+
         var item = list.Items[e.Index];
         var playlistItem = item as PlaylistItem;
         var isPlayingChannel = IsCurrentlyPlayingChannel(playlistItem);
@@ -4437,7 +4473,7 @@ public sealed class MainForm : Form
             GetPlaylistListDisplayText(list, item),
             font ?? e.Font ?? list.Font,
             e.Bounds,
-            (e.State & DrawItemState.Selected) == DrawItemState.Selected ? SystemColors.HighlightText : (_darkMode ? DarkText : SystemColors.ControlText),
+            selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         e.DrawFocusRectangle();
     }
@@ -6635,9 +6671,9 @@ public sealed class MainForm : Form
         _favoritesSubTabsRow.Visible = false;
         ApplySidebarNavState();
 
-        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler");
-        StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
-        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
+        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler"));
+        StyleTabButton(_moviesTabButton, selectedMainTab == "Film" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Film"));
+        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier"));
         StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
         StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
@@ -6658,29 +6694,60 @@ public sealed class MainForm : Form
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.Cursor = isSidebarButton ? Cursors.Hand : button.Cursor;
         var selectedBack = useFavoriteAccent
-            ? (isSidebarButton ? Color.FromArgb(64, 64, 64) : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent))
+            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
-        if (isSidebarButton)
-        {
-            selectedBack = Color.FromArgb(64, 64, 64);
-        }
-
         var hoverBack = useFavoriteAccent
             ? DarkFavoriteAccentHover
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
+
         if (isSidebarButton)
         {
-            hoverBack = selected ? selectedBack : (_darkMode ? DarkSurface : SystemColors.Control);
+            button.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+            button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
+            button.FlatAppearance.BorderColor = button.BackColor;
+            button.FlatAppearance.MouseOverBackColor = button.BackColor;
+            button.FlatAppearance.MouseDownBackColor = button.BackColor;
+            button.Image = GetSidebarButtonImage(button, selected);
+            return;
         }
 
-        button.BackColor = selected
-            ? selectedBack
-            : (isSidebarButton ? (_darkMode ? DarkSurface : SystemColors.Control) : (_darkMode ? DarkPanel : SystemColors.Control));
+        button.BackColor = selected ? selectedBack : (_darkMode ? DarkPanel : SystemColors.Control);
         button.ForeColor = _darkMode || selected ? Color.White : SystemColors.ControlText;
-        button.FlatAppearance.BorderColor = isSidebarButton ? button.BackColor : (_darkMode ? DarkBorder : Color.Silver);
+        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
         button.FlatAppearance.MouseOverBackColor = hoverBack;
         button.FlatAppearance.MouseDownBackColor = selectedBack;
     }
+
+    private Image? GetSidebarButtonImage(Button button, bool selected)
+    {
+        var imageFileName = button == _channelsTabButton
+            ? (selected ? SidebarChannelsSelectedImageFileName : SidebarChannelsImageFileName)
+            : button == _moviesTabButton
+                ? (selected ? SidebarMoviesSelectedImageFileName : SidebarMoviesImageFileName)
+                : button == _seriesTabButton
+                    ? (selected ? SidebarSeriesSelectedImageFileName : SidebarSeriesImageFileName)
+                    : button == _localVideosTabButton
+                        ? (selected ? SidebarLocalVideosSelectedImageFileName : SidebarLocalVideosImageFileName)
+                        : null;
+
+        if (string.IsNullOrWhiteSpace(imageFileName))
+        {
+            return button.Image;
+        }
+
+        var selectedImage = selected ? GetButtonImage(imageFileName, 1.5f) : null;
+        return selectedImage ?? GetButtonImage(GetSidebarFallbackImageFileName(button), 1.5f);
+    }
+
+    private string GetSidebarFallbackImageFileName(Button button) => button == _channelsTabButton
+        ? SidebarChannelsImageFileName
+        : button == _moviesTabButton
+            ? SidebarMoviesImageFileName
+            : button == _seriesTabButton
+                ? SidebarSeriesImageFileName
+                : button == _localVideosTabButton
+                    ? SidebarLocalVideosImageFileName
+                    : string.Empty;
 
     private void UpdateFavoritesViewMode()
     {
@@ -15953,9 +16020,9 @@ public sealed class MainForm : Form
         _sidebarNav.Visible = _sidebarNavExpanded
             && !_hideTabsShowFavoritesOnly
             && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled);
-        if (_sidebarNav.RowStyles.Count > 7)
+        if (_sidebarNav.RowStyles.Count > 3)
         {
-            _sidebarNav.RowStyles[7].Height = _localVideosEnabled ? SidebarNavButtonHeight : 0;
+            _sidebarNav.RowStyles[3].Height = _localVideosEnabled ? SidebarNavButtonHeight : 0;
         }
 
         _toggleSidebarButton.Checked = !_sidebarNavExpanded;
