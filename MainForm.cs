@@ -2206,6 +2206,7 @@ public sealed class MainForm : Form
             if (_moviesTabPage is not null)
             {
                 _tabs.SelectedTab = _moviesTabPage;
+                ResetMoviesToRoot();
             }
         });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () =>
@@ -3522,6 +3523,80 @@ public sealed class MainForm : Form
         }
 
         PopulateLocalVideosList(_localVideosFolderPath);
+    }
+
+    private void RefreshLocalVideosBrowser(string term)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            RefreshLocalVideosList();
+            return;
+        }
+
+        if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
+        {
+            _activeLocalVideosFolderPath = null;
+            _localVideosList.Items.Clear();
+            _localVideosBackButton.Visible = false;
+            return;
+        }
+
+        _activeLocalVideosFolderPath = _localVideosFolderPath;
+        _localVideosList.BeginUpdate();
+        try
+        {
+            _localVideosList.Items.Clear();
+            foreach (var file in EnumerateLocalVideoFilesRecursive(_localVideosFolderPath)
+                .Where(path => Path.GetFileNameWithoutExtension(path).Contains(term, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(path => Path.GetRelativePath(_localVideosFolderPath, path), StringComparer.CurrentCultureIgnoreCase))
+            {
+                var relativeName = Path.ChangeExtension(Path.GetRelativePath(_localVideosFolderPath, file), null);
+                _localVideosList.Items.Add(new LocalVideoBrowserItem(file, relativeName, IsDirectory: false));
+            }
+        }
+        finally
+        {
+            _localVideosList.EndUpdate();
+        }
+
+        _localVideosBackButton.Visible = false;
+    }
+
+    private static IEnumerable<string> EnumerateLocalVideoFilesRecursive(string rootPath)
+    {
+        var pending = new Stack<string>();
+        pending.Push(rootPath);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            IEnumerable<string> directories;
+            IEnumerable<string> files;
+
+            try
+            {
+                directories = Directory.EnumerateDirectories(current).ToList();
+                files = Directory.EnumerateFiles(current).ToList();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+
+            foreach (var directory in directories)
+            {
+                pending.Push(directory);
+            }
+
+            foreach (var file in files.Where(IsLocalVideoFile))
+            {
+                yield return file;
+            }
+        }
     }
 
     private void RefreshLocalVideosList()
@@ -6801,6 +6876,53 @@ public sealed class MainForm : Form
         if (selectedTab == "Serier")
         {
             RefreshSeriesBrowser(term);
+            return;
+        }
+
+        if (selectedTab == "Lokale videoer")
+        {
+            RefreshLocalVideosBrowser(term);
+            return;
+        }
+
+        if (selectedTab == "Favoritter")
+        {
+            RefreshFavoritesBrowser(term);
+        }
+    }
+
+    private void RefreshFavoritesBrowser(string term)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            return;
+        }
+
+        ResetFavoriteSeriesNavigation();
+        var filteredFavorites = GetScopedFavorites()
+            .Where(item => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        UpdateFavoritesSimpleListItemHeight(filteredFavorites);
+        BindList(_favoritesSimpleList, filteredFavorites);
+
+        if (_favoritesGrid.Parent is not null)
+        {
+            _favoritesGrid.SuspendLayout();
+            try
+            {
+                _favoritesGrid.Rows.Clear();
+                foreach (var item in filteredFavorites)
+                {
+                    var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, string.Empty)];
+                    row.Tag = item;
+                }
+            }
+            finally
+            {
+                _favoritesGrid.ResumeLayout();
+            }
         }
     }
 
@@ -7073,6 +7195,12 @@ public sealed class MainForm : Form
         _searchDebounceTimer.Stop();
         _frontSearchBox.Text = restoredSearchTerm;
         RefreshSeriesBrowser(restoredSearchTerm);
+    }
+
+    private void ResetMoviesToRoot()
+    {
+        _moviesPageIndex = 0;
+        RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
     private void ResetSeriesToRoot()
