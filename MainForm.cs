@@ -3176,7 +3176,7 @@ public sealed class MainForm : Form
         _channelsBackButton.Text = "◀ Tilbage";
         _channelsBackButton.AutoSize = false;
         _channelsBackButton.Size = new Size(132, 36);
-        _channelsBackButton.Location = new Point(0, 8);
+        _channelsBackButton.Location = new Point(-4, 8);
         _channelsBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _channelsBackButton.Visible = false;
@@ -3272,7 +3272,7 @@ public sealed class MainForm : Form
         _localVideosBackButton.Text = "◀ Tilbage";
         _localVideosBackButton.AutoSize = false;
         _localVideosBackButton.Size = new Size(132, 36);
-        _localVideosBackButton.Location = new Point(0, 8);
+        _localVideosBackButton.Location = new Point(-4, 8);
         _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _localVideosBackButton.Visible = false;
@@ -3481,7 +3481,7 @@ public sealed class MainForm : Form
         _localPicturesBackButton.Text = "◀ Tilbage";
         _localPicturesBackButton.AutoSize = false;
         _localPicturesBackButton.Size = new Size(132, 36);
-        _localPicturesBackButton.Location = new Point(0, 8);
+        _localPicturesBackButton.Location = new Point(-4, 8);
         _localPicturesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localPicturesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _localPicturesBackButton.Visible = false;
@@ -3980,7 +3980,7 @@ public sealed class MainForm : Form
         _seriesBackButton.Text = "◀ Tilbage";
         _seriesBackButton.AutoSize = false;
         _seriesBackButton.Size = new Size(132, 36);
-        _seriesBackButton.Location = new Point(0, 8);
+        _seriesBackButton.Location = new Point(-4, 8);
         _seriesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _seriesBackButton.Visible = false;
@@ -14971,7 +14971,11 @@ public sealed class MainForm : Form
         {
             _mediaPlayer.SetRenderer(renderer);
             using var media = new Media(_libVlc, new Uri(_currentLocalPicturePath));
+            media.AddOption(":demux=image");
             media.AddOption(":image-duration=86400");
+            media.AddOption(":image-fps=1/1");
+            media.AddOption(":input-repeat=65535");
+            media.AddOption(":no-audio");
             _mediaPlayer.Play(media);
             _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
         }
