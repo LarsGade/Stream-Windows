@@ -3175,7 +3175,7 @@ public sealed class MainForm : Form
         _channelsBackButton.Text = "◀ Tilbage";
         _channelsBackButton.AutoSize = false;
         _channelsBackButton.Size = new Size(132, 36);
-        _channelsBackButton.Location = new Point(8, 8);
+        _channelsBackButton.Location = new Point(0, 8);
         _channelsBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _channelsBackButton.Visible = false;
@@ -3979,7 +3979,7 @@ public sealed class MainForm : Form
         _seriesBackButton.Text = "◀ Tilbage";
         _seriesBackButton.AutoSize = false;
         _seriesBackButton.Size = new Size(132, 36);
-        _seriesBackButton.Location = new Point(8, 8);
+        _seriesBackButton.Location = new Point(0, 8);
         _seriesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _seriesBackButton.Visible = false;
