@@ -14739,7 +14739,7 @@ public sealed class MainForm : Form
     {
         if (_castImageBox.Image is null)
         {
-            var castPath = GetBundledImagePath(CastButtonImageFileName, "Cast2.png", "cast2.png");
+            var castPath = GetBundledImagePath("cast.png", "Cast.png", CastButtonImageFileName);
             if (!string.IsNullOrWhiteSpace(castPath))
             {
                 using var image = Image.FromFile(castPath);
@@ -17853,6 +17853,13 @@ public sealed class MainForm : Form
 
     private void UpdatePlaybackControlVisibility()
     {
+        if (IsLocalPictureModeActive())
+        {
+            _subtitleButton.Visible = false;
+            _audioButton.Visible = false;
+            return;
+        }
+
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         _subtitleButton.Enabled = _mediaPlayer.IsPlaying;
