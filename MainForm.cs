@@ -1166,7 +1166,7 @@ public sealed class MainForm : Form
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = Color.Gray;
+        _frontSearchPlaceholderLabel.ForeColor = Color.DimGray;
         _frontSearchPlaceholderLabel.Text = "Søg efter en kanal, film eller serie";
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -3239,10 +3239,12 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _channelsBackButton.Text = "◀ Tilbage";
+        _channelsBackButton.Text = string.Empty;
         _channelsBackButton.AutoSize = false;
-        _channelsBackButton.Size = new Size(132, 36);
-        _channelsBackButton.Location = new Point(-4, 8);
+        _channelsBackButton.Size = new Size(44, 36);
+        ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ConfigureIconOnlyBackButton(_channelsBackButton);
+        _channelsBackButton.Location = new Point(0, 8);
         _channelsBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _channelsBackButton.Visible = false;
@@ -3340,7 +3342,7 @@ public sealed class MainForm : Form
         _localVideosBackButton.Size = new Size(44, 36);
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_localVideosBackButton);
-        _localVideosBackButton.Location = new Point(-4, 8);
+        _localVideosBackButton.Location = new Point(0, 8);
         _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _localVideosBackButton.Visible = false;
@@ -3566,7 +3568,7 @@ public sealed class MainForm : Form
         _localPicturesBackButton.Size = new Size(44, 36);
         ApplyPlaybackButtonImage(_localPicturesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_localPicturesBackButton);
-        _localPicturesBackButton.Location = new Point(-4, 8);
+        _localPicturesBackButton.Location = new Point(0, 8);
         _localPicturesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localPicturesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _localPicturesBackButton.Visible = false;
@@ -4062,10 +4064,12 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _seriesBackButton.Text = "◀ Tilbage";
+        _seriesBackButton.Text = string.Empty;
         _seriesBackButton.AutoSize = false;
-        _seriesBackButton.Size = new Size(132, 36);
-        _seriesBackButton.Location = new Point(-4, 8);
+        _seriesBackButton.Size = new Size(44, 36);
+        ApplyPlaybackButtonImage(_seriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ConfigureIconOnlyBackButton(_seriesBackButton);
+        _seriesBackButton.Location = new Point(0, 8);
         _seriesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _seriesBackButton.Visible = false;
@@ -4368,9 +4372,14 @@ public sealed class MainForm : Form
         _favoritesSimpleList.DoubleClick += async (_, _) => await HandleFavoritesSimpleListActionAsync();
         AttachEnterKeyAction(_favoritesSimpleList, HandleFavoritesSimpleListActionAsync);
 
-        _favoritesSeriesBackButton.Text = "Tilbage";
+        _favoritesSeriesBackButton.Text = string.Empty;
+        _favoritesSeriesBackButton.AutoSize = false;
+        _favoritesSeriesBackButton.Size = new Size(44, 36);
+        _favoritesSeriesBackButton.Width = 44;
         _favoritesSeriesBackButton.Dock = DockStyle.Top;
-        _favoritesSeriesBackButton.Height = 40;
+        _favoritesSeriesBackButton.Height = 36;
+        ApplyPlaybackButtonImage(_favoritesSeriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ConfigureIconOnlyBackButton(_favoritesSeriesBackButton);
         _favoritesSeriesBackButton.Visible = false;
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
@@ -15058,10 +15067,6 @@ public sealed class MainForm : Form
             _localPictureCastMedia?.Dispose();
             var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
             _localPictureCastMedia = new Media(_libVlc, new Uri(castUri));
-            _localPictureCastMedia.AddOption(":demux=image");
-            _localPictureCastMedia.AddOption(":image-duration=86400");
-            _localPictureCastMedia.AddOption(":image-fps=1/1");
-            _localPictureCastMedia.AddOption(":input-repeat=65535");
             _localPictureCastMedia.AddOption(":network-caching=1000");
             _localPictureCastMedia.AddOption(":no-audio");
             _mediaPlayer.Play(_localPictureCastMedia);
@@ -16034,8 +16039,9 @@ public sealed class MainForm : Form
         UpdateVlcButtonState();
         UpdateRecordingFolderMenuText();
         _cancelDownloadButton.Text = L("Annuller", "Cancel");
-        _channelsBackButton.Text = L("◀ Tilbage", "◀ Back");
-        _seriesBackButton.Text = L("◀ Tilbage", "◀ Back");
+        ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyPlaybackButtonImage(_seriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyPlaybackButtonImage(_favoritesSeriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
         _searchLabel.Text = string.Empty;
         _searchLabel.Image = null;
@@ -19447,7 +19453,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = Color.Gray;
+                _frontSearchPlaceholderLabel.ForeColor = Color.DimGray;
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
@@ -19574,7 +19580,11 @@ public sealed class MainForm : Form
                     b.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
                     b.FlatAppearance.MouseDownBackColor = useDark ? DarkPanel : SystemColors.Control;
                 }
-                else if (ReferenceEquals(b, _localVideosBackButton) || ReferenceEquals(b, _localPicturesBackButton))
+                else if (ReferenceEquals(b, _channelsBackButton)
+                    || ReferenceEquals(b, _seriesBackButton)
+                    || ReferenceEquals(b, _localVideosBackButton)
+                    || ReferenceEquals(b, _localPicturesBackButton)
+                    || ReferenceEquals(b, _favoritesSeriesBackButton))
                 {
                     b.Size = new Size(44, 36);
                     b.MinimumSize = new Size(44, 36);
@@ -19588,12 +19598,6 @@ public sealed class MainForm : Form
                     b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
                     b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
                     ApplyPlaybackButtonImage(b, BackButtonImageFileName, L("Tilbage", "Back"));
-                }
-                else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
-                {
-                    b.MinimumSize = new Size(132, 36);
-                    b.Padding = new Padding(8, 2, 8, 2);
-                    b.AutoEllipsis = false;
                 }
 
                 if (!ReferenceEquals(b, _playPauseButton) && !ReferenceEquals(b, _seeLiveButton))
