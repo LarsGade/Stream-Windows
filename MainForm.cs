@@ -4345,7 +4345,7 @@ public sealed class MainForm : Form
         var frame = new Panel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 4, 0, 0),
+            Margin = new Padding(0, 12, 0, 0),
             Padding = new Padding(1),
             Tag = CleanListFrameTag,
             BackColor = _darkMode ? DarkBorder : Color.Silver
