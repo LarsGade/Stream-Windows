@@ -65,13 +65,10 @@ public sealed class MainForm : Form
     private const string NextPictureButtonImageFileName = "frem.png";
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
     private const string BackButtonImageFileName = "back.png";
-    private const string ShowSidebarButtonImageFileName = "vis.png";
-    private const string HideSidebarButtonImageFileName = "luk.png";
     private const string SidebarChannelsImageFileName = "TV.png";
     private const string SidebarMoviesImageFileName = "film.png";
     private const string SidebarSeriesImageFileName = "serier.png";
     private const string SidebarLocalVideosImageFileName = "lokal.png";
-    private const string SidebarFavoritesHeaderImageFileName = "fav.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -210,7 +207,6 @@ public sealed class MainForm : Form
     private readonly Label _frontSearchPlaceholderLabel = new();
     private readonly Button _clearSearchButton = new();
     private readonly Label _clearSearchIcon = new();
-    private readonly Button _sidebarToggleButton = new BorderlessButton();
     private readonly Button _headerMenuButton = new BorderlessButton();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
@@ -220,7 +216,6 @@ public sealed class MainForm : Form
     private readonly SplitContainer _layout = new();
     private readonly TableLayoutPanel _sidebarNav = new();
     private readonly Label _sidebarSeparator = new();
-    private readonly Label _sidebarFavoritesHeader = new();
     private readonly HiddenTabControl _tabs = new();
     private readonly ListBox _channelsList = new();
     private readonly ListBox _moviesList = new();
@@ -451,8 +446,8 @@ public sealed class MainForm : Form
     private readonly Button _favoriteMoviesSubTabButton = new();
     private readonly Button _favoriteSeriesSubTabButton = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
-    private const int SidebarNavWidth = 72;
-    private const int SidebarNavButtonHeight = 48;
+    private const int SidebarNavWidth = 96;
+    private const int SidebarNavButtonHeight = 72;
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
@@ -1087,31 +1082,12 @@ public sealed class MainForm : Form
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, Padding = new Padding(0, 6, 6, 4) };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(0, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-        _sidebarToggleButton.AutoSize = false;
-        _sidebarToggleButton.Dock = DockStyle.None;
-        _sidebarToggleButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-        _sidebarToggleButton.Height = HeaderMenuIconButtonSize;
-        _sidebarToggleButton.Width = HeaderMenuIconButtonSize;
-        _sidebarToggleButton.Margin = new Padding(0, 12, 0, 2);
-        _sidebarToggleButton.TabStop = false;
-        _sidebarToggleButton.Cursor = Cursors.Hand;
-        _sidebarToggleButton.FlatStyle = FlatStyle.Flat;
-        _sidebarToggleButton.FlatAppearance.BorderSize = 0;
-        _sidebarToggleButton.UseVisualStyleBackColor = false;
-        _sidebarToggleButton.BackColor = _darkMode ? DarkSurface : Color.Black;
-        _sidebarToggleButton.FlatAppearance.MouseOverBackColor = _sidebarToggleButton.BackColor;
-        _sidebarToggleButton.FlatAppearance.MouseDownBackColor = _sidebarToggleButton.BackColor;
-        _sidebarToggleButton.Click += (_, _) => ToggleSidebarNav();
-        ApplySidebarToggleButtonImage();
-        panel.Controls.Add(_sidebarToggleButton, 0, 0);
 
         _headerMenuButton.AutoSize = false;
         _headerMenuButton.Dock = DockStyle.None;
@@ -1139,7 +1115,7 @@ public sealed class MainForm : Form
 
             _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
         };
-        panel.Controls.Add(_headerMenuButton, 1, 0);
+        panel.Controls.Add(_headerMenuButton, 0, 0);
 
         _searchLabel.Image = null;
         _searchLabel.Text = string.Empty;
@@ -1154,7 +1130,7 @@ public sealed class MainForm : Form
         _searchLabel.TextAlign = ContentAlignment.MiddleCenter;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
-        panel.Controls.Add(_searchLabel, 2, 0);
+        panel.Controls.Add(_searchLabel, 1, 0);
         _searchLabel.BringToFront();
         _frontSearchBoxHost.AutoSize = false;
         _frontSearchBoxHost.Dock = DockStyle.None;
@@ -1202,6 +1178,7 @@ public sealed class MainForm : Form
         {
             _frontSearchPlaceholderHiddenByClick = true;
             UpdateClearSearchIconVisibility();
+            _frontSearchBox.Focus();
         };
 
         _frontSearchPlaceholderLabel.AutoSize = false;
@@ -1221,6 +1198,7 @@ public sealed class MainForm : Form
         {
             _frontSearchPlaceholderHiddenByClick = true;
             UpdateClearSearchIconVisibility();
+            _frontSearchBox.Focus();
         };
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
@@ -1248,7 +1226,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.Controls.Add(_frontSearchPlaceholderLabel);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
         UpdateFrontSearchBoxVerticalPadding();
-        panel.Controls.Add(_frontSearchBoxHost, 3, 0);
+        panel.Controls.Add(_frontSearchBoxHost, 2, 0);
         UpdateClearSearchIconVisibility();
 
         _clearSearchButton.Visible = false;
@@ -2196,7 +2174,7 @@ public sealed class MainForm : Form
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = new Padding(0, 4, 0, 0);
         _sidebarNav.ColumnCount = 1;
-        _sidebarNav.RowCount = 10;
+        _sidebarNav.RowCount = 9;
         _sidebarNav.ColumnStyles.Clear();
         _sidebarNav.RowStyles.Clear();
         _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -2206,7 +2184,6 @@ public sealed class MainForm : Form
         }
 
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
-        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
         for (var i = 0; i < 3; i++)
         {
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
@@ -2263,23 +2240,14 @@ public sealed class MainForm : Form
         _sidebarSeparator.Margin = new Padding(8, 5, 8, 5);
         _sidebarSeparator.BorderStyle = BorderStyle.Fixed3D;
 
-        _sidebarFavoritesHeader.Dock = DockStyle.Fill;
-        _sidebarFavoritesHeader.Margin = Padding.Empty;
-        _sidebarFavoritesHeader.Text = string.Empty;
-        _sidebarFavoritesHeader.TextAlign = ContentAlignment.MiddleCenter;
-        _sidebarFavoritesHeader.ImageAlign = ContentAlignment.MiddleCenter;
-        _sidebarFavoritesHeader.Image = GetButtonImage(SidebarFavoritesHeaderImageFileName);
-        _sidebarFavoritesHeader.AccessibleName = L("Favoritter", "Favorites");
-
         _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
         _sidebarNav.Controls.Add(_moviesTabButton, 0, 1);
         _sidebarNav.Controls.Add(_seriesTabButton, 0, 2);
         _sidebarNav.Controls.Add(_localVideosTabButton, 0, 3);
         _sidebarNav.Controls.Add(_sidebarSeparator, 0, 4);
-        _sidebarNav.Controls.Add(_sidebarFavoritesHeader, 0, 5);
-        _sidebarNav.Controls.Add(_favoriteChannelsSubTabButton, 0, 6);
-        _sidebarNav.Controls.Add(_favoriteMoviesSubTabButton, 0, 7);
-        _sidebarNav.Controls.Add(_favoriteSeriesSubTabButton, 0, 8);
+        _sidebarNav.Controls.Add(_favoriteChannelsSubTabButton, 0, 5);
+        _sidebarNav.Controls.Add(_favoriteMoviesSubTabButton, 0, 6);
+        _sidebarNav.Controls.Add(_favoriteSeriesSubTabButton, 0, 7);
     }
 
     private void ConfigureSidebarTabButton(Button button, string accessibleName, string imageFileName, Action onClick, bool useFavoriteAccent = false)
@@ -2294,7 +2262,8 @@ public sealed class MainForm : Form
         button.UseVisualStyleBackColor = false;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Image = GetButtonImage(imageFileName);
+        button.Image = GetButtonImage(imageFileName, 1.5f);
+        button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
         button.Click += (_, _) => onClick();
     }
@@ -3336,8 +3305,7 @@ public sealed class MainForm : Form
     private TabPage CreateChannelsTab()
     {
         var page = new TabPage("Kanaler") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _channelsBackButton.Text = string.Empty;
         _channelsBackButton.AutoSize = false;
@@ -3353,8 +3321,8 @@ public sealed class MainForm : Form
         _channelsPrevPageButton.Click += (_, _) => ChangePage("Kanaler", -1);
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
         header.Controls.Add(_channelsBackButton);
-        root.Controls.Add(header, 0, 0);
-        root.Controls.Add(CreateCleanListFrame(_channelsList), 0, 1);
+        ConfigureFullWidthHeaderBackButton(header, _channelsBackButton);
+        root.Controls.Add(CreateCleanListFrame(_channelsList, header), 0, 0);
         page.Controls.Add(root);
         return page;
     }
@@ -3362,14 +3330,12 @@ public sealed class MainForm : Form
     private TabPage CreateMoviesTab()
     {
         var page = new TabPage("Film") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = BuildPagedHeader(_moviesPrevPageButton, _moviesNextPageButton, _moviesPageLabel);
         _moviesPrevPageButton.Click += (_, _) => ChangePage("Film", -1);
         _moviesNextPageButton.Click += (_, _) => ChangePage("Film", 1);
-        root.Controls.Add(header, 0, 0);
-        root.Controls.Add(CreateCleanListFrame(_moviesList), 0, 1);
+        root.Controls.Add(CreateCleanListFrame(_moviesList, header), 0, 0);
         page.Controls.Add(root);
         return page;
     }
@@ -3432,8 +3398,7 @@ public sealed class MainForm : Form
     private TabPage CreateLocalVideosTab()
     {
         var page = new TabPage("Lokale videoer") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         _localVideosBackButton.Text = string.Empty;
@@ -3448,9 +3413,8 @@ public sealed class MainForm : Form
         _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
 
         var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        _localVideosBackButton.Dock = DockStyle.Fill;
         header.Controls.Add(_localVideosBackButton);
-        root.Controls.Add(header, 0, 0);
-
         _localVideosList.Dock = DockStyle.Fill;
         _localVideosList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localVideosList);
@@ -3460,7 +3424,7 @@ public sealed class MainForm : Form
             HandleLocalVideosListAction();
             return Task.CompletedTask;
         });
-        root.Controls.Add(CreateCleanListFrame(_localVideosList), 0, 1);
+        root.Controls.Add(CreateCleanListFrame(_localVideosList, header), 0, 0);
         page.Controls.Add(root);
         RefreshLocalVideosList();
         return page;
@@ -3658,8 +3622,7 @@ public sealed class MainForm : Form
     private TabPage CreateLocalPicturesTab()
     {
         var page = new TabPage("Lokale billeder") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         _localPicturesBackButton.Text = string.Empty;
@@ -3674,9 +3637,8 @@ public sealed class MainForm : Form
         _localPicturesBackButton.Click += (_, _) => NavigateLocalPicturesBack();
 
         var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        _localPicturesBackButton.Dock = DockStyle.Fill;
         header.Controls.Add(_localPicturesBackButton);
-        root.Controls.Add(header, 0, 0);
-
         _localPicturesList.Dock = DockStyle.Fill;
         _localPicturesList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localPicturesList);
@@ -3687,7 +3649,7 @@ public sealed class MainForm : Form
             HandleLocalPicturesListAction();
             return Task.CompletedTask;
         });
-        root.Controls.Add(CreateCleanListFrame(_localPicturesList), 0, 1);
+        root.Controls.Add(CreateCleanListFrame(_localPicturesList, header), 0, 0);
         page.Controls.Add(root);
         RefreshLocalPicturesList();
         return page;
@@ -4161,8 +4123,7 @@ public sealed class MainForm : Form
     private TabPage CreateSeriesTab()
     {
         var page = new TabPage("Serier") { Padding = Padding.Empty };
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _seriesBackButton.Text = string.Empty;
         _seriesBackButton.AutoSize = false;
@@ -4178,8 +4139,8 @@ public sealed class MainForm : Form
         _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
         header.Controls.Add(_seriesBackButton);
-        root.Controls.Add(header, 0, 0);
-        root.Controls.Add(CreateCleanListFrame(_seriesList), 0, 1);
+        ConfigureFullWidthHeaderBackButton(header, _seriesBackButton);
+        root.Controls.Add(CreateCleanListFrame(_seriesList, header), 0, 0);
         page.Controls.Add(root);
         return page;
     }
@@ -4188,45 +4149,60 @@ public sealed class MainForm : Form
     private Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
         var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
-        var pagerPanel = new FlowLayoutPanel
+        var pagerPanel = new TableLayoutPanel
         {
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Margin = new Padding(4, 0, 0, 0)
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
+        pagerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        pagerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        pagerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        pagerPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         prevButton.Text = string.Empty;
         prevButton.AutoSize = false;
-        prevButton.Size = new Size(40, 32);
-        prevButton.MinimumSize = new Size(40, 32);
+        prevButton.Dock = DockStyle.Fill;
+        prevButton.MinimumSize = Size.Empty;
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ConfigureIconOnlyBackButton(prevButton);
         nextButton.Text = string.Empty;
         nextButton.AutoSize = false;
-        nextButton.Size = new Size(40, 32);
-        nextButton.MinimumSize = new Size(40, 32);
+        nextButton.Dock = DockStyle.Fill;
+        nextButton.MinimumSize = Size.Empty;
         ApplyPlaybackButtonImage(nextButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ConfigureIconOnlyBackButton(nextButton);
-        pageLabel.AutoSize = true;
+        pageLabel.AutoSize = false;
+        pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
         pageLabel.Padding = new Padding(6, 6, 6, 0);
         pageLabel.Text = L("Side 1/1", "Page 1/1");
 
-        pagerPanel.Controls.Add(prevButton);
-        pagerPanel.Controls.Add(pageLabel);
-        pagerPanel.Controls.Add(nextButton);
+        pagerPanel.Controls.Add(prevButton, 0, 0);
+        pagerPanel.Controls.Add(pageLabel, 1, 0);
+        pagerPanel.Controls.Add(nextButton, 2, 0);
         header.Controls.Add(pagerPanel);
-        header.Resize += (_, _) =>
-        {
-            pagerPanel.Location = new Point(
-                Math.Max(8, (header.ClientSize.Width - pagerPanel.Width) / 2),
-                Math.Max(4, (header.ClientSize.Height - pagerPanel.Height) / 2));
-        };
         return header;
     }
 
-    private Panel CreateCleanListFrame(Control listControl)
+    private static void ConfigureFullWidthHeaderBackButton(Control header, Button backButton)
+    {
+        void UpdateBounds()
+        {
+            backButton.Bounds = new Rectangle(0, 0, header.ClientSize.Width, header.ClientSize.Height);
+            backButton.BringToFront();
+        }
+
+        backButton.Dock = DockStyle.None;
+        backButton.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom;
+        header.Resize += (_, _) => UpdateBounds();
+        backButton.VisibleChanged += (_, _) => UpdateBounds();
+        UpdateBounds();
+    }
+
+    private Panel CreateCleanListFrame(Control listControl, Control? header = null)
     {
         listControl.Dock = DockStyle.Fill;
         listControl.Margin = Padding.Empty;
@@ -4239,7 +4215,28 @@ public sealed class MainForm : Form
             Tag = CleanListFrameTag,
             BackColor = _darkMode ? DarkBorder : Color.Silver
         };
-        frame.Controls.Add(listControl);
+
+        if (header is null)
+        {
+            frame.Controls.Add(listControl);
+            return frame;
+        }
+
+        header.Dock = DockStyle.Fill;
+        header.Margin = Padding.Empty;
+        var content = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            RowCount = 2,
+            ColumnCount = 1
+        };
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        content.Controls.Add(header, 0, 0);
+        content.Controls.Add(listControl, 0, 1);
+        frame.Controls.Add(content);
         return frame;
     }
 
@@ -6484,24 +6481,37 @@ public sealed class MainForm : Form
 
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
     {
+        var isSidebarButton = ReferenceEquals(button.Parent, _sidebarNav);
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderSize = isSidebarButton ? 0 : 1;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.MinimumSize = Size.Empty;
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.Cursor = isSidebarButton ? Cursors.Hand : button.Cursor;
         var selectedBack = useFavoriteAccent
-            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
+            ? (isSidebarButton ? Color.FromArgb(64, 64, 64) : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent))
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
+        if (isSidebarButton)
+        {
+            selectedBack = Color.FromArgb(64, 64, 64);
+        }
+
         var hoverBack = useFavoriteAccent
             ? DarkFavoriteAccentHover
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
+        if (isSidebarButton)
+        {
+            hoverBack = selected ? selectedBack : (_darkMode ? DarkSurface : SystemColors.Control);
+        }
+
         button.BackColor = selected
             ? selectedBack
-            : (_darkMode ? DarkPanel : SystemColors.Control);
+            : (isSidebarButton ? (_darkMode ? DarkSurface : SystemColors.Control) : (_darkMode ? DarkPanel : SystemColors.Control));
         button.ForeColor = _darkMode || selected ? Color.White : SystemColors.ControlText;
-        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        button.FlatAppearance.BorderColor = isSidebarButton ? button.BackColor : (_darkMode ? DarkBorder : Color.Silver);
         button.FlatAppearance.MouseOverBackColor = hoverBack;
         button.FlatAppearance.MouseDownBackColor = selectedBack;
     }
@@ -14229,9 +14239,12 @@ public sealed class MainForm : Form
         _playPauseButton.AutoEllipsis = false;
     }
 
-    private Image? GetButtonImage(string fileName)
+    private Image? GetButtonImage(string fileName, float scale = 1f)
     {
-        if (_buttonImages.TryGetValue(fileName, out var cachedImage))
+        var cacheKey = Math.Abs(scale - 1f) < 0.01f
+            ? fileName
+            : $"{fileName}@{scale:0.##}";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
         }
@@ -14245,9 +14258,10 @@ public sealed class MainForm : Form
         try
         {
             using var sourceImage = Image.FromFile(path);
-            var imageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+            var baseImageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+            var imageSize = Math.Max(1, (int)Math.Round(baseImageSize * scale));
             var image = new Bitmap(sourceImage, new Size(imageSize, imageSize));
-            _buttonImages[fileName] = image;
+            _buttonImages[cacheKey] = image;
             return image;
         }
         catch
@@ -15701,13 +15715,6 @@ public sealed class MainForm : Form
         _layout.Panel2Collapsed = hideSidebar;
     }
 
-    private void ToggleSidebarNav()
-    {
-        _sidebarNavExpanded = !_sidebarNavExpanded;
-        ApplySidebarNavState();
-        SaveState();
-    }
-
     private void ApplySidebarNavState()
     {
         if (_tabHost.ColumnStyles.Count > 0)
@@ -15719,21 +15726,7 @@ public sealed class MainForm : Form
             && !_hideTabsShowFavoritesOnly
             && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled);
         _toggleSidebarButton.Checked = !_sidebarNavExpanded;
-        ApplySidebarToggleButtonImage();
         _tabHost.PerformLayout();
-    }
-
-    private void ApplySidebarToggleButtonImage()
-    {
-        var image = GetButtonImage(_sidebarNavExpanded ? HideSidebarButtonImageFileName : ShowSidebarButtonImageFileName);
-        _sidebarToggleButton.Image = image;
-        _sidebarToggleButton.Text = image is null ? (_sidebarNavExpanded ? "‹" : "›") : string.Empty;
-        _sidebarToggleButton.Font = Font;
-        _sidebarToggleButton.AccessibleName = _sidebarNavExpanded
-            ? L("Skjul sidebar", "Hide sidebar")
-            : L("Vis sidebar", "Show sidebar");
-        _sidebarToggleButton.ImageAlign = ContentAlignment.MiddleCenter;
-        _sidebarToggleButton.TextAlign = ContentAlignment.MiddleCenter;
     }
 
     private void ApplyHeaderMenuButtonImage()
@@ -15757,10 +15750,6 @@ public sealed class MainForm : Form
         _clearSearchButton.Visible = false;
         UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
-        ApplySidebarToggleButtonImage();
-        _sidebarToggleButton.Visible = showSearchControls;
-        _sidebarToggleButton.Width = showSearchControls ? HeaderMenuIconButtonSize : 0;
-        _sidebarToggleButton.Height = showSearchControls ? HeaderMenuIconButtonSize : 0;
         _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
@@ -15770,15 +15759,14 @@ public sealed class MainForm : Form
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
 
-        if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 6)
+        if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
             searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
-            searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchMenuColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[3].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
-            searchLayout.ColumnStyles[4].Width = 0;
-            searchLayout.ColumnStyles[5].SizeType = SizeType.Percent;
-            searchLayout.ColumnStyles[5].Width = 100;
+            searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
+            searchLayout.ColumnStyles[3].Width = 0;
+            searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
+            searchLayout.ColumnStyles[4].Width = 100;
             searchLayout.PerformLayout();
         }
 
@@ -15788,7 +15776,7 @@ public sealed class MainForm : Form
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
         var targetRightEdge = GetFixedListPanelWidth();
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - (SearchMenuColumnWidth * 2) - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
@@ -16437,7 +16425,6 @@ public sealed class MainForm : Form
         ApplyPlaybackButtonImage(_moviesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ApplyPlaybackButtonImage(_seriesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_seriesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
-        ApplySidebarToggleButtonImage();
         _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
         _searchLabel.Text = string.Empty;
         _searchLabel.Image = null;
@@ -16459,7 +16446,6 @@ public sealed class MainForm : Form
         _favoriteChannelsSubTabButton.AccessibleName = L("Kanaler (Favoritter)", "Channels (Favorites)");
         _favoriteMoviesSubTabButton.AccessibleName = L("Film (Favoritter)", "Movies (Favorites)");
         _favoriteSeriesSubTabButton.AccessibleName = L("Serier (Favoritter)", "Series (Favorites)");
-        _sidebarFavoritesHeader.AccessibleName = L("Favoritter", "Favorites");
         _localVideosTabButton.Text = string.Empty;
         if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
         if (_favoritesSubTabs.TabPages["Kanaler"] is { } favoriteChannelsTab) favoriteChannelsTab.Text = L("Kanaler", "Channels");
@@ -19856,20 +19842,6 @@ public sealed class MainForm : Form
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
             }
-            else if (ReferenceEquals(c, _sidebarToggleButton))
-            {
-                var b = (Button)c;
-                b.UseVisualStyleBackColor = false;
-                b.FlatStyle = FlatStyle.Flat;
-                b.FlatAppearance.BorderSize = 0;
-                b.BackColor = useDark ? DarkSurface : Color.Black;
-                b.ForeColor = Color.White;
-                b.Padding = Padding.Empty;
-                b.MinimumSize = Size.Empty;
-                b.FlatAppearance.MouseOverBackColor = b.BackColor;
-                b.FlatAppearance.MouseDownBackColor = b.BackColor;
-                ApplySidebarToggleButtonImage();
-            }
             else if (ReferenceEquals(c, _clearSearchIcon))
             {
                 c.BackColor = _frontSearchBoxHost.BackColor;
@@ -19898,6 +19870,19 @@ public sealed class MainForm : Form
                 b.ForeColor = Color.White;
                 b.Text = "OK";
                 CenterButtonText(b);
+            }
+            else if (c is Button sidebarButton && ReferenceEquals(sidebarButton.Parent, _sidebarNav))
+            {
+                sidebarButton.UseVisualStyleBackColor = false;
+                sidebarButton.FlatStyle = FlatStyle.Flat;
+                sidebarButton.FlatAppearance.BorderSize = 0;
+                sidebarButton.BackColor = useDark ? DarkSurface : SystemColors.Control;
+                sidebarButton.ForeColor = fore;
+                sidebarButton.Padding = Padding.Empty;
+                sidebarButton.MinimumSize = Size.Empty;
+                sidebarButton.Cursor = Cursors.Hand;
+                sidebarButton.FlatAppearance.MouseOverBackColor = sidebarButton.BackColor;
+                sidebarButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(64, 64, 64);
             }
             else if (c is Button b)
             {
