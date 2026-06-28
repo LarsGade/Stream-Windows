@@ -6262,7 +6262,13 @@ public sealed class MainForm : Form
     private async Task HandleTabChangedAsync()
     {
         UpdateTabButtonStates();
-        if (!string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal) && (_localPictureViewer.Visible || _localPictureViewer.Image is not null))
+        var localPicturesTabSelected = string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
+        if (localPicturesTabSelected && _currentPlayingItem is not null)
+        {
+            StopVideoStreamingForLocalPictureDisplay();
+        }
+
+        if (!localPicturesTabSelected && (_localPictureViewer.Visible || _localPictureViewer.Image is not null))
         {
             HideLocalPictureViewer();
         }
@@ -14189,13 +14195,12 @@ public sealed class MainForm : Form
 
     private bool IsLocalPictureModeActive()
     {
-        return _localPictureViewer.Image is not null || string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
+        return _localPictureViewer.Image is not null;
     }
 
     private void ApplyLocalPictureControlMode()
     {
         var pictureMode = IsLocalPictureModeActive();
-        var localPicturesTabSelected = string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
         _localPicturePreviousButton.Visible = pictureMode;
         _localPictureNextButton.Visible = pictureMode;
         if (!pictureMode)
@@ -14203,12 +14208,6 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (localPicturesTabSelected && !_localPictureViewer.Visible)
-        {
-            StopVideoStreamingForLocalPictureDisplay();
-            _localPictureViewer.Visible = true;
-            _localPictureViewer.BringToFront();
-        }
 
         _playerControls.Visible = true;
         _progressRow.Visible = false;
