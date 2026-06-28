@@ -3621,7 +3621,7 @@ public sealed class MainForm : Form
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
         button.UseVisualStyleBackColor = false;
-        button.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        button.BackColor = button.Parent?.BackColor ?? (_darkMode ? DarkSurface : SystemColors.Control);
         button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
         button.FlatAppearance.MouseDownBackColor = button.BackColor;
@@ -3638,7 +3638,7 @@ public sealed class MainForm : Form
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
         button.UseVisualStyleBackColor = false;
-        button.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        button.BackColor = button.Parent?.BackColor ?? (_darkMode ? DarkSurface : SystemColors.Control);
         button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
         button.FlatAppearance.MouseDownBackColor = button.BackColor;
@@ -20035,8 +20035,10 @@ public sealed class MainForm : Form
                     b.Padding = new Padding(0);
                     b.AutoEllipsis = false;
                     b.FlatAppearance.BorderSize = 0;
-                    b.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
-                    b.FlatAppearance.MouseDownBackColor = useDark ? DarkPanel : SystemColors.Control;
+                    b.BackColor = b.Parent?.BackColor ?? (useDark ? DarkSurface : SystemColors.Control);
+                    b.FlatAppearance.BorderColor = b.BackColor;
+                    b.FlatAppearance.MouseOverBackColor = b.BackColor;
+                    b.FlatAppearance.MouseDownBackColor = b.BackColor;
                 }
                 else if (ReferenceEquals(b, _channelsBackButton)
                     || ReferenceEquals(b, _seriesBackButton)
