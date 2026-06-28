@@ -4274,7 +4274,7 @@ public sealed class MainForm : Form
         }
 
         return ImageCodecInfo.GetImageDecoders()
-            .SelectMany(codec => codec.FilenameExtension.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            .SelectMany(codec => codec.FilenameExtension?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>())
             .Select(pattern => pattern.Trim().TrimStart('*').ToLowerInvariant())
             .Any(patternExtension => string.Equals(patternExtension, extension, StringComparison.OrdinalIgnoreCase));
     }
@@ -6754,12 +6754,16 @@ public sealed class MainForm : Form
         }
 
         var tinted = new Bitmap(sourceImage.Width, sourceImage.Height);
-        using (var graphics = Graphics.FromImage(tinted))
+        using (var source = new Bitmap(sourceImage))
         {
-            graphics.DrawImage(sourceImage, Point.Empty);
-            graphics.CompositingMode = CompositingMode.SourceIn;
-            using var brush = new SolidBrush(Color.FromArgb(99, 204, 255));
-            graphics.FillRectangle(brush, new Rectangle(Point.Empty, sourceImage.Size));
+            for (var y = 0; y < source.Height; y++)
+            {
+                for (var x = 0; x < source.Width; x++)
+                {
+                    var pixel = source.GetPixel(x, y);
+                    tinted.SetPixel(x, y, Color.FromArgb(pixel.A, 99, 204, 255));
+                }
+            }
         }
 
         _buttonImages[tintedCacheKey] = tinted;
