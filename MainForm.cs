@@ -4210,7 +4210,7 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(prevButton);
         prevButton.MinimumSize = Size.Empty;
         prevButton.MaximumSize = Size.Empty;
-        prevButton.ImageAlign = ContentAlignment.MiddleLeft;
+        prevButton.ImageAlign = ContentAlignment.MiddleCenter;
         nextButton.Text = string.Empty;
         nextButton.AutoSize = false;
         nextButton.Dock = DockStyle.Fill;
@@ -4219,11 +4219,11 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(nextButton);
         nextButton.MinimumSize = Size.Empty;
         nextButton.MaximumSize = Size.Empty;
-        nextButton.ImageAlign = ContentAlignment.MiddleRight;
+        nextButton.ImageAlign = ContentAlignment.MiddleCenter;
         pageLabel.AutoSize = false;
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
-        pageLabel.Padding = new Padding(6, 6, 6, 0);
+        pageLabel.Padding = Padding.Empty;
         pageLabel.Text = L("Side 1/1", "Page 1/1");
 
         pagerPanel.Controls.Add(prevButton, 0, 0);
@@ -4283,10 +4283,10 @@ public sealed class MainForm : Form
             RowCount = 2,
             ColumnCount = 1
         };
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        content.Controls.Add(header, 0, 0);
-        content.Controls.Add(listControl, 0, 1);
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        content.Controls.Add(listControl, 0, 0);
+        content.Controls.Add(header, 0, 1);
         frame.Controls.Add(content);
         return frame;
     }
