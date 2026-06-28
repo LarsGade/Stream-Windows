@@ -1446,6 +1446,11 @@ public sealed class MainForm : Form
             && _frontSearchBox.Visible
             && !hasSearchText;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
+        if (_frontSearchPlaceholderLabel.Visible)
+        {
+            _frontSearchPlaceholderLabel.BringToFront();
+            _clearSearchIcon.BringToFront();
+        }
         _clearSearchIcon.BackColor = _frontSearchBoxHost.BackColor;
     }
 
@@ -15163,7 +15168,7 @@ public sealed class MainForm : Form
 
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
-        var targetRightEdge = GetTabListRightEdge();
+        var targetRightEdge = GetFixedListPanelWidth();
         return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
@@ -15811,6 +15816,8 @@ public sealed class MainForm : Form
         _searchLabel.Visible = false;
         _frontSearchBox.PlaceholderText = string.Empty;
         _frontSearchPlaceholderLabel.Text = L("Søg efter en kanal, film eller serie", "Search for a channel, movie or series");
+        UpdateFrontSearchBoxVerticalPadding();
+        UpdateClearSearchIconVisibility();
         ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
