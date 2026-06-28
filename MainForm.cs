@@ -382,6 +382,7 @@ public sealed class MainForm : Form
     private Control? _playerControlsOriginalParent;
     private Control? _fullscreenSurfaceControl;
     private bool _fullscreenCursorHidden;
+    private DateTime _fullscreenControlsLastShownUtc = DateTime.MinValue;
     private FullscreenShortcutMessageFilter? _fullscreenShortcutMessageFilter;
     private int _videoOriginalChildIndex = -1;
     private int _playerControlsOriginalChildIndex = -1;
@@ -12565,6 +12566,7 @@ public sealed class MainForm : Form
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
+        _fullscreenControlsLastShownUtc = DateTime.UtcNow;
         ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
         _playerControls.BringToFront();
@@ -12838,6 +12840,14 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (_playerControls.Visible
+            && _fullscreenControlsLastShownUtc != DateTime.MinValue
+            && DateTime.UtcNow - _fullscreenControlsLastShownUtc >= TimeSpan.FromSeconds(5))
+        {
+            HideFullscreenControlsAfterInactivity();
+            return;
+        }
+
         var currentPosition = Cursor.Position;
         if (currentPosition == _lastFullscreenPointerPosition)
         {
@@ -12865,6 +12875,7 @@ public sealed class MainForm : Form
             return;
         }
 
+        _fullscreenControlsLastShownUtc = DateTime.UtcNow;
         ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
         _playerControls.BringToFront();
@@ -12878,6 +12889,7 @@ public sealed class MainForm : Form
         if (_fullscreenForm is not null)
         {
             _playerControls.Visible = false;
+            _fullscreenControlsLastShownUtc = DateTime.MinValue;
             HideFullscreenCursorIfVisible();
         }
     }
@@ -14130,7 +14142,6 @@ public sealed class MainForm : Form
     {
         return _fullscreenForm is not null
             || _currentPlayingItem is not null
-            || _mediaPlayer.IsPlaying
             || IsVlcPlaybackActive()
             || _localPictureViewer.Image is not null
             || _castImageBox.Visible
