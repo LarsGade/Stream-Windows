@@ -1199,7 +1199,7 @@ public sealed class MainForm : Form
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(10, 10, 10);
+        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(96, 96, 96);
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -1529,14 +1529,18 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
     }
 
-    private string GetSearchPlaceholderText() => _tabs.SelectedTab?.Text switch
+    private string GetSearchPlaceholderText()
     {
-        "Kanaler" => L("Søg efter en kanal", "Search for a channel"),
-        "Film" => L("Søg efter en film", "Search for a movie"),
-        "Serier" => L("Søg efter en serie eller episode", "Search for a series or episode"),
-        "Lokale videoer" => L("Søg efter en video", "Search for a video"),
-        _ => L("Søg efter en kanal, film eller serie", "Search for a channel, movie or series")
-    };
+        var selectedList = _tabs.SelectedTab?.Text == "Favoritter" ? ActiveFavoritesTab : _tabs.SelectedTab?.Text;
+        return selectedList switch
+        {
+            "Kanaler" => L("Søg efter en kanal", "Search for a channel"),
+            "Film" => L("Søg efter en film", "Search for a movie"),
+            "Serier" => L("Søg efter en serie eller episode", "Search for a series or episode"),
+            "Lokale videoer" => L("Søg efter en video", "Search for a video"),
+            _ => L("Søg efter en kanal, film eller serie", "Search for a channel, movie or series")
+        };
+    }
 
     private void UpdateClearSearchIconVisibility()
     {
@@ -2294,6 +2298,10 @@ public sealed class MainForm : Form
         var menu = CreateContextMenuStrip();
         menu.Items.Add(L("Favoritter", "Favorites"), null, (_, _) => showFavorites());
         menu.Items.Add(L("Hele listen", "Full list"), null, (_, _) => showAll());
+        foreach (ToolStripItem item in menu.Items)
+        {
+            item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.5f, FontStyle.Bold);
+        }
         button.Click += (_, _) =>
         {
             if (!menu.Visible && button.Visible && button.Enabled)
@@ -6715,11 +6723,47 @@ public sealed class MainForm : Form
             return button.Image;
         }
 
-        var selectedImage = selected
-            ? GetButtonImage(imageFileName, SidebarIconScale)
-                ?? GetButtonImage(GetSidebarAlternateSelectedImageFileName(button), SidebarIconScale)
-            : null;
-        return selectedImage ?? GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale);
+        if (!selected)
+        {
+            return GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale);
+        }
+
+        var selectedImage = GetButtonImage(imageFileName, SidebarIconScale);
+        var selectedKey = imageFileName;
+        if (selectedImage is null)
+        {
+            selectedKey = GetSidebarAlternateSelectedImageFileName(button);
+            selectedImage = GetButtonImage(selectedKey, SidebarIconScale);
+        }
+
+        selectedImage ??= GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale);
+        return GetLightBlueSidebarIcon(selectedKey, selectedImage);
+    }
+
+    private Image? GetLightBlueSidebarIcon(string cacheKey, Image? sourceImage)
+    {
+        if (sourceImage is null)
+        {
+            return null;
+        }
+
+        var tintedCacheKey = $"sidebar-selected:{cacheKey}:{SidebarIconScale:0.##}";
+        if (_buttonImages.TryGetValue(tintedCacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var tinted = new Bitmap(sourceImage.Width, sourceImage.Height);
+        using (var graphics = Graphics.FromImage(tinted))
+        {
+            graphics.DrawImage(sourceImage, Point.Empty);
+            graphics.CompositingMode = CompositingMode.SourceIn;
+            using var brush = new SolidBrush(Color.FromArgb(99, 204, 255));
+            graphics.FillRectangle(brush, new Rectangle(Point.Empty, sourceImage.Size));
+        }
+
+        _buttonImages[tintedCacheKey] = tinted;
+        return tinted;
     }
 
     private string GetSidebarAlternateSelectedImageFileName(Button button) => button == _channelsTabButton
@@ -20137,7 +20181,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(10, 10, 10);
+                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(96, 96, 96);
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchBoxHost.Invalidate();
