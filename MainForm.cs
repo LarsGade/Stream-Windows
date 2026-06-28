@@ -194,6 +194,7 @@ public sealed class MainForm : Form
     private readonly Label _searchLabel = new();
     private readonly Panel _frontSearchBoxHost = new();
     private readonly TextBox _frontSearchBox = new();
+    private readonly Label _frontSearchPlaceholderLabel = new();
     private readonly Button _clearSearchButton = new();
     private readonly Label _clearSearchIcon = new();
     private readonly Button _headerMenuButton = new BorderlessButton();
@@ -1139,7 +1140,15 @@ public sealed class MainForm : Form
         _frontSearchBox.Margin = Padding.Empty;
         _frontSearchBox.BackColor = _frontSearchBoxHost.BackColor;
         _frontSearchBox.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
-        _frontSearchBox.PlaceholderText = "Søg efter en kanal, film eller serie";
+        _frontSearchBox.PlaceholderText = string.Empty;
+
+        _frontSearchPlaceholderLabel.AutoSize = false;
+        _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
+        _frontSearchPlaceholderLabel.ForeColor = SystemColors.GrayText;
+        _frontSearchPlaceholderLabel.Text = "Søg efter en kanal, film eller serie";
+        _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _frontSearchPlaceholderLabel.Padding = new Padding(0);
+        _frontSearchPlaceholderLabel.Click += (_, _) => _frontSearchBox.Focus();
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -1153,6 +1162,7 @@ public sealed class MainForm : Form
             UpdateClearSearchIconVisibility();
         };
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
+        _frontSearchBoxHost.Controls.Add(_frontSearchPlaceholderLabel);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
         UpdateFrontSearchBoxVerticalPadding();
         panel.Controls.Add(_frontSearchBoxHost, 2, 0);
@@ -1257,6 +1267,11 @@ public sealed class MainForm : Form
         if (_frontSearchBox.Bounds != desiredBounds)
         {
             _frontSearchBox.Bounds = desiredBounds;
+        }
+
+        if (_frontSearchPlaceholderLabel.Bounds != desiredBounds)
+        {
+            _frontSearchPlaceholderLabel.Bounds = desiredBounds;
         }
     }
 
@@ -1421,9 +1436,14 @@ public sealed class MainForm : Form
 
     private void UpdateClearSearchIconVisibility()
     {
+        var hasSearchText = !string.IsNullOrEmpty(_frontSearchBox.Text);
         _clearSearchIcon.Visible = _frontSearchBoxHost.Visible
             && _frontSearchBox.Visible
-            && !string.IsNullOrEmpty(_frontSearchBox.Text);
+            && hasSearchText;
+        _frontSearchPlaceholderLabel.Visible = _frontSearchBoxHost.Visible
+            && _frontSearchBox.Visible
+            && !hasSearchText;
+        _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
         _clearSearchIcon.BackColor = _frontSearchBoxHost.BackColor;
     }
 
@@ -15782,7 +15802,8 @@ public sealed class MainForm : Form
         _searchLabel.Text = string.Empty;
         _searchLabel.Image = null;
         _searchLabel.Visible = false;
-        _frontSearchBox.PlaceholderText = "Søg efter en kanal, film eller serie";
+        _frontSearchBox.PlaceholderText = string.Empty;
+        _frontSearchPlaceholderLabel.Text = L("Søg efter en kanal, film eller serie", "Search for a channel, movie or series");
         ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
         _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
@@ -19185,6 +19206,8 @@ public sealed class MainForm : Form
                 c.BackColor = useDark ? DarkInput : SystemColors.Window;
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
+                _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
+                _frontSearchPlaceholderLabel.ForeColor = useDark ? Color.FromArgb(160, 160, 160) : SystemColors.GrayText;
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
