@@ -3844,6 +3844,7 @@ public sealed class MainForm : Form
         _localPictureViewer.Image?.Dispose();
         _localPictureViewer.Image = null;
         ApplyLocalPictureControlMode();
+        ShowIdleScreenImageIfNeeded();
     }
 
     private void ShowAdjacentLocalPicture(int direction)
@@ -5508,6 +5509,7 @@ public sealed class MainForm : Form
         _progressSlider.Value = 0;
         _progressLabel.Text = "00:00 / 00:00";
         UpdateRecordingUi();
+        ShowIdleScreenImageIfNeeded();
     }
 
     private void QueueStartupRefreshesUntilNetworkAvailable()
@@ -13450,6 +13452,24 @@ public sealed class MainForm : Form
 
         if (!ShouldAutoRestartLivePlayback())
         {
+            if (_currentPlayingItem is not null)
+            {
+                _lastPlayableItem = _currentPlayingItem;
+            }
+
+            _currentPlayingItem = null;
+            _livePlaybackBehindLiveEdge = false;
+            _mutedForInstantPause = false;
+            _isSeekableContent = false;
+            _progressSlider.Visible = false;
+            _progressLabel.Visible = false;
+            _progressRow.Visible = false;
+            _progressSlider.Value = 0;
+            _progressLabel.Text = "00:00 / 00:00";
+            ShowIdleScreenImageIfNeeded();
+            UpdatePlaybackControlVisibility();
+            UpdatePlayPauseButtonText();
+            UpdateVlcButtonState();
             return;
         }
 
@@ -14775,7 +14795,11 @@ public sealed class MainForm : Form
 
         _sportsBrowser.CoreWebView2?.Stop();
         _sportsBrowserPanel.Visible = false;
-        if (!_screenImageBox.Visible && !_castImageBox.Visible)
+        if (ShouldShowIdleScreenImage())
+        {
+            ShowStartupScreenImage();
+        }
+        else if (!_screenImageBox.Visible && !_castImageBox.Visible)
         {
             _videoView.BringToFront();
         }
@@ -14803,6 +14827,25 @@ public sealed class MainForm : Form
         return uri.Scheme is "https" or "http"
             && (string.Equals(uri.Host, "tvsporten.dk", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(uri.Host, "www.tvsporten.dk", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool ShouldShowIdleScreenImage()
+    {
+        return _currentPlayingItem is null
+            && !_mediaPlayer.IsPlaying
+            && string.IsNullOrWhiteSpace(_activeRendererName)
+            && !_castImageBox.Visible
+            && !_localPictureViewer.Visible
+            && _localPictureViewer.Image is null
+            && !_sportsBrowserPanel.Visible;
+    }
+
+    private void ShowIdleScreenImageIfNeeded()
+    {
+        if (ShouldShowIdleScreenImage())
+        {
+            ShowStartupScreenImage();
+        }
     }
 
     private void ShowStartupScreenImage()
@@ -14866,6 +14909,10 @@ public sealed class MainForm : Form
         if (_localPictureViewer.Visible)
         {
             _localPictureViewer.BringToFront();
+        }
+        else if (ShouldShowIdleScreenImage())
+        {
+            ShowStartupScreenImage();
         }
         else if (!_screenImageBox.Visible)
         {
