@@ -68,7 +68,7 @@ public sealed class MainForm : Form
     private const string SidebarChannelsImageFileName = "TV.png";
     private const string SidebarChannelsSelectedImageFileName = "tvvalgt.png";
     private const string SidebarMoviesImageFileName = "film.png";
-    private const string SidebarMoviesSelectedImageFileName = "filmvalgt.png";
+    private const string SidebarMoviesSelectedImageFileName = "tvvalgt.png";
     private const string SidebarSeriesImageFileName = "serier.png";
     private const string SidebarSeriesSelectedImageFileName = "seriervalgt.png";
     private const string SidebarLocalVideosImageFileName = "lokal.png";
@@ -2215,30 +2215,9 @@ public sealed class MainForm : Form
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _sidebarNav.Controls.Clear();
 
-        ConfigureSidebarTabButton(_channelsTabButton, "Kanaler", SidebarChannelsImageFileName, () =>
-        {
-            if (_channelsTabPage is not null)
-            {
-                _tabs.SelectedTab = _channelsTabPage;
-                ResetChannelsToRoot();
-            }
-        });
-        ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () =>
-        {
-            if (_moviesTabPage is not null)
-            {
-                _tabs.SelectedTab = _moviesTabPage;
-                ResetMoviesToRoot();
-            }
-        });
-        ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () =>
-        {
-            if (_seriesTabPage is not null)
-            {
-                _tabs.SelectedTab = _seriesTabPage;
-                ResetSeriesToRoot();
-            }
-        });
+        ConfigureSidebarTabButton(_channelsTabButton, "Kanaler", SidebarChannelsImageFileName, () => { });
+        ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
+        ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
         ConfigureSidebarTabButton(_localVideosTabButton, "Lokale videoer", SidebarLocalVideosImageFileName, () =>
         {
             if (_localVideosTabPage is not null)
@@ -2303,7 +2282,7 @@ public sealed class MainForm : Form
         button.UseVisualStyleBackColor = false;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Image = GetButtonImage(imageFileName, 1.5f);
+        button.Image = GetButtonImage(imageFileName, 1.8f);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
         button.Click += (_, _) => onClick();
@@ -2314,7 +2293,7 @@ public sealed class MainForm : Form
         var menu = CreateContextMenuStrip();
         menu.Items.Add(L("Favoritter", "Favorites"), null, (_, _) => showFavorites());
         menu.Items.Add(L("Hele listen", "Full list"), null, (_, _) => showAll());
-        button.MouseEnter += (_, _) =>
+        button.Click += (_, _) =>
         {
             if (!menu.Visible && button.Visible && button.Enabled)
             {
@@ -6735,8 +6714,8 @@ public sealed class MainForm : Form
             return button.Image;
         }
 
-        var selectedImage = selected ? GetButtonImage(imageFileName, 1.5f) : null;
-        return selectedImage ?? GetButtonImage(GetSidebarFallbackImageFileName(button), 1.5f);
+        var selectedImage = selected ? GetButtonImage(imageFileName, 1.8f) : null;
+        return selectedImage ?? GetButtonImage(GetSidebarFallbackImageFileName(button), 1.8f);
     }
 
     private string GetSidebarFallbackImageFileName(Button button) => button == _channelsTabButton
