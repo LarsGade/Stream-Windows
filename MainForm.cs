@@ -2183,13 +2183,13 @@ public sealed class MainForm : Form
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
         }
 
-        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? SidebarNavButtonHeight : 0));
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
         for (var i = 0; i < 3; i++)
         {
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
         }
 
+        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? SidebarNavButtonHeight : 0));
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _sidebarNav.Controls.Clear();
 
@@ -2242,14 +2242,14 @@ public sealed class MainForm : Form
         _sidebarSeparator.Margin = new Padding(8, 5, 8, 5);
         _sidebarSeparator.BorderStyle = BorderStyle.Fixed3D;
 
-        _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
-        _sidebarNav.Controls.Add(_moviesTabButton, 0, 1);
-        _sidebarNav.Controls.Add(_seriesTabButton, 0, 2);
-        _sidebarNav.Controls.Add(_localVideosTabButton, 0, 3);
-        _sidebarNav.Controls.Add(_sidebarSeparator, 0, 4);
-        _sidebarNav.Controls.Add(_favoriteChannelsSubTabButton, 0, 5);
-        _sidebarNav.Controls.Add(_favoriteMoviesSubTabButton, 0, 6);
-        _sidebarNav.Controls.Add(_favoriteSeriesSubTabButton, 0, 7);
+        _sidebarNav.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
+        _sidebarNav.Controls.Add(_favoriteMoviesSubTabButton, 0, 1);
+        _sidebarNav.Controls.Add(_favoriteSeriesSubTabButton, 0, 2);
+        _sidebarNav.Controls.Add(_sidebarSeparator, 0, 3);
+        _sidebarNav.Controls.Add(_channelsTabButton, 0, 4);
+        _sidebarNav.Controls.Add(_moviesTabButton, 0, 5);
+        _sidebarNav.Controls.Add(_seriesTabButton, 0, 6);
+        _sidebarNav.Controls.Add(_localVideosTabButton, 0, 7);
     }
 
     private void ConfigureSidebarTabButton(Button button, string accessibleName, string imageFileName, Action onClick, bool useFavoriteAccent = false)
@@ -4219,7 +4219,7 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(nextButton);
         nextButton.MinimumSize = Size.Empty;
         nextButton.MaximumSize = Size.Empty;
-        nextButton.ImageAlign = ContentAlignment.MiddleCenter;
+        nextButton.ImageAlign = ContentAlignment.MiddleRight;
         pageLabel.AutoSize = false;
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
@@ -15776,9 +15776,9 @@ public sealed class MainForm : Form
         _sidebarNav.Visible = _sidebarNavExpanded
             && !_hideTabsShowFavoritesOnly
             && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled);
-        if (_sidebarNav.RowStyles.Count > 3)
+        if (_sidebarNav.RowStyles.Count > 7)
         {
-            _sidebarNav.RowStyles[3].Height = _localVideosEnabled ? SidebarNavButtonHeight : 0;
+            _sidebarNav.RowStyles[7].Height = _localVideosEnabled ? SidebarNavButtonHeight : 0;
         }
 
         _toggleSidebarButton.Checked = !_sidebarNavExpanded;
