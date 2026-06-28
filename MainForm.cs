@@ -639,6 +639,7 @@ public sealed class MainForm : Form
     private const int SearchLabelColumnWidth = 0;
     private const int SearchClearButtonColumnWidth = 0;
     private const int SearchClearButtonRightAlignmentInset = 0;
+    private const int SearchBoxLeftInset = SidebarNavWidth - SearchMenuColumnWidth;
 
     private enum BrowserMode
     {
@@ -1138,7 +1139,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.Height = 28;
         _frontSearchBoxHost.MinimumSize = new Size(0, 28);
         _frontSearchBoxHost.MaximumSize = new Size(0, 28);
-        _frontSearchBoxHost.Margin = new Padding(24, 16, 0, 2);
+        _frontSearchBoxHost.Margin = new Padding(SearchBoxLeftInset, 16, 0, 2);
         _frontSearchBoxHost.Padding = new Padding(4, 0, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
@@ -2220,6 +2221,7 @@ public sealed class MainForm : Form
             if (_localVideosTabPage is not null)
             {
                 _tabs.SelectedTab = _localVideosTabPage;
+                ResetLocalVideosToRoot();
             }
         });
         _localVideosTabButton.Visible = _localVideosEnabled;
@@ -2265,7 +2267,6 @@ public sealed class MainForm : Form
         button.Image = GetButtonImage(imageFileName, 1.5f);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
-        AttachPlaybackHoverMenu(button, () => button.AccessibleName ?? L(accessibleName, accessibleName));
         button.Click += (_, _) => onClick();
     }
 
@@ -3513,6 +3514,16 @@ public sealed class MainForm : Form
         SaveState();
     }
 
+    private void ResetLocalVideosToRoot()
+    {
+        if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
+        {
+            return;
+        }
+
+        PopulateLocalVideosList(_localVideosFolderPath);
+    }
+
     private void RefreshLocalVideosList()
     {
         if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
@@ -3619,7 +3630,7 @@ public sealed class MainForm : Form
         button.Text = string.Empty;
         button.MinimumSize = Size.Empty;
         button.MaximumSize = Size.Empty;
-        button.ImageAlign = ContentAlignment.TopCenter;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
     }
 
     private void ConfigureBorderlessHeaderIconButton(Button button)
@@ -4231,7 +4242,7 @@ public sealed class MainForm : Form
             backButton.FlatAppearance.BorderColor = backButton.BackColor;
             backButton.FlatAppearance.MouseOverBackColor = backButton.BackColor;
             backButton.FlatAppearance.MouseDownBackColor = backButton.BackColor;
-            backButton.ImageAlign = ContentAlignment.TopCenter;
+            backButton.ImageAlign = ContentAlignment.MiddleCenter;
             backButton.BringToFront();
         }
 
@@ -15822,7 +15833,7 @@ public sealed class MainForm : Form
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
         var targetRightEdge = Math.Max(0, GetFixedListPanelWidth());
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchBoxLeftInset - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
@@ -20046,7 +20057,7 @@ public sealed class MainForm : Form
                     ApplyPlaybackButtonImage(b, BackButtonImageFileName, L("Tilbage", "Back"));
                     b.MinimumSize = Size.Empty;
                     b.MaximumSize = Size.Empty;
-                    b.ImageAlign = ContentAlignment.TopCenter;
+                    b.ImageAlign = ContentAlignment.MiddleCenter;
                 }
 
                 if (!ReferenceEquals(b, _playPauseButton)
