@@ -62,6 +62,8 @@ public sealed class MainForm : Form
     private const string SearchLabelImageFileName = "soeg.png";
     private const string NextPictureButtonImageFileName = "frem.png";
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
+    private const string SlideshowButtonImageFileName = "slideshow.png";
+    private const string StopSlideshowButtonImageFileName = "stopslideshow.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -449,11 +451,15 @@ public sealed class MainForm : Form
     private readonly PictureBox _localPictureViewer = new();
     private readonly Button _localPicturePreviousButton = new ReadableDisabledButton();
     private readonly Button _localPictureNextButton = new ReadableDisabledButton();
+    private readonly Button _localPictureSlideshowButton = new ReadableDisabledButton();
     private string? _currentLocalPicturePath;
     private List<string> _currentLocalPictureFiles = [];
     private Form? _localPictureFullscreenForm;
     private PictureBox? _localPictureFullscreenBox;
     private readonly System.Windows.Forms.Timer _localPictureFullscreenControlsHideTimer = new();
+    private readonly System.Windows.Forms.Timer _localPictureSlideshowTimer = new();
+    private bool _localPictureSlideshowActive;
+    private bool _localPictureSlideshowPaused;
     private bool _sidebarHidden;
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
@@ -2789,7 +2795,16 @@ public sealed class MainForm : Form
 
         ConfigurePlaybackIconButton();
         UpdatePlayPauseButtonText();
-        _playPauseButton.Click += (_, _) => TogglePlayPause();
+        _playPauseButton.Click += (_, _) =>
+        {
+            if (_localPictureSlideshowActive)
+            {
+                ToggleLocalPictureSlideshowPause();
+                return;
+            }
+
+            TogglePlayPause();
+        };
 
         _stopPlaybackButton.Text = "Stop";
         ConfigurePlaybackControlButton(_stopPlaybackButton);
@@ -2919,12 +2934,17 @@ public sealed class MainForm : Form
         ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
         _localPictureNextButton.Visible = false;
         _localPictureNextButton.Click += (_, _) => ShowAdjacentLocalPicture(1);
+        ConfigurePlaybackControlButton(_localPictureSlideshowButton);
+        ApplyPlaybackButtonImage(_localPictureSlideshowButton, SlideshowButtonImageFileName, L("Slideshow", "Slideshow"));
+        _localPictureSlideshowButton.Visible = false;
+        _localPictureSlideshowButton.Click += (_, _) => ToggleLocalPictureSlideshow();
         _progressRow.Controls.Clear();
         _progressRow.Controls.Add(_progressSlider, 0, 0);
         _progressRow.Controls.Add(_progressLabel, 1, 0);
 
         _playbackButtonsFlow.Controls.Add(_localPicturePreviousButton);
         _playbackButtonsFlow.Controls.Add(_localPictureNextButton);
+        _playbackButtonsFlow.Controls.Add(_localPictureSlideshowButton);
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
         _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
@@ -3105,6 +3125,8 @@ public sealed class MainForm : Form
         _localPictureViewer.Visible = false;
         _localPictureViewer.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleLocalPictureFullscreen(); };
         _localPictureFullscreenControlsHideTimer.Interval = 1800;
+        _localPictureSlideshowTimer.Interval = 5000;
+        _localPictureSlideshowTimer.Tick += (_, _) => AdvanceLocalPictureSlideshow();
         _videoSurfacePanel.Controls.Add(_videoView);
         _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
@@ -3669,7 +3691,11 @@ public sealed class MainForm : Form
             _currentLocalPictureFiles = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
                 ? Directory.EnumerateFiles(_activeLocalPicturesFolderPath).Where(IsLocalPictureFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase).ToList()
                 : [picturePath];
-            StopVideoStreamingForLocalPictureDisplay();
+            if (_currentPlayingItem is not null || (_mediaPlayer.IsPlaying && string.IsNullOrWhiteSpace(_activeRendererName)))
+            {
+                StopVideoStreamingForLocalPictureDisplay();
+            }
+
             _localPictureViewer.Visible = true;
             _localPictureViewer.BringToFront();
             _playerControls.Visible = true;
@@ -3700,8 +3726,10 @@ public sealed class MainForm : Form
 
         _currentLocalPicturePath = null;
         _currentLocalPictureFiles.Clear();
+        StopLocalPictureSlideshow();
         _localPicturePreviousButton.Visible = false;
         _localPictureNextButton.Visible = false;
+        _localPictureSlideshowButton.Visible = false;
         _localPictureViewer.Visible = false;
         _localPictureViewer.Image?.Dispose();
         _localPictureViewer.Image = null;
@@ -3725,7 +3753,88 @@ public sealed class MainForm : Form
         if (nextIndex != index)
         {
             ShowLocalPicture(_currentLocalPictureFiles[nextIndex]);
+            RestartLocalPictureSlideshowTimerIfRunning();
         }
+    }
+
+    private void ToggleLocalPictureSlideshow()
+    {
+        if (_localPictureSlideshowActive)
+        {
+            StopLocalPictureSlideshow();
+            return;
+        }
+
+        if (_localPictureViewer.Image is null || _currentLocalPictureFiles.Count == 0)
+        {
+            return;
+        }
+
+        _localPictureSlideshowActive = true;
+        _localPictureSlideshowPaused = false;
+        ApplyLocalPictureControlMode();
+        if (_fullscreenForm is null)
+        {
+            ToggleVideoFullscreen();
+        }
+
+        RestartLocalPictureSlideshowTimerIfRunning();
+        ShowFullscreenControlsTemporarily();
+    }
+
+    private void StopLocalPictureSlideshow()
+    {
+        _localPictureSlideshowTimer.Stop();
+        _localPictureSlideshowActive = false;
+        _localPictureSlideshowPaused = false;
+        ApplyLocalPictureControlMode();
+    }
+
+    private void ToggleLocalPictureSlideshowPause()
+    {
+        if (!_localPictureSlideshowActive)
+        {
+            return;
+        }
+
+        _localPictureSlideshowPaused = !_localPictureSlideshowPaused;
+        if (_localPictureSlideshowPaused)
+        {
+            _localPictureSlideshowTimer.Stop();
+        }
+        else
+        {
+            RestartLocalPictureSlideshowTimerIfRunning();
+        }
+
+        ApplyLocalPictureControlMode();
+        ShowFullscreenControlsTemporarily();
+    }
+
+    private void RestartLocalPictureSlideshowTimerIfRunning()
+    {
+        if (!_localPictureSlideshowActive || _localPictureSlideshowPaused)
+        {
+            return;
+        }
+
+        _localPictureSlideshowTimer.Stop();
+        _localPictureSlideshowTimer.Start();
+    }
+
+    private void AdvanceLocalPictureSlideshow()
+    {
+        if (!_localPictureSlideshowActive || _localPictureSlideshowPaused || _currentLocalPictureFiles.Count == 0)
+        {
+            return;
+        }
+
+        var index = string.IsNullOrWhiteSpace(_currentLocalPicturePath)
+            ? -1
+            : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
+        var nextIndex = index < 0 || index >= _currentLocalPictureFiles.Count - 1 ? 0 : index + 1;
+        ShowLocalPicture(_currentLocalPictureFiles[nextIndex]);
+        RestartLocalPictureSlideshowTimerIfRunning();
     }
 
     private void UpdateLocalPictureNavigationButtons()
@@ -12535,6 +12644,9 @@ public sealed class MainForm : Form
                 case Keys.Right:
                     ShowAdjacentLocalPicture(1);
                     return true;
+                case Keys.Space when _localPictureSlideshowActive:
+                    ToggleLocalPictureSlideshowPause();
+                    return true;
             }
         }
 
@@ -13332,6 +13444,7 @@ public sealed class MainForm : Form
 
         AttachPlaybackHoverMenu(_localPicturePreviousButton, () => L("Forrige", "Previous"));
         AttachPlaybackHoverMenu(_localPictureNextButton, () => L("Næste", "Next"));
+        AttachPlaybackHoverMenu(_localPictureSlideshowButton, () => _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"));
         AttachPlaybackHoverMenu(_seeLiveButton, () => L("Se LIVE", "Watch LIVE"));
         AttachPlaybackHoverMenu(_playPauseButton, () => _mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play"));
         AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
@@ -13881,6 +13994,14 @@ public sealed class MainForm : Form
 
     private void UpdatePlayPauseButtonText()
     {
+        if (_localPictureSlideshowActive)
+        {
+            ApplyPlaybackButtonImage(_playPauseButton, _localPictureSlideshowPaused ? PlayButtonImageFileName : PauseButtonImageFileName, _localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"));
+            _stopPlaybackButton.Enabled = _currentPlayingItem is not null || _mediaPlayer.IsPlaying;
+            UpdateSeeLiveButtonVisibility();
+            return;
+        }
+
         var isPlaying = _mediaPlayer.IsPlaying && !_mutedForInstantPause;
         var playText = L("Afspil", "Play");
         var pauseText = L("Pause", "Pause");
@@ -14125,6 +14246,7 @@ public sealed class MainForm : Form
             _tvGuideButton,
             _localPicturePreviousButton,
             _localPictureNextButton,
+            _localPictureSlideshowButton,
             _seeLiveButton,
             _playPauseButton,
             _stopPlaybackButton,
@@ -14203,6 +14325,7 @@ public sealed class MainForm : Form
         var pictureMode = IsLocalPictureModeActive();
         _localPicturePreviousButton.Visible = pictureMode;
         _localPictureNextButton.Visible = pictureMode;
+        _localPictureSlideshowButton.Visible = pictureMode;
         if (!pictureMode)
         {
             return;
@@ -14211,7 +14334,7 @@ public sealed class MainForm : Form
 
         _playerControls.Visible = true;
         _progressRow.Visible = false;
-        _playPauseButton.Visible = false;
+        _playPauseButton.Visible = _localPictureSlideshowActive;
         _stopPlaybackButton.Visible = false;
         _muteButton.Visible = false;
         _volumePanel.Visible = false;
@@ -14229,16 +14352,30 @@ public sealed class MainForm : Form
         if (_playbackButtonsFlow.Controls.Contains(_castButton)
             && _playbackButtonsFlow.Controls.Contains(_localPicturePreviousButton)
             && _playbackButtonsFlow.Controls.Contains(_localPictureNextButton)
-            && _playbackButtonsFlow.Controls.Contains(_fullscreenButton))
+            && _playbackButtonsFlow.Controls.Contains(_fullscreenButton)
+            && _playbackButtonsFlow.Controls.Contains(_localPictureSlideshowButton))
         {
             _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 0);
             _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 1);
             _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 2);
             _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 3);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureSlideshowButton, 4);
+            if (_localPictureSlideshowActive && _playbackButtonsFlow.Controls.Contains(_playPauseButton))
+            {
+                _playbackButtonsFlow.Controls.SetChildIndex(_playPauseButton, 5);
+            }
         }
         ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
         ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
+        ApplyPlaybackButtonImage(_localPictureSlideshowButton,
+            _localPictureSlideshowActive ? StopSlideshowButtonImageFileName : SlideshowButtonImageFileName,
+            _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"));
+        if (_localPictureSlideshowActive)
+        {
+            ApplyPlaybackButtonImage(_playPauseButton, _localPictureSlideshowPaused ? PlayButtonImageFileName : PauseButtonImageFileName, _localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"));
+        }
+
         var localPictureFullscreenActive = _fullscreenForm is not null && ReferenceEquals(_fullscreenSurfaceControl, _localPictureViewer);
         ApplyPlaybackButtonImage(_fullscreenButton,
             localPictureFullscreenActive ? ExitFullscreenButtonImageFileName : FullscreenButtonImageFileName,
@@ -14269,6 +14406,7 @@ public sealed class MainForm : Form
             if (!ReferenceEquals(child, _seeLiveButton)
                 && !ReferenceEquals(child, _localPicturePreviousButton)
                 && !ReferenceEquals(child, _localPictureNextButton)
+                && !ReferenceEquals(child, _localPictureSlideshowButton)
                 && !ReferenceEquals(child, _recordButtonIndicatorLabel))
             {
                 child.Visible = true;
@@ -19234,6 +19372,7 @@ public sealed class MainForm : Form
             _playbackLayoutRefreshTimer.Stop();
             _playbackLayoutRefreshTimer.Dispose();
             _localPictureFullscreenControlsHideTimer.Dispose();
+            _localPictureSlideshowTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             _playbackHoverMenu.Dispose();
