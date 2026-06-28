@@ -4657,15 +4657,18 @@ public sealed class MainForm : Form
         _favoritesSeriesBackButton.AutoSize = false;
         _favoritesSeriesBackButton.Size = new Size(44, 36);
         _favoritesSeriesBackButton.Width = 44;
-        _favoritesSeriesBackButton.Dock = DockStyle.Top;
+        _favoritesSeriesBackButton.Dock = DockStyle.Fill;
         _favoritesSeriesBackButton.Height = 36;
         ApplyPlaybackButtonImage(_favoritesSeriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_favoritesSeriesBackButton);
         _favoritesSeriesBackButton.Visible = false;
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
-        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty }));
-        _favoritesSimpleHost.Controls.Add(_favoritesSeriesBackButton);
+        var favoritesBackHeader = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        favoritesBackHeader.Controls.Add(_favoritesSeriesBackButton);
+        favoritesBackHeader.Visible = _favoritesSeriesBackButton.Visible;
+        _favoritesSeriesBackButton.VisibleChanged += (_, _) => favoritesBackHeader.Visible = _favoritesSeriesBackButton.Visible;
+        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesBackHeader));
 
         page.Controls.Add(_favoritesSimpleHost);
         page.Controls.Add(_favoritesEpgHost);
