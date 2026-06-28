@@ -1529,18 +1529,7 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
     }
 
-    private string GetSearchPlaceholderText()
-    {
-        var selectedList = _tabs.SelectedTab?.Text == "Favoritter" ? ActiveFavoritesTab : _tabs.SelectedTab?.Text;
-        return selectedList switch
-        {
-            "Kanaler" => L("Søg efter en kanal", "Search for a channel"),
-            "Film" => L("Søg efter en film", "Search for a movie"),
-            "Serier" => L("Søg efter en serie eller episode", "Search for a series or episode"),
-            "Lokale videoer" => L("Søg efter en video", "Search for a video"),
-            _ => L("Søg efter en kanal, film eller serie", "Search for a channel, movie or series")
-        };
-    }
+    private string GetSearchPlaceholderText() => L("Søg", "Search");
 
     private void UpdateClearSearchIconVisibility()
     {
@@ -2300,7 +2289,7 @@ public sealed class MainForm : Form
         menu.Items.Add(L("Hele listen", "Full list"), null, (_, _) => showAll());
         foreach (ToolStripItem item in menu.Items)
         {
-            item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.5f, FontStyle.Bold);
+            item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.5f, FontStyle.Regular);
         }
         button.Click += (_, _) =>
         {
@@ -4413,9 +4402,6 @@ public sealed class MainForm : Form
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         content.Controls.Add(listControl, 0, 0);
         content.Controls.Add(header, 0, 1);
-        void UpdateHeaderRowHeight() => content.RowStyles[1].Height = header.Visible ? 48 : 0;
-        header.VisibleChanged += (_, _) => UpdateHeaderRowHeight();
-        UpdateHeaderRowHeight();
         frame.Controls.Add(content);
         return frame;
     }
@@ -4678,7 +4664,7 @@ public sealed class MainForm : Form
         _favoritesSeriesBackButton.Visible = false;
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
-        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList));
+        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty }));
         _favoritesSimpleHost.Controls.Add(_favoritesSeriesBackButton);
 
         page.Controls.Add(_favoritesSimpleHost);
