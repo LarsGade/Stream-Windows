@@ -3270,7 +3270,7 @@ public sealed class MainForm : Form
         _localVideosBackButton.Text = "◀ Tilbage";
         _localVideosBackButton.AutoSize = false;
         _localVideosBackButton.Size = new Size(132, 36);
-        _localVideosBackButton.Location = new Point(8, 8);
+        _localVideosBackButton.Location = new Point(0, 8);
         _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _localVideosBackButton.Visible = false;
@@ -3479,7 +3479,7 @@ public sealed class MainForm : Form
         _localPicturesBackButton.Text = "◀ Tilbage";
         _localPicturesBackButton.AutoSize = false;
         _localPicturesBackButton.Size = new Size(132, 36);
-        _localPicturesBackButton.Location = new Point(8, 8);
+        _localPicturesBackButton.Location = new Point(0, 8);
         _localPicturesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localPicturesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _localPicturesBackButton.Visible = false;
@@ -14137,6 +14137,13 @@ public sealed class MainForm : Form
             || _sportsBrowserPanel.Visible;
     }
 
+    private void HidePlaybackControlsWhenIdle()
+    {
+        _playerControls.Visible = false;
+        _playbackButtonsContainer.Visible = false;
+        _playbackButtonsFlow.Visible = false;
+    }
+
     private void RecenterPlaybackButtons()
     {
         if (_suppressPlaybackControlLayout)
@@ -14146,8 +14153,13 @@ public sealed class MainForm : Form
 
         if (!ShouldShowPlaybackControls())
         {
-            _playerControls.Visible = false;
+            HidePlaybackControlsWhenIdle();
             UpdateNormalVideoSurfaceBounds();
+            return;
+        }
+
+        if (_fullscreenForm is not null && !_playerControls.Visible)
+        {
             return;
         }
 
@@ -14417,7 +14429,10 @@ public sealed class MainForm : Form
         }
 
 
-        _playerControls.Visible = true;
+        if (_fullscreenForm is null || _playerControls.Visible)
+        {
+            _playerControls.Visible = true;
+        }
         _progressRow.Visible = false;
         _playPauseButton.Visible = _localPictureSlideshowActive;
         _stopPlaybackButton.Visible = false;
@@ -14515,8 +14530,13 @@ public sealed class MainForm : Form
 
         if (!ShouldShowPlaybackControls())
         {
-            _playerControls.Visible = false;
+            HidePlaybackControlsWhenIdle();
             UpdateNormalVideoSurfaceBounds();
+            return;
+        }
+
+        if (_fullscreenForm is not null && !_playerControls.Visible)
+        {
             return;
         }
 
@@ -14526,7 +14546,6 @@ public sealed class MainForm : Form
         RecenterPlaybackButtons();
         if (_fullscreenForm is not null)
         {
-            ShowFullscreenControlsTemporarily();
             return;
         }
 
