@@ -3415,9 +3415,11 @@ public sealed class MainForm : Form
         _localVideosBackButton.Visible = false;
         _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
 
-        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, Visible = false };
         _localVideosBackButton.Dock = DockStyle.Fill;
         header.Controls.Add(_localVideosBackButton);
+        header.Visible = _localVideosBackButton.Visible;
+        _localVideosBackButton.VisibleChanged += (_, _) => header.Visible = _localVideosBackButton.Visible;
         _localVideosList.Dock = DockStyle.Fill;
         _localVideosList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localVideosList);
@@ -3751,9 +3753,11 @@ public sealed class MainForm : Form
         _localPicturesBackButton.Visible = false;
         _localPicturesBackButton.Click += (_, _) => NavigateLocalPicturesBack();
 
-        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, Visible = false };
         _localPicturesBackButton.Dock = DockStyle.Fill;
         header.Controls.Add(_localPicturesBackButton);
+        header.Visible = _localPicturesBackButton.Visible;
+        _localPicturesBackButton.VisibleChanged += (_, _) => header.Visible = _localPicturesBackButton.Visible;
         _localPicturesList.Dock = DockStyle.Fill;
         _localPicturesList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localPicturesList);
@@ -4263,7 +4267,7 @@ public sealed class MainForm : Form
 
     private Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
-        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, Visible = false };
         var pagerPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -4324,7 +4328,12 @@ public sealed class MainForm : Form
         backButton.Dock = DockStyle.None;
         backButton.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom;
         header.Resize += (_, _) => UpdateBounds();
-        backButton.VisibleChanged += (_, _) => UpdateBounds();
+        backButton.VisibleChanged += (_, _) =>
+        {
+            header.Visible = backButton.Visible;
+            UpdateBounds();
+        };
+        header.Visible = backButton.Visible;
         UpdateBounds();
     }
 
@@ -4362,6 +4371,9 @@ public sealed class MainForm : Form
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         content.Controls.Add(listControl, 0, 0);
         content.Controls.Add(header, 0, 1);
+        void UpdateHeaderRowHeight() => content.RowStyles[1].Height = header.Visible ? 48 : 0;
+        header.VisibleChanged += (_, _) => UpdateHeaderRowHeight();
+        UpdateHeaderRowHeight();
         frame.Controls.Add(content);
         return frame;
     }
@@ -7307,20 +7319,26 @@ public sealed class MainForm : Form
 
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
-        var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
-        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
-        prevButton.Enabled = pageIndex > 0;
-        nextButton.Enabled = pageIndex + 1 < totalPages;
-        BindList(list, pagedItems);
+        pageIndex = 0;
+        pageLabel.Visible = false;
+        prevButton.Visible = false;
+        nextButton.Visible = false;
+        prevButton.Enabled = false;
+        nextButton.Enabled = false;
+        prevButton.FindForm()?.PerformLayout();
+        BindList(list, items);
     }
 
     private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
-        var pagedItems = GetPage(items, ref pageIndex, out var totalPages);
-        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
-        prevButton.Enabled = pageIndex > 0;
-        nextButton.Enabled = pageIndex + 1 < totalPages;
-        BindObjectList(list, pagedItems);
+        pageIndex = 0;
+        pageLabel.Visible = false;
+        prevButton.Visible = false;
+        nextButton.Visible = false;
+        prevButton.Enabled = false;
+        nextButton.Enabled = false;
+        prevButton.FindForm()?.PerformLayout();
+        BindObjectList(list, items);
     }
 
     private string FormatPageLabel(int currentPage, int totalPages)
