@@ -197,6 +197,7 @@ public sealed class MainForm : Form
     private readonly Panel _frontSearchBoxHost = new();
     private readonly TextBox _frontSearchBox = new();
     private readonly Label _frontSearchPlaceholderLabel = new();
+    private bool _frontSearchPlaceholderSuppressed;
     private readonly Button _clearSearchButton = new();
     private readonly Label _clearSearchIcon = new();
     private readonly Button _headerMenuButton = new BorderlessButton();
@@ -215,9 +216,9 @@ public sealed class MainForm : Form
     private readonly ListBox _seriesEpisodesList = new();
     private readonly ListBox _channelCategoriesList = new();
     private readonly ListBox _localVideosList = new();
-    private readonly Button _localVideosBackButton = new BorderlessButton();
+    private readonly Button _localVideosBackButton = new();
     private readonly ListBox _localPicturesList = new();
-    private readonly Button _localPicturesBackButton = new BorderlessButton();
+    private readonly Button _localPicturesBackButton = new();
     private readonly SplitContainer _channelsTabSplit = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
@@ -1125,7 +1126,14 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.Padding = new Padding(4, 0, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        _frontSearchBoxHost.Cursor = Cursors.IBeam;
         _frontSearchBoxHost.Resize += (_, _) => UpdateFrontSearchBoxVerticalPadding();
+        _frontSearchBoxHost.Click += (_, _) =>
+        {
+            _frontSearchPlaceholderSuppressed = true;
+            UpdateClearSearchIconVisibility();
+            _frontSearchBox.Focus();
+        };
 
         _clearSearchIcon.AutoSize = false;
         _clearSearchIcon.Dock = DockStyle.Right;
@@ -1149,16 +1157,24 @@ public sealed class MainForm : Form
         _frontSearchBox.BackColor = _frontSearchBoxHost.BackColor;
         _frontSearchBox.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         _frontSearchBox.PlaceholderText = string.Empty;
+        _frontSearchBox.Cursor = Cursors.IBeam;
+        _frontSearchBox.MouseDown += (_, _) =>
+        {
+            _frontSearchPlaceholderSuppressed = true;
+            UpdateClearSearchIconVisibility();
+        };
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = SystemColors.GrayText;
+        _frontSearchPlaceholderLabel.ForeColor = Color.Gray;
         _frontSearchPlaceholderLabel.Text = "Søg efter en kanal, film eller serie";
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
+        _frontSearchPlaceholderLabel.Cursor = Cursors.IBeam;
         _frontSearchPlaceholderLabel.Click += (_, _) =>
         {
-            _frontSearchPlaceholderLabel.Visible = false;
+            _frontSearchPlaceholderSuppressed = true;
+            UpdateClearSearchIconVisibility();
             _frontSearchBox.Focus();
         };
         _searchDebounceTimer.Interval = 180;
@@ -1171,10 +1187,19 @@ public sealed class MainForm : Form
         {
             _searchDebounceTimer.Stop();
             _searchDebounceTimer.Start();
+            if (string.IsNullOrEmpty(_frontSearchBox.Text))
+            {
+                _frontSearchPlaceholderSuppressed = false;
+            }
+
             UpdateClearSearchIconVisibility();
         };
         _frontSearchBox.GotFocus += (_, _) => UpdateClearSearchIconVisibility();
-        _frontSearchBox.LostFocus += (_, _) => UpdateClearSearchIconVisibility();
+        _frontSearchBox.LostFocus += (_, _) =>
+        {
+            _frontSearchPlaceholderSuppressed = false;
+            UpdateClearSearchIconVisibility();
+        };
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
         _frontSearchBoxHost.Controls.Add(_frontSearchPlaceholderLabel);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
@@ -1444,6 +1469,7 @@ public sealed class MainForm : Form
             _frontSearchBox.Text = string.Empty;
         }
 
+        _frontSearchPlaceholderSuppressed = false;
         UpdateClearSearchIconVisibility();
         ApplySearchFilter();
     }
@@ -1457,7 +1483,7 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.Visible = _frontSearchBoxHost.Visible
             && _frontSearchBox.Visible
             && !hasSearchText
-            && !_frontSearchBox.Focused;
+            && !_frontSearchPlaceholderSuppressed;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
         if (_frontSearchPlaceholderLabel.Visible)
         {
@@ -3516,11 +3542,13 @@ public sealed class MainForm : Form
     private void ConfigureIconOnlyBackButton(Button button)
     {
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
         button.UseVisualStyleBackColor = false;
-        button.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
-        button.FlatAppearance.MouseOverBackColor = button.BackColor;
-        button.FlatAppearance.MouseDownBackColor = button.BackColor;
+        button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        button.Cursor = Cursors.Hand;
         button.Padding = Padding.Empty;
         button.Text = string.Empty;
         button.ImageAlign = ContentAlignment.MiddleCenter;
@@ -15034,6 +15062,7 @@ public sealed class MainForm : Form
             _localPictureCastMedia.AddOption(":image-duration=86400");
             _localPictureCastMedia.AddOption(":image-fps=1/1");
             _localPictureCastMedia.AddOption(":input-repeat=65535");
+            _localPictureCastMedia.AddOption(":network-caching=1000");
             _localPictureCastMedia.AddOption(":no-audio");
             _mediaPlayer.Play(_localPictureCastMedia);
             _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
@@ -15065,7 +15094,16 @@ public sealed class MainForm : Form
 
     private string BuildLocalPictureCastUrl()
     {
-        return $"http://{GetLocalNetworkAddressForCasting()}:{_localPictureCastServerPort}/picture?v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        string extension;
+        lock (_localPictureCastServerLock)
+        {
+            extension = Path.GetExtension(_localPictureCastServerPath ?? string.Empty).ToLowerInvariant();
+        }
+
+        extension = extension is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp" or ".webp"
+            ? extension
+            : ".jpg";
+        return $"http://{GetLocalNetworkAddressForCasting()}:{_localPictureCastServerPort}/picture{extension}?v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
     }
 
     private static string GetLocalNetworkAddressForCasting()
@@ -15130,6 +15168,9 @@ public sealed class MainForm : Form
     {
         using (client)
         {
+            var stream = client.GetStream();
+            await ReadLocalPictureCastRequestAsync(stream, cancellationToken);
+
             string? picturePath;
             lock (_localPictureCastServerLock)
             {
@@ -15138,18 +15179,34 @@ public sealed class MainForm : Form
 
             if (string.IsNullOrWhiteSpace(picturePath) || !File.Exists(picturePath))
             {
-                await WriteLocalPictureCastResponseAsync(client, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("Not found"), cancellationToken);
+                await WriteLocalPictureCastResponseAsync(stream, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("Not found"), cancellationToken);
                 return;
             }
 
             var bytes = await File.ReadAllBytesAsync(picturePath, cancellationToken);
-            await WriteLocalPictureCastResponseAsync(client, "200 OK", GetImageContentType(picturePath), bytes, cancellationToken);
+            await WriteLocalPictureCastResponseAsync(stream, "200 OK", GetImageContentType(picturePath), bytes, cancellationToken);
         }
     }
 
-    private static async Task WriteLocalPictureCastResponseAsync(TcpClient client, string status, string contentType, byte[] body, CancellationToken cancellationToken)
+    private static async Task ReadLocalPictureCastRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        using var stream = client.GetStream();
+        var buffer = new byte[1024];
+        var request = new StringBuilder();
+        do
+        {
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+            if (bytesRead <= 0)
+            {
+                break;
+            }
+
+            request.Append(Encoding.ASCII.GetString(buffer, 0, bytesRead));
+        }
+        while (!request.ToString().Contains("\r\n\r\n", StringComparison.Ordinal));
+    }
+
+    private static async Task WriteLocalPictureCastResponseAsync(NetworkStream stream, string status, string contentType, byte[] body, CancellationToken cancellationToken)
+    {
         var header = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
         await stream.WriteAsync(header.AsMemory(0, header.Length), cancellationToken);
@@ -19390,7 +19447,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = useDark ? Color.FromArgb(160, 160, 160) : SystemColors.GrayText;
+                _frontSearchPlaceholderLabel.ForeColor = Color.Gray;
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
@@ -19524,10 +19581,12 @@ public sealed class MainForm : Form
                     b.MaximumSize = new Size(44, 36);
                     b.Padding = Padding.Empty;
                     b.AutoEllipsis = false;
-                    b.FlatAppearance.BorderSize = 0;
-                    b.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
-                    b.FlatAppearance.MouseOverBackColor = b.BackColor;
-                    b.FlatAppearance.MouseDownBackColor = b.BackColor;
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.FlatAppearance.BorderSize = 1;
+                    b.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+                    b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+                    b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
+                    b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
                     ApplyPlaybackButtonImage(b, BackButtonImageFileName, L("Tilbage", "Back"));
                 }
                 else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
