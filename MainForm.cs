@@ -601,8 +601,8 @@ public sealed class MainForm : Form
     private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color DarkFavoriteSelection = Color.FromArgb(88, 88, 88);
-    private static readonly Color LightFavoriteSelection = Color.Gray;
+    private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
+    private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
@@ -3855,7 +3855,7 @@ public sealed class MainForm : Form
 
     private void ApplyLocalPicturesListTheme()
     {
-        _localPicturesList.BackColor = _darkMode ? DarkInput : Color.White;
+        _localPicturesList.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         _localPicturesList.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         _localPicturesList.DrawMode = DrawMode.OwnerDrawFixed;
         _localPicturesList.Invalidate();
@@ -4285,7 +4285,7 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(prevButton);
         prevButton.MinimumSize = Size.Empty;
         prevButton.MaximumSize = Size.Empty;
-        prevButton.ImageAlign = ContentAlignment.MiddleCenter;
+        prevButton.ImageAlign = ContentAlignment.MiddleRight;
         nextButton.Text = string.Empty;
         nextButton.AutoSize = false;
         nextButton.Dock = DockStyle.Fill;
@@ -4294,7 +4294,7 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(nextButton);
         nextButton.MinimumSize = Size.Empty;
         nextButton.MaximumSize = Size.Empty;
-        nextButton.ImageAlign = ContentAlignment.MiddleRight;
+        nextButton.ImageAlign = ContentAlignment.MiddleLeft;
         pageLabel.AutoSize = false;
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
@@ -4336,7 +4336,7 @@ public sealed class MainForm : Form
         var frame = new Panel
         {
             Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
+            Margin = new Padding(0, 4, 0, 0),
             Padding = new Padding(1),
             Tag = CleanListFrameTag,
             BackColor = _darkMode ? DarkBorder : Color.Silver
@@ -4373,6 +4373,8 @@ public sealed class MainForm : Form
         list.Margin = Padding.Empty;
         list.HorizontalScrollbar = true;
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
+        list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         if (!ReferenceEquals(list, _favoritesSimpleList))
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
@@ -9027,6 +9029,8 @@ public sealed class MainForm : Form
     {
         list.DrawMode = DrawMode.OwnerDrawFixed;
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
+        list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         list.DrawItem += (_, e) =>
         {
             if (e.Index < 0 || e.Index >= list.Items.Count)
@@ -10922,7 +10926,7 @@ public sealed class MainForm : Form
         var selected = IsSameFavoriteTimelineItem(favorite, _selectedFavoriteTimelineItem);
         var backColor = selected
             ? GetFavoriteSelectionBackColor()
-            : (_darkMode ? DarkInput : Color.White);
+            : (_darkMode ? DarkSurface : SystemColors.Control);
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         control.BackColor = backColor;
         control.ForeColor = foreColor;
@@ -11149,7 +11153,7 @@ public sealed class MainForm : Form
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var backColor = selected
             ? GetFavoriteSelectionBackColor()
-            : (_darkMode ? DarkInput : Color.White);
+            : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
@@ -18966,11 +18970,11 @@ public sealed class MainForm : Form
         ApplyContextMenuTheme(_notifyIconMenu);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
-        _favoritesGrid.BackgroundColor = _darkMode ? DarkPanel : Color.White;
+        _favoritesGrid.BackgroundColor = _darkMode ? DarkSurface : SystemColors.Control;
         _favoritesGrid.GridColor = _darkMode ? DarkBorder : Color.Gainsboro;
         _favoritesGrid.ColumnHeadersDefaultCellStyle.BackColor = _darkMode ? DarkInput : SystemColors.Control;
         _favoritesGrid.ColumnHeadersDefaultCellStyle.ForeColor = fore;
-        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkPanel : Color.White;
+        _favoritesGrid.DefaultCellStyle.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         _favoritesGrid.DefaultCellStyle.ForeColor = fore;
         _favoritesGrid.DefaultCellStyle.SelectionBackColor = GetFavoriteSelectionBackColor();
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
@@ -19963,6 +19967,14 @@ public sealed class MainForm : Form
         button.Height = Math.Max(button.Height, minimumHeight);
     }
 
+    private bool IsListWindowControl(Control control) =>
+        ReferenceEquals(control, _channelsList)
+        || ReferenceEquals(control, _moviesList)
+        || ReferenceEquals(control, _seriesList)
+        || ReferenceEquals(control, _localVideosList)
+        || ReferenceEquals(control, _localPicturesList)
+        || ReferenceEquals(control, _favoritesSimpleList);
+
     private void ApplyThemeRecursive(Control parent, Color back, Color fore, bool forceDark = false)
     {
         var useDark = forceDark || _darkMode;
@@ -20212,6 +20224,11 @@ public sealed class MainForm : Form
                     : useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
                 textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
+            }
+            else if (IsListWindowControl(c))
+            {
+                c.BackColor = useDark ? DarkSurface : SystemColors.Control;
+                c.ForeColor = fore;
             }
             else if (c is ListBox or ComboBox or TabPage or DataGridView or TreeView)
             {
