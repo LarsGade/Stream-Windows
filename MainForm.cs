@@ -381,6 +381,7 @@ public sealed class MainForm : Form
     private Control? _videoOriginalParent;
     private Control? _playerControlsOriginalParent;
     private Control? _fullscreenSurfaceControl;
+    private bool _fullscreenCursorHidden;
     private FullscreenShortcutMessageFilter? _fullscreenShortcutMessageFilter;
     private int _videoOriginalChildIndex = -1;
     private int _playerControlsOriginalChildIndex = -1;
@@ -1110,7 +1111,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.MinimumSize = new Size(0, 28);
         _frontSearchBoxHost.MaximumSize = new Size(0, 28);
         _frontSearchBoxHost.Margin = new Padding(24, 16, 0, 2);
-        _frontSearchBoxHost.Padding = new Padding(4, 3, 0, 0);
+        _frontSearchBoxHost.Padding = new Padding(4, 0, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.FixedSingle;
         _frontSearchBoxHost.BackColor = _darkMode ? DarkInput : SystemColors.Window;
         _frontSearchBoxHost.Resize += (_, _) => UpdateFrontSearchBoxVerticalPadding();
@@ -1128,7 +1129,8 @@ public sealed class MainForm : Form
         _clearSearchIcon.Click += (_, _) => ClearSearchAndApplyFilter();
 
         _frontSearchBox.AutoSize = false;
-        _frontSearchBox.Dock = DockStyle.Fill;
+        _frontSearchBox.Dock = DockStyle.None;
+        _frontSearchBox.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _frontSearchBox.BorderStyle = BorderStyle.None;
         _frontSearchBox.Height = 20;
         _frontSearchBox.MinimumSize = new Size(0, 20);
@@ -1239,11 +1241,20 @@ public sealed class MainForm : Form
             return;
         }
 
-        var verticalPadding = Math.Max(0, (_frontSearchBoxHost.ClientSize.Height - _frontSearchBox.Height) / 2 - 1);
-        var desiredPadding = new Padding(4, verticalPadding, 0, 0);
+        var desiredPadding = new Padding(4, 0, 0, 0);
         if (_frontSearchBoxHost.Padding != desiredPadding)
         {
             _frontSearchBoxHost.Padding = desiredPadding;
+        }
+
+        var textBoxHeight = Math.Max(_frontSearchBox.MinimumSize.Height, Math.Min(_frontSearchBox.PreferredHeight, _frontSearchBoxHost.ClientSize.Height - 2));
+        var textBoxTop = Math.Max(0, (_frontSearchBoxHost.ClientSize.Height - textBoxHeight) / 2);
+        var textBoxLeft = _frontSearchBoxHost.Padding.Left;
+        var textBoxWidth = Math.Max(0, _frontSearchBoxHost.ClientSize.Width - textBoxLeft - _clearSearchIcon.Width - 2);
+        var desiredBounds = new Rectangle(textBoxLeft, textBoxTop, textBoxWidth, textBoxHeight);
+        if (_frontSearchBox.Bounds != desiredBounds)
+        {
+            _frontSearchBox.Bounds = desiredBounds;
         }
     }
 
@@ -1353,6 +1364,7 @@ public sealed class MainForm : Form
             Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth - _downloadMinimizedButton.Width - 8),
             14);
     }
+
 
 
     private void ConfigureActiveRecordingsStatusPanel()
@@ -12553,6 +12565,7 @@ public sealed class MainForm : Form
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
+        ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
         _playerControls.BringToFront();
         fullscreenForm.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
@@ -12575,6 +12588,7 @@ public sealed class MainForm : Form
     {
         _fullscreenControlsHideTimer.Stop();
         _fullscreenPointerPollTimer.Stop();
+        ShowFullscreenCursorIfHidden();
         var fullscreenForm = _fullscreenForm;
         _fullscreenForm = null;
         UpdateFullscreenButtonText();
@@ -12851,6 +12865,7 @@ public sealed class MainForm : Form
             return;
         }
 
+        ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
         _playerControls.BringToFront();
         _fullscreenControlsHideTimer.Stop();
@@ -12863,7 +12878,30 @@ public sealed class MainForm : Form
         if (_fullscreenForm is not null)
         {
             _playerControls.Visible = false;
+            HideFullscreenCursorIfVisible();
         }
+    }
+
+    private void HideFullscreenCursorIfVisible()
+    {
+        if (_fullscreenCursorHidden)
+        {
+            return;
+        }
+
+        Cursor.Hide();
+        _fullscreenCursorHidden = true;
+    }
+
+    private void ShowFullscreenCursorIfHidden()
+    {
+        if (!_fullscreenCursorHidden)
+        {
+            return;
+        }
+
+        Cursor.Show();
+        _fullscreenCursorHidden = false;
     }
 
     private void ToggleVideoFullscreenSafe()
