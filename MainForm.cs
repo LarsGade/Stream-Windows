@@ -7358,6 +7358,7 @@ public sealed class MainForm : Form
             _playerControls.ResumeLayout(performLayout: true);
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
+            HidePlaybackControlsWhenIdle();
             ResumePlaybackControlRedraw();
         }
     }
@@ -12865,6 +12866,13 @@ public sealed class MainForm : Form
             return;
         }
 
+        var currentPosition = Cursor.Position;
+        if (currentPosition == _lastFullscreenPointerPosition)
+        {
+            return;
+        }
+
+        _lastFullscreenPointerPosition = currentPosition;
         ShowFullscreenControlsTemporarily();
     }
 
@@ -12890,6 +12898,7 @@ public sealed class MainForm : Form
         {
             _playerControls.Visible = false;
             _fullscreenControlsLastShownUtc = DateTime.MinValue;
+            _lastFullscreenPointerPosition = Cursor.Position;
             HideFullscreenCursorIfVisible();
         }
     }
@@ -13454,6 +13463,7 @@ public sealed class MainForm : Form
             _playerControls.ResumeLayout(performLayout: false);
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
+            HidePlaybackControlsWhenIdle();
             ResumePlaybackControlRedraw();
         }
     }
@@ -14466,11 +14476,11 @@ public sealed class MainForm : Form
             && _playbackButtonsFlow.Controls.Contains(_fullscreenButton)
             && _playbackButtonsFlow.Controls.Contains(_localPictureSlideshowButton))
         {
-            _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 0);
-            _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 1);
-            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 2);
-            _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 3);
-            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureSlideshowButton, 4);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 0);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 1);
+            _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 2);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureSlideshowButton, 3);
+            _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 4);
             if (_localPictureSlideshowActive && _playbackButtonsFlow.Controls.Contains(_playPauseButton))
             {
                 _playbackButtonsFlow.Controls.SetChildIndex(_playPauseButton, 5);
