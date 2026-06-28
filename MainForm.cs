@@ -62,6 +62,7 @@ public sealed class MainForm : Form
     private const string SearchLabelImageFileName = "soeg.png";
     private const string NextPictureButtonImageFileName = "frem.png";
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
+    private const string BackButtonImageFileName = "back.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string StopSlideshowButtonImageFileName = "stopslideshow.png";
 
@@ -506,6 +507,7 @@ public sealed class MainForm : Form
     private string? _appLogoPngBase64;
     private Image? _appLogoImage;
     private string? _activeRendererName;
+    private Media? _localPictureCastMedia;
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
@@ -3289,9 +3291,10 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        _localVideosBackButton.Text = "◀ Tilbage";
+        _localVideosBackButton.Text = string.Empty;
         _localVideosBackButton.AutoSize = false;
-        _localVideosBackButton.Size = new Size(132, 36);
+        _localVideosBackButton.Size = new Size(44, 36);
+        ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         _localVideosBackButton.Location = new Point(-4, 8);
         _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -3498,9 +3501,10 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        _localPicturesBackButton.Text = "◀ Tilbage";
+        _localPicturesBackButton.Text = string.Empty;
         _localPicturesBackButton.AutoSize = false;
-        _localPicturesBackButton.Size = new Size(132, 36);
+        _localPicturesBackButton.Size = new Size(44, 36);
+        ApplyPlaybackButtonImage(_localPicturesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         _localPicturesBackButton.Location = new Point(-4, 8);
         _localPicturesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localPicturesBackButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -14990,13 +14994,14 @@ public sealed class MainForm : Form
         try
         {
             _mediaPlayer.SetRenderer(renderer);
-            using var media = new Media(_libVlc, new Uri(_currentLocalPicturePath));
-            media.AddOption(":demux=image");
-            media.AddOption(":image-duration=86400");
-            media.AddOption(":image-fps=1/1");
-            media.AddOption(":input-repeat=65535");
-            media.AddOption(":no-audio");
-            _mediaPlayer.Play(media);
+            _localPictureCastMedia?.Dispose();
+            _localPictureCastMedia = new Media(_libVlc, new Uri(_currentLocalPicturePath));
+            _localPictureCastMedia.AddOption(":demux=image");
+            _localPictureCastMedia.AddOption(":image-duration=86400");
+            _localPictureCastMedia.AddOption(":image-fps=1/1");
+            _localPictureCastMedia.AddOption(":input-repeat=65535");
+            _localPictureCastMedia.AddOption(":no-audio");
+            _mediaPlayer.Play(_localPictureCastMedia);
             _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
         }
         catch (Exception ex)
@@ -15054,6 +15059,8 @@ public sealed class MainForm : Form
         _mediaPlayer.Pause();
         _mediaPlayer.Stop();
         _mediaPlayer.SetRenderer(null);
+        _localPictureCastMedia?.Dispose();
+        _localPictureCastMedia = null;
 
         _activeRendererName = null;
         HideCastImage();
@@ -19334,7 +19341,16 @@ public sealed class MainForm : Form
                     b.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
                     b.FlatAppearance.MouseDownBackColor = useDark ? DarkPanel : SystemColors.Control;
                 }
-                else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton) || ReferenceEquals(b, _localVideosBackButton) || ReferenceEquals(b, _localPicturesBackButton))
+                else if (ReferenceEquals(b, _localVideosBackButton) || ReferenceEquals(b, _localPicturesBackButton))
+                {
+                    b.Size = new Size(44, 36);
+                    b.MinimumSize = new Size(44, 36);
+                    b.MaximumSize = new Size(44, 36);
+                    b.Padding = Padding.Empty;
+                    b.AutoEllipsis = false;
+                    ApplyPlaybackButtonImage(b, BackButtonImageFileName, L("Tilbage", "Back"));
+                }
+                else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
                 {
                     b.MinimumSize = new Size(132, 36);
                     b.Padding = new Padding(8, 2, 8, 2);
@@ -19568,6 +19584,8 @@ public sealed class MainForm : Form
             _expiryWarningImageBox.Image = null;
             _screenImageBox.Image?.Dispose();
             _screenImageBox.Image = null;
+            _localPictureCastMedia?.Dispose();
+            _localPictureCastMedia = null;
             _castImageBox.Image?.Dispose();
             _castImageBox.Image = null;
             _playPauseButton.Image = null;
