@@ -138,7 +138,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
-    private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebar");
+    private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
     private readonly ToolStripMenuItem _scheduledRecordingsButton = new("Planlagte optagelser");
     private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
@@ -2107,7 +2107,6 @@ public sealed class MainForm : Form
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
-        _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
@@ -2178,11 +2177,12 @@ public sealed class MainForm : Form
         _sidebarNav.ColumnStyles.Clear();
         _sidebarNav.RowStyles.Clear();
         _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 3; i++)
         {
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
         }
 
+        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? SidebarNavButtonHeight : 0));
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
         for (var i = 0; i < 3; i++)
         {
@@ -2265,6 +2265,7 @@ public sealed class MainForm : Form
         button.Image = GetButtonImage(imageFileName, 1.5f);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
+        AttachPlaybackHoverMenu(button, () => button.AccessibleName ?? L(accessibleName, accessibleName));
         button.Click += (_, _) => onClick();
     }
 
@@ -3619,6 +3620,32 @@ public sealed class MainForm : Form
         button.ImageAlign = ContentAlignment.MiddleCenter;
     }
 
+    private void ConfigureBorderlessHeaderIconButton(Button button)
+    {
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.BorderColor = Color.Transparent;
+        button.UseVisualStyleBackColor = false;
+        button.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        button.FlatAppearance.MouseOverBackColor = button.BackColor;
+        button.FlatAppearance.MouseDownBackColor = button.BackColor;
+        button.Cursor = Cursors.Hand;
+        button.Padding = Padding.Empty;
+        button.Margin = Padding.Empty;
+        button.Text = string.Empty;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
+        button.TabStop = false;
+    }
+
+    private bool IsPagedHeaderButton(Button button) =>
+        ReferenceEquals(button, _channelsPrevPageButton)
+        || ReferenceEquals(button, _channelsNextPageButton)
+        || ReferenceEquals(button, _moviesPrevPageButton)
+        || ReferenceEquals(button, _moviesNextPageButton)
+        || ReferenceEquals(button, _seriesPrevPageButton)
+        || ReferenceEquals(button, _seriesNextPageButton);
+
     private TabPage CreateLocalPicturesTab()
     {
         var page = new TabPage("Lokale billeder") { Padding = Padding.Empty };
@@ -4167,13 +4194,13 @@ public sealed class MainForm : Form
         prevButton.Dock = DockStyle.Fill;
         prevButton.MinimumSize = Size.Empty;
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
-        ConfigureIconOnlyBackButton(prevButton);
+        ConfigureBorderlessHeaderIconButton(prevButton);
         nextButton.Text = string.Empty;
         nextButton.AutoSize = false;
         nextButton.Dock = DockStyle.Fill;
         nextButton.MinimumSize = Size.Empty;
         ApplyPlaybackButtonImage(nextButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
-        ConfigureIconOnlyBackButton(nextButton);
+        ConfigureBorderlessHeaderIconButton(nextButton);
         pageLabel.AutoSize = false;
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
@@ -15725,8 +15752,14 @@ public sealed class MainForm : Form
         _sidebarNav.Visible = _sidebarNavExpanded
             && !_hideTabsShowFavoritesOnly
             && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled);
+        if (_sidebarNav.RowStyles.Count > 3)
+        {
+            _sidebarNav.RowStyles[3].Height = _localVideosEnabled ? SidebarNavButtonHeight : 0;
+        }
+
         _toggleSidebarButton.Checked = !_sidebarNavExpanded;
         _tabHost.PerformLayout();
+        ApplySearchBarResponsiveVisibility();
     }
 
     private void ApplyHeaderMenuButtonImage()
@@ -15775,7 +15808,12 @@ public sealed class MainForm : Form
 
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
-        var targetRightEdge = GetFixedListPanelWidth();
+        var visibleSidebarWidth = _sidebarNavExpanded
+            && !_hideTabsShowFavoritesOnly
+            && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled)
+            ? SidebarNavWidth
+            : 0;
+        var targetRightEdge = Math.Max(0, GetFixedListPanelWidth() - visibleSidebarWidth);
         return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
@@ -16079,7 +16117,7 @@ public sealed class MainForm : Form
         ["Lille"] = "Small",
         ["Mellem"] = "Medium",
         ["Stor"] = "Large",
-        ["Skjul sidebar"] = "Hide sidebar",
+        ["Skjul sidebjælke"] = "Hide sidebar",
         ["Optagelse og download"] = "Recording and download",
         ["Planlagte optagelser"] = "Scheduled recordings",
         ["Vælg mappe..."] = "Choose folder...",
@@ -16325,7 +16363,7 @@ public sealed class MainForm : Form
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
         _bufferSizeLargeButton.Text = L("Stor", "Large");
-        _toggleSidebarButton.Text = L("Skjul sidebar", "Hide sidebar");
+        _toggleSidebarButton.Text = L("Skjul sidebjælke", "Hide sidebar");
         _recordingMenu.Text = L("Optagelse og download", "Recording and download");
         _scheduledRecordingsButton.Text = L("Planlagte optagelser", "Scheduled recordings");
         _recordingFolderButton.Text = L("Vælg mappe...", "Choose folder...");
@@ -19883,6 +19921,10 @@ public sealed class MainForm : Form
                 sidebarButton.Cursor = Cursors.Hand;
                 sidebarButton.FlatAppearance.MouseOverBackColor = sidebarButton.BackColor;
                 sidebarButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(64, 64, 64);
+            }
+            else if (c is Button headerIconButton && IsPagedHeaderButton(headerIconButton))
+            {
+                ConfigureBorderlessHeaderIconButton(headerIconButton);
             }
             else if (c is Button b)
             {
