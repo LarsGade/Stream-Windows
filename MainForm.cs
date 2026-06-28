@@ -3669,7 +3669,7 @@ public sealed class MainForm : Form
         ShowLocalPicture(selected.Path);
     }
 
-    private void ShowLocalPicture(string picturePath)
+    private void ShowLocalPicture(string picturePath, bool preserveFullscreenControls = false)
     {
         if (!File.Exists(picturePath))
         {
@@ -3697,8 +3697,14 @@ public sealed class MainForm : Form
             }
 
             _localPictureViewer.Visible = true;
-            _localPictureViewer.BringToFront();
-            _playerControls.Visible = true;
+            if (!preserveFullscreenControls || _fullscreenForm is null)
+            {
+                _localPictureViewer.BringToFront();
+            }
+            if (!preserveFullscreenControls || _fullscreenForm is null)
+            {
+                _playerControls.Visible = true;
+            }
             _localPicturePreviousButton.Visible = true;
             _localPictureNextButton.Visible = true;
             _fullscreenButton.Visible = true;
@@ -3707,8 +3713,11 @@ public sealed class MainForm : Form
             ApplyPlaybackButtonImage(_fullscreenButton, FullscreenButtonImageFileName, L("Fuld skærm", "Fullscreen"));
             UpdateLocalPictureNavigationButtons();
             _playbackWindowHasShortcutFocus = true;
-            ApplyLocalPictureControlMode();
-            RecenterPlaybackButtons();
+            if (!preserveFullscreenControls)
+            {
+                ApplyLocalPictureControlMode();
+                RecenterPlaybackButtons();
+            }
             CastCurrentLocalPictureIfActive();
         }
         catch (Exception ex)
@@ -3752,7 +3761,7 @@ public sealed class MainForm : Form
         var nextIndex = Math.Max(0, Math.Min(_currentLocalPictureFiles.Count - 1, index + direction));
         if (nextIndex != index)
         {
-            ShowLocalPicture(_currentLocalPictureFiles[nextIndex]);
+            ShowLocalPicture(_currentLocalPictureFiles[nextIndex], preserveFullscreenControls: _fullscreenForm is not null);
             RestartLocalPictureSlideshowTimerIfRunning();
         }
     }
@@ -3782,12 +3791,15 @@ public sealed class MainForm : Form
         ShowFullscreenControlsTemporarily();
     }
 
-    private void StopLocalPictureSlideshow()
+    private void StopLocalPictureSlideshow(bool updateControls = true)
     {
         _localPictureSlideshowTimer.Stop();
         _localPictureSlideshowActive = false;
         _localPictureSlideshowPaused = false;
-        ApplyLocalPictureControlMode();
+        if (updateControls)
+        {
+            ApplyLocalPictureControlMode();
+        }
     }
 
     private void ToggleLocalPictureSlideshowPause()
@@ -3833,7 +3845,7 @@ public sealed class MainForm : Form
             ? -1
             : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
         var nextIndex = index < 0 || index >= _currentLocalPictureFiles.Count - 1 ? 0 : index + 1;
-        ShowLocalPicture(_currentLocalPictureFiles[nextIndex]);
+        ShowLocalPicture(_currentLocalPictureFiles[nextIndex], preserveFullscreenControls: _fullscreenForm is not null);
         RestartLocalPictureSlideshowTimerIfRunning();
     }
 
@@ -12568,6 +12580,11 @@ public sealed class MainForm : Form
         UpdateFullscreenButtonText();
 
         var surfaceControl = _fullscreenSurfaceControl ?? _videoView;
+        if (ReferenceEquals(surfaceControl, _localPictureViewer))
+        {
+            StopLocalPictureSlideshow(updateControls: false);
+        }
+
         fullscreenForm?.Controls.Remove(_playerControls);
         fullscreenForm?.Controls.Remove(surfaceControl);
         RestoreControlToOriginalParent(surfaceControl, _videoOriginalParent, _videoOriginalChildIndex);
@@ -12940,7 +12957,10 @@ public sealed class MainForm : Form
 
         foreach (Form form in Application.OpenForms)
         {
-            if (!form.Visible || ReferenceEquals(form, this) || ReferenceEquals(form, _fullscreenForm))
+            if (!form.Visible
+                || ReferenceEquals(form, this)
+                || ReferenceEquals(form, _fullscreenForm)
+                || ReferenceEquals(form, _playbackHoverMenu))
             {
                 continue;
             }
@@ -12951,7 +12971,8 @@ public sealed class MainForm : Form
         var activeForm = Form.ActiveForm;
         if (activeForm is not null
             && !ReferenceEquals(activeForm, this)
-            && !ReferenceEquals(activeForm, _fullscreenForm))
+            && !ReferenceEquals(activeForm, _fullscreenForm)
+            && !ReferenceEquals(activeForm, _playbackHoverMenu))
         {
             return true;
         }
@@ -12972,10 +12993,16 @@ public sealed class MainForm : Form
             return true;
         }
 
-        return _fullscreenForm is not null
+        if (_fullscreenForm is not null
             && !_fullscreenForm.IsDisposed
             && _fullscreenForm.IsHandleCreated
-            && (handle == _fullscreenForm.Handle || IsChild(_fullscreenForm.Handle, handle));
+            && (handle == _fullscreenForm.Handle || IsChild(_fullscreenForm.Handle, handle)))
+        {
+            return true;
+        }
+
+        return _playbackHoverMenu is { IsDisposed: false, IsHandleCreated: true }
+            && (handle == _playbackHoverMenu.Handle || IsChild(_playbackHoverMenu.Handle, handle));
     }
 
     private void HandleVideoDoubleClickForFullscreen(MouseButtons button)
@@ -13446,7 +13473,9 @@ public sealed class MainForm : Form
         AttachPlaybackHoverMenu(_localPictureNextButton, () => L("Næste", "Next"));
         AttachPlaybackHoverMenu(_localPictureSlideshowButton, () => _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"));
         AttachPlaybackHoverMenu(_seeLiveButton, () => L("Se LIVE", "Watch LIVE"));
-        AttachPlaybackHoverMenu(_playPauseButton, () => _mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play"));
+        AttachPlaybackHoverMenu(_playPauseButton, () => _localPictureSlideshowActive
+            ? (_localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"))
+            : (_mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play")));
         AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
         AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
         AttachPlaybackHoverMenu(_fullscreenButton, () => _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
