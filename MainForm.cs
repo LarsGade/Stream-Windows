@@ -14126,10 +14126,28 @@ public sealed class MainForm : Form
         SendMessage(control.Handle, WmSetRedraw, enabled ? new IntPtr(1) : IntPtr.Zero, IntPtr.Zero);
     }
 
+    private bool ShouldShowPlaybackControls()
+    {
+        return _fullscreenForm is not null
+            || _currentPlayingItem is not null
+            || _mediaPlayer.IsPlaying
+            || IsVlcPlaybackActive()
+            || _localPictureViewer.Image is not null
+            || _castImageBox.Visible
+            || _sportsBrowserPanel.Visible;
+    }
+
     private void RecenterPlaybackButtons()
     {
         if (_suppressPlaybackControlLayout)
         {
+            return;
+        }
+
+        if (!ShouldShowPlaybackControls())
+        {
+            _playerControls.Visible = false;
+            UpdateNormalVideoSurfaceBounds();
             return;
         }
 
@@ -14493,6 +14511,13 @@ public sealed class MainForm : Form
             _playerControls.Parent?.Controls.Remove(_playerControls);
             _videoHost.Controls.Add(_playerControls);
             _playerControls.Dock = DockStyle.Bottom;
+        }
+
+        if (!ShouldShowPlaybackControls())
+        {
+            _playerControls.Visible = false;
+            UpdateNormalVideoSurfaceBounds();
+            return;
         }
 
         RestorePlaybackControlVisibility();
