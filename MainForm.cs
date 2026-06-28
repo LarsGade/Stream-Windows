@@ -726,6 +726,7 @@ public sealed class MainForm : Form
         ApplyBundledBrandingAssets();
         ApplyLanguage();
         ApplyTheme();
+        Shown += (_, _) => ShowSearchPlaceholderOnStartup();
     }
 
     private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
@@ -1169,7 +1170,7 @@ public sealed class MainForm : Form
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(64, 64, 64);
+        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(40, 40, 40);
         _frontSearchPlaceholderLabel.Text = "Søg efter en kanal, film eller serie";
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -1476,6 +1477,19 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderSuppressed = false;
         UpdateClearSearchIconVisibility();
         ApplySearchFilter();
+    }
+
+    private void ShowSearchPlaceholderOnStartup()
+    {
+        if (!string.IsNullOrEmpty(_frontSearchBox.Text))
+        {
+            return;
+        }
+
+        _frontSearchPlaceholderSuppressed = false;
+        UpdateClearSearchIconVisibility();
+        _frontSearchPlaceholderLabel.BringToFront();
+        _clearSearchIcon.BringToFront();
     }
 
     private void UpdateClearSearchIconVisibility()
@@ -15421,9 +15435,19 @@ public sealed class MainForm : Form
         _mediaPlayer.SetRenderer(null);
         _localPictureCastMedia?.Dispose();
         _localPictureCastMedia = null;
-        _localPictureGoogleCastSender?.StopAsync().GetAwaiter().GetResult();
-        _localPictureGoogleCastSender?.Dispose();
-        _localPictureGoogleCastSender = null;
+        try
+        {
+            _localPictureGoogleCastSender?.StopAsync().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // The Chromecast connection may already be gone; stopping casting must never crash the app.
+        }
+        finally
+        {
+            _localPictureGoogleCastSender?.Dispose();
+            _localPictureGoogleCastSender = null;
+        }
         StopLocalPictureCastServer();
 
         _activeRendererName = null;
@@ -19581,7 +19605,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(64, 64, 64);
+                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(40, 40, 40);
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
