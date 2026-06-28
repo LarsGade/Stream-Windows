@@ -66,13 +66,13 @@ public sealed class MainForm : Form
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
     private const string BackButtonImageFileName = "back.png";
     private const string SidebarChannelsImageFileName = "TV.png";
-    private const string SidebarChannelsSelectedImageFileName = "tvvalgt.png";
+    private const string SidebarChannelsSelectedImageFileName = "tvvalgt.pngt";
     private const string SidebarMoviesImageFileName = "film.png";
-    private const string SidebarMoviesSelectedImageFileName = "tvvalgt.png";
+    private const string SidebarMoviesSelectedImageFileName = "filmvalgt.png";
     private const string SidebarSeriesImageFileName = "serier.png";
-    private const string SidebarSeriesSelectedImageFileName = "seriervalgt.png";
+    private const string SidebarSeriesSelectedImageFileName = "Seriervalgt.png";
     private const string SidebarLocalVideosImageFileName = "lokal.png";
-    private const string SidebarLocalVideosSelectedImageFileName = "lokalvalgt.png";
+    private const string SidebarLocalVideosSelectedImageFileName = "lokavalgt.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -452,6 +452,7 @@ public sealed class MainForm : Form
     private readonly TableLayoutPanel _favoritesEpgHost = new();
     private const int SidebarNavWidth = 96;
     private const int SidebarNavButtonHeight = 72;
+    private const float SidebarIconScale = 1.8f;
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
@@ -2282,7 +2283,7 @@ public sealed class MainForm : Form
         button.UseVisualStyleBackColor = false;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Image = GetButtonImage(imageFileName, 1.8f);
+        button.Image = GetButtonImage(imageFileName, SidebarIconScale);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
         button.Click += (_, _) => onClick();
@@ -6714,9 +6715,20 @@ public sealed class MainForm : Form
             return button.Image;
         }
 
-        var selectedImage = selected ? GetButtonImage(imageFileName, 1.8f) : null;
-        return selectedImage ?? GetButtonImage(GetSidebarFallbackImageFileName(button), 1.8f);
+        var selectedImage = selected
+            ? GetButtonImage(imageFileName, SidebarIconScale)
+                ?? GetButtonImage(GetSidebarAlternateSelectedImageFileName(button), SidebarIconScale)
+            : null;
+        return selectedImage ?? GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale);
     }
+
+    private string GetSidebarAlternateSelectedImageFileName(Button button) => button == _channelsTabButton
+        ? "tvvalgt.png"
+        : button == _seriesTabButton
+            ? "seriervalgt.png"
+            : button == _localVideosTabButton
+                ? "lokalvalgt.png"
+                : string.Empty;
 
     private string GetSidebarFallbackImageFileName(Button button) => button == _channelsTabButton
         ? SidebarChannelsImageFileName
