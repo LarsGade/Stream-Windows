@@ -726,7 +726,6 @@ public sealed class MainForm : Form
         ApplyBundledBrandingAssets();
         ApplyLanguage();
         ApplyTheme();
-        Shown += (_, _) => ShowSearchPlaceholderOnStartup();
     }
 
     private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
@@ -1168,7 +1167,7 @@ public sealed class MainForm : Form
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(40, 40, 40);
+        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(25, 25, 25);
         _frontSearchPlaceholderLabel.Text = "Søg efter en kanal, film eller serie";
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -1573,6 +1572,7 @@ public sealed class MainForm : Form
         }
 
         ApplyWindowsViewStateOnStartup();
+        ShowSearchPlaceholderOnStartup();
     }
 
     private async Task ShowStartupSplashAsync()
@@ -1923,10 +1923,6 @@ public sealed class MainForm : Form
         _localVideosEnableButton.Checked = _localVideosEnabled;
         _localVideosEnableButton.CheckedChanged += (_, _) => ToggleLocalVideosFromMenu();
         _localVideosChooseFolderButton.Click += (_, _) => ChooseLocalVideosFolderFromMenu();
-        _localPicturesEnableButton.CheckOnClick = true;
-        _localPicturesEnableButton.Checked = _localPicturesEnabled;
-        _localPicturesEnableButton.CheckedChanged += (_, _) => ToggleLocalPicturesFromMenu();
-        _localPicturesChooseFolderButton.Click += (_, _) => ChooseLocalPicturesFolderFromMenu();
         BuildDefaultTrackMenus();
         _hideCategoriesButton.Click += (_, _) => EditHiddenCategories();
         _hideTabsButton.CheckOnClick = true;
@@ -2081,9 +2077,6 @@ public sealed class MainForm : Form
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
-        _localPicturesMenu.DropDownItems.Add(_localPicturesEnableButton);
-        _localPicturesMenu.DropDownItems.Add(_localPicturesChooseFolderButton);
-        _settingsMenu.DropDownItems.Add(_localPicturesMenu);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
@@ -2131,11 +2124,10 @@ public sealed class MainForm : Form
         _tabHost.Margin = Padding.Empty;
         _tabHost.Padding = Padding.Empty;
         _tabHost.ColumnCount = 1;
-        _tabHost.RowCount = 6;
+        _tabHost.RowCount = 5;
         _tabHost.RowStyles.Clear();
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? 36 : 0));
-        _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, _localPicturesEnabled ? 36 : 0));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         _tabHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -2178,15 +2170,6 @@ public sealed class MainForm : Form
         }, emphasize: true);
         _localVideosTabButton.Visible = _localVideosEnabled;
 
-        ConfigureTabButton(_localPicturesTabButton, "Lokale billeder", () =>
-        {
-            if (_localPicturesTabPage is not null)
-            {
-                _tabs.SelectedTab = _localPicturesTabPage;
-            }
-        }, emphasize: true);
-        _localPicturesTabButton.Visible = _localPicturesEnabled;
-
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
             if (_favoritesTabPage is not null)
@@ -2205,10 +2188,9 @@ public sealed class MainForm : Form
 
         _tabHost.Controls.Add(_mainTabsRow, 0, 0);
         _tabHost.Controls.Add(_localVideosTabButton, 0, 1);
-        _tabHost.Controls.Add(_localPicturesTabButton, 0, 2);
-        _tabHost.Controls.Add(_favoritesTabButton, 0, 3);
-        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 4);
-        _tabHost.Controls.Add(_tabs, 0, 5);
+        _tabHost.Controls.Add(_favoritesTabButton, 0, 2);
+        _tabHost.Controls.Add(_favoritesSubTabsRow, 0, 3);
+        _tabHost.Controls.Add(_tabs, 0, 4);
     }
 
     private static void ConfigureTabButtonRow(TableLayoutPanel row, int columns)
@@ -2258,7 +2240,6 @@ public sealed class MainForm : Form
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
         _localVideosTabPage = CreateLocalVideosTab();
-        _localPicturesTabPage = CreateLocalPicturesTab();
         _favoritesTabPage = CreateFavoritesTab();
         ApplyTabVisibility();
         if (_favoritesTabPage is not null && !_tabs.TabPages.Contains(_favoritesTabPage))
@@ -3286,7 +3267,6 @@ public sealed class MainForm : Form
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_localPicturesTabPage, _localPicturesEnabled, Math.Min(4, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -6366,23 +6346,20 @@ public sealed class MainForm : Form
         var showFavoritesSubTabs = selectedMainTab == "Favoritter" && !hideTabRows;
         _mainTabsRow.Visible = !hideTabRows;
         _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
-        _localPicturesTabButton.Visible = !hideTabRows && _localPicturesEnabled;
         _favoritesTabButton.Visible = !hideTabRows;
         _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
         if (_tabHost.RowStyles.Count > 4)
         {
             _tabHost.RowStyles[0].Height = hideTabRows ? 0 : 36;
             _tabHost.RowStyles[1].Height = hideTabRows || !_localVideosEnabled ? 0 : 36;
-            _tabHost.RowStyles[2].Height = hideTabRows || !_localPicturesEnabled ? 0 : 36;
-            _tabHost.RowStyles[3].Height = hideTabRows ? 0 : 36;
-            _tabHost.RowStyles[4].Height = showFavoritesSubTabs ? 36 : 0;
+            _tabHost.RowStyles[2].Height = hideTabRows ? 0 : 36;
+            _tabHost.RowStyles[3].Height = showFavoritesSubTabs ? 36 : 0;
         }
 
         StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler");
         StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
         StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
         StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
-        StyleTabButton(_localPicturesTabButton, selectedMainTab == "Lokale billeder");
         StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
@@ -6497,13 +6474,7 @@ public sealed class MainForm : Form
     private async Task HandleTabChangedAsync()
     {
         UpdateTabButtonStates();
-        var localPicturesTabSelected = string.Equals(_tabs.SelectedTab?.Text, "Lokale billeder", StringComparison.Ordinal);
-        if (localPicturesTabSelected && _currentPlayingItem is not null)
-        {
-            StopVideoStreamingForLocalPictureDisplay();
-        }
-
-        if (!localPicturesTabSelected && (_localPictureViewer.Visible || _localPictureViewer.Image is not null))
+        if (_localPictureViewer.Visible || _localPictureViewer.Image is not null)
         {
             HideLocalPictureViewer();
         }
@@ -16222,9 +16193,6 @@ public sealed class MainForm : Form
         _localVideosMenu.Text = L("Lokale videoer", "Local videos");
         _localVideosEnableButton.Text = L("Slå til", "Enable");
         _localVideosChooseFolderButton.Text = L("Vælg ny placering", "Choose new location");
-        _localPicturesMenu.Text = L("Lokale billeder", "Local pictures");
-        _localPicturesEnableButton.Text = L("Slå til", "Enable");
-        _localPicturesChooseFolderButton.Text = L("Vælg ny placering", "Choose new location");
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
         _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
@@ -16317,9 +16285,7 @@ public sealed class MainForm : Form
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
         if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
         if (_localVideosTabPage is not null) _localVideosTabPage.Text = L("Lokale videoer", "Local videos");
-        if (_localPicturesTabPage is not null) _localPicturesTabPage.Text = L("Lokale billeder", "Local pictures");
         _localVideosTabButton.Text = L("Lokale videoer", "Local videos");
-        _localPicturesTabButton.Text = L("Lokale billeder", "Local pictures");
         if (_favoritesTabPage is not null) _favoritesTabPage.Text = L("Favoritter", "Favorites");
         if (_favoritesSubTabs.TabPages["Kanaler"] is { } favoriteChannelsTab) favoriteChannelsTab.Text = L("Kanaler", "Channels");
         if (_favoritesSubTabs.TabPages["Film"] is { } favoriteMoviesTab) favoriteMoviesTab.Text = L("Film", "Movies");
@@ -18986,8 +18952,8 @@ public sealed class MainForm : Form
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
             _localVideosEnabled = state.LocalVideosEnabled && !string.IsNullOrWhiteSpace(state.LocalVideosFolderPath);
             _localVideosFolderPath = state.LocalVideosFolderPath;
-            _localPicturesEnabled = state.LocalPicturesEnabled && !string.IsNullOrWhiteSpace(state.LocalPicturesFolderPath);
-            _localPicturesFolderPath = state.LocalPicturesFolderPath;
+            _localPicturesEnabled = false;
+            _localPicturesFolderPath = null;
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
@@ -19071,11 +19037,7 @@ public sealed class MainForm : Form
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
-            _suppressLocalPicturesToggle = true;
-            _localPicturesEnableButton.Checked = _localPicturesEnabled;
-            _suppressLocalPicturesToggle = false;
             RefreshLocalVideosList();
-            RefreshLocalPicturesList();
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
@@ -19545,8 +19507,8 @@ public sealed class MainForm : Form
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
                 LocalVideosEnabled = _localVideosEnabled,
                 LocalVideosFolderPath = _localVideosFolderPath,
-                LocalPicturesEnabled = _localPicturesEnabled,
-                LocalPicturesFolderPath = _localPicturesFolderPath,
+                LocalPicturesEnabled = false,
+                LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
                 SidebarHidden = _sidebarHidden,
                 BufferSizePreset = _bufferSizePreset,
@@ -19714,7 +19676,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(40, 40, 40);
+                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(25, 25, 25);
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 UpdateClearSearchIconVisibility();
