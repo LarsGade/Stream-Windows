@@ -17,6 +17,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -214,9 +215,9 @@ public sealed class MainForm : Form
     private readonly ListBox _seriesEpisodesList = new();
     private readonly ListBox _channelCategoriesList = new();
     private readonly ListBox _localVideosList = new();
-    private readonly Button _localVideosBackButton = new();
+    private readonly Button _localVideosBackButton = new BorderlessButton();
     private readonly ListBox _localPicturesList = new();
-    private readonly Button _localPicturesBackButton = new();
+    private readonly Button _localPicturesBackButton = new BorderlessButton();
     private readonly SplitContainer _channelsTabSplit = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
@@ -508,6 +509,11 @@ public sealed class MainForm : Form
     private Image? _appLogoImage;
     private string? _activeRendererName;
     private Media? _localPictureCastMedia;
+    private TcpListener? _localPictureCastServer;
+    private CancellationTokenSource? _localPictureCastServerCts;
+    private int _localPictureCastServerPort;
+    private string? _localPictureCastServerPath;
+    private readonly object _localPictureCastServerLock = new();
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
@@ -1150,7 +1156,11 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.Text = "Søg efter en kanal, film eller serie";
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
-        _frontSearchPlaceholderLabel.Click += (_, _) => _frontSearchBox.Focus();
+        _frontSearchPlaceholderLabel.Click += (_, _) =>
+        {
+            _frontSearchPlaceholderLabel.Visible = false;
+            _frontSearchBox.Focus();
+        };
         _searchDebounceTimer.Interval = 180;
         _searchDebounceTimer.Tick += (_, _) =>
         {
@@ -1163,6 +1173,8 @@ public sealed class MainForm : Form
             _searchDebounceTimer.Start();
             UpdateClearSearchIconVisibility();
         };
+        _frontSearchBox.GotFocus += (_, _) => UpdateClearSearchIconVisibility();
+        _frontSearchBox.LostFocus += (_, _) => UpdateClearSearchIconVisibility();
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
         _frontSearchBoxHost.Controls.Add(_frontSearchPlaceholderLabel);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
@@ -1444,7 +1456,8 @@ public sealed class MainForm : Form
             && hasSearchText;
         _frontSearchPlaceholderLabel.Visible = _frontSearchBoxHost.Visible
             && _frontSearchBox.Visible
-            && !hasSearchText;
+            && !hasSearchText
+            && !_frontSearchBox.Focused;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
         if (_frontSearchPlaceholderLabel.Visible)
         {
@@ -3300,6 +3313,7 @@ public sealed class MainForm : Form
         _localVideosBackButton.AutoSize = false;
         _localVideosBackButton.Size = new Size(44, 36);
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ConfigureIconOnlyBackButton(_localVideosBackButton);
         _localVideosBackButton.Location = new Point(-4, 8);
         _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -3499,6 +3513,19 @@ public sealed class MainForm : Form
 
 
 
+    private void ConfigureIconOnlyBackButton(Button button)
+    {
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.UseVisualStyleBackColor = false;
+        button.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        button.FlatAppearance.MouseOverBackColor = button.BackColor;
+        button.FlatAppearance.MouseDownBackColor = button.BackColor;
+        button.Padding = Padding.Empty;
+        button.Text = string.Empty;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+    }
+
     private TabPage CreateLocalPicturesTab()
     {
         var page = new TabPage("Lokale billeder") { Padding = Padding.Empty };
@@ -3510,6 +3537,7 @@ public sealed class MainForm : Form
         _localPicturesBackButton.AutoSize = false;
         _localPicturesBackButton.Size = new Size(44, 36);
         ApplyPlaybackButtonImage(_localPicturesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ConfigureIconOnlyBackButton(_localPicturesBackButton);
         _localPicturesBackButton.Location = new Point(-4, 8);
         _localPicturesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _localPicturesBackButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -15000,7 +15028,8 @@ public sealed class MainForm : Form
         {
             _mediaPlayer.SetRenderer(renderer);
             _localPictureCastMedia?.Dispose();
-            _localPictureCastMedia = new Media(_libVlc, new Uri(_currentLocalPicturePath));
+            var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
+            _localPictureCastMedia = new Media(_libVlc, new Uri(castUri));
             _localPictureCastMedia.AddOption(":demux=image");
             _localPictureCastMedia.AddOption(":image-duration=86400");
             _localPictureCastMedia.AddOption(":image-fps=1/1");
@@ -15012,6 +15041,145 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             _statusLabel.Text = $"Casting af billede fejlede: {ex.Message}";
+        }
+    }
+
+    private string EnsureLocalPictureCastServer(string picturePath)
+    {
+        lock (_localPictureCastServerLock)
+        {
+            _localPictureCastServerPath = picturePath;
+            if (_localPictureCastServer is not null && _localPictureCastServerCts is not null)
+            {
+                return BuildLocalPictureCastUrl();
+            }
+
+            _localPictureCastServerCts = new CancellationTokenSource();
+            _localPictureCastServer = new TcpListener(IPAddress.Any, 0);
+            _localPictureCastServer.Start();
+            _localPictureCastServerPort = ((IPEndPoint)_localPictureCastServer.LocalEndpoint).Port;
+            _ = RunLocalPictureCastServerAsync(_localPictureCastServer, _localPictureCastServerCts.Token);
+            return BuildLocalPictureCastUrl();
+        }
+    }
+
+    private string BuildLocalPictureCastUrl()
+    {
+        return $"http://{GetLocalNetworkAddressForCasting()}:{_localPictureCastServerPort}/picture?v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+    }
+
+    private static string GetLocalNetworkAddressForCasting()
+    {
+        foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (networkInterface.OperationalStatus != OperationalStatus.Up
+                || networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback
+                || networkInterface.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
+            {
+                continue;
+            }
+
+            var properties = networkInterface.GetIPProperties();
+            if (!properties.GatewayAddresses.Any(x => x.Address.AddressFamily == AddressFamily.InterNetwork))
+            {
+                continue;
+            }
+
+            var address = properties.UnicastAddresses
+                .Select(x => x.Address)
+                .FirstOrDefault(x => x.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(x));
+            if (address is not null)
+            {
+                return address.ToString();
+            }
+        }
+
+        return Dns.GetHostEntry(Dns.GetHostName()).AddressList
+            .FirstOrDefault(x => x.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(x))
+            ?.ToString() ?? IPAddress.Loopback.ToString();
+    }
+
+    private async Task RunLocalPictureCastServerAsync(TcpListener listener, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            TcpClient? client = null;
+            try
+            {
+                client = await listener.AcceptTcpClientAsync(cancellationToken);
+                _ = ServeLocalPictureCastClientAsync(client, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                client?.Dispose();
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                client?.Dispose();
+                break;
+            }
+            catch
+            {
+                client?.Dispose();
+            }
+        }
+    }
+
+    private async Task ServeLocalPictureCastClientAsync(TcpClient client, CancellationToken cancellationToken)
+    {
+        using (client)
+        {
+            string? picturePath;
+            lock (_localPictureCastServerLock)
+            {
+                picturePath = _localPictureCastServerPath;
+            }
+
+            if (string.IsNullOrWhiteSpace(picturePath) || !File.Exists(picturePath))
+            {
+                await WriteLocalPictureCastResponseAsync(client, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("Not found"), cancellationToken);
+                return;
+            }
+
+            var bytes = await File.ReadAllBytesAsync(picturePath, cancellationToken);
+            await WriteLocalPictureCastResponseAsync(client, "200 OK", GetImageContentType(picturePath), bytes, cancellationToken);
+        }
+    }
+
+    private static async Task WriteLocalPictureCastResponseAsync(TcpClient client, string status, string contentType, byte[] body, CancellationToken cancellationToken)
+    {
+        using var stream = client.GetStream();
+        var header = Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+        await stream.WriteAsync(header.AsMemory(0, header.Length), cancellationToken);
+        await stream.WriteAsync(body.AsMemory(0, body.Length), cancellationToken);
+    }
+
+    private static string GetImageContentType(string path)
+    {
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".gif" => "image/gif",
+            ".bmp" => "image/bmp",
+            ".webp" => "image/webp",
+            _ => "application/octet-stream"
+        };
+    }
+
+    private void StopLocalPictureCastServer()
+    {
+        lock (_localPictureCastServerLock)
+        {
+            _localPictureCastServerPath = null;
+            _localPictureCastServerPort = 0;
+            _localPictureCastServerCts?.Cancel();
+            _localPictureCastServer?.Stop();
+            _localPictureCastServer = null;
+            _localPictureCastServerCts?.Dispose();
+            _localPictureCastServerCts = null;
         }
     }
 
@@ -15066,6 +15234,7 @@ public sealed class MainForm : Form
         _mediaPlayer.SetRenderer(null);
         _localPictureCastMedia?.Dispose();
         _localPictureCastMedia = null;
+        StopLocalPictureCastServer();
 
         _activeRendererName = null;
         HideCastImage();
@@ -19355,6 +19524,10 @@ public sealed class MainForm : Form
                     b.MaximumSize = new Size(44, 36);
                     b.Padding = Padding.Empty;
                     b.AutoEllipsis = false;
+                    b.FlatAppearance.BorderSize = 0;
+                    b.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+                    b.FlatAppearance.MouseOverBackColor = b.BackColor;
+                    b.FlatAppearance.MouseDownBackColor = b.BackColor;
                     ApplyPlaybackButtonImage(b, BackButtonImageFileName, L("Tilbage", "Back"));
                 }
                 else if (ReferenceEquals(b, _channelsBackButton) || ReferenceEquals(b, _seriesBackButton))
@@ -19593,6 +19766,7 @@ public sealed class MainForm : Form
             _screenImageBox.Image = null;
             _localPictureCastMedia?.Dispose();
             _localPictureCastMedia = null;
+            StopLocalPictureCastServer();
             _castImageBox.Image?.Dispose();
             _castImageBox.Image = null;
             _playPauseButton.Image = null;
