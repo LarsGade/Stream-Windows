@@ -2455,9 +2455,9 @@ public sealed class MainForm : Form
             _seriesDownloadAllMenuItem.Visible = false;
         };
 
-        AttachRightClickMenu(_channelsList, _channelContextMenu);
-        AttachRightClickMenu(_moviesList, _downloadContextMenu);
-        AttachRightClickMenu(_seriesList, _seriesContextMenu);
+        RegisterContextMenuTheme(_channelContextMenu);
+        RegisterContextMenuTheme(_downloadContextMenu);
+        RegisterContextMenuTheme(_seriesContextMenu);
 
         _favoritesGrid.Dock = DockStyle.Fill;
         ConfigureCleanGrid(_favoritesGrid);
@@ -3608,16 +3608,18 @@ public sealed class MainForm : Form
     private void ConfigureIconOnlyBackButton(Button button)
     {
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 1;
-        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        button.FlatAppearance.BorderSize = 0;
         button.UseVisualStyleBackColor = false;
-        button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        button.BackColor = _darkMode ? DarkInput : SystemColors.Window;
+        button.FlatAppearance.BorderColor = button.BackColor;
+        button.FlatAppearance.MouseOverBackColor = button.BackColor;
+        button.FlatAppearance.MouseDownBackColor = button.BackColor;
         button.Cursor = Cursors.Hand;
         button.Padding = Padding.Empty;
         button.Text = string.Empty;
-        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.MinimumSize = Size.Empty;
+        button.MaximumSize = Size.Empty;
+        button.ImageAlign = ContentAlignment.TopCenter;
     }
 
     private void ConfigureBorderlessHeaderIconButton(Button button)
@@ -4175,7 +4177,7 @@ public sealed class MainForm : Form
 
     private Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
-        var header = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 4) };
+        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
         var pagerPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -4195,12 +4197,18 @@ public sealed class MainForm : Form
         prevButton.MinimumSize = Size.Empty;
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ConfigureBorderlessHeaderIconButton(prevButton);
+        prevButton.MinimumSize = Size.Empty;
+        prevButton.MaximumSize = Size.Empty;
+        prevButton.ImageAlign = ContentAlignment.MiddleLeft;
         nextButton.Text = string.Empty;
         nextButton.AutoSize = false;
         nextButton.Dock = DockStyle.Fill;
         nextButton.MinimumSize = Size.Empty;
         ApplyPlaybackButtonImage(nextButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ConfigureBorderlessHeaderIconButton(nextButton);
+        nextButton.MinimumSize = Size.Empty;
+        nextButton.MaximumSize = Size.Empty;
+        nextButton.ImageAlign = ContentAlignment.MiddleRight;
         pageLabel.AutoSize = false;
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
@@ -4219,6 +4227,11 @@ public sealed class MainForm : Form
         void UpdateBounds()
         {
             backButton.Bounds = new Rectangle(0, 0, header.ClientSize.Width, header.ClientSize.Height);
+            backButton.BackColor = header.BackColor;
+            backButton.FlatAppearance.BorderColor = backButton.BackColor;
+            backButton.FlatAppearance.MouseOverBackColor = backButton.BackColor;
+            backButton.FlatAppearance.MouseDownBackColor = backButton.BackColor;
+            backButton.ImageAlign = ContentAlignment.TopCenter;
             backButton.BringToFront();
         }
 
@@ -15808,12 +15821,7 @@ public sealed class MainForm : Form
 
     private int GetSearchBoxColumnWidth(Padding searchPadding)
     {
-        var visibleSidebarWidth = _sidebarNavExpanded
-            && !_hideTabsShowFavoritesOnly
-            && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled)
-            ? SidebarNavWidth
-            : 0;
-        var targetRightEdge = Math.Max(0, GetFixedListPanelWidth() - visibleSidebarWidth);
+        var targetRightEdge = Math.Max(0, GetFixedListPanelWidth());
         return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
@@ -20025,21 +20033,29 @@ public sealed class MainForm : Form
                     || ReferenceEquals(b, _localPicturesBackButton)
                     || ReferenceEquals(b, _favoritesSeriesBackButton))
                 {
-                    b.Size = new Size(44, 36);
-                    b.MinimumSize = new Size(44, 36);
-                    b.MaximumSize = new Size(44, 36);
+                    b.MinimumSize = Size.Empty;
+                    b.MaximumSize = Size.Empty;
                     b.Padding = Padding.Empty;
                     b.AutoEllipsis = false;
                     b.FlatStyle = FlatStyle.Flat;
-                    b.FlatAppearance.BorderSize = 1;
-                    b.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-                    b.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-                    b.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-                    b.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+                    b.FlatAppearance.BorderSize = 0;
+                    b.BackColor = b.Parent?.BackColor ?? (_darkMode ? DarkInput : SystemColors.Window);
+                    b.FlatAppearance.BorderColor = b.BackColor;
+                    b.FlatAppearance.MouseOverBackColor = b.BackColor;
+                    b.FlatAppearance.MouseDownBackColor = b.BackColor;
                     ApplyPlaybackButtonImage(b, BackButtonImageFileName, L("Tilbage", "Back"));
+                    b.MinimumSize = Size.Empty;
+                    b.MaximumSize = Size.Empty;
+                    b.ImageAlign = ContentAlignment.TopCenter;
                 }
 
-                if (!ReferenceEquals(b, _playPauseButton) && !ReferenceEquals(b, _seeLiveButton))
+                if (!ReferenceEquals(b, _playPauseButton)
+                    && !ReferenceEquals(b, _seeLiveButton)
+                    && !ReferenceEquals(b, _channelsBackButton)
+                    && !ReferenceEquals(b, _seriesBackButton)
+                    && !ReferenceEquals(b, _localVideosBackButton)
+                    && !ReferenceEquals(b, _localPicturesBackButton)
+                    && !ReferenceEquals(b, _favoritesSeriesBackButton))
                 {
                     CenterButtonText(b);
                 }
