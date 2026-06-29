@@ -103,6 +103,9 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
     private enum PreferredAppMode
     {
         Default = 0,
@@ -1782,6 +1785,8 @@ public sealed class MainForm : Form
         media.AddOption($":network-caching={bufferMs}");
         media.AddOption($":live-caching={bufferMs}");
         media.AddOption($":file-caching={bufferMs}");
+        media.AddOption(":no-video-title-show");
+        media.AddOption(":avcodec-hw=none");
         ApplyPlaybackMediaDisplayTitle(media, displayTitle);
         return media;
     }
@@ -6878,39 +6883,7 @@ public sealed class MainForm : Form
                 {
                     _searchBar.Visible = true;
                 }
-                if (_epgEnabled)
-                {
-                    _layout.IsSplitterFixed = false;
-                    _layout.FixedPanel = FixedPanel.None;
-                    _layout.Orientation = Orientation.Horizontal;
-                    _layout.Panel1MinSize = 220;
-                    _layout.Panel2MinSize = 260;
-                    SetLayoutPanelContent(_layout.Panel1, _videoHost);
-                    SetLayoutPanelContent(_layout.Panel2, _tabHost);
-                    var maxTop = _layout.Height - _layout.Panel2MinSize;
-                    if (maxTop >= _layout.Panel1MinSize)
-                    {
-                        var safeTop = Math.Max(_layout.Panel1MinSize, Math.Min(Math.Max(260, _layout.Height / 2), maxTop));
-                        SetSplitterDistanceSafely(_layout, safeTop);
-                    }
-                }
-                else
-                {
-                    _layout.Orientation = Orientation.Vertical;
-                    var fixedListWidth = GetFixedListPanelWidth();
-                    _layout.Panel1MinSize = fixedListWidth;
-                    _layout.Panel2MinSize = 420;
-                    _layout.IsSplitterFixed = true;
-                    _layout.FixedPanel = FixedPanel.Panel1;
-                    SetLayoutPanelContent(_layout.Panel1, _tabHost);
-                    SetLayoutPanelContent(_layout.Panel2, _videoHost);
-                    var maxLeft = _layout.Width - _layout.Panel2MinSize;
-                    if (maxLeft >= _layout.Panel1MinSize)
-                    {
-                        var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
-                        SetSplitterDistanceSafely(_layout, safeLeft);
-                    }
-                }
+                ConfigureFixedListWindowLayout();
 
                 UpdateFavoritesViewMode();
                 await RefreshFavoritesGridAsync();
@@ -6959,6 +6932,24 @@ public sealed class MainForm : Form
             ApplyLocalPictureControlMode();
             RecenterPlaybackButtons();
         });
+    }
+
+    private void ConfigureFixedListWindowLayout()
+    {
+        _layout.Orientation = Orientation.Vertical;
+        var fixedListWidth = GetFixedListPanelWidth();
+        _layout.Panel1MinSize = fixedListWidth;
+        _layout.Panel2MinSize = 420;
+        _layout.IsSplitterFixed = true;
+        _layout.FixedPanel = FixedPanel.Panel1;
+        SetLayoutPanelContent(_layout.Panel1, _tabHost);
+        SetLayoutPanelContent(_layout.Panel2, _videoHost);
+        var maxLeft = _layout.Width - _layout.Panel2MinSize;
+        if (maxLeft >= _layout.Panel1MinSize)
+        {
+            var safeLeft = Math.Max(_layout.Panel1MinSize, Math.Min(fixedListWidth, maxLeft));
+            SetSplitterDistanceSafely(_layout, safeLeft);
+        }
     }
 
     private static void SetLayoutPanelContent(Control panel, Control desiredControl)
@@ -7845,6 +7836,7 @@ public sealed class MainForm : Form
         HideCastImage();
         HideStartupScreenImage();
         HideLocalPictureViewer();
+        PrepareVideoSurfaceForImmediatePlayback();
         var started = _mediaPlayer.Play(media);
         if (!started)
         {
@@ -7879,6 +7871,16 @@ public sealed class MainForm : Form
             EnsurePlaybackControlsVisible();
             ResumePlaybackControlRedraw();
         }
+    }
+
+    private void PrepareVideoSurfaceForImmediatePlayback()
+    {
+        _videoSurfacePanel.Visible = true;
+        _videoView.Visible = true;
+        _videoView.BringToFront();
+        UpdateNormalVideoSurfaceBounds();
+        _videoView.Invalidate();
+        _videoSurfacePanel.Invalidate();
     }
 
     private void AddSelectedToFavorites()
@@ -13147,6 +13149,26 @@ public sealed class MainForm : Form
 
             fullscreenForm.Dispose();
         }
+
+        KeepMainWindowInForegroundAfterFullscreen();
+    }
+
+    private void KeepMainWindowInForegroundAfterFullscreen()
+    {
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+
+        Show();
+        BringToFront();
+        Activate();
+        SetForegroundWindow(Handle);
     }
 
     private Control GetActiveFullscreenSurfaceControl()
