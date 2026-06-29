@@ -302,8 +302,8 @@ public sealed class MainForm : Form
     private readonly ToolTip _epgProgramToolTip = new();
     private bool _frontSearchPlaceholderHiddenByClick;
 
-    private readonly Panel _videoHost = new();
-    private readonly Panel _videoSurfacePanel = new();
+    private readonly Panel _videoHost = new FlickerFreePanel();
+    private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _castImageBox = new();
@@ -333,9 +333,9 @@ public sealed class MainForm : Form
     private bool _downloadPaused;
     private bool _downloadDialogHiddenByUser;
     private bool _downloadQueueProcessing;
-    private readonly Panel _playerControls = new();
-    private readonly FlowLayoutPanel _playbackButtonsFlow = new();
-    private readonly Panel _playbackButtonsContainer = new();
+    private readonly Panel _playerControls = new FlickerFreePanel();
+    private readonly FlowLayoutPanel _playbackButtonsFlow = new FlickerFreeFlowLayoutPanel();
+    private readonly Panel _playbackButtonsContainer = new FlickerFreePanel();
     private readonly Button _subtitleButton = new ReadableDisabledButton();
     private readonly Button _audioButton = new ReadableDisabledButton();
     private readonly Button _recordButton = new ReadableDisabledButton();
@@ -2940,9 +2940,9 @@ public sealed class MainForm : Form
         _recordButtonIndicatorLabel.BringToFront();
         _vlcButton.BringToFront();
 
-        _playbackButtonsFlow.SizeChanged += (_, _) => RecenterPlaybackButtons();
-        _playbackButtonsContainer.Resize += (_, _) => RecenterPlaybackButtons();
-        _progressRow.VisibleChanged += (_, _) => RecenterPlaybackButtons();
+        _playbackButtonsFlow.SizeChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
+        _playbackButtonsContainer.Resize += (_, _) => SchedulePlaybackControlLayoutRefresh();
+        _progressRow.VisibleChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
         _videoHost.Resize += (_, _) => UpdateNormalVideoSurfaceBounds();
         _playerControls.SizeChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
         _playerControls.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
@@ -14772,6 +14772,7 @@ public sealed class MainForm : Form
             return;
         }
 
+        SuspendPlaybackControlRedraw();
         UpdateTvGuideButtonVisibility();
         UpdateVlcButtonState();
         RestorePlaybackControlVisibility();
@@ -14817,6 +14818,7 @@ public sealed class MainForm : Form
         finally
         {
             _playbackButtonsContainer.ResumeLayout(performLayout: true);
+            ResumePlaybackControlRedraw();
         }
 
         _playbackButtonsContainer.PerformLayout();
@@ -21118,6 +21120,32 @@ public sealed class MainForm : Form
                 | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw
                 | ControlStyles.UserPaint,
+                true);
+        }
+    }
+
+    private sealed class FlickerFreePanel : Panel
+    {
+        public FlickerFreePanel()
+        {
+            DoubleBuffered = true;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw,
+                true);
+        }
+    }
+
+    private sealed class FlickerFreeFlowLayoutPanel : FlowLayoutPanel
+    {
+        public FlickerFreeFlowLayoutPanel()
+        {
+            DoubleBuffered = true;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw,
                 true);
         }
     }
