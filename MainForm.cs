@@ -634,6 +634,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
+    private static readonly Color MutedText = Color.FromArgb(84, 84, 84);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 72;
@@ -1117,6 +1118,7 @@ public sealed class MainForm : Form
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
+        _developerLabel.ForeColor = MutedText;
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
         return panel;
@@ -1238,7 +1240,7 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.Font = new Font(_frontSearchBox.Font.FontFamily, _frontSearchBox.Font.Size, _frontSearchBox.Font.Style);
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(64, 64, 64);
+        _frontSearchPlaceholderLabel.ForeColor = MutedText;
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -2382,7 +2384,42 @@ public sealed class MainForm : Form
 
     private Image? GetListScopeMenuImage(string fileName)
     {
-        return GetButtonImage(fileName, 0.75f);
+        var image = GetButtonImage(fileName, 0.75f);
+        return string.Equals(fileName, "list.png", StringComparison.OrdinalIgnoreCase)
+            ? CreateWhiteIconImage(image, $"{fileName}@menu-white")
+            : image;
+    }
+
+    private Image? CreateWhiteIconImage(Image? sourceImage, string cacheKey)
+    {
+        if (sourceImage is null)
+        {
+            return null;
+        }
+
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        using var sourceBitmap = new Bitmap(sourceImage);
+        var whiteImage = new Bitmap(sourceBitmap.Width, sourceBitmap.Height);
+        using (var graphics = Graphics.FromImage(whiteImage))
+        {
+            graphics.Clear(Color.Transparent);
+        }
+
+        for (var y = 0; y < sourceBitmap.Height; y++)
+        {
+            for (var x = 0; x < sourceBitmap.Width; x++)
+            {
+                var pixel = sourceBitmap.GetPixel(x, y);
+                whiteImage.SetPixel(x, y, Color.FromArgb(pixel.A, Color.White));
+            }
+        }
+
+        _buttonImages[cacheKey] = whiteImage;
+        return whiteImage;
     }
 
     private void AttachSidebarListScopeMenu(Button button, string tabName, Action showAll, Action showFavorites)
@@ -8768,7 +8805,7 @@ public sealed class MainForm : Form
             Padding = new Padding(10),
             Margin = Padding.Empty
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, PlaybackIconButtonSize.Height + 8));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var channelSelector = new ComboBox
@@ -8820,12 +8857,13 @@ public sealed class MainForm : Form
             FlatStyle = FlatStyle.Flat
         };
         ConfigureTvGuidePlayButton(playSelectedChannelButton);
+        playSelectedChannelButton.Margin = new Padding(8, 4, 0, 4);
         var closeTvGuideButton = new Button
         {
             Text = "Luk",
             Width = 80,
             Height = 30,
-            Margin = new Padding(8, 0, 0, 0),
+            Margin = new Padding(8, 9, 0, 0),
             Cursor = Cursors.Hand
         };
         closeTvGuideButton.Click += (_, _) => dialog.Close();
@@ -9093,6 +9131,9 @@ public sealed class MainForm : Form
                     FlatStyle = FlatStyle.Flat
                 };
                 ConfigureTvGuidePlayButton(inlinePlayButton);
+                inlinePlayButton.Location = new Point(
+                    Math.Max(4, channelColumnWidth - inlinePlayButton.Width - 8),
+                    Math.Max(0, (rowHeight - inlinePlayButton.Height) / 2));
                 inlinePlayButton.Click += async (_, _) =>
                 {
                     SelectPlaybackChannel(channel, channelLabel, inlinePlayButton);
@@ -9559,14 +9600,15 @@ public sealed class MainForm : Form
         var buttonPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 46,
+            Height = PlaybackIconButtonSize.Height + 16,
             FlowDirection = FlowDirection.RightToLeft,
             Padding = new Padding(8),
             WrapContents = false
         };
-        var closeButton = new Button { Text = "Luk", Width = 90, Height = 28 };
-        var playButton = new Button { Text = "Afspil", Width = PlaybackIconButtonSize.Width, Height = PlaybackIconButtonSize.Height };
+        var closeButton = new Button { Text = "Luk", Width = 90, Height = 28, Margin = new Padding(3, 6, 3, 3) };
+        var playButton = new Button { Text = "Afspil", Width = PlaybackIconButtonSize.Width, Height = PlaybackIconButtonSize.Height, Margin = new Padding(3, 0, 3, 0) };
         ConfigureTvGuidePlayButton(playButton);
+        playButton.Margin = new Padding(3, 0, 3, 0);
         closeButton.Click += (_, _) => dialog.Close();
         playButton.Click += async (_, _) =>
         {
@@ -11706,11 +11748,11 @@ public sealed class MainForm : Form
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
     {
-        var buttonHeight = Math.Min(32, Math.Max(20, itemBounds.Height - 6));
+        var buttonHeight = PlaybackIconButtonSize.Height;
         return new Rectangle(
             itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonHorizontalMargin,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
-            FavoritePlayButtonWidth,
+            itemBounds.Top + Math.Max(0, (itemBounds.Height - buttonHeight) / 2),
+            PlaybackIconButtonSize.Width,
             buttonHeight);
     }
 
@@ -19268,6 +19310,7 @@ public sealed class MainForm : Form
             ? new AppMenuRenderer(_settingsMenu, darkMode: true)
             : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
+        _developerLabel.ForeColor = MutedText;
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
         ApplyContextMenuTheme(_notifyIconMenu);
@@ -20337,7 +20380,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(64, 64, 64);
+                _frontSearchPlaceholderLabel.ForeColor = MutedText;
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchBoxHost.Invalidate();
