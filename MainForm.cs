@@ -290,6 +290,9 @@ public sealed class MainForm : Form
     private readonly Button _seriesPrevPageButton = new();
     private readonly Button _seriesNextPageButton = new();
     private readonly Label _seriesPageLabel = new();
+    private readonly Button _favoritesPrevPageButton = new();
+    private readonly Button _favoritesNextPageButton = new();
+    private readonly Label _favoritesPageLabel = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
@@ -430,6 +433,7 @@ public sealed class MainForm : Form
     private int _channelsPageIndex;
     private int _moviesPageIndex;
     private int _seriesPageIndex;
+    private int _favoritesPageIndex;
     private int _channelsRootPageBeforeDrilldown;
     private int _seriesRootPageBeforeDrilldown;
     private int _seriesSeasonsPageBeforeDrilldown;
@@ -3347,18 +3351,19 @@ public sealed class MainForm : Form
         _channelsBackButton.Text = string.Empty;
         _channelsBackButton.AutoSize = false;
         _channelsBackButton.Size = new Size(44, 36);
+        _channelsBackButton.Dock = DockStyle.Fill;
         ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_channelsBackButton);
-        _channelsBackButton.Location = new Point(0, 8);
-        _channelsBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _channelsBackButton.Visible = false;
         _channelsBackButton.Click += (_, _) => NavigateChannelsBack();
         var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsPageLabel);
         _channelsPrevPageButton.Click += (_, _) => ChangePage("Kanaler", -1);
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
-        header.Controls.Add(_channelsBackButton);
-        ConfigureFullWidthHeaderBackButton(header, _channelsBackButton);
+        if (header is TableLayoutPanel channelsHeader)
+        {
+            channelsHeader.Controls.Add(_channelsBackButton, 0, 0);
+        }
         root.Controls.Add(CreateCleanListFrame(_channelsList, header), 0, 0);
         page.Controls.Add(root);
         return page;
@@ -3768,7 +3773,9 @@ public sealed class MainForm : Form
         || ReferenceEquals(button, _moviesPrevPageButton)
         || ReferenceEquals(button, _moviesNextPageButton)
         || ReferenceEquals(button, _seriesPrevPageButton)
-        || ReferenceEquals(button, _seriesNextPageButton);
+        || ReferenceEquals(button, _seriesNextPageButton)
+        || ReferenceEquals(button, _favoritesPrevPageButton)
+        || ReferenceEquals(button, _favoritesNextPageButton);
 
     private TabPage CreateLocalPicturesTab()
     {
@@ -4281,39 +4288,41 @@ public sealed class MainForm : Form
         _seriesBackButton.Text = string.Empty;
         _seriesBackButton.AutoSize = false;
         _seriesBackButton.Size = new Size(44, 36);
+        _seriesBackButton.Dock = DockStyle.Fill;
         ApplyPlaybackButtonImage(_seriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_seriesBackButton);
-        _seriesBackButton.Location = new Point(0, 8);
-        _seriesBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
         _seriesBackButton.Visible = false;
         _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
         var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
         _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
-        header.Controls.Add(_seriesBackButton);
-        ConfigureFullWidthHeaderBackButton(header, _seriesBackButton);
+        if (header is TableLayoutPanel seriesHeader)
+        {
+            seriesHeader.Controls.Add(_seriesBackButton, 0, 0);
+        }
         root.Controls.Add(CreateCleanListFrame(_seriesList, header), 0, 0);
         page.Controls.Add(root);
         return page;
     }
 
 
-    private Panel BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
+    private Control BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
     {
-        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, Visible = false };
-        var pagerPanel = new TableLayoutPanel
+        var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 4,
             RowCount = 1,
             Margin = Padding.Empty,
-            Padding = Padding.Empty
+            Padding = Padding.Empty,
+            Visible = true
         };
-        pagerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        pagerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        pagerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        pagerPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         prevButton.Text = string.Empty;
         prevButton.AutoSize = false;
@@ -4323,7 +4332,7 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(prevButton);
         prevButton.MinimumSize = Size.Empty;
         prevButton.MaximumSize = Size.Empty;
-        prevButton.ImageAlign = ContentAlignment.MiddleRight;
+        prevButton.ImageAlign = ContentAlignment.MiddleCenter;
         nextButton.Text = string.Empty;
         nextButton.AutoSize = false;
         nextButton.Dock = DockStyle.Fill;
@@ -4332,17 +4341,16 @@ public sealed class MainForm : Form
         ConfigureBorderlessHeaderIconButton(nextButton);
         nextButton.MinimumSize = Size.Empty;
         nextButton.MaximumSize = Size.Empty;
-        nextButton.ImageAlign = ContentAlignment.MiddleLeft;
+        nextButton.ImageAlign = ContentAlignment.MiddleCenter;
         pageLabel.AutoSize = false;
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
         pageLabel.Padding = Padding.Empty;
         pageLabel.Text = L("Side 1/1", "Page 1/1");
 
-        pagerPanel.Controls.Add(prevButton, 0, 0);
-        pagerPanel.Controls.Add(pageLabel, 1, 0);
-        pagerPanel.Controls.Add(nextButton, 2, 0);
-        header.Controls.Add(pagerPanel);
+        header.Controls.Add(prevButton, 1, 0);
+        header.Controls.Add(pageLabel, 2, 0);
+        header.Controls.Add(nextButton, 3, 0);
         return header;
     }
 
@@ -4403,10 +4411,16 @@ public sealed class MainForm : Form
             RowCount = 2,
             ColumnCount = 1
         };
+        var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? 48 : 0);
+        content.RowStyles.Add(headerRow);
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        content.Controls.Add(listControl, 0, 0);
-        content.Controls.Add(header, 0, 1);
+        header.VisibleChanged += (_, _) =>
+        {
+            headerRow.Height = header.Visible ? 48 : 0;
+            content.PerformLayout();
+        };
+        content.Controls.Add(header, 0, 0);
+        content.Controls.Add(listControl, 0, 1);
         frame.Controls.Add(content);
         return frame;
     }
@@ -4416,7 +4430,7 @@ public sealed class MainForm : Form
         list.BorderStyle = BorderStyle.None;
         list.IntegralHeight = false;
         list.Margin = Padding.Empty;
-        list.HorizontalScrollbar = true;
+        list.HorizontalScrollbar = false;
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
         list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
@@ -4517,6 +4531,7 @@ public sealed class MainForm : Form
             }
 
             _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
+            _favoritesPageIndex = 0;
             ResetFavoriteSeriesNavigation();
             UpdateTabButtonStates();
             ScheduleStateSave();
@@ -4669,11 +4684,14 @@ public sealed class MainForm : Form
         _favoritesSeriesBackButton.Visible = false;
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
-        var favoritesBackHeader = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
-        favoritesBackHeader.Controls.Add(_favoritesSeriesBackButton);
-        favoritesBackHeader.Visible = _favoritesSeriesBackButton.Visible;
-        _favoritesSeriesBackButton.VisibleChanged += (_, _) => favoritesBackHeader.Visible = _favoritesSeriesBackButton.Visible;
-        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesBackHeader));
+        var favoritesHeader = BuildPagedHeader(_favoritesPrevPageButton, _favoritesNextPageButton, _favoritesPageLabel);
+        _favoritesPrevPageButton.Click += (_, _) => ChangePage("Favoritter", -1);
+        _favoritesNextPageButton.Click += (_, _) => ChangePage("Favoritter", 1);
+        if (favoritesHeader is TableLayoutPanel favoritesHeaderLayout)
+        {
+            favoritesHeaderLayout.Controls.Add(_favoritesSeriesBackButton, 0, 0);
+        }
+        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader));
 
         page.Controls.Add(_favoritesSimpleHost);
         page.Controls.Add(_favoritesEpgHost);
@@ -6801,6 +6819,15 @@ public sealed class MainForm : Form
         }
     }
 
+    private void UpdateFavoritesListHeaderVisibility()
+    {
+        var header = _favoritesPrevPageButton.Parent;
+        if (header is not null)
+        {
+            header.Visible = ActiveFavoritesTab != "Kanaler";
+        }
+    }
+
     private bool IsFavoriteTvGuideViewReady()
     {
         return _epgLoadedFromUrl;
@@ -7424,6 +7451,9 @@ public sealed class MainForm : Form
             case "Serier":
                 _seriesPageIndex = Math.Max(0, _seriesPageIndex + delta);
                 break;
+            case "Favoritter":
+                _favoritesPageIndex = Math.Max(0, _favoritesPageIndex + delta);
+                break;
         }
 
         ApplySearchFilter();
@@ -7431,26 +7461,27 @@ public sealed class MainForm : Form
 
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
-        pageIndex = 0;
-        pageLabel.Visible = false;
-        prevButton.Visible = false;
-        nextButton.Visible = false;
-        prevButton.Enabled = false;
-        nextButton.Enabled = false;
-        prevButton.FindForm()?.PerformLayout();
-        BindList(list, items);
+        var pageItems = GetPage(items, ref pageIndex, out var totalPages);
+        UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
+        BindList(list, pageItems);
     }
 
     private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
-        pageIndex = 0;
-        pageLabel.Visible = false;
-        prevButton.Visible = false;
-        nextButton.Visible = false;
-        prevButton.Enabled = false;
-        nextButton.Enabled = false;
+        var pageItems = GetPage(items, ref pageIndex, out var totalPages);
+        UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
+        BindObjectList(list, pageItems);
+    }
+
+    private void UpdatePageHeader(int pageIndex, int totalPages, Label pageLabel, Button prevButton, Button nextButton)
+    {
+        pageLabel.Visible = true;
+        prevButton.Visible = true;
+        nextButton.Visible = true;
+        pageLabel.Text = FormatPageLabel(pageIndex + 1, totalPages);
+        prevButton.Enabled = pageIndex > 0;
+        nextButton.Enabled = pageIndex < totalPages - 1;
         prevButton.FindForm()?.PerformLayout();
-        BindObjectList(list, items);
     }
 
     private string FormatPageLabel(int currentPage, int totalPages)
@@ -7502,9 +7533,8 @@ public sealed class MainForm : Form
             return;
         }
 
-        list.HorizontalScrollbar = true;
-        var longest = MeasureListTextWidth(list);
-        list.HorizontalExtent = Math.Max(0, longest + ListHorizontalPadding);
+        list.HorizontalScrollbar = false;
+        list.HorizontalExtent = 0;
     }
 
     private void UpdateFavoritesSimpleListWidth()
@@ -7643,6 +7673,7 @@ public sealed class MainForm : Form
         {
             _activeFavoriteSeriesSeason = season.Key;
             _favoriteSeriesNavigationLevel = 2;
+            _favoritesPageIndex = 0;
             RefreshFavoriteSeriesNavigationList();
             return;
         }
@@ -7664,6 +7695,7 @@ public sealed class MainForm : Form
         _activeFavoriteSeriesItem = favoriteSeries;
         _activeFavoriteSeriesSeason = null;
         _favoriteSeriesNavigationLevel = 1;
+        _favoritesPageIndex = 0;
         _favoriteSeriesEpisodesBySeason.Clear();
 
         var cacheKey = GetSeriesCacheKey(favoriteSeries);
@@ -7685,15 +7717,17 @@ public sealed class MainForm : Form
     private void RefreshFavoriteSeriesNavigationList()
     {
         _favoritesSeriesBackButton.Visible = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
+        UpdateFavoritesListHeaderVisibility();
         UpdateFavoritesSimpleContextMenuState();
         if (_favoriteSeriesNavigationLevel == 1)
         {
             UpdateFavoritesSimpleListItemHeight([]);
-            BindObjectList(_favoritesSimpleList, _favoriteSeriesEpisodesBySeason.Keys
+            var seasons = _favoriteSeriesEpisodesBySeason.Keys
                 .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
                 .Select(key => new FavoriteSeasonListItem(key, FormatFavoriteSeasonName(key)))
                 .Cast<object>()
-                .ToList());
+                .ToList();
+            BindObjectPage(_favoritesSimpleList, seasons, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
             return;
         }
 
@@ -7701,18 +7735,19 @@ public sealed class MainForm : Form
             && !string.IsNullOrWhiteSpace(_activeFavoriteSeriesSeason)
             && _favoriteSeriesEpisodesBySeason.TryGetValue(_activeFavoriteSeriesSeason, out var episodes))
         {
-            UpdateFavoritesSimpleListItemHeight(episodes);
-            BindList(_favoritesSimpleList, episodes
+            var favoriteEpisodes = episodes
                 .OrderBy(episode => episode.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(CreateFavoriteFromSelection)
-                .ToList());
+                .ToList();
+            UpdateFavoritesSimpleListItemHeight(favoriteEpisodes);
+            BindPage(_favoritesSimpleList, favoriteEpisodes, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
             return;
         }
 
         ResetFavoriteSeriesNavigation();
         UpdateFavoritesSimpleListItemHeight(GetScopedFavorites().ToList());
         UpdateFavoritesSimpleContextMenuState();
-        BindList(_favoritesSimpleList, GetScopedFavorites().ToList());
+        BindPage(_favoritesSimpleList, GetScopedFavorites().ToList(), ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
     }
 
     private void NavigateFavoriteSeriesBack()
@@ -7721,6 +7756,7 @@ public sealed class MainForm : Form
         {
             _activeFavoriteSeriesSeason = null;
             _favoriteSeriesNavigationLevel = 1;
+            _favoritesPageIndex = 0;
             RefreshFavoriteSeriesNavigationList();
             return;
         }
@@ -7729,12 +7765,13 @@ public sealed class MainForm : Form
         var scopedFavorites = GetScopedFavorites().ToList();
         UpdateFavoritesSimpleListItemHeight(scopedFavorites);
         UpdateFavoritesSimpleContextMenuState();
-        BindList(_favoritesSimpleList, scopedFavorites);
+        BindPage(_favoritesSimpleList, scopedFavorites, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
     }
 
     private void ResetFavoriteSeriesNavigation()
     {
         _favoriteSeriesNavigationLevel = 0;
+        _favoritesPageIndex = 0;
         _activeFavoriteSeriesItem = null;
         _activeFavoriteSeriesSeason = null;
         _favoriteSeriesEpisodesBySeason.Clear();
@@ -10119,8 +10156,9 @@ public sealed class MainForm : Form
                 }
 
                 _favoritesSeriesBackButton.Visible = false;
+                UpdateFavoritesListHeaderVisibility();
                 UpdateFavoritesSimpleListItemHeight(scopedFavorites);
-                BindList(_favoritesSimpleList, scopedFavorites);
+                BindPage(_favoritesSimpleList, scopedFavorites, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
             }
         }
 
@@ -16751,6 +16789,8 @@ public sealed class MainForm : Form
         ApplyPlaybackButtonImage(_moviesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ApplyPlaybackButtonImage(_seriesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_seriesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
+        ApplyPlaybackButtonImage(_favoritesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
+        ApplyPlaybackButtonImage(_favoritesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
         _searchLabel.Text = string.Empty;
         _searchLabel.Image = null;
