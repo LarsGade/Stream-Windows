@@ -3810,15 +3810,23 @@ public sealed class MainForm : Form
         button.Text = string.Empty;
         button.AutoSize = false;
         button.Dock = DockStyle.Fill;
-        button.Margin = new Padding(3, 4, 3, 4);
+        button.Margin = new Padding(0, 4, 0, 4);
         button.MinimumSize = Size.Empty;
         button.MaximumSize = Size.Empty;
+        button.BackColor = GetSearchInputBackColor();
+        button.FlatAppearance.BorderColor = button.BackColor;
+        button.FlatAppearance.MouseOverBackColor = button.BackColor;
+        button.FlatAppearance.MouseDownBackColor = button.BackColor;
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.TextImageRelation = TextImageRelation.Overlay;
     }
 
     private bool IsPagedHeaderButton(Button button) =>
-        ReferenceEquals(button, _channelsPrevPageButton)
+        ReferenceEquals(button, _channelsBackButton)
+        || ReferenceEquals(button, _seriesBackButton)
+        || ReferenceEquals(button, _localVideosBackButton)
+        || ReferenceEquals(button, _favoritesSeriesBackButton)
+        || ReferenceEquals(button, _channelsPrevPageButton)
         || ReferenceEquals(button, _channelsNextPageButton)
         || ReferenceEquals(button, _moviesPrevPageButton)
         || ReferenceEquals(button, _moviesNextPageButton)
@@ -4390,9 +4398,9 @@ public sealed class MainForm : Form
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -20322,11 +20330,13 @@ public sealed class MainForm : Form
                 sidebarButton.MinimumSize = Size.Empty;
                 sidebarButton.Cursor = Cursors.Hand;
                 sidebarButton.FlatAppearance.MouseOverBackColor = sidebarButton.BackColor;
-                sidebarButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(64, 64, 64);
+                sidebarButton.FlatAppearance.MouseDownBackColor = ReferenceEquals(sidebarButton, _sidebarTvGuideButton) || ReferenceEquals(sidebarButton, _sidebarTvGuideSearchButton)
+                    ? sidebarButton.BackColor
+                    : Color.FromArgb(64, 64, 64);
             }
             else if (c is Button headerIconButton && IsPagedHeaderButton(headerIconButton))
             {
-                ConfigureBorderlessHeaderIconButton(headerIconButton);
+                ConfigureHeaderNavigationButton(headerIconButton);
             }
             else if (c is Button b)
             {
