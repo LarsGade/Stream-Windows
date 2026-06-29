@@ -63,6 +63,7 @@ public sealed class MainForm : Form
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
     private const string NextPictureButtonImageFileName = "frem.png";
+    private const string FrontButtonImageFileName = "front.png";
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
     private const string BackButtonImageFileName = "back.png";
     private const string SidebarChannelsImageFileName = "TV.png";
@@ -233,6 +234,7 @@ public sealed class MainForm : Form
     private readonly ListBox _channelCategoriesList = new();
     private readonly ListBox _localVideosList = new();
     private readonly Button _localVideosBackButton = new();
+    private readonly Button _localVideosForwardButton = new();
     private readonly ListBox _localPicturesList = new();
     private readonly Button _localPicturesBackButton = new();
     private readonly SplitContainer _channelsTabSplit = new();
@@ -430,6 +432,7 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, List<PlaylistItem>> _seriesEpisodesBySeason = [];
     private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _seriesSeasonsCache = [];
     private string? _activeChannelCategoryId;
+    private string? _forwardChannelCategoryId;
     private PlaylistItem? _activeSeriesItem;
     private string? _activeSeriesSeason;
     private BrowserMode _channelBrowserMode = BrowserMode.Root;
@@ -481,6 +484,7 @@ public sealed class MainForm : Form
     private bool _suppressLocalVideosToggle;
     private string? _localVideosFolderPath;
     private string? _activeLocalVideosFolderPath;
+    private string? _localVideosForwardFolderPath;
     private bool _localPicturesEnabled;
     private bool _suppressLocalPicturesToggle;
     private string? _localPicturesFolderPath;
@@ -3392,6 +3396,7 @@ public sealed class MainForm : Form
         var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsForwardButton, _channelsPageLabel);
         _channelsPrevPageButton.Click += (_, _) => ChangePage("Kanaler", -1);
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
+        _channelsForwardButton.Click += (_, _) => NavigateChannelsForward();
         if (header is TableLayoutPanel channelsHeader)
         {
             channelsHeader.Controls.Add(_channelsBackButton, 0, 0);
@@ -3477,20 +3482,21 @@ public sealed class MainForm : Form
 
         _localVideosBackButton.Text = string.Empty;
         _localVideosBackButton.AutoSize = false;
-        _localVideosBackButton.Size = new Size(44, 36);
+        _localVideosBackButton.Dock = DockStyle.Fill;
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
-        ConfigureIconOnlyBackButton(_localVideosBackButton);
-        _localVideosBackButton.Location = new Point(0, 8);
-        _localVideosBackButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-        _localVideosBackButton.TextAlign = ContentAlignment.MiddleCenter;
-        _localVideosBackButton.Visible = false;
+        ConfigureHeaderNavigationButton(_localVideosBackButton);
+        _localVideosBackButton.Enabled = false;
         _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
 
-        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, Visible = false };
-        _localVideosBackButton.Dock = DockStyle.Fill;
-        header.Controls.Add(_localVideosBackButton);
-        header.Visible = _localVideosBackButton.Visible;
-        _localVideosBackButton.VisibleChanged += (_, _) => header.Visible = _localVideosBackButton.Visible;
+        _localVideosForwardButton.Text = string.Empty;
+        _localVideosForwardButton.AutoSize = false;
+        _localVideosForwardButton.Dock = DockStyle.Fill;
+        ApplyPlaybackButtonImage(_localVideosForwardButton, FrontButtonImageFileName, L("Frem", "Forward"));
+        ConfigureHeaderNavigationButton(_localVideosForwardButton);
+        _localVideosForwardButton.Enabled = false;
+        _localVideosForwardButton.Click += (_, _) => NavigateLocalVideosForward();
+
+        var header = BuildHistoryHeader(_localVideosBackButton, _localVideosForwardButton);
         _localVideosList.Dock = DockStyle.Fill;
         _localVideosList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localVideosList);
@@ -3610,7 +3616,8 @@ public sealed class MainForm : Form
         {
             _activeLocalVideosFolderPath = null;
             _localVideosList.Items.Clear();
-            _localVideosBackButton.Visible = false;
+            _localVideosBackButton.Enabled = false;
+            _localVideosForwardButton.Enabled = false;
             return;
         }
 
@@ -3632,7 +3639,7 @@ public sealed class MainForm : Form
             _localVideosList.EndUpdate();
         }
 
-        _localVideosBackButton.Visible = false;
+        _localVideosBackButton.Enabled = false;
     }
 
     private static IEnumerable<string> EnumerateLocalVideoFilesRecursive(string rootPath)
@@ -3678,7 +3685,8 @@ public sealed class MainForm : Form
         {
             _activeLocalVideosFolderPath = null;
             _localVideosList.Items.Clear();
-            _localVideosBackButton.Visible = false;
+            _localVideosBackButton.Enabled = false;
+            _localVideosForwardButton.Enabled = false;
             return;
         }
 
@@ -3718,9 +3726,11 @@ public sealed class MainForm : Form
             _localVideosList.EndUpdate();
         }
 
-        _localVideosBackButton.Visible = !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        _localVideosBackButton.Enabled = !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(_localVideosFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase);
+        _localVideosForwardButton.Enabled = !string.IsNullOrWhiteSpace(_localVideosForwardFolderPath)
+            && Directory.Exists(_localVideosForwardFolderPath);
     }
 
     private void NavigateLocalVideosBack()
@@ -3738,7 +3748,21 @@ public sealed class MainForm : Form
         }
 
         var parent = Directory.GetParent(current)?.FullName;
+        _localVideosForwardFolderPath = _activeLocalVideosFolderPath;
         PopulateLocalVideosList(string.IsNullOrWhiteSpace(parent) || !parent.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? root : parent);
+    }
+
+    private void NavigateLocalVideosForward()
+    {
+        if (string.IsNullOrWhiteSpace(_localVideosForwardFolderPath) || !Directory.Exists(_localVideosForwardFolderPath))
+        {
+            _localVideosForwardButton.Enabled = false;
+            return;
+        }
+
+        var target = _localVideosForwardFolderPath;
+        _localVideosForwardFolderPath = null;
+        PopulateLocalVideosList(target);
     }
 
     private void HandleLocalVideosListAction()
@@ -3750,6 +3774,7 @@ public sealed class MainForm : Form
 
         if (selected.IsDirectory)
         {
+            _localVideosForwardFolderPath = null;
             PopulateLocalVideosList(selected.Path);
             return;
         }
@@ -4356,6 +4381,26 @@ public sealed class MainForm : Form
     }
 
 
+    private Control BuildHistoryHeader(Button backButton, Button forwardButton)
+    {
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            Visible = true
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        header.Controls.Add(backButton, 0, 0);
+        header.Controls.Add(forwardButton, 2, 0);
+        return header;
+    }
+
     private Control BuildPagedHeader(Button prevButton, Button nextButton, Button forwardButton, Label pageLabel)
     {
         var header = new TableLayoutPanel
@@ -4378,7 +4423,7 @@ public sealed class MainForm : Form
         ConfigureHeaderNavigationButton(prevButton);
         ApplyPlaybackButtonImage(nextButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ConfigureHeaderNavigationButton(nextButton);
-        ApplyPlaybackButtonImage(forwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
+        ApplyPlaybackButtonImage(forwardButton, FrontButtonImageFileName, L("Frem", "Forward"));
         ConfigureHeaderNavigationButton(forwardButton);
         forwardButton.Enabled = false;
         pageLabel.AutoSize = false;
@@ -6865,7 +6910,7 @@ public sealed class MainForm : Form
         var header = _favoritesPrevPageButton.Parent;
         if (header is not null)
         {
-            header.Visible = ActiveFavoritesTab != "Kanaler";
+            header.Visible = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
         }
     }
 
@@ -7132,6 +7177,7 @@ public sealed class MainForm : Form
                 .ToList();
             BindPage(_channelsList, filteredChannels, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
             _channelsBackButton.Enabled = _channelBrowserMode != BrowserMode.Root;
+            _channelsForwardButton.Enabled = !string.IsNullOrWhiteSpace(_forwardChannelCategoryId);
             return;
         }
 
@@ -7144,6 +7190,7 @@ public sealed class MainForm : Form
             groups = OrderCategoriesForDisplay(groups).ToList();
             BindObjectPage(_channelsList, groups.Cast<object>().ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
             _channelsBackButton.Enabled = false;
+            _channelsForwardButton.Enabled = !string.IsNullOrWhiteSpace(_forwardChannelCategoryId);
             return;
         }
 
@@ -7152,6 +7199,7 @@ public sealed class MainForm : Form
             .ToList();
         BindPage(_channelsList, items, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
         _channelsBackButton.Enabled = true;
+        _channelsForwardButton.Enabled = false;
     }
 
 
@@ -7305,6 +7353,7 @@ public sealed class MainForm : Form
         if (_channelBrowserMode == BrowserMode.Root && _channelsList.SelectedItem is CategoryListItem category)
         {
             _channelsRootPageBeforeDrilldown = _channelsPageIndex;
+            _forwardChannelCategoryId = null;
             _activeChannelCategoryId = category.Id;
             _channelBrowserMode = BrowserMode.Child;
             _channelsPageIndex = 0;
@@ -7355,16 +7404,34 @@ public sealed class MainForm : Form
 
     private void NavigateChannelsBack()
     {
+        _forwardChannelCategoryId = _activeChannelCategoryId;
         _channelBrowserMode = BrowserMode.Root;
         _activeChannelCategoryId = null;
         _channelsPageIndex = _channelsRootPageBeforeDrilldown;
         RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
+    private void NavigateChannelsForward()
+    {
+        if (string.IsNullOrWhiteSpace(_forwardChannelCategoryId))
+        {
+            _channelsForwardButton.Enabled = false;
+            return;
+        }
+
+        _activeChannelCategoryId = _forwardChannelCategoryId;
+        _forwardChannelCategoryId = null;
+        _channelBrowserMode = BrowserMode.Child;
+        _channelsPageIndex = 0;
+        RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
     private void ResetChannelsToRoot()
     {
+        _forwardChannelCategoryId = _activeChannelCategoryId;
         _channelBrowserMode = BrowserMode.Root;
         _activeChannelCategoryId = null;
+        _forwardChannelCategoryId = null;
         _channelsPageIndex = 0;
         _channelsRootPageBeforeDrilldown = 0;
         RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
@@ -7768,7 +7835,7 @@ public sealed class MainForm : Form
                 .Select(key => new FavoriteSeasonListItem(key, FormatFavoriteSeasonName(key)))
                 .Cast<object>()
                 .ToList();
-            BindObjectPage(_favoritesSimpleList, seasons, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
+            BindObjectList(_favoritesSimpleList, seasons);
             return;
         }
 
@@ -7781,14 +7848,14 @@ public sealed class MainForm : Form
                 .Select(CreateFavoriteFromSelection)
                 .ToList();
             UpdateFavoritesSimpleListItemHeight(favoriteEpisodes);
-            BindPage(_favoritesSimpleList, favoriteEpisodes, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
+            BindList(_favoritesSimpleList, favoriteEpisodes);
             return;
         }
 
         ResetFavoriteSeriesNavigation();
         UpdateFavoritesSimpleListItemHeight(GetScopedFavorites().ToList());
         UpdateFavoritesSimpleContextMenuState();
-        BindPage(_favoritesSimpleList, GetScopedFavorites().ToList(), ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
+        BindList(_favoritesSimpleList, GetScopedFavorites().ToList());
     }
 
     private void NavigateFavoriteSeriesBack()
@@ -7806,7 +7873,7 @@ public sealed class MainForm : Form
         var scopedFavorites = GetScopedFavorites().ToList();
         UpdateFavoritesSimpleListItemHeight(scopedFavorites);
         UpdateFavoritesSimpleContextMenuState();
-        BindPage(_favoritesSimpleList, scopedFavorites, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
+        BindList(_favoritesSimpleList, scopedFavorites);
     }
 
     private void ResetFavoriteSeriesNavigation()
@@ -10199,7 +10266,7 @@ public sealed class MainForm : Form
                 _favoritesSeriesBackButton.Enabled = false;
                 UpdateFavoritesListHeaderVisibility();
                 UpdateFavoritesSimpleListItemHeight(scopedFavorites);
-                BindPage(_favoritesSimpleList, scopedFavorites, ref _favoritesPageIndex, _favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
+                BindList(_favoritesSimpleList, scopedFavorites);
             }
         }
 
@@ -16810,16 +16877,16 @@ public sealed class MainForm : Form
         ApplyPlaybackButtonImage(_epgForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
         ApplyPlaybackButtonImage(_channelsPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_channelsNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
-        ApplyPlaybackButtonImage(_channelsForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
+        ApplyPlaybackButtonImage(_channelsForwardButton, FrontButtonImageFileName, L("Frem", "Forward"));
         ApplyPlaybackButtonImage(_moviesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_moviesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
-        ApplyPlaybackButtonImage(_moviesForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
+        ApplyPlaybackButtonImage(_moviesForwardButton, FrontButtonImageFileName, L("Frem", "Forward"));
         ApplyPlaybackButtonImage(_seriesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_seriesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
-        ApplyPlaybackButtonImage(_seriesForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
+        ApplyPlaybackButtonImage(_seriesForwardButton, FrontButtonImageFileName, L("Frem", "Forward"));
         ApplyPlaybackButtonImage(_favoritesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_favoritesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
-        ApplyPlaybackButtonImage(_favoritesForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
+        ApplyPlaybackButtonImage(_favoritesForwardButton, FrontButtonImageFileName, L("Frem", "Forward"));
         _developerLabel.Text = L("Udviklet af Lars Gade", "Developed by Lars Gade");
         _searchLabel.Text = string.Empty;
         _searchLabel.Image = null;
