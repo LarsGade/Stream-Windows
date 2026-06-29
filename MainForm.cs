@@ -258,6 +258,11 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _channelContextMenu = new();
     private readonly ContextMenuStrip _downloadContextMenu = new();
     private readonly ContextMenuStrip _seriesContextMenu = new();
+    private readonly ContextMenuStrip _localVideosContextMenu = new();
+    private readonly ToolStripMenuItem _playChannelContextMenuItem = new("Afspil");
+    private readonly ToolStripMenuItem _playMovieContextMenuItem = new("Afspil");
+    private readonly ToolStripMenuItem _playSeriesContextMenuItem = new("Afspil");
+    private readonly ToolStripMenuItem _playLocalVideoContextMenuItem = new("Afspil");
     private readonly ToolStripMenuItem _addChannelCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
     private readonly ToolStripMenuItem _toggleMovieFavoriteMenuItem = new("Tilføj til favoritter");
     private readonly ToolStripMenuItem _addMovieCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
@@ -2523,8 +2528,10 @@ public sealed class MainForm : Form
         AttachEnterKeyAction(_moviesList, PlaySelectedAsync);
         AttachEnterKeyAction(_seriesList, HandleSeriesListActionAsync);
 
+        _playChannelContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
         _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addChannelCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedChannelCategoryToFavorites();
+        _channelContextMenu.Items.Add(_playChannelContextMenuItem);
         _channelContextMenu.Items.Add(_toggleFavoriteMenuItem);
         _channelContextMenu.Items.Add(_addChannelCategoryToFavoritesMenuItem);
         _channelContextMenu.Items.Add(_showChannelEpgMenuItem);
@@ -2533,6 +2540,7 @@ public sealed class MainForm : Form
         {
             if (_channelsList.SelectedItem is CategoryListItem selectedCategory)
             {
+                _playChannelContextMenuItem.Visible = false;
                 _toggleFavoriteMenuItem.Visible = false;
                 _showChannelEpgMenuItem.Visible = false;
                 _addChannelCategoryToFavoritesMenuItem.Visible = true;
@@ -2546,6 +2554,8 @@ public sealed class MainForm : Form
                 return;
             }
 
+            _playChannelContextMenuItem.Visible = true;
+            _playChannelContextMenuItem.Enabled = true;
             _toggleFavoriteMenuItem.Visible = true;
             _showChannelEpgMenuItem.Visible = true;
             _addChannelCategoryToFavoritesMenuItem.Visible = false;
@@ -2554,8 +2564,10 @@ public sealed class MainForm : Form
                 : L("Tilføj til favoritter", "Add to favorites");
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
+        _playMovieContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
         _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
         _addMovieCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedMovieCategoryToFavorites();
+        _downloadContextMenu.Items.Add(_playMovieContextMenuItem);
         _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
         _downloadContextMenu.Items.Add(_addMovieCategoryToFavoritesMenuItem);
         _downloadContextMenu.Items.Add(L("Download", "Download"), null, async (_, _) => await DownloadSelectedAsync());
@@ -2567,14 +2579,18 @@ public sealed class MainForm : Form
                 return;
             }
 
+            _playMovieContextMenuItem.Visible = true;
+            _playMovieContextMenuItem.Enabled = true;
             _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
                 ? L("Fjern fra favoritter", "Remove from favorites")
                 : L("Tilføj til favoritter", "Add to favorites");
             _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
+        _playSeriesContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
         _toggleSeriesFavoriteMenuItem.Click += (_, _) => AddSelectedSeriesContextToFavorites();
         _addSeriesCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedSeriesCategoryToFavorites();
+        _seriesContextMenu.Items.Add(_playSeriesContextMenuItem);
         _seriesContextMenu.Items.Add(_toggleSeriesFavoriteMenuItem);
         _seriesContextMenu.Items.Add(_addSeriesCategoryToFavoritesMenuItem);
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
@@ -2583,6 +2599,7 @@ public sealed class MainForm : Form
         _seriesContextMenu.Items.Add(_seriesDownloadAllMenuItem);
         _seriesContextMenu.Opening += (_, e) =>
         {
+            _playSeriesContextMenuItem.Visible = false;
             _addSeriesCategoryToFavoritesMenuItem.Visible = false;
             _seriesDownloadAllMenuItem.Visible = true;
             if (_seriesList.SelectedItem is string selectedSeason)
@@ -2619,6 +2636,8 @@ public sealed class MainForm : Form
                 return;
             }
 
+            _playSeriesContextMenuItem.Visible = true;
+            _playSeriesContextMenuItem.Enabled = true;
             _toggleSeriesFavoriteMenuItem.Text = L("Tilføj episode til favoritter", "Add episode to favorites");
             _toggleSeriesFavoriteMenuItem.Enabled = !IsFavorite(selectedSeries);
             _seriesDownloadMenuItem.Visible = true;
@@ -2630,6 +2649,21 @@ public sealed class MainForm : Form
         AttachRightClickMenu(_channelsList, _channelContextMenu);
         AttachRightClickMenu(_moviesList, _downloadContextMenu);
         AttachRightClickMenu(_seriesList, _seriesContextMenu);
+
+        _playLocalVideoContextMenuItem.Click += (_, _) => HandleLocalVideosListAction();
+        _localVideosContextMenu.Items.Add(_playLocalVideoContextMenuItem);
+        _localVideosContextMenu.Opening += (_, e) =>
+        {
+            if (_localVideosList.SelectedItem is not LocalVideoBrowserItem selected || selected.IsMessage || selected.IsDirectory)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _playLocalVideoContextMenuItem.Visible = true;
+            _playLocalVideoContextMenuItem.Enabled = true;
+        };
+        AttachRightClickMenu(_localVideosList, _localVideosContextMenu);
 
         _favoritesGrid.Dock = DockStyle.Fill;
         ConfigureCleanGrid(_favoritesGrid);
