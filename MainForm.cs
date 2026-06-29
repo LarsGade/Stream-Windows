@@ -3813,8 +3813,11 @@ public sealed class MainForm : Form
         button.Margin = new Padding(0, 4, 0, 4);
         button.MinimumSize = Size.Empty;
         button.MaximumSize = Size.Empty;
+        button.UseVisualStyleBackColor = false;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 1;
         button.BackColor = GetSearchInputBackColor();
-        button.FlatAppearance.BorderColor = button.BackColor;
+        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
         button.FlatAppearance.MouseDownBackColor = button.BackColor;
         button.ImageAlign = ContentAlignment.MiddleCenter;
@@ -4389,7 +4392,7 @@ public sealed class MainForm : Form
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 6,
+            ColumnCount = 7,
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
@@ -4402,6 +4405,7 @@ public sealed class MainForm : Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
