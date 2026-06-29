@@ -46,7 +46,7 @@ public sealed class MainForm : Form
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
-    private const string TvGuideButtonImageFileName = "guide.png";
+    private const string TvGuideButtonImageFileName = "Guide.png";
     private const string MuteButtonImageFileName = "lydlos.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
     private const string SubtitlesButtonImageFileName = "undertekster.png";
@@ -651,7 +651,7 @@ public sealed class MainForm : Form
     private const int FavoriteNowPlayingButtonWidth = 112;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
-    private const int FavoriteChannelImageSize = 32;
+    private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
     private const int FavoriteTimelineChannelTextHorizontalPadding = 12;
@@ -673,6 +673,7 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
+    private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
     private const int HeaderMenuIconButtonSize = 28;
     private const int RestoreWindowIconLeftAlignmentOffset = HeaderMenuIconButtonSize;
@@ -1058,7 +1059,29 @@ public sealed class MainForm : Form
             Path.Combine(Environment.CurrentDirectory, fileName)
         };
 
-        return candidates.FirstOrDefault(File.Exists);
+        var exactPath = candidates.FirstOrDefault(File.Exists);
+        if (!string.IsNullOrWhiteSpace(exactPath))
+        {
+            return exactPath;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            var directory = Path.GetDirectoryName(candidate);
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            var matchingFile = Directory.EnumerateFiles(directory)
+                .FirstOrDefault(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(matchingFile))
+            {
+                return matchingFile;
+            }
+        }
+
+        return null;
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -1310,6 +1333,8 @@ public sealed class MainForm : Form
             PositionAppLogo();
             PositionHeaderImageButtons();
         };
+        _appLogoHost.VisibleChanged += (_, _) => PositionAppLogo();
+        _appLogoHost.HandleCreated += (_, _) => PositionAppLogo();
 
         _expiryWarningImageBox.SizeMode = PictureBoxSizeMode.Zoom;
         _expiryWarningImageBox.Size = AppLogoDisplaySize;
@@ -1485,15 +1510,7 @@ public sealed class MainForm : Form
 
         var clockReservedWidth = AppLogoClockReservedWidth;
         var logoRightLimit = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        if (_expiryWarningImageBox.Visible)
-        {
-            var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-            var imageWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(80, availableWidth / 3));
-            var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(24, _appLogoHost.ClientSize.Height));
-            _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
-            var notificationLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - imageWidth - 8);
-            _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
-        }
+        PositionExpiryWarningImage(clockReservedWidth);
 
         var logoWidth = Math.Min(AppLogoDisplaySize.Width, logoRightLimit);
         var logoHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
@@ -1513,6 +1530,27 @@ public sealed class MainForm : Form
         _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
         PositionDownloadMinimizedButton();
         PositionDownloadProgressDialog();
+    }
+
+
+    private void PositionExpiryWarningImage(int clockReservedWidth)
+    {
+        if (!_expiryWarningImageBox.Visible)
+        {
+            return;
+        }
+
+        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - ExpiryWarningClockGap);
+        var imageWidth = Math.Min(AppLogoDisplaySize.Width, availableWidth);
+        var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
+        if (imageWidth <= 0 || imageHeight <= 0)
+        {
+            return;
+        }
+
+        _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
+        var notificationLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - ExpiryWarningClockGap - imageWidth);
+        _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
     private void ConfigureDownloadMinimizedButton()
@@ -2757,8 +2795,14 @@ public sealed class MainForm : Form
         _favoriteTimelineContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(new ToolStripSeparator());
         _favoriteTimelineContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
-        _favoriteTimelineContextMenu.Opening += (_, _) =>
+        _favoriteTimelineContextMenu.Opening += (_, e) =>
         {
+            if (_favoritesSimpleHost.Visible && GetSelectedFavoriteForEditing() is null)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             _showFavoriteTimelineOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
             _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
@@ -4862,6 +4906,11 @@ public sealed class MainForm : Form
             {
                 _favoritesSimpleList.SelectedIndex = index;
                 _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                _favoritesSimpleList.ClearSelected();
+                _selectedFavoriteTimelineItem = null;
             }
         };
         _favoritesSimpleList.SelectedIndexChanged += (_, _) =>
@@ -8002,14 +8051,12 @@ public sealed class MainForm : Form
 
     private void UpdateFavoritesSimpleContextMenuState()
     {
-        _favoritesSimpleList.ContextMenuStrip = ShouldShowFavoritesSimpleContextMenu()
-            ? _favoriteTimelineContextMenu
-            : null;
+        _favoritesSimpleList.ContextMenuStrip = _favoriteTimelineContextMenu;
     }
 
     private bool ShouldShowFavoritesSimpleContextMenu()
     {
-        return ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2;
+        return _favoritesSimpleList.SelectedItem is PlaylistItem;
     }
 
     private async Task PlayFavoriteAsync(PlaylistItem favorite)
