@@ -208,6 +208,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _showAppBannerButton = new("Vis banner");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
+    private readonly ToolStripMenuItem _fontColorButton = new("Skriftfarve");
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
     private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
@@ -569,6 +570,7 @@ public sealed class MainForm : Form
     private int _statusMessageToken;
     private int _statusResetToken;
     private string _recordingsFolderPath;
+    private Color _mutedTextColor = DefaultMutedText;
     private bool _showStartupSplash = true;
     private AppLanguage _appLanguage = AppLanguage.Danish;
     private bool _refreshAllPlaylistsOnStartup;
@@ -639,7 +641,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
-    private static readonly Color MutedText = Color.FromArgb(31, 31, 31);
+    private static readonly Color DefaultMutedText = Color.FromArgb(31, 31, 31);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 72;
@@ -1123,7 +1125,7 @@ public sealed class MainForm : Form
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
-        _developerLabel.ForeColor = MutedText;
+        _developerLabel.ForeColor = _mutedTextColor;
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
         return panel;
@@ -1245,7 +1247,7 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.Font = new Font(_frontSearchBox.Font.FontFamily, _frontSearchBox.Font.Size, _frontSearchBox.Font.Style);
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = MutedText;
+        _frontSearchPlaceholderLabel.ForeColor = _mutedTextColor;
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -2152,6 +2154,7 @@ public sealed class MainForm : Form
         };
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
+        _fontColorButton.Click += (_, _) => ChooseMutedTextColor();
         _languageDanishButton.Click += (_, _) => SetAppLanguage(AppLanguage.Danish);
         _languageEnglishButton.Click += (_, _) => SetAppLanguage(AppLanguage.English);
         _appIconButton.Click += (_, _) => ChooseAppIconImage();
@@ -2219,6 +2222,7 @@ public sealed class MainForm : Form
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _settingsMenu.DropDownItems.Add(_checkExpiryButton);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
+        _settingsMenu.DropDownItems.Add(_fontColorButton);
         _settingsMenu.DropDownItems.Add(_languageMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
@@ -16874,6 +16878,31 @@ public sealed class MainForm : Form
         }
     }
 
+
+    private void ChooseMutedTextColor()
+    {
+        using var dialog = new ColorDialog
+        {
+            Color = _mutedTextColor,
+            FullOpen = true
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _mutedTextColor = dialog.Color;
+        ApplyMutedTextColor();
+        SaveState();
+    }
+
+    private void ApplyMutedTextColor()
+    {
+        _frontSearchPlaceholderLabel.ForeColor = _mutedTextColor;
+        _developerLabel.ForeColor = _mutedTextColor;
+    }
+
     private void SetAppLanguage(AppLanguage language)
     {
         if (_appLanguage == language)
@@ -16942,6 +16971,7 @@ public sealed class MainForm : Form
         _refreshAllButton.Text = L("Opdatér alt", "Update all");
         _startupTabMenu.Text = L("Startfane", "Startup tab");
         _playOnStartupButton.Text = L("Afspil seneste ved opstart", "Play latest on startup");
+        _fontColorButton.Text = L("Skriftfarve", "Font color");
         _subtitleDefaultsMenu.Text = L("Undertekster", "Subtitles");
         _audioDefaultsMenu.Text = L("Lydspor", "Audio tracks");
         BuildDefaultTrackMenus();
@@ -19368,7 +19398,7 @@ public sealed class MainForm : Form
             ? new AppMenuRenderer(_settingsMenu, darkMode: true)
             : new AppMenuRenderer(_settingsMenu, darkMode: false);
         StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
-        _developerLabel.ForeColor = MutedText;
+        _developerLabel.ForeColor = _mutedTextColor;
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
         ApplyContextMenuTheme(_notifyIconMenu);
@@ -19682,6 +19712,9 @@ public sealed class MainForm : Form
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
                 : AppLanguage.Danish;
+            _mutedTextColor = state.MutedTextColorArgb.HasValue
+                ? Color.FromArgb(state.MutedTextColorArgb.Value)
+                : DefaultMutedText;
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -20250,6 +20283,7 @@ public sealed class MainForm : Form
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultSeriesAudio = _defaultSeriesAudio,
                 Language = _appLanguage == AppLanguage.English ? "English" : "Dansk",
+                MutedTextColorArgb = _mutedTextColor.ToArgb(),
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
                     Name = source.Name,
@@ -20438,7 +20472,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = MutedText;
+                _frontSearchPlaceholderLabel.ForeColor = _mutedTextColor;
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchBoxHost.Invalidate();
@@ -21892,6 +21926,7 @@ public sealed class MainForm : Form
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultSeriesAudio { get; set; }
         public string? Language { get; set; }
+        public int? MutedTextColorArgb { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
