@@ -6645,8 +6645,7 @@ public sealed class MainForm : Form
     private void UpdateTabButtonStates()
     {
         var selectedMainTab = _tabs.SelectedTab?.Text;
-        var hideTabsForEpgView = selectedMainTab == "Favoritter" && _epgEnabled;
-        var hideTabRows = _hideTabsShowFavoritesOnly || hideTabsForEpgView;
+        var hideTabRows = _hideTabsShowFavoritesOnly;
         _sidebarNav.Visible = !hideTabRows && _sidebarNavExpanded;
         _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
         _favoritesTabButton.Visible = false;
@@ -13383,12 +13382,9 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (_playerControls.Visible
-            && _fullscreenControlsLastShownUtc != DateTime.MinValue
-            && DateTime.UtcNow - _fullscreenControlsLastShownUtc >= TimeSpan.FromSeconds(5))
+        if (!_playerControls.Visible)
         {
-            HideFullscreenControlsAfterInactivity();
-            return;
+            ShowFullscreenControlsTemporarily();
         }
 
         var currentPosition = Cursor.Position;
@@ -13430,7 +13426,6 @@ public sealed class MainForm : Form
         _playerControls.Visible = true;
         _playerControls.BringToFront();
         _fullscreenControlsHideTimer.Stop();
-        _fullscreenControlsHideTimer.Start();
     }
 
     private void HideFullscreenControlsAfterInactivity()
@@ -13438,10 +13433,10 @@ public sealed class MainForm : Form
         _fullscreenControlsHideTimer.Stop();
         if (_fullscreenForm is not null)
         {
-            _playerControls.Visible = false;
-            _fullscreenControlsLastShownUtc = DateTime.MinValue;
-            _lastFullscreenPointerPosition = Cursor.Position;
-            HideFullscreenCursorIfVisible();
+            _playerControls.Visible = true;
+            _playerControls.BringToFront();
+            _fullscreenControlsLastShownUtc = DateTime.UtcNow;
+            ShowFullscreenCursorIfHidden();
         }
     }
 
@@ -14712,31 +14707,12 @@ public sealed class MainForm : Form
         SendMessage(control.Handle, WmSetRedraw, enabled ? new IntPtr(1) : IntPtr.Zero, IntPtr.Zero);
     }
 
-    private bool ShouldShowPlaybackControls()
-    {
-        return _fullscreenForm is not null
-            || _currentPlayingItem is not null
-            || IsVlcPlaybackActive()
-            || _localPictureViewer.Image is not null
-            || _castImageBox.Visible
-            || _sportsBrowserPanel.Visible;
-    }
+    private bool ShouldShowPlaybackControls() => true;
 
     private void HidePlaybackControlsWhenIdle()
     {
-        foreach (Control child in _playbackButtonsFlow.Controls)
-        {
-            child.Visible = false;
-        }
-
-        foreach (Control child in _playbackButtonsContainer.Controls)
-        {
-            child.Visible = false;
-        }
-
-        _playbackButtonsFlow.Visible = false;
-        _playbackButtonsContainer.Visible = false;
-        _playerControls.Visible = false;
+        RestorePlaybackControlVisibility();
+        _playerControls.Visible = true;
     }
 
     private void RecenterPlaybackButtons()
@@ -16068,8 +16044,7 @@ public sealed class MainForm : Form
         }
 
         _sidebarNav.Visible = _sidebarNavExpanded
-            && !_hideTabsShowFavoritesOnly
-            && !(_tabs.SelectedTab?.Text == "Favoritter" && _epgEnabled);
+            && !_hideTabsShowFavoritesOnly;
         if (_sidebarNav.RowStyles.Count > 3)
         {
             _sidebarNav.RowStyles[3].Height = _localVideosEnabled ? SidebarNavButtonHeight : 0;
