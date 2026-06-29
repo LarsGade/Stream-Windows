@@ -634,7 +634,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
-    private static readonly Color MutedText = Color.FromArgb(84, 84, 84);
+    private static readonly Color MutedText = Color.FromArgb(63, 63, 63);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 72;
@@ -1325,12 +1325,12 @@ public sealed class MainForm : Form
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.TopCenter;
-        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.8f, FontStyle.Bold);
+        _clockLabel.Font = new Font(Font.FontFamily, Font.Size * 1.98f, FontStyle.Bold);
 
         _dateLabel.Dock = DockStyle.Fill;
         _dateLabel.TextAlign = ContentAlignment.TopCenter;
@@ -1412,8 +1412,8 @@ public sealed class MainForm : Form
     {
         var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
         var clockText = IsEnglish
-            ? now.ToString("h:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant()
-            : now.ToString("HH:mm", CultureInfo.GetCultureInfo("da-DK"));
+            ? now.ToString("h':'mm tt", CultureInfo.InvariantCulture).ToLowerInvariant()
+            : now.ToString("HH':'mm", CultureInfo.GetCultureInfo("da-DK"));
         var dateText = IsEnglish
             ? FormatEnglishDate(now)
             : now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
@@ -8764,6 +8764,28 @@ public sealed class MainForm : Form
         await ShowEpgDialogForChannelAsync(selected);
     }
 
+
+    private void ConfigureDarkComboBox(ComboBox comboBox)
+    {
+        comboBox.BackColor = DarkInput;
+        comboBox.ForeColor = DarkText;
+        comboBox.FlatStyle = FlatStyle.Flat;
+        comboBox.DrawMode = DrawMode.OwnerDrawFixed;
+        comboBox.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0)
+            {
+                return;
+            }
+
+            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using var backgroundBrush = new SolidBrush(selected ? DarkAccent : DarkInput);
+            e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
+            var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, comboBox.Items[e.Index]?.ToString() ?? string.Empty, e.Font ?? comboBox.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+    }
+
     private void ConfigureTvGuidePlayButton(Button button)
     {
         ConfigurePlaybackControlButton(button);
@@ -8823,6 +8845,7 @@ public sealed class MainForm : Form
         }
 
         channelSelector.SelectedIndex = 0;
+        ConfigureDarkComboBox(channelSelector);
 
         var contentHost = new Panel
         {
@@ -8863,7 +8886,7 @@ public sealed class MainForm : Form
             Text = "Luk",
             Width = 80,
             Height = 30,
-            Margin = new Padding(8, 9, 0, 0),
+            Margin = new Padding(8, 0, 0, 0),
             Cursor = Cursors.Hand
         };
         closeTvGuideButton.Click += (_, _) => dialog.Close();
