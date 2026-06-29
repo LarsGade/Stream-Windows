@@ -664,6 +664,7 @@ public sealed class MainForm : Form
     private const int AppLogoHorizontalPadding = 16;
     private const int SearchMenuColumnWidth = 64;
     private const int HeaderMenuIconButtonSize = 28;
+    private const int RestoreWindowIconLeftAlignmentOffset = HeaderMenuIconButtonSize;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 0;
@@ -1455,7 +1456,7 @@ public sealed class MainForm : Form
             targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
         }
 
-        _restoreWindowImageButton.Location = new Point(targetLeft, 16);
+        _restoreWindowImageButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, 16);
     }
 
     private void PositionAppLogo()
