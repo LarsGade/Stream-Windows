@@ -639,7 +639,7 @@ public sealed class MainForm : Form
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
-    private static readonly Color MutedText = Color.FromArgb(63, 63, 63);
+    private static readonly Color MutedText = Color.FromArgb(31, 31, 31);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 72;
@@ -1330,8 +1330,8 @@ public sealed class MainForm : Form
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.TopCenter;
@@ -2419,7 +2419,8 @@ public sealed class MainForm : Form
             for (var x = 0; x < sourceBitmap.Width; x++)
             {
                 var pixel = sourceBitmap.GetPixel(x, y);
-                whiteImage.SetPixel(x, y, Color.FromArgb(pixel.A, Color.White));
+                var alpha = pixel.A == 0 ? 0 : 255;
+                whiteImage.SetPixel(x, y, Color.FromArgb(alpha, Color.White));
             }
         }
 
