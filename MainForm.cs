@@ -4364,16 +4364,18 @@ public sealed class MainForm : Form
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 6,
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             Visible = true
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
@@ -4386,9 +4388,9 @@ public sealed class MainForm : Form
         pageLabel.Padding = Padding.Empty;
         pageLabel.Text = L("Side 1/1", "Page 1/1");
 
-        header.Controls.Add(prevButton, 1, 0);
-        header.Controls.Add(pageLabel, 2, 0);
-        header.Controls.Add(nextButton, 3, 0);
+        header.Controls.Add(prevButton, 2, 0);
+        header.Controls.Add(pageLabel, 3, 0);
+        header.Controls.Add(nextButton, 4, 0);
         return header;
     }
 
@@ -6861,9 +6863,17 @@ public sealed class MainForm : Form
     private void UpdateFavoritesListHeaderVisibility()
     {
         var header = _favoritesPrevPageButton.Parent;
-        if (header is not null)
+        if (header is null)
         {
-            header.Visible = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
+            return;
+        }
+
+        var showHeader = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
+        header.Visible = showHeader;
+        if (header.Parent is TableLayoutPanel content && content.RowStyles.Count > 0)
+        {
+            content.RowStyles[0].Height = showHeader ? 48 : 0;
+            content.PerformLayout();
         }
     }
 
