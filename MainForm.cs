@@ -35,6 +35,7 @@ public sealed class MainForm : Form
     private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int WmSetRedraw = 0x000B;
+    private const int EmSetRect = 0x00B3;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
@@ -104,7 +105,22 @@ public sealed class MainForm : Form
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref NativeRect lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool HideCaret(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     private enum PreferredAppMode
     {
@@ -310,7 +326,7 @@ public sealed class MainForm : Form
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
     private readonly Button _sportsBrowserCloseButton = new();
-    private readonly RichTextBox _statusLabel = new();
+    private readonly RichTextBox _statusLabel = new NonSelectableStatusRichTextBox();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
     private readonly Button _cancelDownloadButton = new();
@@ -21152,6 +21168,113 @@ public sealed class MainForm : Form
                 | ControlStyles.ResizeRedraw
                 | ControlStyles.UserPaint,
                 true);
+        }
+    }
+
+    private sealed class NonSelectableStatusRichTextBox : RichTextBox
+    {
+        private const int WmSetFocus = 0x0007;
+        private const int WmLButtonDblClk = 0x0203;
+
+        public NonSelectableStatusRichTextBox()
+        {
+            SetStyle(ControlStyles.UserMouse, true);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyVerticalTextRect();
+            HideCaret(Handle);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            ApplyVerticalTextRect();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            ApplyVerticalTextRect();
+        }
+
+        protected override void OnEnter(EventArgs e)
+        {
+            base.OnEnter(e);
+            ClearCaretAndSelection();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            ClearCaretAndSelection();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            ClearCaretAndSelection();
+        }
+
+        protected override void OnDoubleClick(EventArgs e)
+        {
+            ClearCaretAndSelection();
+        }
+
+        protected override void OnSelectionChanged(EventArgs e)
+        {
+            base.OnSelectionChanged(e);
+            ClearCaretAndSelection();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmLButtonDblClk)
+            {
+                ClearCaretAndSelection();
+                return;
+            }
+
+            base.WndProc(ref m);
+            if (m.Msg == WmSetFocus)
+            {
+                ClearCaretAndSelection();
+            }
+        }
+
+        private void ClearCaretAndSelection()
+        {
+            if (!IsHandleCreated)
+            {
+                return;
+            }
+
+            if (SelectionStart != 0 || SelectionLength != 0)
+            {
+                Select(0, 0);
+            }
+            HideCaret(Handle);
+        }
+
+        private void ApplyVerticalTextRect()
+        {
+            if (!IsHandleCreated || ClientSize.Height <= 0)
+            {
+                return;
+            }
+
+            var textHeight = Math.Max(1, Font?.Height ?? 1);
+            var top = Math.Max(0, (ClientSize.Height - textHeight) / 2);
+            var rect = new NativeRect
+            {
+                Left = 0,
+                Top = top,
+                Right = Math.Max(1, ClientSize.Width),
+                Bottom = Math.Max(top + textHeight, ClientSize.Height)
+            };
+            SendMessage(Handle, EmSetRect, IntPtr.Zero, ref rect);
         }
     }
 
