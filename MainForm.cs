@@ -2340,8 +2340,8 @@ public sealed class MainForm : Form
     private void AttachSidebarListScopeMenu(Button button, string tabName, Action showAll, Action showFavorites)
     {
         var menu = CreateContextMenuStrip();
-        menu.Items.Add(L("Favoritter", "Favorites"), null, (_, _) => showFavorites());
-        menu.Items.Add(L("Hele listen", "Full list"), null, (_, _) => showAll());
+        menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetButtonImage("fav.png"), (_, _) => showFavorites()));
+        menu.Items.Add(new ToolStripMenuItem(L("Hele listen", "Full list"), GetButtonImage("list.png"), (_, _) => showAll()));
         foreach (ToolStripItem item in menu.Items)
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.5f, FontStyle.Regular);
@@ -3815,9 +3815,9 @@ public sealed class MainForm : Form
         button.MaximumSize = Size.Empty;
         button.UseVisualStyleBackColor = false;
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderSize = 0;
         button.BackColor = GetSearchInputBackColor();
-        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
+        button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
         button.FlatAppearance.MouseDownBackColor = button.BackColor;
         button.ImageAlign = ContentAlignment.MiddleCenter;
