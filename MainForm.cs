@@ -1074,8 +1074,16 @@ public sealed class MainForm : Form
         _layout.Panel1MinSize = 0;
         _layout.Panel2MinSize = 0;
         _layout.FixedPanel = FixedPanel.Panel1;
-        _layout.SplitterMoved += (_, _) => EnsureVideoPanelFullyVisible();
-        _layout.SizeChanged += (_, _) => EnsureVideoPanelFullyVisible();
+        _layout.SplitterMoved += (_, _) =>
+        {
+            EnsureVideoPanelFullyVisible();
+            PositionHeaderImageButtons();
+        };
+        _layout.SizeChanged += (_, _) =>
+        {
+            EnsureVideoPanelFullyVisible();
+            PositionHeaderImageButtons();
+        };
 
         BuildTabs();
         BuildVideoPanel();
@@ -1195,8 +1203,9 @@ public sealed class MainForm : Form
         };
 
         _clearSearchIcon.AutoSize = false;
-        _clearSearchIcon.Dock = DockStyle.Right;
+        _clearSearchIcon.Dock = DockStyle.None;
         _clearSearchIcon.Width = 24;
+        _clearSearchIcon.Height = Math.Max(0, SearchBoxHeight - 2);
         _clearSearchIcon.Margin = Padding.Empty;
         _clearSearchIcon.Text = "X";
         _clearSearchIcon.TextAlign = ContentAlignment.MiddleCenter;
@@ -1228,7 +1237,7 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.Font = new Font(_frontSearchBox.Font.FontFamily, _frontSearchBox.Font.Size, _frontSearchBox.Font.Style);
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(96, 96, 96);
+        _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(64, 64, 64);
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -1270,6 +1279,7 @@ public sealed class MainForm : Form
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
         _frontSearchBoxHost.Controls.Add(_frontSearchPlaceholderLabel);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
+        _clearSearchIcon.BringToFront();
         UpdateFrontSearchBoxVerticalPadding();
         panel.Controls.Add(_frontSearchBoxHost, 2, 0);
         UpdateClearSearchIconVisibility();
@@ -1365,19 +1375,33 @@ public sealed class MainForm : Form
             _frontSearchBoxHost.Padding = desiredPadding;
         }
 
-        var textBoxHeight = Math.Max(_frontSearchBox.MinimumSize.Height, Math.Min(_frontSearchBox.PreferredHeight, _frontSearchBoxHost.ClientSize.Height - 2));
-        var textBoxTop = Math.Max(0, ((_frontSearchBoxHost.ClientSize.Height - textBoxHeight) / 2) + 1);
+        var innerTop = 1;
+        var innerHeight = Math.Max(0, _frontSearchBoxHost.ClientSize.Height - 2);
+        var clearIconWidth = _clearSearchIcon.Width;
+        var clearIconBounds = new Rectangle(
+            Math.Max(_frontSearchBoxHost.Padding.Left, _frontSearchBoxHost.ClientSize.Width - clearIconWidth - 1),
+            innerTop,
+            clearIconWidth,
+            innerHeight);
+        if (_clearSearchIcon.Bounds != clearIconBounds)
+        {
+            _clearSearchIcon.Bounds = clearIconBounds;
+        }
+
+        var textBoxHeight = Math.Max(_frontSearchBox.MinimumSize.Height, Math.Min(_frontSearchBox.PreferredHeight, innerHeight));
+        var textBoxTop = Math.Max(innerTop, innerTop + ((innerHeight - textBoxHeight) / 2));
         var textBoxLeft = _frontSearchBoxHost.Padding.Left;
-        var textBoxWidth = Math.Max(0, _frontSearchBoxHost.ClientSize.Width - textBoxLeft - _clearSearchIcon.Width - 2);
+        var textBoxWidth = Math.Max(0, clearIconBounds.Left - textBoxLeft - 2);
         var desiredBounds = new Rectangle(textBoxLeft, textBoxTop, textBoxWidth, textBoxHeight);
         if (_frontSearchBox.Bounds != desiredBounds)
         {
             _frontSearchBox.Bounds = desiredBounds;
         }
 
-        if (_frontSearchPlaceholderLabel.Bounds != desiredBounds)
+        var placeholderBounds = new Rectangle(textBoxLeft, innerTop, textBoxWidth, innerHeight);
+        if (_frontSearchPlaceholderLabel.Bounds != placeholderBounds)
         {
-            _frontSearchPlaceholderLabel.Bounds = desiredBounds;
+            _frontSearchPlaceholderLabel.Bounds = placeholderBounds;
         }
     }
 
@@ -1420,7 +1444,12 @@ public sealed class MainForm : Form
     private void PositionHeaderImageButtons()
     {
         var targetLeft = 12;
-        if (_searchBar is not null && _appLogoHost.IsHandleCreated && _searchBar.IsHandleCreated)
+        if (_appLogoHost.IsHandleCreated && _layout.Panel2.IsHandleCreated)
+        {
+            var videoLeftInHeader = _layout.Panel2.PointToScreen(Point.Empty);
+            targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
+        }
+        else if (_searchBar is not null && _appLogoHost.IsHandleCreated && _searchBar.IsHandleCreated)
         {
             var videoLeftInHeader = _searchBar.PointToScreen(new Point(GetFixedListPanelWidth(), 0));
             targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
@@ -1605,6 +1634,7 @@ public sealed class MainForm : Form
         Opacity = 1;
 
         ConfigureSplitterSafe();
+        PositionHeaderImageButtons();
         ApplyStartupTabSelection();
         ApplySidebarHiddenState();
         if (_searchBar is not null)
@@ -20306,7 +20336,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(96, 96, 96);
+                _frontSearchPlaceholderLabel.ForeColor = Color.FromArgb(64, 64, 64);
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchBoxHost.Invalidate();
