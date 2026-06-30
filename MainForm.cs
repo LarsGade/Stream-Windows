@@ -1656,7 +1656,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
-        var notificationLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - ExpiryWarningClockGap - imageWidth);
+        var clockLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
+        var logoRight = _appLogoBox.Visible ? _appLogoBox.Right : 0;
+        var gapLeft = Math.Min(logoRight, clockLeft);
+        var gapWidth = Math.Max(0, clockLeft - gapLeft);
+        var centeredLeft = gapLeft + Math.Max(0, (gapWidth - imageWidth) / 2);
+        var fallbackLeft = Math.Max(0, clockLeft - ExpiryWarningClockGap - imageWidth);
+        var notificationLeft = gapWidth >= imageWidth ? centeredLeft : fallbackLeft;
         _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
@@ -1783,11 +1789,14 @@ public sealed class MainForm : Form, IMessageFilter
         base.OnShown(e);
 
         Task startupSplashTask = Task.CompletedTask;
+        var showMainWindowAfterSplash = false;
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
             if (_showStartupSplash && !_startedWithWindows)
             {
+                Hide();
+                showMainWindowAfterSplash = true;
                 startupSplashTask = ShowStartupSplashAsync();
             }
         }
@@ -1841,7 +1850,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_trayOnly)
+        if (showMainWindowAfterSplash && !_trayOnly)
+        {
+            Show();
+            Activate();
+        }
+        else if (_trayOnly)
         {
             HideToNotificationArea();
         }
@@ -3378,13 +3392,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BuildVideoPanel()
     {
-        var playerBackdrop = GetPlayerBackdropColor();
         _videoHost.Dock = DockStyle.Fill;
-        _videoHost.BackColor = playerBackdrop;
+        _videoHost.BackColor = GetPlayerBackdropColor();
         _videoHost.TabStop = true;
 
         _videoSurfacePanel.Dock = DockStyle.None;
-        _videoSurfacePanel.BackColor = playerBackdrop;
+        _videoSurfacePanel.BackColor = Color.Black;
         _videoSurfacePanel.TabStop = true;
 
         _playerControls.Dock = DockStyle.Bottom;
@@ -3747,14 +3760,14 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackPointerPollTimer.Start();
 
         _screenImageBox.Dock = DockStyle.Fill;
-        _screenImageBox.BackColor = GetPlayerBackdropColor();
+        _screenImageBox.BackColor = Color.Black;
         _screenImageBox.SizeMode = PictureBoxSizeMode.Zoom;
         _screenImageBox.Visible = false;
         _screenImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _screenImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
         _castImageBox.Dock = DockStyle.Fill;
-        _castImageBox.BackColor = GetPlayerBackdropColor();
+        _castImageBox.BackColor = Color.Black;
         _castImageBox.SizeMode = PictureBoxSizeMode.Zoom;
         _castImageBox.Visible = false;
         _castImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
@@ -3762,7 +3775,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _sportsBrowserPanel.Dock = DockStyle.Fill;
         _sportsBrowserPanel.Visible = false;
-        _sportsBrowserPanel.BackColor = GetPlayerBackdropColor();
+        _sportsBrowserPanel.BackColor = Color.Black;
         _sportsBrowser.Dock = DockStyle.Fill;
         _sportsBrowser.AllowExternalDrop = false;
         _sportsBrowser.NavigationStarting += HandleSportsBrowserNavigationStarting;
@@ -3796,7 +3809,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _localPictureViewer.Dock = DockStyle.Fill;
         _localPictureViewer.SizeMode = PictureBoxSizeMode.Zoom;
-        _localPictureViewer.BackColor = GetPlayerBackdropColor();
+        _localPictureViewer.BackColor = Color.Black;
         _localPictureViewer.Visible = false;
         _localPictureViewer.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleLocalPictureFullscreen(); };
         _localPictureFullscreenControlsHideTimer.Interval = 1800;
@@ -15389,6 +15402,13 @@ public sealed class MainForm : Form, IMessageFilter
         var path = FindBundledAssetPath(fileName);
         if (string.IsNullOrWhiteSpace(path))
         {
+            if (string.Equals(fileName, SidebarAddButtonImageFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                var generated = CreatePlusButtonImage(scale);
+                _buttonImages[cacheKey] = generated;
+                return generated;
+            }
+
             return null;
         }
 
@@ -15405,6 +15425,26 @@ public sealed class MainForm : Form, IMessageFilter
         {
             return null;
         }
+    }
+
+    private Image CreatePlusButtonImage(float scale)
+    {
+        var baseImageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+        var imageSize = Math.Max(1, (int)Math.Round(baseImageSize * scale));
+        var image = new Bitmap(imageSize, imageSize);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+        using var pen = new Pen(Color.White, Math.Max(2f, imageSize / 7f))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        var center = imageSize / 2f;
+        var inset = Math.Max(3f, imageSize * 0.22f);
+        graphics.DrawLine(pen, center, inset, center, imageSize - inset);
+        graphics.DrawLine(pen, inset, center, imageSize - inset, center);
+        return image;
     }
 
     private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText)
@@ -21051,15 +21091,19 @@ public sealed class MainForm : Form, IMessageFilter
                 c.BackColor = back;
                 c.ForeColor = Color.White;
             }
-            else if (ReferenceEquals(c, _videoHost)
-                || ReferenceEquals(c, _videoSurfacePanel)
+            else if (ReferenceEquals(c, _videoHost))
+            {
+                c.BackColor = GetPlayerBackdropColor();
+                c.ForeColor = fore;
+            }
+            else if (ReferenceEquals(c, _videoSurfacePanel)
                 || ReferenceEquals(c, _screenImageBox)
                 || ReferenceEquals(c, _castImageBox)
                 || ReferenceEquals(c, _sportsBrowserPanel)
                 || ReferenceEquals(c, _localPictureViewer))
             {
-                c.BackColor = GetPlayerBackdropColor();
-                c.ForeColor = fore;
+                c.BackColor = Color.Black;
+                c.ForeColor = Color.White;
             }
             else if (ReferenceEquals(c, _statusLabel))
             {
