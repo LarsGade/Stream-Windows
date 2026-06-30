@@ -3504,6 +3504,7 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Multiline = false;
         _statusLabel.WordWrap = false;
         _statusLabel.ScrollBars = RichTextBoxScrollBars.None;
+        _statusLabel.RightToLeft = RightToLeft.No;
         _statusLabel.TabStop = false;
         _statusLabel.Cursor = Cursors.Default;
         _statusLabel.ShortcutsEnabled = false;
@@ -19625,6 +19626,8 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             _statusLabel.Clear();
+            _statusLabel.RightToLeft = RightToLeft.No;
+            _statusLabel.SelectionAlignment = HorizontalAlignment.Left;
             _statusLabel.SelectionColor = Color.White;
             _statusLabel.SelectionFont = _statusLabel.Font;
             _statusLabel.AppendText(L("Afspiller nu: ", "Now playing: "));
