@@ -15030,7 +15030,7 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
         _tvGuideButton.Padding = Padding.Empty;
         _tvGuideButton.Margin = Padding.Empty;
-        var transparentButtonBackColor = _playerControls.BackColor;
+        var transparentButtonBackColor = _tvGuideButton.Parent?.BackColor ?? _playbackButtonsContainer.BackColor;
         _tvGuideButton.FlatAppearance.BorderSize = 0;
         _tvGuideButton.FlatAppearance.BorderColor = transparentButtonBackColor;
         _tvGuideButton.FlatAppearance.MouseOverBackColor = transparentButtonBackColor;
