@@ -343,7 +343,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
     private readonly Button _sportsBrowserCloseButton = new();
-    private readonly NonSelectableStatusRichTextBox _statusLabel = new();
+    private readonly RichTextBox _statusLabel = new NonSelectableStatusRichTextBox();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
     private readonly Button _cancelDownloadButton = new();
@@ -3550,8 +3550,18 @@ public sealed class MainForm : Form, IMessageFilter
 
         _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
         {
+            if (_isClosing || IsDisposed)
+            {
+                return;
+            }
+
             _playbackTimer.Start();
             await RefreshPlayerTracksAsync();
+            if (_isClosing || IsDisposed)
+            {
+                return;
+            }
+
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
             RestorePlaybackStatus();
@@ -11763,6 +11773,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             // Formen er ved at lukke, så vent ikke på UI-opdateringer.
         }
+        catch (ObjectDisposedException)
+        {
+            // Formen er lukket, og ventende UI-opdateringer skal ignoreres.
+        }
     }
 
     private Task InvokeOnUiThreadAsync(Func<Task> action)
@@ -11784,6 +11798,12 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 try
                 {
+                    if (_isClosing || IsDisposed)
+                    {
+                        completion.SetResult(null);
+                        return;
+                    }
+
                     await action();
                     completion.SetResult(null);
                 }
@@ -11794,6 +11814,10 @@ public sealed class MainForm : Form, IMessageFilter
             });
         }
         catch (InvalidOperationException)
+        {
+            completion.SetResult(null);
+        }
+        catch (ObjectDisposedException)
         {
             completion.SetResult(null);
         }
@@ -19625,23 +19649,14 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.SuspendLayout();
         try
         {
-            _statusLabel.UpdateRichTextWithoutSelectionReset(() =>
-            {
-                _statusLabel.Clear();
-                _statusLabel.RightToLeft = RightToLeft.No;
-                _statusLabel.SelectionAlignment = HorizontalAlignment.Left;
-                _statusLabel.SelectionColor = Color.White;
-                _statusLabel.SelectionFont = _statusLabel.Font;
-                _statusLabel.AppendText(L("Afspiller nu: ", "Now playing: "));
-                using var italicFont = new Font(_statusLabel.Font, FontStyle.Italic);
-                _statusLabel.SelectionFont = italicFont;
-                _statusLabel.AppendText(italicText.Trim());
-                if (!string.IsNullOrWhiteSpace(regularSuffix))
-                {
-                    _statusLabel.SelectionFont = _statusLabel.Font;
-                    _statusLabel.AppendText(regularSuffix);
-                }
-            });
+            _statusLabel.Clear();
+            _statusLabel.RightToLeft = RightToLeft.No;
+            _statusLabel.SelectionAlignment = HorizontalAlignment.Left;
+            _statusLabel.SelectionColor = Color.White;
+            _statusLabel.SelectionFont = _statusLabel.Font;
+            _statusLabel.Text = $"{L("Afspiller nu: ", "Now playing: ")}{italicText.Trim()}{regularSuffix}";
+            _statusLabel.SelectionStart = 0;
+            _statusLabel.SelectionLength = 0;
         }
         finally
         {
@@ -21119,6 +21134,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _isClosing = true;
+        StopMediaPlayerForShutdown();
         _appShutdownCancellation.Cancel();
         _downloadCancellationTokenSource?.Cancel();
         foreach (var recording in _scheduledRecordings.Values)
@@ -21146,10 +21162,39 @@ public sealed class MainForm : Form, IMessageFilter
         base.OnFormClosing(e);
     }
 
+
+    private void StopMediaPlayerForShutdown()
+    {
+        try
+        {
+            _stopRequestedByUser = true;
+            _playbackTimer.Stop();
+            _mediaPlayer.SetRenderer(null);
+            if (_mediaPlayer.IsPlaying)
+            {
+                _mediaPlayer.Stop();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Afspilleren er allerede lukket.
+        }
+        catch (InvalidOperationException)
+        {
+            // Afspilleren er allerede ved at lukke.
+        }
+        catch (Exception)
+        {
+            // Shutdown skal fortsætte, selv hvis LibVLC melder fejl.
+        }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            _isClosing = true;
+            StopMediaPlayerForShutdown();
             Application.RemoveMessageFilter(this);
             foreach (var discoverer in _rendererDiscoverers)
             {
@@ -21757,7 +21802,6 @@ public sealed class MainForm : Form, IMessageFilter
         private const int WmMouseActivate = 0x0021;
         private const int WmLButtonDblClk = 0x0203;
         private static readonly IntPtr MouseActivateNoActivate = new(3);
-        private bool _suppressSelectionReset;
 
         public NonSelectableStatusRichTextBox()
         {
@@ -21812,20 +21856,6 @@ public sealed class MainForm : Form, IMessageFilter
             ClearCaretAndSelection();
         }
 
-        public void UpdateRichTextWithoutSelectionReset(Action updateText)
-        {
-            _suppressSelectionReset = true;
-            try
-            {
-                updateText();
-            }
-            finally
-            {
-                _suppressSelectionReset = false;
-                ClearCaretAndSelection();
-            }
-        }
-
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WmMouseActivate)
@@ -21849,7 +21879,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         private void ClearCaretAndSelection()
         {
-            if (_suppressSelectionReset || !IsHandleCreated)
+            if (!IsHandleCreated)
             {
                 return;
             }
