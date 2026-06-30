@@ -558,6 +558,7 @@ public sealed class MainForm : Form, IMessageFilter
     private DateTime _lastPlaybackClickUtc = DateTime.MinValue;
     private Point _lastPlaybackClickPosition = Point.Empty;
     private bool _lastPlaybackLeftButtonDown;
+    private FormWindowState _lastWindowState = FormWindowState.Maximized;
     private DateTime _suppressPlaybackPointerInputUntilUtc = DateTime.MinValue;
     private bool _playbackWindowHasShortcutFocus;
     private bool _livePlaybackBehindLiveEdge;
@@ -702,7 +703,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
     private const int HeaderMenuIconButtonSize = 28;
-    private const int RestoreWindowIconLeftAlignmentOffset = HeaderMenuIconButtonSize;
+    private const int RestoreWindowIconLeftAlignmentOffset = HeaderMenuIconButtonSize + 8;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 0;
@@ -1658,7 +1659,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - ExpiryWarningClockGap);
+        var clockLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
+        var restoreRight = _restoreWindowImageButton.Visible
+            ? _restoreWindowImageButton.Right
+            : 0;
+        var notificationLeft = Math.Max(0, restoreRight + ExpiryWarningClockGap);
+        var availableWidth = Math.Max(0, clockLeft - notificationLeft);
         var imageWidth = Math.Min(AppLogoDisplaySize.Width, availableWidth);
         var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
         if (imageWidth <= 0 || imageHeight <= 0)
@@ -1667,8 +1673,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
-        var clockLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        var notificationLeft = Math.Max(0, clockLeft - imageWidth + ExpiryWarningClockGap);
         _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
@@ -15038,13 +15042,19 @@ public sealed class MainForm : Form, IMessageFilter
     {
         ConfigurePlaybackControlButton(_tvGuideButton);
         _tvGuideButton.MinimumSize = PlaybackIconButtonSize;
-        _tvGuideButton.Width = PlaybackIconButtonSize.Width;
+        _tvGuideButton.Size = PlaybackIconButtonSize;
         _tvGuideButton.MaximumSize = PlaybackIconButtonSize;
         _tvGuideButton.UseVisualStyleBackColor = false;
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
-        ApplyStandardPlaybackButtonColors(_tvGuideButton);
+        _tvGuideButton.FlatAppearance.BorderSize = 0;
+        _tvGuideButton.FlatAppearance.BorderColor = Color.Transparent;
+        _tvGuideButton.FlatAppearance.MouseOverBackColor = Color.Transparent;
+        _tvGuideButton.FlatAppearance.MouseDownBackColor = Color.Transparent;
+        _tvGuideButton.BackColor = Color.Transparent;
+        _tvGuideButton.ForeColor = Color.Transparent;
         CenterButtonText(_tvGuideButton);
         ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
+        _tvGuideButton.Text = string.Empty;
     }
 
     private void ApplyCastButtonVisualState()
@@ -21453,11 +21463,44 @@ public sealed class MainForm : Form, IMessageFilter
         {
             HideToNotificationArea();
         }
+
+        if (_lastWindowState == FormWindowState.Maximized && WindowState == FormWindowState.Normal)
+        {
+            CenterRestoredWindow();
+        }
+
+        _lastWindowState = WindowState;
         ApplySidebarHiddenState();
         ApplySearchBarResponsiveVisibility();
         PositionExpiryPopup();
         PositionInAppDialogHost();
         SchedulePlaybackControlLayoutRefresh();
+    }
+
+    private void CenterRestoredWindow()
+    {
+        if (WindowState != FormWindowState.Normal)
+        {
+            return;
+        }
+
+        var screen = IsHandleCreated ? Screen.FromHandle(Handle) : Screen.PrimaryScreen;
+        if (screen is null)
+        {
+            return;
+        }
+
+        var area = screen.WorkingArea;
+        var width = Math.Min(Width, area.Width);
+        var height = Math.Min(Height, area.Height);
+        if (Size != new Size(width, height))
+        {
+            Size = new Size(width, height);
+        }
+
+        Location = new Point(
+            area.Left + Math.Max(0, (area.Width - Width) / 2),
+            area.Top + Math.Max(0, (area.Height - Height) / 2));
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
