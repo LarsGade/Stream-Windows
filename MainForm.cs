@@ -13583,8 +13583,16 @@ public sealed class MainForm : Form, IMessageFilter
             + GetVisibleBottomControlHeight(_downloadProgressRow)
             + GetVisibleBottomControlHeight(_statusLabel);
         var videoHeight = Math.Max(0, _videoHost.ClientSize.Height - reservedHeight);
-        _videoSurfacePanel.Bounds = new Rectangle(0, 0, _videoHost.ClientSize.Width, videoHeight);
-        _videoSurfacePanel.SendToBack();
+        var targetBounds = new Rectangle(0, 0, _videoHost.ClientSize.Width, videoHeight);
+        if (_videoSurfacePanel.Bounds != targetBounds)
+        {
+            _videoSurfacePanel.Bounds = targetBounds;
+        }
+
+        if (_videoHost.Controls.GetChildIndex(_videoSurfacePanel) != _videoHost.Controls.Count - 1)
+        {
+            _videoSurfacePanel.SendToBack();
+        }
     }
 
     private int GetVisibleBottomControlHeight(Control control)
@@ -21742,7 +21750,9 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class NonSelectableStatusRichTextBox : RichTextBox
     {
         private const int WmSetFocus = 0x0007;
+        private const int WmMouseActivate = 0x0021;
         private const int WmLButtonDblClk = 0x0203;
+        private static readonly IntPtr MouseActivateNoActivate = new(3);
 
         public NonSelectableStatusRichTextBox()
         {
@@ -21799,6 +21809,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WmMouseActivate)
+            {
+                m.Result = MouseActivateNoActivate;
+                return;
+            }
+
             if (m.Msg == WmLButtonDblClk)
             {
                 ClearCaretAndSelection();
