@@ -1657,7 +1657,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
         var clockLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        var notificationLeft = Math.Max(0, clockLeft - ExpiryWarningClockGap - imageWidth);
+        var notificationLeft = Math.Max(0, clockLeft - imageWidth);
         _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
@@ -15604,7 +15604,13 @@ public sealed class MainForm : Form, IMessageFilter
             var targetHeight = Math.Max(_playerControls.MinimumSize.Height, _playerControls.Height > 0 ? _playerControls.Height : 96);
             var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
             var topPadding = Math.Max(0, ((containerHeight - preferredSize.Height) / 2) - (PlaybackControlBottomSafePadding / 2));
-            var visibleControlsWidth = Math.Min(availableCenterWidth, GetVisiblePlaybackFlowControlsWidth());
+            var measuredControlsWidth = GetVisiblePlaybackFlowControlsWidth();
+            if (measuredControlsWidth <= 0)
+            {
+                measuredControlsWidth = GetPlaybackFlowControlsWidth(includeHidden: true);
+            }
+
+            var visibleControlsWidth = Math.Min(availableCenterWidth, measuredControlsWidth);
             var leftPadding = Math.Max(0, (availableCenterWidth - visibleControlsWidth) / 2);
             var targetPadding = new Padding(leftPadding, topPadding, 0, 0);
             var targetBounds = new Rectangle(leftReserved, 0, availableCenterWidth, containerHeight);
@@ -15664,12 +15670,24 @@ public sealed class MainForm : Form, IMessageFilter
         return PlaybackIconButtonSize.Width;
     }
 
-    private int GetVisiblePlaybackFlowControlsWidth()
+    private int GetVisiblePlaybackFlowControlsWidth() => GetPlaybackFlowControlsWidth(includeHidden: false);
+
+    private int GetPlaybackFlowControlsWidth(bool includeHidden)
     {
         var width = 0;
         foreach (Control control in _playbackButtonsFlow.Controls)
         {
-            if (!control.Visible)
+            if (!includeHidden && !control.Visible)
+            {
+                continue;
+            }
+
+            if (includeHidden
+                && (ReferenceEquals(control, _localPicturePreviousButton)
+                    || ReferenceEquals(control, _localPictureNextButton)
+                    || ReferenceEquals(control, _localPictureSlideshowButton)
+                    || ReferenceEquals(control, _seeLiveButton)
+                    || ReferenceEquals(control, _recordButtonIndicatorLabel)))
             {
                 continue;
             }
