@@ -220,7 +220,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis opstartsbillede");
     private readonly ToolStripMenuItem _showAppBannerButton = new("Vis banner");
-    private readonly ToolStripMenuItem _placeholderColorButton = new("Placeholder-farve");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
@@ -2311,7 +2310,6 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyAppLogoVisibility();
             SaveState();
         };
-        _placeholderColorButton.Click += (_, _) => ChoosePlaceholderColor();
         _startupSplashImageButton.Click += (_, _) => ChooseStartupSplashImage();
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
         _languageDanishButton.Click += (_, _) => SetAppLanguage(AppLanguage.Danish);
@@ -2388,7 +2386,6 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
-        _settingsMenu.DropDownItems.Add(_placeholderColorButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
@@ -13799,7 +13796,7 @@ public sealed class MainForm : Form, IMessageFilter
             + GetVisibleBottomControlHeight(_downloadProgressRow)
             + GetVisibleBottomControlHeight(_statusLabel);
         var videoHeight = Math.Max(0, _videoHost.ClientSize.Height - reservedHeight);
-        var targetBounds = new Rectangle(0, 0, _videoHost.ClientSize.Width, videoHeight);
+        var targetBounds = GetTargetVideoSurfaceBounds(_videoHost.ClientSize.Width, videoHeight);
         if (_videoSurfacePanel.Bounds != targetBounds)
         {
             _videoSurfacePanel.Bounds = targetBounds;
@@ -13809,6 +13806,19 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _videoSurfacePanel.SendToBack();
         }
+    }
+
+    private static Rectangle GetTargetVideoSurfaceBounds(int availableWidth, int availableHeight)
+    {
+        if (availableWidth <= 0 || availableHeight <= 0)
+        {
+            return new Rectangle(0, 0, Math.Max(0, availableWidth), Math.Max(0, availableHeight));
+        }
+
+        const double targetAspectRatio = 16d / 9d;
+        var targetWidth = Math.Min(availableWidth, (int)Math.Round(availableHeight * targetAspectRatio));
+        var targetLeft = Math.Max(0, (availableWidth - targetWidth) / 2);
+        return new Rectangle(targetLeft, 0, targetWidth, availableHeight);
     }
 
     private int GetVisibleBottomControlHeight(Control control)
@@ -15588,9 +15598,10 @@ public sealed class MainForm : Form, IMessageFilter
             ConfigurePlaybackWrapMode(useWrappedLayout);
             ApplyLocalPictureControlMode();
 
-            var leftReserved = 0;
+            var leftReserved = _fullscreenForm is null ? Math.Max(0, _videoSurfacePanel.Left) : 0;
             var rightReserved = 0;
-            var availableCenterWidth = Math.Max(80, containerWidth - leftReserved - rightReserved - 8);
+            var surfaceWidth = _fullscreenForm is null && _videoSurfacePanel.Width > 0 ? _videoSurfacePanel.Width : containerWidth;
+            var availableCenterWidth = Math.Max(80, Math.Min(surfaceWidth, containerWidth - leftReserved - rightReserved - 8));
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
@@ -16987,24 +16998,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ChoosePlaceholderColor()
-    {
-        using var dialog = new ColorDialog
-        {
-            Color = _placeholderAndCreditText,
-            FullOpen = true
-        };
-
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-        {
-            return;
-        }
-
-        _placeholderAndCreditText = dialog.Color;
-        ApplyPlaceholderAndCreditColor();
-        SaveState();
-    }
-
     private void ApplyPlaceholderAndCreditColor()
     {
         _frontSearchPlaceholderLabel.ForeColor = _placeholderAndCreditText;
@@ -17297,7 +17290,6 @@ public sealed class MainForm : Form, IMessageFilter
         ["Opstartsskærm"] = "Startup screen",
         ["Vis opstartsbillede"] = "Show startup image",
         ["Vis banner"] = "Show banner",
-        ["Placeholder-farve"] = "Placeholder color",
         ["Vælg billede..."] = "Choose image...",
         ["Brug standard"] = "Use default",
         ["Indsæt TV-Guide"] = "Insert TV Guide",
@@ -17552,7 +17544,6 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
         _showAppBannerButton.Text = L("Vis banner", "Show banner");
-        _placeholderColorButton.Text = L("Placeholder-farve", "Placeholder color");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _languageMenu.Text = "App-sprog/App-language";
