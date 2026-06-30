@@ -652,6 +652,8 @@ public sealed class MainForm : Form, IMessageFilter
     private int _favoritesRefreshVersion;
     private int _epgSmoothScrollTarget;
     private readonly Label _developerLabel = new();
+    private readonly TableLayoutPanel _rootLayout = new();
+    private readonly Panel _footerPanel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
@@ -1153,16 +1155,23 @@ public sealed class MainForm : Form, IMessageFilter
         _layout.Panel1.Controls.Add(_tabHost);
         _layout.Panel2.Controls.Add(_videoHost);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        _rootLayout.Dock = DockStyle.Fill;
+        _rootLayout.RowCount = 3;
+        _rootLayout.ColumnCount = 1;
+        _rootLayout.RowStyles.Clear();
+        _rootLayout.ColumnStyles.Clear();
+        _rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+        _rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        _rootLayout.Controls.Clear();
         _searchBar = BuildSearchBar();
-        root.Controls.Add(_searchBar, 0, 0);
-        root.Controls.Add(_layout, 0, 1);
-        root.Controls.Add(BuildFooter(), 0, 2);
+        _rootLayout.Controls.Add(_searchBar, 0, 0);
+        _rootLayout.Controls.Add(_layout, 0, 1);
+        _rootLayout.Controls.Add(BuildFooter(), 0, 2);
+        ApplyFooterResponsiveVisibility();
 
-        Controls.Add(root);
+        Controls.Add(_rootLayout);
         InitializeInAppExpiryPopup();
         InitializeInAppDialogHost();
     }
@@ -1174,14 +1183,16 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Control BuildFooter()
     {
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 10, 2) };
+        _footerPanel.Dock = DockStyle.Fill;
+        _footerPanel.Padding = new Padding(6, 0, 10, 2);
+        _footerPanel.Controls.Clear();
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
         _developerLabel.ForeColor = _placeholderAndCreditText;
         _developerLabel.Text = "Udviklet af Lars Gade";
-        panel.Controls.Add(_developerLabel);
-        return panel;
+        _footerPanel.Controls.Add(_developerLabel);
+        return _footerPanel;
     }
 
     private Control BuildSearchBar()
@@ -16929,6 +16940,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         PositionAppLogo();
+        ApplyFooterResponsiveVisibility();
+    }
+
+    private void ApplyFooterResponsiveVisibility()
+    {
+        var showFooter = WindowState == FormWindowState.Maximized;
+        _footerPanel.Visible = showFooter;
+        _developerLabel.Visible = showFooter;
+        if (_rootLayout.RowStyles.Count > 2)
+        {
+            _rootLayout.RowStyles[2].Height = showFooter ? 24 : 0;
+        }
     }
 
     private int GetSearchBoxColumnWidth(Padding searchPadding)
