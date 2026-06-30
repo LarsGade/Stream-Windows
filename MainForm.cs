@@ -16867,8 +16867,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySidebarHiddenState()
     {
-        _layout.Panel1Collapsed = false;
+        var hideListPane = WindowState != FormWindowState.Maximized;
         _layout.Panel2Collapsed = false;
+        _layout.Panel1Collapsed = hideListPane;
     }
 
     private void ApplySidebarNavState()
