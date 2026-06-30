@@ -1657,12 +1657,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
         var clockLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        var logoRight = _appLogoBox.Visible ? _appLogoBox.Right : 0;
-        var gapLeft = Math.Min(logoRight, clockLeft);
-        var gapWidth = Math.Max(0, clockLeft - gapLeft);
-        var centeredLeft = gapLeft + Math.Max(0, (gapWidth - imageWidth) / 2);
-        var fallbackLeft = Math.Max(0, clockLeft - ExpiryWarningClockGap - imageWidth);
-        var notificationLeft = gapWidth >= imageWidth ? centeredLeft : fallbackLeft;
+        var clockCenter = clockLeft + (clockReservedWidth / 2);
+        var logoCenter = _appLogoBox.Visible
+            ? _appLogoBox.Left + (_appLogoBox.Width / 2)
+            : Math.Max(0, clockLeft / 2);
+        var targetCenter = (logoCenter + clockCenter) / 2;
+        var maxLeft = Math.Max(0, _appLogoHost.ClientSize.Width - imageWidth);
+        var notificationLeft = Math.Max(0, Math.Min(maxLeft, targetCenter - (imageWidth / 2)));
         _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
@@ -15570,6 +15571,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             return;
         }
+
+        UpdateNormalVideoSurfaceBounds();
 
         if (!ShouldShowPlaybackControls())
         {
