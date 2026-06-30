@@ -19625,22 +19625,23 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.SuspendLayout();
         try
         {
-            _statusLabel.Clear();
-            _statusLabel.RightToLeft = RightToLeft.No;
-            _statusLabel.SelectionAlignment = HorizontalAlignment.Left;
-            _statusLabel.SelectionColor = Color.White;
-            _statusLabel.SelectionFont = _statusLabel.Font;
-            _statusLabel.AppendText(L("Afspiller nu: ", "Now playing: "));
-            using var italicFont = new Font(_statusLabel.Font, FontStyle.Italic);
-            _statusLabel.SelectionFont = italicFont;
-            _statusLabel.AppendText(italicText.Trim());
-            if (!string.IsNullOrWhiteSpace(regularSuffix))
+            _statusLabel.UpdateRichTextWithoutSelectionReset(() =>
             {
+                _statusLabel.Clear();
+                _statusLabel.RightToLeft = RightToLeft.No;
+                _statusLabel.SelectionAlignment = HorizontalAlignment.Left;
+                _statusLabel.SelectionColor = Color.White;
                 _statusLabel.SelectionFont = _statusLabel.Font;
-                _statusLabel.AppendText(regularSuffix);
-            }
-            _statusLabel.SelectionStart = 0;
-            _statusLabel.SelectionLength = 0;
+                _statusLabel.AppendText(L("Afspiller nu: ", "Now playing: "));
+                using var italicFont = new Font(_statusLabel.Font, FontStyle.Italic);
+                _statusLabel.SelectionFont = italicFont;
+                _statusLabel.AppendText(italicText.Trim());
+                if (!string.IsNullOrWhiteSpace(regularSuffix))
+                {
+                    _statusLabel.SelectionFont = _statusLabel.Font;
+                    _statusLabel.AppendText(regularSuffix);
+                }
+            });
         }
         finally
         {
@@ -21756,6 +21757,7 @@ public sealed class MainForm : Form, IMessageFilter
         private const int WmMouseActivate = 0x0021;
         private const int WmLButtonDblClk = 0x0203;
         private static readonly IntPtr MouseActivateNoActivate = new(3);
+        private bool _suppressSelectionReset;
 
         public NonSelectableStatusRichTextBox()
         {
@@ -21810,6 +21812,20 @@ public sealed class MainForm : Form, IMessageFilter
             ClearCaretAndSelection();
         }
 
+        public void UpdateRichTextWithoutSelectionReset(Action updateText)
+        {
+            _suppressSelectionReset = true;
+            try
+            {
+                updateText();
+            }
+            finally
+            {
+                _suppressSelectionReset = false;
+                ClearCaretAndSelection();
+            }
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WmMouseActivate)
@@ -21833,7 +21849,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         private void ClearCaretAndSelection()
         {
-            if (!IsHandleCreated)
+            if (_suppressSelectionReset || !IsHandleCreated)
             {
                 return;
             }
