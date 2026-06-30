@@ -69,6 +69,10 @@ public sealed class MainForm : Form, IMessageFilter
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
     private const string SportStreamButtonImageFileName = "sport.png";
+    private const string SidebarAddButtonImageFileName = "plus.png";
+    private const string SidebarUtilitySportId = "sport";
+    private const string SidebarUtilitySearchId = "search";
+    private const string SidebarUtilityTvGuideId = "tvguide";
     private const string NextPictureButtonImageFileName = "frem.png";
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
     private const string BackButtonImageFileName = "back.png";
@@ -492,6 +496,12 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _sidebarSportStreamButton = new();
     private readonly Button _sidebarTvGuideSearchButton = new();
     private readonly Button _sidebarTvGuideButton = new();
+    private readonly Button _sidebarAddButton = new();
+    private readonly ContextMenuStrip _sidebarAddMenu = new();
+    private readonly List<string> _sidebarUtilityButtonOrder = [SidebarUtilitySportId, SidebarUtilitySearchId, SidebarUtilityTvGuideId];
+    private readonly HashSet<string> _hiddenSidebarUtilityButtons = [];
+    private string? _draggedSidebarUtilityButtonId;
+    private Point _sidebarUtilityDragStartPoint;
     private readonly TableLayoutPanel _favoritesSubTabsRow = new();
     private readonly Button _favoriteChannelsSubTabButton = new();
     private readonly Button _favoriteMoviesSubTabButton = new();
@@ -2416,7 +2426,7 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = new Padding(0, 4, 0, 0);
         _sidebarNav.ColumnCount = 1;
-        _sidebarNav.RowCount = 8;
+        _sidebarNav.RowCount = 9;
         _sidebarNav.ColumnStyles.Clear();
         _sidebarNav.RowStyles.Clear();
         _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -2427,8 +2437,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, _localVideosEnabled ? SidebarNavButtonHeight : 0));
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
-        _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
+        for (var i = 0; i < 3; i++)
+        {
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        }
+
         _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
         _sidebarNav.Controls.Clear();
 
@@ -2483,14 +2496,152 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarIconButton(_sidebarSportStreamButton, L("Find sport-stream", "Find sports stream"), SportStreamButtonImageFileName, () => _ = ShowSportsStreamBrowserAsync());
         ConfigureSidebarIconButton(_sidebarTvGuideSearchButton, L("Søg i TV-Guide", "Search TV Guide"), SearchLabelImageFileName, ShowSportsEventsSearchDialog);
         ConfigureSidebarIconButton(_sidebarTvGuideButton, "TV-Guide", TvGuideButtonImageFileName, () => _ = ShowTvGuideAsync());
+        ConfigureSidebarIconButton(_sidebarAddButton, L("Tilføj", "Add"), SidebarAddButtonImageFileName, ShowSidebarAddMenu);
+        ConfigureSidebarUtilityButton(_sidebarSportStreamButton, SidebarUtilitySportId);
+        ConfigureSidebarUtilityButton(_sidebarTvGuideSearchButton, SidebarUtilitySearchId);
+        ConfigureSidebarUtilityButton(_sidebarTvGuideButton, SidebarUtilityTvGuideId);
 
         _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
         _sidebarNav.Controls.Add(_moviesTabButton, 0, 1);
         _sidebarNav.Controls.Add(_seriesTabButton, 0, 2);
         _sidebarNav.Controls.Add(_localVideosTabButton, 0, 3);
-        _sidebarNav.Controls.Add(_sidebarSportStreamButton, 0, 5);
-        _sidebarNav.Controls.Add(_sidebarTvGuideSearchButton, 0, 6);
-        _sidebarNav.Controls.Add(_sidebarTvGuideButton, 0, 7);
+        LayoutSidebarUtilityButtons();
+    }
+
+    private void LayoutSidebarUtilityButtons()
+    {
+        foreach (var button in new[] { _sidebarSportStreamButton, _sidebarTvGuideSearchButton, _sidebarTvGuideButton, _sidebarAddButton })
+        {
+            _sidebarNav.Controls.Remove(button);
+        }
+
+        var row = 5;
+        foreach (var id in _sidebarUtilityButtonOrder.Where(id => !_hiddenSidebarUtilityButtons.Contains(id)))
+        {
+            if (row >= 8)
+            {
+                break;
+            }
+
+            _sidebarNav.RowStyles[row].Height = SidebarNavButtonHeight;
+            _sidebarNav.Controls.Add(GetSidebarUtilityButton(id), 0, row);
+            row++;
+        }
+
+        while (row < 8)
+        {
+            _sidebarNav.RowStyles[row].Height = 0;
+            row++;
+        }
+
+        _sidebarNav.RowStyles[8].Height = SidebarNavButtonHeight;
+        _sidebarNav.Controls.Add(_sidebarAddButton, 0, 8);
+        _sidebarAddButton.BringToFront();
+    }
+
+    private Button GetSidebarUtilityButton(string id) => id switch
+    {
+        SidebarUtilitySportId => _sidebarSportStreamButton,
+        SidebarUtilitySearchId => _sidebarTvGuideSearchButton,
+        SidebarUtilityTvGuideId => _sidebarTvGuideButton,
+        _ => _sidebarTvGuideButton
+    };
+
+    private string GetSidebarUtilityLabel(string id) => id switch
+    {
+        SidebarUtilitySportId => L("Find sport-stream", "Find sports stream"),
+        SidebarUtilitySearchId => L("Søg i TV-Guide", "Search TV Guide"),
+        SidebarUtilityTvGuideId => "TV-Guide",
+        _ => id
+    };
+
+    private void ShowSidebarAddMenu()
+    {
+        _sidebarAddMenu.Items.Clear();
+        foreach (var id in new[] { SidebarUtilityTvGuideId, SidebarUtilitySearchId, SidebarUtilitySportId })
+        {
+            var item = new ToolStripMenuItem(GetSidebarUtilityLabel(id))
+            {
+                Checked = !_hiddenSidebarUtilityButtons.Contains(id)
+            };
+            item.Click += (_, _) =>
+            {
+                _hiddenSidebarUtilityButtons.Remove(id);
+                if (!_sidebarUtilityButtonOrder.Contains(id))
+                {
+                    _sidebarUtilityButtonOrder.Add(id);
+                }
+
+                LayoutSidebarUtilityButtons();
+                SaveState();
+            };
+            _sidebarAddMenu.Items.Add(item);
+        }
+
+        ApplyContextMenuTheme(_sidebarAddMenu);
+        _sidebarAddMenu.Show(_sidebarAddButton, new Point(0, _sidebarAddButton.Height));
+    }
+
+    private void ConfigureSidebarUtilityButton(Button button, string id)
+    {
+        button.AllowDrop = true;
+        button.ContextMenuStrip = CreateSidebarUtilityContextMenu(id);
+        button.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _draggedSidebarUtilityButtonId = id;
+                _sidebarUtilityDragStartPoint = e.Location;
+            }
+        };
+        button.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || _draggedSidebarUtilityButtonId != id)
+            {
+                return;
+            }
+
+            var dragSize = SystemInformation.DragSize;
+            var dragBounds = new Rectangle(
+                _sidebarUtilityDragStartPoint.X - (dragSize.Width / 2),
+                _sidebarUtilityDragStartPoint.Y - (dragSize.Height / 2),
+                dragSize.Width,
+                dragSize.Height);
+            if (!dragBounds.Contains(e.Location))
+            {
+                button.DoDragDrop(id, DragDropEffects.Move);
+            }
+        };
+        button.DragEnter += (_, e) =>
+        {
+            e.Effect = e.Data?.GetDataPresent(typeof(string)) == true ? DragDropEffects.Move : DragDropEffects.None;
+        };
+        button.DragDrop += (_, e) =>
+        {
+            var draggedId = e.Data?.GetData(typeof(string)) as string ?? _draggedSidebarUtilityButtonId;
+            if (string.IsNullOrWhiteSpace(draggedId) || draggedId == id)
+            {
+                return;
+            }
+
+            _sidebarUtilityButtonOrder.Remove(draggedId);
+            var targetIndex = Math.Max(0, _sidebarUtilityButtonOrder.IndexOf(id));
+            _sidebarUtilityButtonOrder.Insert(targetIndex, draggedId);
+            LayoutSidebarUtilityButtons();
+            SaveState();
+        };
+    }
+
+    private ContextMenuStrip CreateSidebarUtilityContextMenu(string id)
+    {
+        var menu = CreateContextMenuStrip();
+        menu.Items.Add(L("Frigør", "Unpin"), null, (_, _) =>
+        {
+            _hiddenSidebarUtilityButtons.Add(id);
+            LayoutSidebarUtilityButtons();
+            SaveState();
+        });
+        return menu;
     }
 
     private void ConfigureSidebarIconButton(Button button, string accessibleName, string imageFileName, Action onClick)
@@ -3456,7 +3607,6 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Controls.Add(_localPictureSlideshowButton);
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
-        _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
         _volumePanel.ColumnCount = 1;
         _volumePanel.RowCount = 2;
@@ -15664,7 +15814,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Visible = true;
         _playbackButtonsFlow.Visible = true;
         _playPauseButton.Visible = true;
-        _stopPlaybackButton.Visible = true;
+        _stopPlaybackButton.Visible = false;
         _fullscreenButton.Visible = true;
         _castButton.Visible = true;
         _muteButton.Visible = true;
@@ -15734,9 +15884,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateTvGuideButtonVisibility()
     {
         _tvGuideButton.Visible = false;
-        _sidebarSportStreamButton.Visible = true;
-        _sidebarTvGuideSearchButton.Visible = true;
-        _sidebarTvGuideButton.Visible = true;
+        _sidebarSportStreamButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySportId);
+        _sidebarTvGuideSearchButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySearchId);
+        _sidebarTvGuideButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilityTvGuideId);
     }
 
     private void UpdateSeeLiveButtonVisibility()
@@ -20108,6 +20258,11 @@ public sealed class MainForm : Form, IMessageFilter
             _hideChannelLogos = state.HideChannelLogos;
             _hideChannelLogosButton.Checked = _hideChannelLogos;
             _sidebarHidden = state.SidebarHidden;
+            ApplySavedSidebarUtilityButtons(state);
+            if (_sidebarNav.RowStyles.Count > 8)
+            {
+                LayoutSidebarUtilityButtons();
+            }
             _bufferSizePreset = state.BufferSizePreset;
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
                 ? _recordingsFolderPath
@@ -20610,6 +20765,39 @@ public sealed class MainForm : Form, IMessageFilter
             IncludeSeries = profile.IncludeSeries
         };
     }
+    private void ApplySavedSidebarUtilityButtons(AppState state)
+    {
+        var validIds = new[] { SidebarUtilitySportId, SidebarUtilitySearchId, SidebarUtilityTvGuideId };
+        _sidebarUtilityButtonOrder.Clear();
+        if (state.SidebarUtilityButtonOrder is { Count: > 0 })
+        {
+            foreach (var id in state.SidebarUtilityButtonOrder.Where(id => validIds.Contains(id)))
+            {
+                if (!_sidebarUtilityButtonOrder.Contains(id))
+                {
+                    _sidebarUtilityButtonOrder.Add(id);
+                }
+            }
+        }
+
+        foreach (var id in validIds)
+        {
+            if (!_sidebarUtilityButtonOrder.Contains(id))
+            {
+                _sidebarUtilityButtonOrder.Add(id);
+            }
+        }
+
+        _hiddenSidebarUtilityButtons.Clear();
+        if (state.HiddenSidebarUtilityButtons is not null)
+        {
+            foreach (var id in state.HiddenSidebarUtilityButtons.Where(id => validIds.Contains(id)))
+            {
+                _hiddenSidebarUtilityButtons.Add(id);
+            }
+        }
+    }
+
     private void SaveState()
     {
         if (_resettingApp)
@@ -20659,6 +20847,8 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
                 SidebarHidden = _sidebarHidden,
+                SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
+                HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
                 BufferSizePreset = _bufferSizePreset,
                 RefreshPlaylistOnStartup = _refreshAllPlaylistsOnStartup || _refreshPlaylistOnStartupSourceKeys.Count > 0,
                 RefreshPlaylistEvery24Hours = _refreshAllPlaylistsOnStartup || _refreshPlaylistOnStartupSourceKeys.Count > 0,
@@ -21279,6 +21469,7 @@ public sealed class MainForm : Form, IMessageFilter
             _notifyIcon.Icon = null;
             _notifyIcon.Dispose();
             _notifyIconMenu.Dispose();
+            _sidebarAddMenu.Dispose();
             DisposeAppIcon();
             _sportsBrowser.Dispose();
             _expiryWarningImageBox.Image?.Dispose();
@@ -22357,6 +22548,8 @@ public sealed class MainForm : Form, IMessageFilter
         public string? LocalPicturesFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
         public bool SidebarHidden { get; set; }
+        public List<string>? SidebarUtilityButtonOrder { get; set; }
+        public List<string>? HiddenSidebarUtilityButtons { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
         public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
