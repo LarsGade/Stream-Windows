@@ -3466,7 +3466,6 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.AccessibleName = "TV-Guide";
         _tvGuideButton.Visible = false;
         ConfigureTvGuideButton();
-        ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
         _tvGuideButton.Click += async (_, _) => await ShowTvGuideAsync();
 
         _seeLiveButton.Text = "LIVE";
@@ -15022,9 +15021,11 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureTvGuideButton()
     {
         ConfigurePlaybackControlButton(_tvGuideButton);
-        _tvGuideButton.MinimumSize = PlaybackIconButtonSize;
-        _tvGuideButton.Size = PlaybackIconButtonSize;
-        _tvGuideButton.MaximumSize = PlaybackIconButtonSize;
+        var image = GetButtonImage(TvGuideButtonImageFileName, SidebarIconScale);
+        var targetSize = image?.Size ?? new Size(SidebarNavButtonHeight, SidebarNavButtonHeight);
+        _tvGuideButton.MinimumSize = targetSize;
+        _tvGuideButton.Size = targetSize;
+        _tvGuideButton.MaximumSize = targetSize;
         _tvGuideButton.UseVisualStyleBackColor = false;
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
         _tvGuideButton.Padding = Padding.Empty;
@@ -15036,8 +15037,13 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.FlatAppearance.MouseDownBackColor = transparentButtonBackColor;
         _tvGuideButton.BackColor = transparentButtonBackColor;
         _tvGuideButton.ForeColor = transparentButtonBackColor;
+        _tvGuideButton.Image = image;
+        _tvGuideButton.AccessibleName = "TV-Guide";
+        _tvGuideButton.ImageAlign = ContentAlignment.MiddleCenter;
+        _tvGuideButton.TextAlign = ContentAlignment.MiddleCenter;
+        _tvGuideButton.TextImageRelation = TextImageRelation.Overlay;
+        _tvGuideButton.AutoEllipsis = false;
         CenterButtonText(_tvGuideButton);
-        ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
         _tvGuideButton.Text = string.Empty;
     }
 
@@ -15678,16 +15684,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PositionPlaybackTvGuideButton(int topPadding)
     {
-        var targetSize = PlaybackIconButtonSize;
-        if (_tvGuideButton.Size != targetSize)
-        {
-            _tvGuideButton.Size = targetSize;
-        }
-
+        var targetSize = _tvGuideButton.Size.Width > 0 && _tvGuideButton.Size.Height > 0
+            ? _tvGuideButton.Size
+            : new Size(SidebarNavButtonHeight, SidebarNavButtonHeight);
         var preferredLeft = PlaybackControlButtonGap * 8;
         var maxLeft = Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width);
         var left = Math.Min(preferredLeft, maxLeft);
-        var targetBounds = new Rectangle(left, Math.Max(0, topPadding), targetSize.Width, targetSize.Height);
+        var controlCenterY = topPadding + (PlaybackIconButtonSize.Height / 2);
+        var top = Math.Max(0, controlCenterY - (targetSize.Height / 2));
+        var targetBounds = new Rectangle(left, top, targetSize.Width, targetSize.Height);
         if (_tvGuideButton.Bounds != targetBounds)
         {
             _tvGuideButton.Bounds = targetBounds;
@@ -17618,7 +17623,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
         UpdateRecordButtonIcon();
         UpdateRecordButtonContextMenuText();
-        ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
+        ConfigureTvGuideButton();
         _sidebarSportStreamButton.Image = GetButtonImage(SportStreamButtonImageFileName, SidebarIconScale);
         _sidebarTvGuideSearchButton.Image = GetButtonImage(SearchLabelImageFileName, SidebarIconScale);
         _sidebarTvGuideButton.Image = GetButtonImage(TvGuideButtonImageFileName, SidebarIconScale);
