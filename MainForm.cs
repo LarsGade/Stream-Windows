@@ -1781,14 +1781,11 @@ public sealed class MainForm : Form, IMessageFilter
         base.OnShown(e);
 
         Task startupSplashTask = Task.CompletedTask;
-        var showMainWindowAfterSplash = false;
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
             if (_showStartupSplash && !_startedWithWindows)
             {
-                Hide();
-                showMainWindowAfterSplash = true;
                 startupSplashTask = ShowStartupSplashAsync();
             }
         }
@@ -1814,25 +1811,6 @@ public sealed class MainForm : Form, IMessageFilter
             QueueStartupRefreshesUntilNetworkAvailable();
         }
 
-        if (showMainWindowAfterSplash)
-        {
-            await startupSplashTask;
-            if (IsDisposed)
-            {
-                return;
-            }
-
-            if (_trayOnly)
-            {
-                HideToNotificationArea();
-            }
-            else
-            {
-                Show();
-                Activate();
-            }
-        }
-
         if (_lastPlayedItemFromState is not null)
         {
             _lastPlayableItem = _lastPlayedItemFromState;
@@ -1854,6 +1832,17 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyWindowsViewStateOnStartup();
         ShowSearchPlaceholderOnStartup();
+
+        await startupSplashTask;
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (_trayOnly)
+        {
+            HideToNotificationArea();
+        }
     }
 
     private async Task ShowStartupSplashAsync()
@@ -1870,7 +1859,8 @@ public sealed class MainForm : Form, IMessageFilter
             StartPosition = FormStartPosition.CenterScreen,
             Size = splashSize,
             BackColor = Color.Black,
-            ShowInTaskbar = false
+            ShowInTaskbar = false,
+            TopMost = true
         };
 
         var splashImagePath = GetStartupSplashImagePath();
@@ -21325,13 +21315,14 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        _isClosing = true;
+        Hide();
         _stateSaveDebounceTimer.Stop();
         if (!_resettingApp)
         {
             SaveState();
         }
 
-        _isClosing = true;
         StopMediaPlayerForShutdown();
         _appShutdownCancellation.Cancel();
         _downloadCancellationTokenSource?.Cancel();
@@ -22570,7 +22561,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public bool? ShowAppBanner { get; set; }
-        public bool? PlayOnStartup { get; set; }
+        public bool? PlayOnStartup { get; set; } = true;
         public bool OpenWithWindows { get; set; }
         public bool MinimizeCloseToTray { get; set; }
         public bool OpenMinimized { get; set; }
