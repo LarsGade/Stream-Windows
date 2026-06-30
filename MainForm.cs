@@ -343,7 +343,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
     private readonly Button _sportsBrowserCloseButton = new();
-    private readonly RichTextBox _statusLabel = new NonSelectableStatusRichTextBox();
+    private readonly NonSelectableStatusRichTextBox _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
     private readonly Button _cancelDownloadButton = new();
