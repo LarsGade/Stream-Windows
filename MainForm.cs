@@ -2562,14 +2562,22 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var item = new ToolStripMenuItem(GetSidebarUtilityLabel(id))
             {
-                Checked = !_hiddenSidebarUtilityButtons.Contains(id)
+                Checked = !_hiddenSidebarUtilityButtons.Contains(id),
+                CheckOnClick = true
             };
             item.Click += (_, _) =>
             {
-                _hiddenSidebarUtilityButtons.Remove(id);
-                if (!_sidebarUtilityButtonOrder.Contains(id))
+                if (item.Checked)
                 {
-                    _sidebarUtilityButtonOrder.Add(id);
+                    _hiddenSidebarUtilityButtons.Remove(id);
+                    if (!_sidebarUtilityButtonOrder.Contains(id))
+                    {
+                        _sidebarUtilityButtonOrder.Add(id);
+                    }
+                }
+                else
+                {
+                    _hiddenSidebarUtilityButtons.Add(id);
                 }
 
                 LayoutSidebarUtilityButtons();
