@@ -50,7 +50,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
-    private const string TvGuideButtonImageFileName = "Guide.png";
+    private const string TvGuideButtonImageFileName = "guide.png";
     private const string MuteButtonImageFileName = "lydlos.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
     private const string SubtitlesButtonImageFileName = "undertekster.png";
@@ -3441,6 +3441,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Controls.Add(_recordButton);
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
         _playbackButtonsContainer.Controls.Add(_vlcButton);
+        _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _castButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
@@ -15630,6 +15631,8 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _playbackButtonsFlow.Bounds = targetBounds;
             }
+
+            PositionPlaybackTvGuideButton(topPadding);
         }
         finally
         {
@@ -15678,6 +15681,26 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
     private int GetVisiblePlaybackFlowControlsWidth() => GetPlaybackFlowControlsWidth(includeHidden: false);
+
+    private void PositionPlaybackTvGuideButton(int topPadding)
+    {
+        var targetSize = PlaybackIconButtonSize;
+        if (_tvGuideButton.Size != targetSize)
+        {
+            _tvGuideButton.Size = targetSize;
+        }
+
+        var preferredLeft = PlaybackControlButtonGap * 8;
+        var maxLeft = Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width);
+        var left = Math.Min(preferredLeft, maxLeft);
+        var targetBounds = new Rectangle(left, Math.Max(0, topPadding), targetSize.Width, targetSize.Height);
+        if (_tvGuideButton.Bounds != targetBounds)
+        {
+            _tvGuideButton.Bounds = targetBounds;
+        }
+
+        _tvGuideButton.BringToFront();
+    }
 
     private int GetPlaybackFlowControlsWidth(bool includeHidden)
     {
@@ -15982,7 +16005,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateTvGuideButtonVisibility()
     {
-        _tvGuideButton.Visible = false;
+        _tvGuideButton.Visible = ShouldShowPlaybackControls();
+        _tvGuideButton.Enabled = true;
         _sidebarSportStreamButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySportId);
         _sidebarTvGuideSearchButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySearchId);
         _sidebarTvGuideButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilityTvGuideId);
