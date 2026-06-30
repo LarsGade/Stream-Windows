@@ -1587,7 +1587,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         var clockReservedWidth = AppLogoClockReservedWidth;
         var logoRightLimit = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        PositionExpiryWarningImage(clockReservedWidth);
 
         var playbackHeaderBounds = GetPlaybackHeaderBounds();
         var logoWidthLimit = playbackHeaderBounds.Width > 0 ? playbackHeaderBounds.Width : logoRightLimit;
@@ -1596,6 +1595,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (logoWidth <= 0 || logoHeight <= 0)
         {
             _appLogoBox.Visible = false;
+            PositionExpiryWarningImage(clockReservedWidth);
             PositionDownloadMinimizedButton();
             PositionDownloadProgressDialog();
             return;
@@ -1614,6 +1614,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         _appLogoBox.Location = new Point(logoLeft, 0);
         _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
+        PositionExpiryWarningImage(clockReservedWidth);
         PositionDownloadMinimizedButton();
         PositionDownloadProgressDialog();
     }
@@ -3393,11 +3394,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildVideoPanel()
     {
         _videoHost.Dock = DockStyle.Fill;
+        _videoHost.Margin = Padding.Empty;
+        _videoHost.Padding = Padding.Empty;
         _videoHost.BackColor = GetPlayerBackdropColor();
+        _videoHost.BorderStyle = BorderStyle.None;
         _videoHost.TabStop = true;
 
         _videoSurfacePanel.Dock = DockStyle.None;
+        _videoSurfacePanel.Margin = Padding.Empty;
+        _videoSurfacePanel.Padding = Padding.Empty;
         _videoSurfacePanel.BackColor = Color.Black;
+        _videoSurfacePanel.BorderStyle = BorderStyle.None;
         _videoSurfacePanel.TabStop = true;
 
         _playerControls.Dock = DockStyle.Bottom;
@@ -3656,6 +3663,8 @@ public sealed class MainForm : Form, IMessageFilter
         _playerControls.Controls.Add(playerLayout);
 
         _videoView.Dock = DockStyle.Fill;
+        _videoView.Margin = Padding.Empty;
+        _videoView.Padding = Padding.Empty;
         _videoView.BackColor = Color.Black;
         _videoView.MediaPlayer = _mediaPlayer;
         _videoView.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
@@ -12782,14 +12791,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
     {
         UpdateFavoritePlayButtonHover(e.Location);
-        if (ShouldShowFavoritesSimpleContextMenu())
-        {
-            PlaylistListMouseMove(_favoritesSimpleList, e);
-        }
-        else
-        {
-            HidePlaylistItemTooltip(_favoritesSimpleList);
-        }
+        HidePlaylistItemTooltip(_favoritesSimpleList);
 
         if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favoritesSimpleList.Items.Count)
         {
