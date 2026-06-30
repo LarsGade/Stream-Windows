@@ -11769,13 +11769,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             BeginInvoke(action);
         }
-        catch (InvalidOperationException)
-        {
-            // Formen er ved at lukke, så vent ikke på UI-opdateringer.
-        }
         catch (ObjectDisposedException)
         {
             // Formen er lukket, og ventende UI-opdateringer skal ignoreres.
+        }
+        catch (InvalidOperationException)
+        {
+            // Formen er ved at lukke, så vent ikke på UI-opdateringer.
         }
     }
 
@@ -11813,11 +11813,11 @@ public sealed class MainForm : Form, IMessageFilter
                 }
             });
         }
-        catch (InvalidOperationException)
+        catch (ObjectDisposedException)
         {
             completion.SetResult(null);
         }
-        catch (ObjectDisposedException)
+        catch (InvalidOperationException)
         {
             completion.SetResult(null);
         }
