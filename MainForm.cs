@@ -11878,12 +11878,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
-        var selectedButtonWidth = selected ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
-        var textBounds = selected
+        var showActionButtons = selected || IsCurrentlyPlayingFavorite(item);
+        var actionButtonWidth = showActionButtons ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
+        var textBounds = showActionButtons
             ? new Rectangle(
                 e.Bounds.Left,
                 e.Bounds.Top,
-                Math.Max(0, e.Bounds.Width - selectedButtonWidth),
+                Math.Max(0, e.Bounds.Width - actionButtonWidth),
                 e.Bounds.Height)
             : e.Bounds;
         if (item is not null && HasFavoriteChannelImage(item))
@@ -11941,7 +11942,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        if (selected)
+        if (showActionButtons)
         {
             DrawFavoritesSimpleActionButtons(e.Graphics, e.Bounds, item);
         }
@@ -14580,8 +14581,6 @@ public sealed class MainForm : Form, IMessageFilter
             _stopRequestedByUser = true;
             _mediaPlayer.Pause();
             _mediaPlayer.Stop();
-            _mediaPlayer.SetRenderer(null);
-            _activeRendererName = null;
             _playbackTimer.Stop();
             _currentPlayingItem = null;
             _livePlaybackBehindLiveEdge = false;
@@ -14597,7 +14596,9 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateVlcButtonState();
             UpdatePlayPauseButtonText();
             ShowStartupScreenImage();
-            RestorePlaybackStatus();
+            SetStatusLabelPlainText("Klar");
+            _channelsList.Invalidate();
+            _favoritesSimpleList.Invalidate();
             SaveState();
         }
         finally
@@ -14608,7 +14609,6 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
             ResumePlaybackControlRedraw();
-            HidePlaybackControlsWhenIdle();
         }
     }
 
