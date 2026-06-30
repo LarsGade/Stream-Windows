@@ -15046,12 +15046,13 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.MaximumSize = PlaybackIconButtonSize;
         _tvGuideButton.UseVisualStyleBackColor = false;
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
+        var transparentButtonBackColor = _playerControls.BackColor;
         _tvGuideButton.FlatAppearance.BorderSize = 0;
-        _tvGuideButton.FlatAppearance.BorderColor = Color.Transparent;
-        _tvGuideButton.FlatAppearance.MouseOverBackColor = Color.Transparent;
-        _tvGuideButton.FlatAppearance.MouseDownBackColor = Color.Transparent;
-        _tvGuideButton.BackColor = Color.Transparent;
-        _tvGuideButton.ForeColor = Color.Transparent;
+        _tvGuideButton.FlatAppearance.BorderColor = transparentButtonBackColor;
+        _tvGuideButton.FlatAppearance.MouseOverBackColor = transparentButtonBackColor;
+        _tvGuideButton.FlatAppearance.MouseDownBackColor = transparentButtonBackColor;
+        _tvGuideButton.BackColor = transparentButtonBackColor;
+        _tvGuideButton.ForeColor = transparentButtonBackColor;
         CenterButtonText(_tvGuideButton);
         ApplyPlaybackButtonImage(_tvGuideButton, TvGuideButtonImageFileName, "TV-Guide");
         _tvGuideButton.Text = string.Empty;
