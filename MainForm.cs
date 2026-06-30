@@ -2743,30 +2743,10 @@ public sealed class MainForm : Form, IMessageFilter
         menu.ImageScalingSize = new Size(20, 20);
         menu.Opening += (_, _) => ApplyListScopeMenuTheme(menu);
         ApplyListScopeMenuTheme(menu);
-        var headingText = tabName switch
-        {
-            "Kanaler" => L("TV-kanaler", "TV channels"),
-            "Film" => L("Film", "Movies"),
-            "Serier" => L("Serier", "Series"),
-            _ => tabName
-        };
-        var heading = new ToolStripLabel(headingText)
-        {
-            Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.5f, FontStyle.Bold),
-            ForeColor = DarkText,
-            BackColor = DarkInput
-        };
-        menu.Items.Add(heading);
-        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage("fav.png"), (_, _) => showFavorites()));
         menu.Items.Add(new ToolStripMenuItem(L("Hele listen", "Full list"), GetListScopeMenuImage("list.png"), (_, _) => showAll()));
         foreach (ToolStripItem item in menu.Items)
         {
-            if (item is ToolStripSeparator || ReferenceEquals(item, heading))
-            {
-                continue;
-            }
-
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
         button.Click += (_, _) =>
@@ -6875,8 +6855,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowExpiryWarningImage(int daysLeft, int? milliseconds = null)
     {
-        if (daysLeft > 3)
+        if (daysLeft > 3 || WindowState != FormWindowState.Maximized)
         {
+            HideExpiryWarningImage();
             return;
         }
 
@@ -15046,6 +15027,8 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.MaximumSize = PlaybackIconButtonSize;
         _tvGuideButton.UseVisualStyleBackColor = false;
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
+        _tvGuideButton.Padding = Padding.Empty;
+        _tvGuideButton.Margin = Padding.Empty;
         var transparentButtonBackColor = _playerControls.BackColor;
         _tvGuideButton.FlatAppearance.BorderSize = 0;
         _tvGuideButton.FlatAppearance.BorderColor = transparentButtonBackColor;
@@ -21471,6 +21454,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _lastWindowState = WindowState;
+        if (WindowState != FormWindowState.Maximized && _expiryWarningImageBox.Visible)
+        {
+            HideExpiryWarningImage();
+        }
+
         ApplySidebarHiddenState();
         ApplySearchBarResponsiveVisibility();
         PositionExpiryPopup();
