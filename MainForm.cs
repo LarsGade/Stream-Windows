@@ -1657,13 +1657,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
         var clockLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        var clockCenter = clockLeft + (clockReservedWidth / 2);
-        var logoCenter = _appLogoBox.Visible
-            ? _appLogoBox.Left + (_appLogoBox.Width / 2)
-            : Math.Max(0, clockLeft / 2);
-        var targetCenter = (logoCenter + clockCenter) / 2;
-        var maxLeft = Math.Max(0, _appLogoHost.ClientSize.Width - imageWidth);
-        var notificationLeft = Math.Max(0, Math.Min(maxLeft, targetCenter - (imageWidth / 2)));
+        var notificationLeft = Math.Max(0, clockLeft - ExpiryWarningClockGap - imageWidth);
         _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
@@ -15601,10 +15595,9 @@ public sealed class MainForm : Form, IMessageFilter
             ConfigurePlaybackWrapMode(useWrappedLayout);
             ApplyLocalPictureControlMode();
 
-            var leftReserved = _fullscreenForm is null ? Math.Max(0, _videoSurfacePanel.Left) : 0;
+            var leftReserved = 0;
             var rightReserved = 0;
-            var surfaceWidth = _fullscreenForm is null && _videoSurfacePanel.Width > 0 ? _videoSurfacePanel.Width : containerWidth;
-            var availableCenterWidth = Math.Max(80, Math.Min(surfaceWidth, containerWidth - leftReserved - rightReserved - 8));
+            var availableCenterWidth = Math.Max(80, containerWidth - leftReserved - rightReserved - 8);
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
