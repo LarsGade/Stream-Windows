@@ -29,13 +29,17 @@ using System.Xml.Linq;
 
 namespace IPTVPlayer;
 
-public sealed class MainForm : Form
+public sealed class MainForm : Form, IMessageFilter
 {
     private static readonly HttpClient SharedHttpClient = new();
     private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int WmSetRedraw = 0x000B;
     private const int EmSetRect = 0x00B3;
+    private const int WmLButtonDown = 0x0201;
+    private const int WmRButtonDown = 0x0204;
+    private const int WmMButtonDown = 0x0207;
+    private const int DtmGetMonthCal = 0x1008;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
@@ -46,7 +50,7 @@ public sealed class MainForm : Form
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
-    private const string TvGuideButtonImageFileName = "guide.png";
+    private const string TvGuideButtonImageFileName = "Guide.png";
     private const string MuteButtonImageFileName = "lydlos.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
     private const string SubtitlesButtonImageFileName = "undertekster.png";
@@ -115,6 +119,9 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hWnd);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect
     {
@@ -123,6 +130,7 @@ public sealed class MainForm : Form
         public int Right;
         public int Bottom;
     }
+
 
     private enum PreferredAppMode
     {
@@ -397,6 +405,10 @@ public sealed class MainForm : Form
     private readonly Label _playbackHoverMenuLabel = new();
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
+    private readonly HashSet<ComboBox> _darkComboBoxes = [];
+    private readonly HashSet<DateTimePicker> _darkDateTimePickers = [];
+    private readonly HashSet<ListView> _darkListViews = [];
+    private readonly HashSet<ContextMenuStrip> _registeredContextMenus = [];
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
     private readonly LibVLC _libVlc;
@@ -645,13 +657,14 @@ public sealed class MainForm : Form
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
+    private static readonly Color PlaceholderAndCreditText = Color.FromArgb(128, 129, 128);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 72;
     private const int FavoriteNowPlayingButtonWidth = 112;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
-    private const int FavoriteChannelImageSize = 32;
+    private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
     private const int FavoriteTimelineChannelTextHorizontalPadding = 12;
@@ -673,6 +686,7 @@ public sealed class MainForm : Form
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
+    private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
     private const int HeaderMenuIconButtonSize = 28;
     private const int RestoreWindowIconLeftAlignmentOffset = HeaderMenuIconButtonSize;
@@ -719,6 +733,8 @@ public sealed class MainForm : Form
         WindowState = FormWindowState.Maximized;
         Opacity = 0;
         MinimumSize = new Size(1280, 620);
+        Application.AddMessageFilter(this);
+        RegisterAppContextMenus();
 
         Core.Initialize();
         _libVlc = new LibVLC();
@@ -1058,7 +1074,29 @@ public sealed class MainForm : Form
             Path.Combine(Environment.CurrentDirectory, fileName)
         };
 
-        return candidates.FirstOrDefault(File.Exists);
+        var exactPath = candidates.FirstOrDefault(File.Exists);
+        if (!string.IsNullOrWhiteSpace(exactPath))
+        {
+            return exactPath;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            var directory = Path.GetDirectoryName(candidate);
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            var matchingFile = Directory.EnumerateFiles(directory)
+                .FirstOrDefault(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(matchingFile))
+            {
+                return matchingFile;
+            }
+        }
+
+        return null;
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -1129,7 +1167,7 @@ public sealed class MainForm : Form
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
-        _developerLabel.ForeColor = MutedText;
+        _developerLabel.ForeColor = PlaceholderAndCreditText;
         _developerLabel.Text = "Udviklet af Lars Gade";
         panel.Controls.Add(_developerLabel);
         return panel;
@@ -1251,7 +1289,7 @@ public sealed class MainForm : Form
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.Font = new Font(_frontSearchBox.Font.FontFamily, _frontSearchBox.Font.Size, _frontSearchBox.Font.Style);
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-        _frontSearchPlaceholderLabel.ForeColor = MutedText;
+        _frontSearchPlaceholderLabel.ForeColor = PlaceholderAndCreditText;
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
         _frontSearchPlaceholderLabel.TextAlign = ContentAlignment.MiddleLeft;
         _frontSearchPlaceholderLabel.Padding = new Padding(0);
@@ -1284,7 +1322,11 @@ public sealed class MainForm : Form
             }
             UpdateClearSearchIconVisibility();
         };
-        _frontSearchBox.GotFocus += (_, _) => UpdateClearSearchIconVisibility();
+        _frontSearchBox.GotFocus += (_, _) =>
+        {
+            _frontSearchPlaceholderHiddenByClick = true;
+            UpdateClearSearchIconVisibility();
+        };
         _frontSearchBox.LostFocus += (_, _) =>
         {
             _frontSearchPlaceholderHiddenByClick = false;
@@ -1310,6 +1352,8 @@ public sealed class MainForm : Form
             PositionAppLogo();
             PositionHeaderImageButtons();
         };
+        _appLogoHost.VisibleChanged += (_, _) => PositionAppLogo();
+        _appLogoHost.HandleCreated += (_, _) => PositionAppLogo();
 
         _expiryWarningImageBox.SizeMode = PictureBoxSizeMode.Zoom;
         _expiryWarningImageBox.Size = AppLogoDisplaySize;
@@ -1379,6 +1423,52 @@ public sealed class MainForm : Form
     }
 
 
+
+
+
+    private void RegisterAppContextMenus()
+    {
+        RegisterContextMenuTheme(_channelContextMenu);
+        RegisterContextMenuTheme(_downloadContextMenu);
+        RegisterContextMenuTheme(_seriesContextMenu);
+        RegisterContextMenuTheme(_localVideosContextMenu);
+        RegisterContextMenuTheme(_recordButtonContextMenu);
+        RegisterContextMenuTheme(_favoritesContextMenu);
+        RegisterContextMenuTheme(_favoriteTimelineContextMenu);
+        RegisterContextMenuTheme(_notifyIconMenu);
+    }
+
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg is WmLButtonDown or WmRButtonDown or WmMButtonDown)
+        {
+            RestoreSearchPlaceholderIfClickOutsideSearch(m.HWnd);
+        }
+
+        return false;
+    }
+
+    private void RestoreSearchPlaceholderIfClickOutsideSearch(IntPtr messageWindowHandle)
+    {
+        if (!_frontSearchBoxHost.IsHandleCreated || !string.IsNullOrEmpty(_frontSearchBox.Text))
+        {
+            return;
+        }
+
+        var clickedControl = Control.FromHandle(messageWindowHandle);
+        if (clickedControl is not null && (ReferenceEquals(clickedControl, _frontSearchBoxHost) || _frontSearchBoxHost.Contains(clickedControl)))
+        {
+            return;
+        }
+
+        if (_frontSearchBox.Focused)
+        {
+            _ = SetFocus(IntPtr.Zero);
+        }
+
+        _frontSearchPlaceholderHiddenByClick = false;
+        UpdateClearSearchIconVisibility();
+    }
 
     private void UpdateFrontSearchBoxVerticalPadding()
     {
@@ -1485,17 +1575,11 @@ public sealed class MainForm : Form
 
         var clockReservedWidth = AppLogoClockReservedWidth;
         var logoRightLimit = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-        if (_expiryWarningImageBox.Visible)
-        {
-            var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth);
-            var imageWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(80, availableWidth / 3));
-            var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(24, _appLogoHost.ClientSize.Height));
-            _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
-            var notificationLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - imageWidth - 8);
-            _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
-        }
+        PositionExpiryWarningImage(clockReservedWidth);
 
-        var logoWidth = Math.Min(AppLogoDisplaySize.Width, logoRightLimit);
+        var playbackHeaderBounds = GetPlaybackHeaderBounds();
+        var logoWidthLimit = playbackHeaderBounds.Width > 0 ? playbackHeaderBounds.Width : logoRightLimit;
+        var logoWidth = Math.Min(AppLogoDisplaySize.Width, Math.Max(0, logoWidthLimit));
         var logoHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
         if (logoWidth <= 0 || logoHeight <= 0)
         {
@@ -1506,13 +1590,62 @@ public sealed class MainForm : Form
         }
 
         _appLogoBox.Size = new Size(logoWidth, logoHeight);
-        var centeredLogoLeft = Math.Max(0, (logoRightLimit - logoWidth) / 2);
-        var maxLogoLeft = Math.Max(0, logoRightLimit - logoWidth);
-        var logoLeft = Math.Min(centeredLogoLeft, maxLogoLeft);
+        var centeredLogoLeft = playbackHeaderBounds.Width > 0
+            ? playbackHeaderBounds.Left + Math.Max(0, (playbackHeaderBounds.Width - logoWidth) / 2)
+            : Math.Max(0, (logoRightLimit - logoWidth) / 2);
+        var maxLogoLeft = Math.Max(0, _appLogoHost.ClientSize.Width - logoWidth);
+        var clockSafeMaxLogoLeft = Math.Max(0, logoRightLimit - logoWidth);
+        var logoLeft = Math.Max(0, Math.Min(centeredLogoLeft, maxLogoLeft));
+        if (logoLeft > clockSafeMaxLogoLeft && logoLeft + logoWidth > logoRightLimit)
+        {
+            logoLeft = clockSafeMaxLogoLeft;
+        }
         _appLogoBox.Location = new Point(logoLeft, 0);
         _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
         PositionDownloadMinimizedButton();
         PositionDownloadProgressDialog();
+    }
+
+    private Rectangle GetPlaybackHeaderBounds()
+    {
+        if (_appLogoHost.IsHandleCreated && _layout.Panel2.IsHandleCreated)
+        {
+            var playbackLeft = _appLogoHost.PointToClient(_layout.Panel2.PointToScreen(Point.Empty)).X;
+            var playbackRight = _appLogoHost.PointToClient(_layout.Panel2.PointToScreen(new Point(_layout.Panel2.Width, 0))).X;
+            var left = Math.Max(0, playbackLeft);
+            var right = Math.Min(_appLogoHost.ClientSize.Width, Math.Max(left, playbackRight));
+            return new Rectangle(left, 0, Math.Max(0, right - left), _appLogoHost.ClientSize.Height);
+        }
+
+        if (_searchBar is not null && _appLogoHost.IsHandleCreated && _searchBar.IsHandleCreated)
+        {
+            var left = Math.Max(0, _appLogoHost.PointToClient(_searchBar.PointToScreen(new Point(GetFixedListPanelWidth(), 0))).X);
+            var right = Math.Max(left, _appLogoHost.ClientSize.Width);
+            return new Rectangle(left, 0, Math.Max(0, right - left), _appLogoHost.ClientSize.Height);
+        }
+
+        return new Rectangle(0, 0, _appLogoHost.ClientSize.Width, _appLogoHost.ClientSize.Height);
+    }
+
+
+    private void PositionExpiryWarningImage(int clockReservedWidth)
+    {
+        if (!_expiryWarningImageBox.Visible)
+        {
+            return;
+        }
+
+        var availableWidth = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - ExpiryWarningClockGap);
+        var imageWidth = Math.Min(AppLogoDisplaySize.Width, availableWidth);
+        var imageHeight = Math.Min(AppLogoDisplaySize.Height, Math.Max(0, _appLogoHost.ClientSize.Height));
+        if (imageWidth <= 0 || imageHeight <= 0)
+        {
+            return;
+        }
+
+        _expiryWarningImageBox.Size = new Size(imageWidth, imageHeight);
+        var notificationLeft = Math.Max(0, _appLogoHost.ClientSize.Width - clockReservedWidth - ExpiryWarningClockGap - imageWidth);
+        _expiryWarningImageBox.Location = new Point(notificationLeft, 0);
     }
 
     private void ConfigureDownloadMinimizedButton()
@@ -1622,6 +1755,7 @@ public sealed class MainForm : Form
             && hasSearchText;
         _frontSearchPlaceholderLabel.Visible = _frontSearchBox.Visible
             && !hasSearchText
+            && !_frontSearchBox.Focused
             && !_frontSearchPlaceholderHiddenByClick;
         _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
         if (_frontSearchPlaceholderLabel.Visible)
@@ -2408,7 +2542,7 @@ public sealed class MainForm : Form
 
     private void ApplyListScopeMenuTheme(ContextMenuStrip menu)
     {
-        var backColor = GetSearchInputBackColor();
+        var backColor = DarkInput;
         menu.BackColor = backColor;
         menu.ForeColor = DarkText;
         menu.Renderer = new ListScopeMenuRenderer(backColor);
@@ -2436,7 +2570,7 @@ public sealed class MainForm : Form
         {
             Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.5f, FontStyle.Bold),
             ForeColor = DarkText,
-            BackColor = GetSearchInputBackColor()
+            BackColor = DarkInput
         };
         menu.Items.Add(heading);
         menu.Items.Add(new ToolStripSeparator());
@@ -2449,7 +2583,7 @@ public sealed class MainForm : Form
                 continue;
             }
 
-            item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.35f, FontStyle.Regular);
+            item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
         button.Click += (_, _) =>
         {
@@ -2757,8 +2891,14 @@ public sealed class MainForm : Form
         _favoriteTimelineContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(new ToolStripSeparator());
         _favoriteTimelineContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
-        _favoriteTimelineContextMenu.Opening += (_, _) =>
+        _favoriteTimelineContextMenu.Opening += (_, e) =>
         {
+            if (_favoritesSimpleHost.Visible && (ActiveFavoritesTab == "Kanaler" || GetSelectedFavoriteForEditing() is null))
+            {
+                e.Cancel = true;
+                return;
+            }
+
             _showFavoriteTimelineOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
             _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
@@ -4862,6 +5002,11 @@ public sealed class MainForm : Form
             {
                 _favoritesSimpleList.SelectedIndex = index;
                 _selectedFavoriteTimelineItem = _favoritesSimpleList.Items[index] as PlaylistItem;
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                _favoritesSimpleList.ClearSelected();
+                _selectedFavoriteTimelineItem = null;
             }
         };
         _favoritesSimpleList.SelectedIndexChanged += (_, _) =>
@@ -7720,28 +7865,70 @@ public sealed class MainForm : Form
 
     private void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
     {
+        var previousTopIndex = GetSafeTopIndex(list);
+        var previousSelectedItem = list.SelectedItem;
         list.BeginUpdate();
-        list.Items.Clear();
-        foreach (var item in items)
+        try
         {
-            list.Items.Add(item);
+            list.Items.Clear();
+            foreach (var item in items)
+            {
+                list.Items.Add(item);
+            }
         }
-        list.EndUpdate();
+        finally
+        {
+            list.EndUpdate();
+        }
+
+        RestoreListPosition(list, previousTopIndex, previousSelectedItem);
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
     }
 
     private void BindObjectList(ListBox list, IReadOnlyList<object> items)
     {
+        var previousTopIndex = GetSafeTopIndex(list);
+        var previousSelectedItem = list.SelectedItem;
         list.BeginUpdate();
-        list.Items.Clear();
-        foreach (var item in items)
+        try
         {
-            list.Items.Add(item);
+            list.Items.Clear();
+            foreach (var item in items)
+            {
+                list.Items.Add(item);
+            }
         }
-        list.EndUpdate();
+        finally
+        {
+            list.EndUpdate();
+        }
+
+        RestoreListPosition(list, previousTopIndex, previousSelectedItem);
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
+    }
+
+    private static int GetSafeTopIndex(ListBox list)
+    {
+        return list.Items.Count == 0 ? 0 : Math.Max(0, list.TopIndex);
+    }
+
+    private static void RestoreListPosition(ListBox list, int previousTopIndex, object? previousSelectedItem)
+    {
+        if (previousSelectedItem is not null)
+        {
+            var selectedIndex = list.Items.IndexOf(previousSelectedItem);
+            if (selectedIndex >= 0)
+            {
+                list.SelectedIndex = selectedIndex;
+            }
+        }
+
+        if (list.Items.Count > 0)
+        {
+            list.TopIndex = Math.Max(0, Math.Min(previousTopIndex, list.Items.Count - 1));
+        }
     }
 
     private void UpdateListHorizontalExtent(ListBox list)
@@ -8002,14 +8189,14 @@ public sealed class MainForm : Form
 
     private void UpdateFavoritesSimpleContextMenuState()
     {
-        _favoritesSimpleList.ContextMenuStrip = ShouldShowFavoritesSimpleContextMenu()
-            ? _favoriteTimelineContextMenu
-            : null;
+        _favoritesSimpleList.ContextMenuStrip = ActiveFavoritesTab == "Kanaler"
+            ? null
+            : _favoriteTimelineContextMenu;
     }
 
     private bool ShouldShowFavoritesSimpleContextMenu()
     {
-        return ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel == 2;
+        return ActiveFavoritesTab != "Kanaler" && _favoritesSimpleList.SelectedItem is PlaylistItem;
     }
 
     private async Task PlayFavoriteAsync(PlaylistItem favorite)
@@ -8833,18 +9020,75 @@ public sealed class MainForm : Form
         comboBox.ForeColor = DarkText;
         comboBox.FlatStyle = FlatStyle.Flat;
         comboBox.DrawMode = DrawMode.OwnerDrawFixed;
-        comboBox.DrawItem += (_, e) =>
+        if (_darkComboBoxes.Add(comboBox))
         {
-            if (e.Index < 0)
+            comboBox.DrawItem += (_, e) =>
             {
-                return;
-            }
+                if (e.Index < 0)
+                {
+                    return;
+                }
 
-            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+                var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+                using var backgroundBrush = new SolidBrush(selected ? DarkAccent : DarkInput);
+                e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
+                var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, comboBox.Items[e.Index]?.ToString() ?? string.Empty, e.Font ?? comboBox.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            };
+        }
+    }
+
+    private void ApplyDarkDateTimePickerTheme(DateTimePicker dateTimePicker)
+    {
+        dateTimePicker.BackColor = DarkInput;
+        dateTimePicker.ForeColor = DarkText;
+        dateTimePicker.CalendarMonthBackground = DarkInput;
+        dateTimePicker.CalendarForeColor = DarkText;
+        dateTimePicker.CalendarTitleBackColor = DarkPanel;
+        dateTimePicker.CalendarTitleForeColor = DarkText;
+        dateTimePicker.CalendarTrailingForeColor = MutedText;
+        ApplyNativeScrollBarTheme(dateTimePicker, darkMode: true);
+        if (_darkDateTimePickers.Add(dateTimePicker))
+        {
+            dateTimePicker.DropDown += (_, _) => BeginInvokeIfReady(() => ApplyDarkDateTimePickerCalendarTheme(dateTimePicker));
+        }
+    }
+
+    private void ApplyDarkDateTimePickerCalendarTheme(DateTimePicker dateTimePicker)
+    {
+        if (!dateTimePicker.IsHandleCreated)
+        {
+            return;
+        }
+
+        var monthCalendarHandle = SendMessage(dateTimePicker.Handle, DtmGetMonthCal, IntPtr.Zero, IntPtr.Zero);
+        ApplyDarkNativeWindowTheme(monthCalendarHandle);
+    }
+
+    private void ConfigureDarkListView(ListView listView)
+    {
+        listView.BackColor = DarkInput;
+        listView.ForeColor = DarkText;
+        listView.OwnerDraw = true;
+        if (!_darkListViews.Add(listView))
+        {
+            return;
+        }
+
+        listView.DrawColumnHeader += (_, e) =>
+        {
+            using var backgroundBrush = new SolidBrush(DarkPanel);
+            e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Header.Text, listView.Font, e.Bounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        listView.DrawItem += (_, e) => e.DrawDefault = false;
+        listView.DrawSubItem += (_, e) =>
+        {
+            var selected = e.Item.Selected;
             using var backgroundBrush = new SolidBrush(selected ? DarkAccent : DarkInput);
             e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
             var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, comboBox.Items[e.Index]?.ToString() ?? string.Empty, e.Font ?? comboBox.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, listView.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
     }
 
@@ -8960,7 +9204,7 @@ public sealed class MainForm : Form
         {
             if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
             {
-                selectedPlaybackChannelControl.BackColor = _darkMode ? DarkInput : Color.White;
+                selectedPlaybackChannelControl.BackColor = DarkInput;
             }
 
             if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
@@ -8973,7 +9217,7 @@ public sealed class MainForm : Form
             selectedPlaybackChannelInlineButton = inlinePlayButton;
             if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
             {
-                selectedPlaybackChannelControl.BackColor = _darkMode ? Color.FromArgb(54, 70, 95) : Color.FromArgb(220, 235, 255);
+                selectedPlaybackChannelControl.BackColor = Color.FromArgb(54, 70, 95);
             }
 
             if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
@@ -9051,8 +9295,8 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular),
                 HorizontalScrollbar = true,
-                BackColor = _darkMode ? DarkInput : Color.White,
-                ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+                BackColor = DarkInput,
+                ForeColor = DarkText,
                 ContextMenuStrip = recordingMenu
             };
             ConfigureTvGuideRecordingListBox(list, item => item is TvGuideEpgListItem tvGuideItem
@@ -9119,7 +9363,7 @@ public sealed class MainForm : Form
                 RowCount = 1,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
-                BackColor = _darkMode ? DarkPanel : Color.White
+                BackColor = DarkPanel
             };
             scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelColumnWidth));
             scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -9130,7 +9374,7 @@ public sealed class MainForm : Form
                 Dock = DockStyle.Fill,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
-                BackColor = _darkMode ? DarkPanel : Color.White
+                BackColor = DarkPanel
             };
             var channelStack = new Panel
             {
@@ -9138,7 +9382,7 @@ public sealed class MainForm : Form
                 Height = totalHeight,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
-                BackColor = _darkMode ? DarkPanel : Color.White
+                BackColor = DarkPanel
             };
             frozenChannelPanel.Controls.Add(channelStack);
 
@@ -9148,7 +9392,7 @@ public sealed class MainForm : Form
                 AutoScroll = true,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
-                BackColor = _darkMode ? DarkPanel : Color.White
+                BackColor = DarkPanel
             };
             var timelineCanvas = new Panel
             {
@@ -9156,7 +9400,7 @@ public sealed class MainForm : Form
                 Height = totalHeight,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
-                BackColor = _darkMode ? DarkSurface : Color.White
+                BackColor = DarkSurface
             };
             timelineScroll.Controls.Add(timelineCanvas);
 
@@ -9250,7 +9494,7 @@ public sealed class MainForm : Form
                     Location = new Point(0, rowTop),
                     Margin = Padding.Empty,
                     Padding = Padding.Empty,
-                    BackColor = _darkMode ? DarkSurface : Color.White
+                    BackColor = DarkSurface
                 };
 
                 var entries = GetUpcomingEpgEntries(channel, 48)
@@ -9284,7 +9528,7 @@ public sealed class MainForm : Form
                         BorderStyle = BorderStyle.FixedSingle,
                         BackColor = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow
                             ? Color.FromArgb(19, 76, 34)
-                            : (_darkMode ? DarkInput : Color.WhiteSmoke),
+                            : DarkInput,
                         Tag = item,
                         ContextMenuStrip = recordingMenu
                     };
@@ -9294,7 +9538,7 @@ public sealed class MainForm : Form
                         Height = 20,
                         Margin = Padding.Empty,
                         Padding = Padding.Empty,
-                        ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+                        ForeColor = DarkText,
                         BackColor = Color.Transparent,
                         TextAlign = ContentAlignment.MiddleLeft,
                         AutoEllipsis = true,
@@ -9306,7 +9550,7 @@ public sealed class MainForm : Form
                         Dock = DockStyle.Fill,
                         Margin = Padding.Empty,
                         Padding = Padding.Empty,
-                        ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+                        ForeColor = DarkText,
                         BackColor = Color.Transparent,
                         TextAlign = ContentAlignment.TopLeft,
                         AutoEllipsis = true,
@@ -9359,7 +9603,7 @@ public sealed class MainForm : Form
                         Height = rowHeight,
                         TextAlign = ContentAlignment.MiddleLeft,
                         Padding = new Padding(8, 0, 0, 0),
-                        ForeColor = _darkMode ? DarkText : SystemColors.ControlText
+                        ForeColor = DarkText
                     });
                 }
 
@@ -9474,8 +9718,8 @@ public sealed class MainForm : Form
     {
         list.DrawMode = DrawMode.OwnerDrawFixed;
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
-        list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
-        list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        list.BackColor = DarkSurface;
+        list.ForeColor = DarkText;
         list.DrawItem += (_, e) =>
         {
             if (e.Index < 0 || e.Index >= list.Items.Count)
@@ -9518,7 +9762,7 @@ public sealed class MainForm : Form
             Height = height,
             Margin = Padding.Empty,
             Padding = new Padding(4),
-            BackColor = _darkMode ? DarkInput : Color.White,
+            BackColor = DarkInput,
             BorderStyle = BorderStyle.FixedSingle,
             Cursor = Cursors.Hand
         };
@@ -9529,7 +9773,7 @@ public sealed class MainForm : Form
             Text = channel.Name,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
-            ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+            ForeColor = DarkText,
             BackColor = Color.Transparent,
             Cursor = Cursors.Hand,
             Padding = new Padding(6, 0, 4, 0)
@@ -19241,7 +19485,8 @@ public sealed class MainForm : Form
 
         var text = _statusLabel.Text ?? string.Empty;
         if ((_currentPlayingItem is not null && _mediaPlayer.IsPlaying)
-            && (text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
+            && (text.StartsWith("Afspiller nu:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("Afspiller:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("Caster til:", StringComparison.OrdinalIgnoreCase)))
         {
@@ -19347,37 +19592,56 @@ public sealed class MainForm : Form
     {
         if (item.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
         {
-            SetStatusLabelPlainText($"Afspiller: {item.Name}");
+            SetNowPlayingStatusText(item.Name);
             return;
         }
 
         var epgEntry = GetCurrentEpgEntryForItem(item);
         if (epgEntry is null || string.IsNullOrWhiteSpace(epgEntry.Title))
         {
-            SetNowPlayingStatusText(item.Name, suffix: string.Empty);
+            SetNowPlayingStatusText(item.Name);
             return;
         }
 
-        SetNowPlayingStatusText(epgEntry.Title.Trim(), $" på {item.Name}");
+        var suffix = IsEnglish ? $" on {item.Name}" : $" på {item.Name}";
+        SetNowPlayingStatusText(epgEntry.Title.Trim(), suffix);
     }
 
-    private void SetNowPlayingStatusText(string playingTitle, string suffix)
+    private void SetNowPlayingStatusText(string italicText, string regularSuffix = "")
     {
+        _statusMessageToken++;
+        _statusResetToken = _statusMessageToken;
+        _statusResetTimer.Stop();
         _suppressStatusTextChanged = true;
         _statusLabel.SuspendLayout();
-        _statusLabel.Clear();
-        _statusLabel.SelectionColor = Color.White;
-        _statusLabel.SelectionFont = _statusLabel.Font;
-        _statusLabel.AppendText(L("Nu afspilles: ", "Now playing: "));
-        using var italicFont = new Font(_statusLabel.Font, FontStyle.Italic);
-        _statusLabel.SelectionFont = italicFont;
-        _statusLabel.AppendText(playingTitle);
-        _statusLabel.SelectionFont = _statusLabel.Font;
-        _statusLabel.AppendText(IsEnglish ? suffix.Replace(" på ", " on ") : suffix);
-        _statusLabel.SelectionStart = 0;
-        _statusLabel.SelectionLength = 0;
-        _statusLabel.ResumeLayout();
-        _suppressStatusTextChanged = false;
+        try
+        {
+            _statusLabel.Clear();
+            _statusLabel.SelectionColor = Color.White;
+            _statusLabel.SelectionFont = _statusLabel.Font;
+            _statusLabel.AppendText(L("Afspiller nu: ", "Now playing: "));
+            using var italicFont = new Font(_statusLabel.Font, FontStyle.Italic);
+            _statusLabel.SelectionFont = italicFont;
+            _statusLabel.AppendText(italicText.Trim());
+            if (!string.IsNullOrWhiteSpace(regularSuffix))
+            {
+                _statusLabel.SelectionFont = _statusLabel.Font;
+                _statusLabel.AppendText(regularSuffix);
+            }
+            _statusLabel.SelectionStart = 0;
+            _statusLabel.SelectionLength = 0;
+        }
+        finally
+        {
+            _statusLabel.ResumeLayout();
+            _statusLabel.Select(0, 0);
+            _statusLabel.ScrollToCaret();
+            if (_statusLabel.IsHandleCreated)
+            {
+                HideCaret(_statusLabel.Handle);
+            }
+            _suppressStatusTextChanged = false;
+        }
     }
 
     private EpgEntry? GetCurrentEpgEntryForItem(PlaylistItem item)
@@ -19438,13 +19702,13 @@ public sealed class MainForm : Form
         _searchLabel.BringToFront();
         _menu.BackColor = back;
         _menu.ForeColor = fore;
-        _menu.Renderer = _darkMode
-            ? new AppMenuRenderer(_settingsMenu, darkMode: true)
-            : new AppMenuRenderer(_settingsMenu, darkMode: false);
-        StyleMenuItems(_settingsMenu.DropDownItems, fore, _darkMode);
-        _developerLabel.ForeColor = MutedText;
+        _menu.Renderer = new AppMenuRenderer(_settingsMenu, darkMode: true);
+        _settingsMenu.DropDown.BackColor = DarkPanel;
+        _settingsMenu.DropDown.ForeColor = DarkText;
+        StyleMenuItems(_settingsMenu.DropDownItems, DarkText, dark: true);
+        _developerLabel.ForeColor = PlaceholderAndCreditText;
         ApplyDestructiveSettingsMenuTextColors();
-        ConfigureMenuHoverColors(_settingsMenu.DropDownItems);
+        ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
@@ -19495,7 +19759,7 @@ public sealed class MainForm : Form
 
     private void ApplyNativeScrollBarTheme(Control control)
     {
-        ApplyNativeScrollBarTheme(control, _darkMode);
+        ApplyNativeScrollBarTheme(control, darkMode: true);
     }
 
     private void ApplyNativeScrollBarTheme(Control control, bool darkMode)
@@ -19516,8 +19780,15 @@ public sealed class MainForm : Form
 
         try
         {
-            _ = AllowDarkModeForWindow(control.Handle, darkMode);
-            _ = SetWindowTheme(control.Handle, darkMode ? "DarkMode_Explorer" : null, null);
+            if (darkMode)
+            {
+                ApplyDarkNativeWindowTheme(control.Handle);
+            }
+            else
+            {
+                _ = AllowDarkModeForWindow(control.Handle, false);
+                _ = SetWindowTheme(control.Handle, null, null);
+            }
         }
         catch
         {
@@ -19528,6 +19799,24 @@ public sealed class MainForm : Form
         {
             scrollBar.BackColor = darkMode ? DarkInput : SystemColors.Control;
             scrollBar.ForeColor = darkMode ? DarkText : SystemColors.ControlText;
+        }
+    }
+
+    private static void ApplyDarkNativeWindowTheme(IntPtr handle)
+    {
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = AllowDarkModeForWindow(handle, true);
+            _ = SetWindowTheme(handle, "DarkMode_Explorer", null);
+        }
+        catch
+        {
+            // Native dark theming is best-effort and may vary by Windows version.
         }
     }
 
@@ -19592,7 +19881,11 @@ public sealed class MainForm : Form
 
     private void RegisterContextMenuTheme(ContextMenuStrip menu)
     {
-        menu.Opening += (_, _) => ApplyContextMenuTheme(menu);
+        if (_registeredContextMenus.Add(menu))
+        {
+            menu.Opening += (_, _) => ApplyContextMenuTheme(menu);
+        }
+
         ApplyContextMenuTheme(menu);
     }
 
@@ -19602,7 +19895,7 @@ public sealed class MainForm : Form
         menu.ForeColor = DarkText;
         menu.Renderer = new ToolStripProfessionalRenderer(new DarkColorTable());
         StyleMenuItems(menu.Items, DarkText, dark: true);
-        ConfigureMenuHoverColors(menu.Items);
+        ConfigureMenuHoverColors(menu.Items, forceDark: true);
     }
 
     private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
@@ -19633,7 +19926,7 @@ public sealed class MainForm : Form
         return item.Text is "Ryd cache" or "Clear cache" or "Nulstil app" or "Reset app";
     }
 
-    private void ConfigureMenuHoverColors(ToolStripItemCollection items)
+    private void ConfigureMenuHoverColors(ToolStripItemCollection items, bool forceDark = false)
     {
         foreach (ToolStripItem item in items)
         {
@@ -19646,7 +19939,7 @@ public sealed class MainForm : Form
                         return;
                     }
 
-                    if (_darkMode)
+                    if (forceDark || _darkMode)
                     {
                         item.ForeColor = DarkText;
                     }
@@ -19659,7 +19952,7 @@ public sealed class MainForm : Form
                         return;
                     }
 
-                    if (_darkMode)
+                    if (forceDark || _darkMode)
                     {
                         item.ForeColor = DarkText;
                     }
@@ -19673,7 +19966,7 @@ public sealed class MainForm : Form
 
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
             {
-                ConfigureMenuHoverColors(menuItem.DropDownItems);
+                ConfigureMenuHoverColors(menuItem.DropDownItems, forceDark);
             }
         }
     }
@@ -20464,7 +20757,7 @@ public sealed class MainForm : Form
                 label.Text = RemoveTrailingHeadingColon(label.Text);
             }
 
-            ApplyNativeScrollBarTheme(c, useDark);
+            ApplyNativeScrollBarTheme(c, darkMode: true);
 
             if (c is VideoView)
             {
@@ -20512,7 +20805,7 @@ public sealed class MainForm : Form
                 _frontSearchBox.BackColor = c.BackColor;
                 _frontSearchBox.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchPlaceholderLabel.BackColor = _frontSearchBoxHost.BackColor;
-                _frontSearchPlaceholderLabel.ForeColor = MutedText;
+                _frontSearchPlaceholderLabel.ForeColor = PlaceholderAndCreditText;
                 _clearSearchIcon.BackColor = c.BackColor;
                 _clearSearchIcon.ForeColor = useDark ? DarkText : SystemColors.ControlText;
                 _frontSearchBoxHost.Invalidate();
@@ -20699,6 +20992,14 @@ public sealed class MainForm : Form
             {
                 ConfigureRecordingIndicator(GetLiveRecordingForCurrentChannel() is not null || TryGetRunningScheduledRecordingForCurrentChannel(out _, out _));
             }
+            else if (c is DateTimePicker dateTimePicker)
+            {
+                ApplyDarkDateTimePickerTheme(dateTimePicker);
+            }
+            else if (c is ComboBox comboBox)
+            {
+                ConfigureDarkComboBox(comboBox);
+            }
             else if (c is TextBox textBox)
             {
                 textBox.BorderStyle = ReferenceEquals(textBox, _frontSearchBox)
@@ -20712,7 +21013,11 @@ public sealed class MainForm : Form
                 c.BackColor = useDark ? DarkSurface : SystemColors.Control;
                 c.ForeColor = fore;
             }
-            else if (c is ListBox or ComboBox or TabPage or DataGridView or TreeView)
+            else if (c is ListView listView)
+            {
+                ConfigureDarkListView(listView);
+            }
+            else if (c is ListBox or TabPage or DataGridView or TreeView)
             {
                 c.BackColor = useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
@@ -20833,6 +21138,7 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            Application.RemoveMessageFilter(this);
             foreach (var discoverer in _rendererDiscoverers)
             {
                 discoverer.Stop();
@@ -21809,6 +22115,7 @@ public sealed class MainForm : Form
             _handleDoubleClick = handleDoubleClick;
             _isDoubleClickTarget = isDoubleClickTarget;
         }
+
 
         public bool PreFilterMessage(ref Message m)
         {
