@@ -2363,6 +2363,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
+        _hideMenu.DropDownItems.Add(_hideTabsButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
@@ -5020,7 +5021,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetFixedListPanelWidth()
     {
-        return MainTabSlotWidth * MainTabSlotCount;
+        return (int)Math.Round(MainTabSlotWidth * MainTabSlotCount * 0.9, MidpointRounding.AwayFromZero);
     }
 
     private void OnTabsMouseDown(object? sender, MouseEventArgs e)
@@ -7157,23 +7158,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyHideTabsMode()
     {
-        if (_hideTabsShowFavoritesOnly)
-        {
-            SelectFavoritesSubTab("Kanaler", refresh: false);
-            if (_favoritesTabPage is not null && _tabs.TabPages.Contains(_favoritesTabPage))
-            {
-                _tabs.SelectedTab = _favoritesTabPage;
-            }
-        }
-
         UpdateTabButtonStates();
         UpdateFavoritesViewMode();
         SaveState();
         _ = HandleTabChangedSafelyAsync();
-        if (_hideTabsShowFavoritesOnly)
-        {
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
-        }
     }
 
     private void SelectFavoritesSubTab(string tabName, bool refresh = true)
