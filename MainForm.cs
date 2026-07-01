@@ -358,7 +358,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _downloadDialogMinimizeButton = new();
     private readonly Button _downloadDialogCancelButton = new();
     private readonly Button _downloadDialogClearButton = new();
-    private readonly Button _downloadMinimizedButton = new();
+    private readonly Button _downloadMinimizedButton = new BorderlessIconButton();
     private readonly FlowLayoutPanel _downloadListPanel = new();
     private readonly List<DownloadListEntry> _downloadListEntries = [];
     private readonly Queue<DownloadQueueItem> _downloadQueue = new();
@@ -13468,18 +13468,13 @@ public sealed class MainForm : Form, IMessageFilter
     private DownloadListEntry AddDownloadListEntry(string title)
     {
         EnsureDownloadProgressDialog();
-        var row = new TableLayoutPanel
+        var row = new Panel
         {
-            ColumnCount = 1,
-            RowCount = 2,
-            Height = 58,
+            Height = 62,
             Width = GetDownloadRowWidth(),
-            Margin = new Padding(0, 0, 0, 6),
+            Margin = new Padding(0),
             Padding = Padding.Empty
         };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        row.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
 
         var nameLabel = new Label
         {
@@ -13490,8 +13485,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var progressHost = new Panel
         {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 4)
+            Margin = Padding.Empty
         };
         progressHost.BackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
         var progressFillPanel = new Panel
@@ -13516,10 +13510,18 @@ public sealed class MainForm : Form, IMessageFilter
         progressTextLabel.BringToFront();
         progressHost.Resize += (_, _) => UpdateDownloadProgressFill(progressFillPanel, progressHost, progressFillPanel.Tag is int progress ? progress : 0);
 
-        row.Controls.Add(nameLabel, 0, 0);
-        row.Controls.Add(progressHost, 0, 1);
+        var separator = new Panel
+        {
+            Height = 1,
+            BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200)
+        };
+        row.Controls.Add(nameLabel);
+        row.Controls.Add(progressHost);
+        row.Controls.Add(separator);
+        LayoutDownloadRow(row, nameLabel, progressHost, separator);
+        row.Resize += (_, _) => LayoutDownloadRow(row, nameLabel, progressHost, separator);
         _downloadListPanel.Controls.Add(row);
-        var entry = new DownloadListEntry(row, nameLabel, progressHost, progressFillPanel, progressTextLabel);
+        var entry = new DownloadListEntry(row, nameLabel, progressHost, progressFillPanel, progressTextLabel, separator);
         var rowMenu = CreateDownloadListEntryContextMenu(entry);
         row.ContextMenuStrip = rowMenu;
         nameLabel.ContextMenuStrip = rowMenu;
@@ -13538,6 +13540,8 @@ public sealed class MainForm : Form, IMessageFilter
         progressFillPanel.BackColor = _darkMode ? DarkAccent : Color.FromArgb(120, 170, 230);
         progressTextLabel.ForeColor = _darkMode ? Color.White : Color.Black;
         nameLabel.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
+        ApplyDownloadRowSelectionColors(entry, selected: false);
         _downloadMinimizedButton.Visible = true;
         _downloadDialogClearButton.Enabled = _downloadCancellationTokenSource is null;
         return entry;
@@ -13557,11 +13561,18 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (var entry in _downloadListEntries)
         {
-            if (entry.Row is TableLayoutPanel row)
-            {
-                row.Width = GetDownloadRowWidth();
-            }
+            entry.Row.Width = GetDownloadRowWidth();
+            LayoutDownloadRow(entry.Row, entry.TitleLabel, entry.ProgressHost, entry.Separator);
+            UpdateDownloadProgressFill(entry.ProgressFillPanel, entry.ProgressHost, entry.ProgressValue);
         }
+    }
+
+    private static void LayoutDownloadRow(Control row, Control titleLabel, Control progressHost, Control separator)
+    {
+        var width = Math.Max(0, row.ClientSize.Width);
+        titleLabel.Bounds = new Rectangle(0, 4, width, 22);
+        progressHost.Bounds = new Rectangle(0, 30, width, 24);
+        separator.Bounds = new Rectangle(0, row.Height - 1, width, 1);
     }
 
     private static void UpdateDownloadListEntry(DownloadListEntry entry, int percent, string percentText, string statusText)
@@ -13576,6 +13587,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         fillPanel.Tag = Math.Max(0, Math.Min(100, percent));
         fillPanel.Bounds = new Rectangle(0, 0, (int)Math.Round(host.ClientSize.Width * ((int)fillPanel.Tag / 100d)), host.ClientSize.Height);
+        fillPanel.SendToBack();
+        host.Invalidate();
     }
 
     private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
@@ -13610,12 +13623,21 @@ public sealed class MainForm : Form, IMessageFilter
         _selectedDownloadEntry = entry;
         foreach (var listEntry in _downloadListEntries)
         {
-            listEntry.Row.BackColor = ReferenceEquals(listEntry, entry)
-                ? (_darkMode ? Color.FromArgb(70, 90, 120) : Color.FromArgb(220, 235, 255))
-                : (_darkMode ? DarkPanel : SystemColors.Control);
+            ApplyDownloadRowSelectionColors(listEntry, ReferenceEquals(listEntry, entry));
         }
 
         _downloadDialogCancelButton.Enabled = _downloadCancellationTokenSource is not null && !entry.CancelRequested;
+    }
+
+    private void ApplyDownloadRowSelectionColors(DownloadListEntry entry, bool selected)
+    {
+        var rowBackColor = selected
+            ? Color.FromArgb(64, 64, 64)
+            : (_darkMode ? DarkPanel : SystemColors.Control);
+        entry.Row.BackColor = rowBackColor;
+        entry.TitleLabel.BackColor = rowBackColor;
+        entry.TitleLabel.ForeColor = _darkMode || selected ? Color.White : SystemColors.ControlText;
+        entry.Separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
     }
 
     private void CancelSelectedDownload()
@@ -22978,19 +23000,32 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => DisplayName;
     }
 
-    private sealed class DownloadListEntry(Control row, Label titleLabel, Control progressHost, Panel progressFillPanel, Label progressTextLabel)
+    private sealed class DownloadListEntry(Control row, Label titleLabel, Control progressHost, Panel progressFillPanel, Label progressTextLabel, Control separator)
     {
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
         public Control ProgressHost { get; } = progressHost;
         public Panel ProgressFillPanel { get; } = progressFillPanel;
         public Label ProgressTextLabel { get; } = progressTextLabel;
+        public Control Separator { get; } = separator;
         public int ProgressValue { get; set; }
         public string PercentText { get; set; } = "0%";
         public bool CancelRequested { get; set; }
     }
 
     private sealed record DownloadQueueItem(PlaylistItem Target, DownloadListEntry Entry);
+
+
+    private sealed class BorderlessIconButton : Button
+    {
+        protected override bool ShowFocusCues => false;
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Parent?.Focus();
+        }
+    }
 
     private sealed class NonMovableDownloadProgressForm : Form
     {
