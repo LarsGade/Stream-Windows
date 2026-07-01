@@ -20,7 +20,6 @@ using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -5023,7 +5022,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         try
         {
-            typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)
+            typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 ?.SetValue(control, true, null);
         }
         catch
@@ -9289,16 +9288,16 @@ public sealed class MainForm : Form, IMessageFilter
         {
             using var backgroundBrush = new SolidBrush(DarkPanel);
             e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, e.Header.Text, listView.Font, e.Bounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, e.Header?.Text ?? string.Empty, listView.Font, e.Bounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
         listView.DrawItem += (_, e) => e.DrawDefault = false;
         listView.DrawSubItem += (_, e) =>
         {
-            var selected = e.Item.Selected;
+            var selected = e.Item?.Selected == true;
             using var backgroundBrush = new SolidBrush(selected ? DarkAccent : DarkInput);
             e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
             var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, listView.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? string.Empty, listView.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
     }
 
@@ -17983,7 +17982,7 @@ public sealed class MainForm : Form, IMessageFilter
                 checkedList.SetItemChecked(i, selectAllCheckBox.Checked);
             }
         };
-        checkedList.ItemCheck += (_, _) => checkedList.BeginInvoke((MethodInvoker)UpdateSelectAllCheckBox);
+        checkedList.ItemCheck += (_, _) => checkedList.BeginInvoke((System.Windows.Forms.MethodInvoker)UpdateSelectAllCheckBox);
         UpdateSelectAllCheckBox();
 
         dialog.AcceptButton = okButton;
