@@ -8131,6 +8131,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
+        if (_simpleMode)
+        {
+            pageIndex = 0;
+            HidePageHeader(pageLabel, prevButton, nextButton);
+            BindList(list, items);
+            return;
+        }
+
         var pageItems = GetPage(items, ref pageIndex, out var totalPages);
         UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
         BindList(list, pageItems);
@@ -8138,9 +8146,25 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
+        if (_simpleMode)
+        {
+            pageIndex = 0;
+            HidePageHeader(pageLabel, prevButton, nextButton);
+            BindObjectList(list, items);
+            return;
+        }
+
         var pageItems = GetPage(items, ref pageIndex, out var totalPages);
         UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
         BindObjectList(list, pageItems);
+    }
+
+    private void HidePageHeader(Label pageLabel, Button prevButton, Button nextButton)
+    {
+        pageLabel.Visible = false;
+        prevButton.Visible = false;
+        nextButton.Visible = false;
+        prevButton.FindForm()?.PerformLayout();
     }
 
     private void UpdatePageHeader(int pageIndex, int totalPages, Label pageLabel, Button prevButton, Button nextButton)
