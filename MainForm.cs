@@ -1446,7 +1446,7 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowButton.Margin = Padding.Empty;
         _restoreWindowButton.Location = new Point(12, 14);
         _restoreWindowButton.Visible = false;
-        _restoreWindowButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _restoreWindowButton.Click += (_, _) => WindowState = _simpleMode ? FormWindowState.Normal : FormWindowState.Minimized;
         _appLogoHost.Controls.Add(_restoreWindowImageButton);
         _appLogoHost.Controls.Add(_restoreWindowButton);
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
@@ -2519,6 +2519,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
+            if (_simpleMode)
+            {
+                ShowFavoriteSidebarTab("Kanaler");
+                return;
+            }
+
             if (_favoritesTabPage is not null)
             {
                 _tabs.SelectedTab = _favoritesTabPage;
@@ -2833,6 +2839,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
         button.Click += (_, _) =>
         {
+            if (_simpleMode)
+            {
+                showAll();
+                return;
+            }
+
             if (!menu.Visible && button.Visible && button.Enabled)
             {
                 menu.Show(button, new Point(0, button.Height));
@@ -21062,6 +21074,8 @@ public sealed class MainForm : Form, IMessageFilter
         _expiryWarningImageBox.Visible = false;
         _restoreWindowImageButton.Visible = false;
         _restoreWindowButton.Visible = true;
+        _restoreWindowButton.Text = "Kompakt";
+        _restoreWindowButton.AccessibleName = "Kompakt";
         if (_clockPanel is not null)
         {
             _clockPanel.BackColor = Color.Transparent;
@@ -21084,7 +21098,7 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Text = "Indstillinger";
         _headerMenuButton.Width = GetSimpleModeHeaderMenuButtonWidth();
         _headerMenuButton.FlatStyle = FlatStyle.Standard;
-        _frontSearchBox.BorderStyle = BorderStyle.Fixed3D;
+        _frontSearchBox.BorderStyle = BorderStyle.None;
         _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
         _frontSearchBoxHost.Invalidate();
         _localVideosBackButton.Text = "Tilbage";
@@ -21171,12 +21185,21 @@ public sealed class MainForm : Form, IMessageFilter
                 listBox.BackColor = simpleInput;
                 listBox.ForeColor = simpleFore;
                 listBox.BorderStyle = BorderStyle.None;
+                listBox.HorizontalScrollbar = false;
                 listBox.Font = Font;
+                break;
+            case RichTextBox richTextBox when ReferenceEquals(richTextBox, _statusLabel):
+                richTextBox.BackColor = Color.Black;
+                richTextBox.ForeColor = Color.White;
+                richTextBox.BorderStyle = BorderStyle.None;
+                richTextBox.Font = Font;
                 break;
             case TextBoxBase textBox:
                 textBox.BackColor = simpleInput;
                 textBox.ForeColor = simpleFore;
-                textBox.BorderStyle = BorderStyle.Fixed3D;
+                textBox.BorderStyle = ReferenceEquals(textBox, _frontSearchBox)
+                    ? BorderStyle.None
+                    : BorderStyle.Fixed3D;
                 textBox.Font = Font;
                 break;
             case DataGridView grid:
@@ -21188,6 +21211,7 @@ public sealed class MainForm : Form, IMessageFilter
                 grid.ColumnHeadersDefaultCellStyle.BackColor = simplePanel;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = simpleFore;
                 grid.EnableHeadersVisualStyles = true;
+                grid.ScrollBars = ScrollBars.Vertical;
                 break;
             case TabControl tabControl:
                 tabControl.Appearance = TabAppearance.Normal;
@@ -21998,7 +22022,7 @@ public sealed class MainForm : Form, IMessageFilter
             else if (c is TextBox textBox)
             {
                 textBox.BorderStyle = ReferenceEquals(textBox, _frontSearchBox)
-                    ? _simpleMode ? BorderStyle.Fixed3D : BorderStyle.None
+                    ? BorderStyle.None
                     : useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
                 textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
