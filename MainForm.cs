@@ -13512,7 +13512,7 @@ public sealed class MainForm : Form, IMessageFilter
         var nameLabel = new Label
         {
             Text = title,
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.None,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true
         };
