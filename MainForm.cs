@@ -2476,6 +2476,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BuildSidebarNav()
     {
+        EnableDoubleBuffering(_sidebarNav);
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = Padding.Empty;
@@ -7351,11 +7352,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (isSidebarButton)
         {
-            button.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+            var simpleSelectedBack = Color.FromArgb(96, 96, 96);
+            button.BackColor = _simpleMode && selected
+                ? simpleSelectedBack
+                : _darkMode ? DarkSurface : SystemColors.Control;
             button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
             button.FlatAppearance.BorderColor = button.BackColor;
             button.FlatAppearance.MouseOverBackColor = button.BackColor;
-            button.FlatAppearance.MouseDownBackColor = button.BackColor;
+            button.FlatAppearance.MouseDownBackColor = _simpleMode ? simpleSelectedBack : button.BackColor;
             if (_simpleMode)
             {
                 button.Image = null;
@@ -17224,7 +17228,10 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplySidebarNavState()
     {
         _sidebarNavExpanded = true;
-        LayoutMainNavigationButtons();
+        if (!_simpleMode || !IsSimpleModeNavigationLayoutReady())
+        {
+            LayoutMainNavigationButtons();
+        }
         var showSidebarNav = !_hideTabsShowFavoritesOnly;
         _sidebarNav.Visible = showSidebarNav;
         if (_tabHost.RowStyles.Count > 0)
@@ -17237,6 +17244,16 @@ public sealed class MainForm : Form, IMessageFilter
         _toggleSidebarButton.Checked = false;
         _tabHost.PerformLayout();
         ApplySearchBarResponsiveVisibility();
+    }
+
+    private bool IsSimpleModeNavigationLayoutReady()
+    {
+        return _sidebarNav.RowCount == 2
+            && _sidebarNav.ColumnCount == 3
+            && _sidebarNav.Controls.Contains(_channelsTabButton)
+            && _sidebarNav.Controls.Contains(_moviesTabButton)
+            && _sidebarNav.Controls.Contains(_seriesTabButton)
+            && _sidebarNav.Controls.Contains(_favoritesTabButton);
     }
 
     private void ApplyHeaderMenuButtonImage()
@@ -17254,6 +17271,17 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (_simpleMode)
+        {
+            _headerMenuButton.Image = null;
+            _headerMenuButton.Text = L("Udvid", "Expand");
+            _headerMenuButton.Font = Font;
+            _headerMenuButton.AccessibleName = L("Udvid", "Expand");
+            _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
+            _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
+            return;
+        }
+
         var image = GetButtonImage(showMenu ? MenuButtonImageFileName : MaximizeMenuImageFileName);
         _headerMenuButton.Image = image;
         _headerMenuButton.Text = image is null ? (showMenu ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
@@ -17265,21 +17293,23 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetSimpleModeHeaderMenuButtonWidth()
     {
-        var text = L("Indstillinger", "Settings");
+        var text = string.IsNullOrWhiteSpace(_headerMenuButton.Text)
+            ? L("Indstillinger", "Settings")
+            : _headerMenuButton.Text;
         var measured = TextRenderer.MeasureText(text, _headerMenuButton.Font);
         return measured.Width + _headerMenuButton.Padding.Horizontal + 16;
     }
 
     private void ApplySearchBarResponsiveVisibility()
     {
-        var showSearchControls = _simpleMode || WindowState == FormWindowState.Maximized;
+        var showSearchControls = WindowState == FormWindowState.Maximized;
         _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
         _clearSearchButton.Visible = false;
         UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Width = _simpleMode && showSearchControls
+        _headerMenuButton.Width = _simpleMode
             ? GetSimpleModeHeaderMenuButtonWidth()
             : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         var menuColumnWidth = _simpleMode && showSearchControls
@@ -17292,6 +17322,11 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
+        if (_simpleMode)
+        {
+            _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Udvid", "Expand");
+            _restoreWindowButton.Visible = showSearchControls;
+        }
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
@@ -21100,6 +21135,7 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowButton.Visible = true;
         _restoreWindowButton.Text = "Kompakt";
         _restoreWindowButton.AccessibleName = "Kompakt";
+        _restoreWindowButton.Cursor = Cursors.Hand;
         if (_clockPanel is not null)
         {
             _clockPanel.BackColor = Color.Transparent;
@@ -21187,6 +21223,7 @@ public sealed class MainForm : Form, IMessageFilter
         var simpleBack = DarkSurface;
         var simplePanel = DarkPanel;
         var simpleInput = DarkInput;
+        var simpleListBack = DarkInput;
         var simpleFore = Color.White;
         switch (root)
         {
@@ -21206,14 +21243,14 @@ public sealed class MainForm : Form, IMessageFilter
                 pictureBox.Visible = false;
                 break;
             case ListBox listBox:
-                listBox.BackColor = simpleInput;
+                listBox.BackColor = simpleListBack;
                 listBox.ForeColor = simpleFore;
                 listBox.BorderStyle = BorderStyle.None;
                 listBox.HorizontalScrollbar = false;
                 listBox.Font = Font;
                 break;
             case RichTextBox richTextBox when ReferenceEquals(richTextBox, _statusLabel):
-                richTextBox.BackColor = Color.Black;
+                richTextBox.BackColor = simplePanel;
                 richTextBox.ForeColor = Color.White;
                 richTextBox.BorderStyle = BorderStyle.None;
                 richTextBox.Font = Font;
@@ -21227,10 +21264,10 @@ public sealed class MainForm : Form, IMessageFilter
                 textBox.Font = Font;
                 break;
             case DataGridView grid:
-                grid.BackgroundColor = simpleInput;
+                grid.BackgroundColor = simpleListBack;
                 grid.GridColor = DarkBorder;
                 grid.BorderStyle = BorderStyle.Fixed3D;
-                grid.DefaultCellStyle.BackColor = simpleInput;
+                grid.DefaultCellStyle.BackColor = simpleListBack;
                 grid.DefaultCellStyle.ForeColor = simpleFore;
                 grid.ColumnHeadersDefaultCellStyle.BackColor = simplePanel;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = simpleFore;
@@ -21798,7 +21835,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (ReferenceEquals(c, _statusLabel))
             {
-                c.BackColor = Color.Black;
+                c.BackColor = _simpleMode ? DarkPanel : Color.Black;
                 c.ForeColor = Color.White;
                 _statusLabel.BorderStyle = BorderStyle.None;
             }
@@ -21964,8 +22001,7 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     if (_simpleMode)
                     {
-                        b.Image = null;
-                        b.Text = L("Indstillinger", "Settings");
+                        ApplyHeaderMenuButtonImage();
                         b.FlatStyle = FlatStyle.Standard;
                         b.Padding = new Padding(8, 4, 8, 4);
                         b.Width = GetSimpleModeHeaderMenuButtonWidth();
@@ -22053,7 +22089,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (IsListWindowControl(c))
             {
-                c.BackColor = useDark ? DarkSurface : SystemColors.Control;
+                c.BackColor = _simpleMode ? DarkInput : useDark ? DarkSurface : SystemColors.Control;
                 c.ForeColor = fore;
             }
             else if (c is ListView listView)
@@ -22062,7 +22098,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (c is ListBox or TabPage or DataGridView or TreeView)
             {
-                c.BackColor = useDark ? DarkInput : Color.White;
+                c.BackColor = _simpleMode ? DarkInput : useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
             }
             else if (c is Panel framePanel && Equals(framePanel.Tag, CleanListFrameTag))
