@@ -1695,7 +1695,6 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadMinimizedButton.TextImageRelation = TextImageRelation.Overlay;
         _downloadMinimizedButton.TabStop = false;
         _downloadMinimizedButton.NotifyDefault(false);
-        _downloadMinimizedButton.FlatAppearance.BorderColor = Color.Transparent;
         _downloadMinimizedButton.Click += (_, _) => RestoreDownloadProgressDialogFromArrow();
         PositionDownloadMinimizedButton();
     }
@@ -21306,7 +21305,6 @@ public sealed class MainForm : Form, IMessageFilter
                     b.Text = string.Empty;
                     b.Image = GetButtonImage(DownloadButtonImageFileName, 1.5f);
                     b.FlatAppearance.BorderSize = 0;
-                    b.FlatAppearance.BorderColor = Color.Transparent;
                     b.FlatAppearance.MouseDownBackColor = Color.Transparent;
                     b.FlatAppearance.MouseOverBackColor = Color.Transparent;
                     b.UseVisualStyleBackColor = false;
