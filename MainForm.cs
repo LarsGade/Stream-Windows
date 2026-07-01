@@ -20,6 +20,7 @@ using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -3023,6 +3024,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         };
         _favoritesGrid.MouseDown += FavoritesGridMouseDown;
+        _favoritesGrid.MouseWheel += HandleFavoritesGridMouseWheel;
         _favoritesGrid.MouseMove += FavoritesGridMouseMove;
         _favoritesGrid.DragOver += FavoritesGridDragOver;
         _favoritesGrid.DragDrop += FavoritesGridDragDrop;
@@ -4971,6 +4973,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureCleanListBox(ListBox list)
     {
+        EnableDoubleBuffering(list);
         list.BorderStyle = BorderStyle.None;
         list.IntegralHeight = false;
         list.Margin = Padding.Empty;
@@ -5015,8 +5018,23 @@ public sealed class MainForm : Form, IMessageFilter
         e.DrawFocusRectangle();
     }
 
+
+    private static void EnableDoubleBuffering(Control control)
+    {
+        try
+        {
+            typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.SetValue(control, true, null);
+        }
+        catch
+        {
+            // Best-effort flicker reduction only.
+        }
+    }
+
     private static void ConfigureCleanGrid(DataGridView grid)
     {
+        EnableDoubleBuffering(grid);
         grid.BorderStyle = BorderStyle.None;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
         grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
@@ -5299,8 +5317,15 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistProfiles.Add(newProfile);
         SyncActiveProfile();
         ClearEpgData();
-        await RefreshAsync();
         SaveState();
+        try
+        {
+            await RefreshAsync();
+        }
+        finally
+        {
+            SaveState();
+        }
     }
 
     private async Task EditPlaylistAsync()
@@ -8070,7 +8095,6 @@ public sealed class MainForm : Form, IMessageFilter
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
         list.Invalidate();
-        list.Refresh();
     }
 
     private void BindObjectList(ListBox list, IReadOnlyList<object> items)
@@ -8095,7 +8119,6 @@ public sealed class MainForm : Form, IMessageFilter
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
         list.Invalidate();
-        list.Refresh();
     }
 
     private static int GetSafeTopIndex(ListBox list)
@@ -12034,6 +12057,33 @@ public sealed class MainForm : Form, IMessageFilter
         var step = Math.Sign(distance) * Math.Max(1, Math.Abs(distance) / 3);
         _epgVerticalScroll.Value = Math.Max(_epgVerticalScroll.Minimum, Math.Min(_epgVerticalScroll.Maximum - _epgVerticalScroll.LargeChange + 1, current + step));
         ApplyVerticalScroll();
+    }
+
+
+    private void HandleFavoritesGridMouseWheel(object? sender, MouseEventArgs e)
+    {
+        if (_favoritesGrid.Rows.Count == 0)
+        {
+            return;
+        }
+
+        if (e is HandledMouseEventArgs handled)
+        {
+            handled.Handled = true;
+        }
+
+        var firstDisplayed = _favoritesGrid.FirstDisplayedScrollingRowIndex;
+        if (firstDisplayed < 0)
+        {
+            firstDisplayed = 0;
+        }
+
+        var direction = e.Delta > 0 ? -1 : 1;
+        var next = Math.Max(0, Math.Min(_favoritesGrid.Rows.Count - 1, firstDisplayed + direction));
+        if (next != firstDisplayed)
+        {
+            _favoritesGrid.FirstDisplayedScrollingRowIndex = next;
+        }
     }
 
     private void HandleFavoritesSimpleListMouseWheel(object? sender, MouseEventArgs e)
