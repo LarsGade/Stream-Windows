@@ -13503,7 +13503,7 @@ public sealed class MainForm : Form, IMessageFilter
         EnsureDownloadProgressDialog();
         var row = new Panel
         {
-            Height = 62,
+            Height = 52,
             Width = GetDownloadRowWidth(),
             Margin = new Padding(0),
             Padding = Padding.Empty
@@ -13516,32 +13516,13 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true
         };
-        var progressHost = new Panel
+        var progressHost = new DownloadProgressBarControl
         {
-            Margin = Padding.Empty
+            ProgressText = "Venter - 0%",
+            TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248),
+            FillColor = GetDownloadProgressFillColor("Venter"),
+            TextColor = _darkMode ? Color.White : Color.Black
         };
-        progressHost.BackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
-        var progressFillPanel = new Panel
-        {
-            Dock = DockStyle.None,
-            Location = Point.Empty,
-            Size = new Size(0, progressHost.ClientSize.Height),
-            BackColor = _darkMode ? DarkAccent : Color.FromArgb(120, 170, 230),
-            Margin = Padding.Empty
-        };
-        var progressTextLabel = new Label
-        {
-            Text = "Venter - 0%",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter,
-            AutoEllipsis = true,
-            BackColor = Color.Transparent,
-            ForeColor = _darkMode ? Color.White : Color.Black
-        };
-        progressHost.Controls.Add(progressFillPanel);
-        progressHost.Controls.Add(progressTextLabel);
-        progressTextLabel.BringToFront();
-        progressHost.Resize += (_, _) => UpdateDownloadProgressFill(progressFillPanel, progressHost, progressFillPanel.Tag is int progress ? progress : 0);
 
         var separator = new Panel
         {
@@ -13554,13 +13535,11 @@ public sealed class MainForm : Form, IMessageFilter
         LayoutDownloadRow(row, nameLabel, progressHost, separator);
         row.Resize += (_, _) => LayoutDownloadRow(row, nameLabel, progressHost, separator);
         _downloadListPanel.Controls.Add(row);
-        var entry = new DownloadListEntry(row, nameLabel, progressHost, progressFillPanel, progressTextLabel, separator);
+        var entry = new DownloadListEntry(row, nameLabel, progressHost, separator);
         var rowMenu = CreateDownloadListEntryContextMenu(entry);
         row.ContextMenuStrip = rowMenu;
         nameLabel.ContextMenuStrip = rowMenu;
         progressHost.ContextMenuStrip = rowMenu;
-        progressFillPanel.ContextMenuStrip = rowMenu;
-        progressTextLabel.ContextMenuStrip = rowMenu;
         row.Click += (_, _) => SelectDownloadEntry(entry);
         foreach (Control child in row.Controls)
         {
@@ -13569,9 +13548,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadListEntries.Add(entry);
         ApplyThemeRecursive(row, _darkMode ? DarkPanel : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
-        progressHost.BackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
-        progressFillPanel.BackColor = _darkMode ? DarkAccent : Color.FromArgb(120, 170, 230);
-        progressTextLabel.ForeColor = _darkMode ? Color.White : Color.Black;
+        progressHost.TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
+        progressHost.TextColor = _darkMode ? Color.White : Color.Black;
         nameLabel.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
         ApplyDownloadRowSelectionColors(entry, selected: false);
@@ -13596,7 +13574,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             entry.Row.Width = GetDownloadRowWidth();
             LayoutDownloadRow(entry.Row, entry.TitleLabel, entry.ProgressHost, entry.Separator);
-            UpdateDownloadProgressFill(entry.ProgressFillPanel, entry.ProgressHost, entry.ProgressValue);
+            entry.ProgressHost.Invalidate();
         }
     }
 
@@ -13604,7 +13582,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var width = Math.Max(0, row.ClientSize.Width);
         titleLabel.Bounds = new Rectangle(0, 4, width, 22);
-        progressHost.Bounds = new Rectangle(0, 30, width, 24);
+        var progressWidth = Math.Max(120, width - 32);
+        progressHost.Bounds = new Rectangle(16, 30, progressWidth, 16);
         separator.Bounds = new Rectangle(0, row.Height - 1, width, 1);
     }
 
@@ -13612,9 +13591,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         entry.ProgressValue = Math.Max(0, Math.Min(100, percent));
         entry.PercentText = percentText;
-        entry.ProgressTextLabel.Text = $"{statusText} - {percentText}";
-        entry.ProgressFillPanel.BackColor = GetDownloadProgressFillColor(statusText);
-        UpdateDownloadProgressFill(entry.ProgressFillPanel, entry.ProgressHost, entry.ProgressValue);
+        entry.ProgressHost.ProgressValue = entry.ProgressValue;
+        entry.ProgressHost.ProgressText = $"{statusText} - {percentText}";
+        entry.ProgressHost.FillColor = GetDownloadProgressFillColor(statusText);
+        entry.ProgressHost.Invalidate();
     }
 
     private static Color GetDownloadProgressFillColor(string statusText)
@@ -13630,14 +13610,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return Color.FromArgb(80, 130, 190);
-    }
-
-    private static void UpdateDownloadProgressFill(Panel fillPanel, Control host, int percent)
-    {
-        fillPanel.Tag = Math.Max(0, Math.Min(100, percent));
-        fillPanel.Bounds = new Rectangle(0, 0, (int)Math.Round(host.ClientSize.Width * ((int)fillPanel.Tag / 100d)), host.ClientSize.Height);
-        fillPanel.SendToBack();
-        host.Invalidate();
     }
 
     private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
@@ -23049,13 +23021,57 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => DisplayName;
     }
 
-    private sealed class DownloadListEntry(Control row, Label titleLabel, Control progressHost, Panel progressFillPanel, Label progressTextLabel, Control separator)
+
+    private sealed class DownloadProgressBarControl : Control
+    {
+        public int ProgressValue { get; set; }
+        public string ProgressText { get; set; } = string.Empty;
+        public Color TrackColor { get; set; } = Color.FromArgb(235, 240, 248);
+        public Color FillColor { get; set; } = Color.FromArgb(80, 130, 190);
+        public Color TextColor { get; set; } = Color.Black;
+
+        public DownloadProgressBarControl()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var bounds = ClientRectangle;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return;
+            }
+
+            using (var trackBrush = new SolidBrush(TrackColor))
+            {
+                e.Graphics.FillRectangle(trackBrush, bounds);
+            }
+
+            var safePercent = Math.Max(0, Math.Min(100, ProgressValue));
+            var fillWidth = (int)Math.Round(bounds.Width * (safePercent / 100d));
+            if (fillWidth > 0)
+            {
+                using var fillBrush = new SolidBrush(FillColor);
+                e.Graphics.FillRectangle(fillBrush, new Rectangle(0, 0, fillWidth, bounds.Height));
+            }
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                ProgressText,
+                Font,
+                bounds,
+                TextColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private sealed class DownloadListEntry(Control row, Label titleLabel, DownloadProgressBarControl progressHost, Control separator)
     {
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
-        public Control ProgressHost { get; } = progressHost;
-        public Panel ProgressFillPanel { get; } = progressFillPanel;
-        public Label ProgressTextLabel { get; } = progressTextLabel;
+        public DownloadProgressBarControl ProgressHost { get; } = progressHost;
         public Control Separator { get; } = separator;
         public int ProgressValue { get; set; }
         public string PercentText { get; set; } = "0%";
