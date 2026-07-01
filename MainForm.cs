@@ -15573,6 +15573,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText)
     {
+        if (_simpleMode)
+        {
+            button.Image = null;
+            button.AccessibleName = accessibleText;
+            button.Text = accessibleText;
+            button.TextAlign = ContentAlignment.MiddleCenter;
+            button.TextImageRelation = TextImageRelation.Overlay;
+            button.AutoEllipsis = false;
+            return;
+        }
+
         var image = GetButtonImage(imageFileName);
         button.Image = image;
         button.AccessibleName = accessibleText;
@@ -20809,7 +20820,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySimpleModeSettings()
     {
-        _darkMode = false;
+        _darkMode = true;
         _playOnStartup = false;
         _showStartupSplash = false;
         _showAppBanner = false;
@@ -20870,6 +20881,27 @@ public sealed class MainForm : Form, IMessageFilter
         _showChannelEpgMenuItem.Visible = false;
         _buttonImages.Clear();
         _playlistChannelLogoCache.Clear();
+        _sidebarNav.Visible = false;
+        if (_tabHost.RowStyles.Count > 0)
+        {
+            _tabHost.RowStyles[0].Height = 0;
+        }
+        _headerMenuButton.Image = null;
+        _headerMenuButton.Text = "Indstillinger";
+        _headerMenuButton.Width = 120;
+        _headerMenuButton.FlatStyle = FlatStyle.Standard;
+        _frontSearchBox.BorderStyle = BorderStyle.Fixed3D;
+        _channelsPrevPageButton.Text = "Forrige";
+        _moviesPrevPageButton.Text = "Forrige";
+        _seriesPrevPageButton.Text = "Forrige";
+        _favoritesPrevPageButton.Text = "Forrige";
+        _channelsNextPageButton.Text = "Næste";
+        _moviesNextPageButton.Text = "Næste";
+        _seriesNextPageButton.Text = "Næste";
+        _favoritesNextPageButton.Text = "Næste";
+        _channelsBackButton.Text = "Tilbage";
+        _seriesBackButton.Text = "Tilbage";
+        _favoritesSeriesBackButton.Text = "Tilbage";
         _tabs.ShowTabs = true;
         _tabs.Appearance = TabAppearance.Normal;
         _tabs.SizeMode = TabSizeMode.Normal;
@@ -20881,13 +20913,22 @@ public sealed class MainForm : Form, IMessageFilter
         {
             button.Image = null;
             button.FlatStyle = FlatStyle.Standard;
-            button.UseVisualStyleBackColor = true;
+            button.UseVisualStyleBackColor = false;
             button.TextImageRelation = TextImageRelation.Overlay;
             if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
             {
                 button.Text = button.AccessibleName;
             }
         }
+        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
+        _stopPlaybackButton.Text = "Stop";
+        _muteButton.Text = _mediaPlayer.Mute ? "Lyd" : "Lydløs";
+        _fullscreenButton.Text = "Fuld skærm";
+        _subtitleButton.Text = "Undertekster";
+        _audioButton.Text = "Lydspor";
+        _castButton.Text = "Cast";
+        _vlcButton.Text = "VLC";
+        _seeLiveButton.Text = "LIVE";
 
         ApplyTabVisibility();
         ShowFavoriteSidebarTab("Kanaler");
@@ -20897,61 +20938,65 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyWin32SimpleModeRecursive(Control root)
     {
         root.BackgroundImage = null;
+        var simpleBack = DarkSurface;
+        var simplePanel = DarkPanel;
+        var simpleInput = DarkInput;
+        var simpleFore = DarkText;
         switch (root)
         {
             case Form form:
-                form.BackColor = SystemColors.Control;
-                form.ForeColor = SystemColors.ControlText;
+                form.BackColor = simpleBack;
+                form.ForeColor = simpleFore;
                 break;
             case Button button:
                 button.Image = null;
                 button.FlatStyle = FlatStyle.Standard;
-                button.UseVisualStyleBackColor = true;
-                button.BackColor = SystemColors.Control;
-                button.ForeColor = SystemColors.ControlText;
+                button.UseVisualStyleBackColor = false;
+                button.BackColor = simplePanel;
+                button.ForeColor = simpleFore;
                 break;
             case PictureBox pictureBox:
                 pictureBox.Image = null;
                 pictureBox.Visible = false;
                 break;
             case ListBox listBox:
-                listBox.BackColor = SystemColors.Window;
-                listBox.ForeColor = SystemColors.WindowText;
+                listBox.BackColor = simpleInput;
+                listBox.ForeColor = simpleFore;
                 listBox.BorderStyle = BorderStyle.Fixed3D;
                 listBox.Font = Font;
                 break;
             case TextBoxBase textBox:
-                textBox.BackColor = SystemColors.Window;
-                textBox.ForeColor = SystemColors.WindowText;
+                textBox.BackColor = simpleInput;
+                textBox.ForeColor = simpleFore;
                 textBox.BorderStyle = BorderStyle.Fixed3D;
                 textBox.Font = Font;
                 break;
             case DataGridView grid:
-                grid.BackgroundColor = SystemColors.Window;
-                grid.GridColor = SystemColors.ControlDark;
+                grid.BackgroundColor = simpleInput;
+                grid.GridColor = DarkBorder;
                 grid.BorderStyle = BorderStyle.Fixed3D;
-                grid.DefaultCellStyle.BackColor = SystemColors.Window;
-                grid.DefaultCellStyle.ForeColor = SystemColors.WindowText;
-                grid.ColumnHeadersDefaultCellStyle.BackColor = SystemColors.Control;
-                grid.ColumnHeadersDefaultCellStyle.ForeColor = SystemColors.ControlText;
+                grid.DefaultCellStyle.BackColor = simpleInput;
+                grid.DefaultCellStyle.ForeColor = simpleFore;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = simplePanel;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = simpleFore;
                 grid.EnableHeadersVisualStyles = true;
                 break;
             case TabControl tabControl:
                 tabControl.Appearance = TabAppearance.Normal;
-                tabControl.BackColor = SystemColors.Control;
-                tabControl.ForeColor = SystemColors.ControlText;
+                tabControl.BackColor = simplePanel;
+                tabControl.ForeColor = simpleFore;
                 break;
             case TabPage tabPage:
-                tabPage.BackColor = SystemColors.Control;
-                tabPage.ForeColor = SystemColors.ControlText;
+                tabPage.BackColor = simplePanel;
+                tabPage.ForeColor = simpleFore;
                 break;
             case Panel:
             case SplitContainer:
-                root.BackColor = SystemColors.Control;
-                root.ForeColor = SystemColors.ControlText;
+                root.BackColor = simplePanel;
+                root.ForeColor = simpleFore;
                 break;
             default:
-                root.ForeColor = SystemColors.ControlText;
+                root.ForeColor = simpleFore;
                 break;
         }
 
