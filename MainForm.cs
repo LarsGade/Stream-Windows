@@ -1270,6 +1270,11 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _frontSearchBoxHost.Paint += (_, e) =>
         {
+            if (_simpleMode)
+            {
+                return;
+            }
+
             using var pen = new Pen(GetListFrameBorderColor());
             var bounds = new Rectangle(0, 0, Math.Max(0, _frontSearchBoxHost.ClientSize.Width - 1), Math.Max(0, _frontSearchBoxHost.ClientSize.Height - 1));
             e.Graphics.DrawRectangle(pen, bounds);
@@ -17100,6 +17105,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyHeaderMenuButtonImage()
     {
         var showMenu = WindowState == FormWindowState.Maximized;
+        if (_simpleMode && showMenu)
+        {
+            _headerMenuButton.Image = null;
+            _headerMenuButton.Text = L("Indstillinger", "Settings");
+            _headerMenuButton.Font = Font;
+            _headerMenuButton.AccessibleName = L("Indstillinger", "Settings");
+            _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
+            _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
+            return;
+        }
+
         var image = GetButtonImage(showMenu ? MenuButtonImageFileName : MaximizeMenuImageFileName);
         _headerMenuButton.Image = image;
         _headerMenuButton.Text = image is null ? (showMenu ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
@@ -17118,10 +17134,12 @@ public sealed class MainForm : Form, IMessageFilter
         _clearSearchButton.Visible = false;
         UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
+        _headerMenuButton.Width = _simpleMode && showSearchControls
+            ? Math.Max(120, _headerMenuButton.GetPreferredSize(Size.Empty).Width + 20)
+            : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
-            ? new Padding(GetHeaderMenuButtonLeftMargin(HeaderMenuIconButtonSize), 12, 0, 2)
+            ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
             : new Padding(GetHeaderMenuButtonLeftMargin(PlaybackIconButtonSize.Height), 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
@@ -20955,6 +20973,8 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Width = 120;
         _headerMenuButton.FlatStyle = FlatStyle.Standard;
         _frontSearchBox.BorderStyle = BorderStyle.Fixed3D;
+        _frontSearchBoxHost.BorderStyle = BorderStyle.None;
+        _frontSearchBoxHost.Invalidate();
         _localVideosBackButton.Text = "Tilbage";
         _localPicturesBackButton.Text = "Tilbage";
         _channelsPrevPageButton.Text = "Forrige";
@@ -21071,6 +21091,11 @@ public sealed class MainForm : Form, IMessageFilter
                 panel.BackColor = DarkBorder;
                 panel.ForeColor = simpleFore;
                 break;
+            case Panel panel when ReferenceEquals(panel, _frontSearchBoxHost):
+                panel.BorderStyle = BorderStyle.None;
+                panel.BackColor = simplePanel;
+                panel.ForeColor = simpleFore;
+                break;
             case Panel:
             case SplitContainer:
                 root.BackColor = simplePanel;
@@ -21093,6 +21118,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             button.ForeColor = Color.White;
             button.AutoEllipsis = false;
+            var preferredWidth = Math.Max(button.MinimumSize.Width, button.GetPreferredSize(Size.Empty).Width);
+            button.MinimumSize = new Size(preferredWidth, Math.Max(button.MinimumSize.Height, 32));
+            button.MaximumSize = Size.Empty;
+            button.Width = Math.Max(button.Width, preferredWidth);
             CenterButtonText(button);
         }
     }
@@ -21767,6 +21796,19 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else if (ReferenceEquals(b, _headerMenuButton))
                 {
+                    if (_simpleMode)
+                    {
+                        b.Image = null;
+                        b.Text = L("Indstillinger", "Settings");
+                        b.FlatStyle = FlatStyle.Standard;
+                        b.Padding = new Padding(8, 4, 8, 4);
+                        b.Width = Math.Max(120, b.GetPreferredSize(Size.Empty).Width + 20);
+                        b.ForeColor = Color.White;
+                        b.BackColor = useDark ? DarkInput : SystemColors.ControlLight;
+                        CenterButtonText(b);
+                        continue;
+                    }
+
                     b.FlatStyle = FlatStyle.Flat;
                     b.FlatAppearance.BorderSize = 0;
                     b.FlatAppearance.BorderColor = _darkMode ? DarkSurface : Color.Black;
@@ -21838,7 +21880,7 @@ public sealed class MainForm : Form, IMessageFilter
             else if (c is TextBox textBox)
             {
                 textBox.BorderStyle = ReferenceEquals(textBox, _frontSearchBox)
-                    ? BorderStyle.None
+                    ? _simpleMode ? BorderStyle.Fixed3D : BorderStyle.None
                     : useDark ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
                 textBox.BackColor = useDark ? DarkInput : Color.White;
                 textBox.ForeColor = fore;
