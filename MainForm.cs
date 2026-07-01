@@ -1690,9 +1690,12 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadMinimizedButton.UseVisualStyleBackColor = false;
         _downloadMinimizedButton.BackColor = Color.Transparent;
         _downloadMinimizedButton.ForeColor = Color.Transparent;
-        _downloadMinimizedButton.Image = GetButtonImage(DownloadButtonImageFileName);
+        _downloadMinimizedButton.Image = GetButtonImage(DownloadButtonImageFileName, 1.5f);
         _downloadMinimizedButton.ImageAlign = ContentAlignment.MiddleCenter;
         _downloadMinimizedButton.TextImageRelation = TextImageRelation.Overlay;
+        _downloadMinimizedButton.TabStop = false;
+        _downloadMinimizedButton.NotifyDefault(false);
+        _downloadMinimizedButton.FlatAppearance.BorderColor = Color.Transparent;
         _downloadMinimizedButton.Click += (_, _) => RestoreDownloadProgressDialogFromArrow();
         PositionDownloadMinimizedButton();
     }
@@ -13466,18 +13469,18 @@ public sealed class MainForm : Form, IMessageFilter
     private DownloadListEntry AddDownloadListEntry(string title)
     {
         EnsureDownloadProgressDialog();
-        var titleWidth = GetDownloadTitleColumnWidth(title);
         var row = new TableLayoutPanel
         {
-            ColumnCount = 2,
-            RowCount = 1,
-            Height = 40,
-            Width = GetDownloadRowWidth(titleWidth),
+            ColumnCount = 1,
+            RowCount = 2,
+            Height = 58,
+            Width = GetDownloadRowWidth(),
             Margin = new Padding(0, 0, 0, 6),
             Padding = Padding.Empty
         };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, titleWidth));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        row.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
 
         var nameLabel = new Label
         {
@@ -13489,13 +13492,14 @@ public sealed class MainForm : Form, IMessageFilter
         var progressHost = new Panel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(8, 7, 8, 7)
+            Margin = new Padding(0, 2, 0, 4)
         };
         progressHost.BackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
         var progressFillPanel = new Panel
         {
-            Dock = DockStyle.Left,
-            Width = 0,
+            Dock = DockStyle.None,
+            Location = Point.Empty,
+            Size = new Size(0, progressHost.ClientSize.Height),
             BackColor = _darkMode ? DarkAccent : Color.FromArgb(120, 170, 230),
             Margin = Padding.Empty
         };
@@ -13508,13 +13512,13 @@ public sealed class MainForm : Form, IMessageFilter
             BackColor = Color.Transparent,
             ForeColor = _darkMode ? Color.White : Color.Black
         };
-        progressHost.Controls.Add(progressTextLabel);
         progressHost.Controls.Add(progressFillPanel);
+        progressHost.Controls.Add(progressTextLabel);
         progressTextLabel.BringToFront();
         progressHost.Resize += (_, _) => UpdateDownloadProgressFill(progressFillPanel, progressHost, progressFillPanel.Tag is int progress ? progress : 0);
 
         row.Controls.Add(nameLabel, 0, 0);
-        row.Controls.Add(progressHost, 1, 0);
+        row.Controls.Add(progressHost, 0, 1);
         _downloadListPanel.Controls.Add(row);
         var entry = new DownloadListEntry(row, nameLabel, progressHost, progressFillPanel, progressTextLabel);
         var rowMenu = CreateDownloadListEntryContextMenu(entry);
@@ -13540,15 +13544,7 @@ public sealed class MainForm : Form, IMessageFilter
         return entry;
     }
 
-    private int GetDownloadTitleColumnWidth(string title)
-    {
-        var measured = TextRenderer.MeasureText(title, _downloadListPanel.Font).Width;
-        var availableWidth = GetDownloadListAvailableWidth();
-        var maximumTitleWidth = Math.Max(180, availableWidth - DownloadProgressBarWidth - 16);
-        return Math.Min(maximumTitleWidth, Math.Max(180, measured + 24));
-    }
-
-    private int GetDownloadRowWidth(int titleWidth)
+    private int GetDownloadRowWidth()
     {
         return GetDownloadListAvailableWidth();
     }
@@ -13562,11 +13558,9 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (var entry in _downloadListEntries)
         {
-            var titleWidth = GetDownloadTitleColumnWidth(entry.TitleLabel.Text);
-            if (entry.Row is TableLayoutPanel row && row.ColumnStyles.Count > 0)
+            if (entry.Row is TableLayoutPanel row)
             {
-                row.ColumnStyles[0].Width = titleWidth;
-                row.Width = GetDownloadRowWidth(titleWidth);
+                row.Width = GetDownloadRowWidth();
             }
         }
     }
@@ -13582,7 +13576,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static void UpdateDownloadProgressFill(Panel fillPanel, Control host, int percent)
     {
         fillPanel.Tag = Math.Max(0, Math.Min(100, percent));
-        fillPanel.Width = (int)Math.Round(host.ClientSize.Width * ((int)fillPanel.Tag / 100d));
+        fillPanel.Bounds = new Rectangle(0, 0, (int)Math.Round(host.ClientSize.Width * ((int)fillPanel.Tag / 100d)), host.ClientSize.Height);
     }
 
     private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
@@ -21310,13 +21304,16 @@ public sealed class MainForm : Form, IMessageFilter
                     b.Size = downloadButtonSize;
                     b.Padding = Padding.Empty;
                     b.Text = string.Empty;
-                    b.Image = GetButtonImage(DownloadButtonImageFileName);
+                    b.Image = GetButtonImage(DownloadButtonImageFileName, 1.5f);
                     b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.BorderColor = Color.Transparent;
                     b.FlatAppearance.MouseDownBackColor = Color.Transparent;
                     b.FlatAppearance.MouseOverBackColor = Color.Transparent;
                     b.UseVisualStyleBackColor = false;
                     b.BackColor = Color.Transparent;
                     b.ForeColor = Color.Transparent;
+                    b.TabStop = false;
+                    b.NotifyDefault(false);
                     PositionDownloadMinimizedButton();
                 }
                 else if (ReferenceEquals(b, _clearSearchButton))
