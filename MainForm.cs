@@ -17091,10 +17091,11 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _sidebarNavExpanded = true;
         LayoutMainNavigationButtons();
-        _sidebarNav.Visible = !_hideTabsShowFavoritesOnly;
+        var showSidebarNav = !_simpleMode && !_hideTabsShowFavoritesOnly;
+        _sidebarNav.Visible = showSidebarNav;
         if (_tabHost.RowStyles.Count > 0)
         {
-            _tabHost.RowStyles[0].Height = _hideTabsShowFavoritesOnly ? 0 : SidebarNavButtonHeight;
+            _tabHost.RowStyles[0].Height = showSidebarNav ? SidebarNavButtonHeight : 0;
         }
 
         _toggleSidebarButton.Checked = false;
