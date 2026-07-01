@@ -2541,6 +2541,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutMainNavigationButtons()
     {
+        if (_simpleMode)
+        {
+            LayoutSimpleModeNavigationButtons();
+            return;
+        }
+
         var columnCount = _localVideosEnabled ? 4 : 3;
         _sidebarNav.SuspendLayout();
         try
@@ -2564,6 +2570,37 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
             }
+        }
+        finally
+        {
+            _sidebarNav.ResumeLayout(performLayout: true);
+        }
+    }
+
+    private void LayoutSimpleModeNavigationButtons()
+    {
+        _sidebarNav.SuspendLayout();
+        try
+        {
+            _sidebarNav.ColumnCount = 3;
+            _sidebarNav.RowCount = 2;
+            _sidebarNav.ColumnStyles.Clear();
+            _sidebarNav.RowStyles.Clear();
+            for (var i = 0; i < 3; i++)
+            {
+                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            }
+
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            _sidebarNav.Controls.Clear();
+            _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
+            _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
+            _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
+            _sidebarNav.SetColumnSpan(_favoritesTabButton, 3);
+            _localVideosTabButton.Visible = false;
+            _favoritesTabButton.Visible = true;
         }
         finally
         {
@@ -7300,6 +7337,18 @@ public sealed class MainForm : Form, IMessageFilter
             button.FlatAppearance.BorderColor = button.BackColor;
             button.FlatAppearance.MouseOverBackColor = button.BackColor;
             button.FlatAppearance.MouseDownBackColor = button.BackColor;
+            if (_simpleMode)
+            {
+                button.Image = null;
+                button.AutoEllipsis = false;
+                button.FlatStyle = FlatStyle.Standard;
+                button.FlatAppearance.BorderSize = 1;
+                button.TextImageRelation = TextImageRelation.Overlay;
+                button.TextAlign = ContentAlignment.MiddleCenter;
+                ApplySimpleModeTextButtonSize(button);
+                return;
+            }
+
             button.Image = GetSidebarButtonImage(button, selected);
             return;
         }
@@ -15617,6 +15666,7 @@ public sealed class MainForm : Form, IMessageFilter
             button.TextAlign = ContentAlignment.MiddleCenter;
             button.TextImageRelation = TextImageRelation.Overlay;
             button.AutoEllipsis = false;
+            ApplySimpleModeTextButtonSize(button);
             return;
         }
 
@@ -17091,11 +17141,13 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _sidebarNavExpanded = true;
         LayoutMainNavigationButtons();
-        var showSidebarNav = !_simpleMode && !_hideTabsShowFavoritesOnly;
+        var showSidebarNav = !_hideTabsShowFavoritesOnly;
         _sidebarNav.Visible = showSidebarNav;
         if (_tabHost.RowStyles.Count > 0)
         {
-            _tabHost.RowStyles[0].Height = showSidebarNav ? SidebarNavButtonHeight : 0;
+            _tabHost.RowStyles[0].Height = showSidebarNav
+                ? _simpleMode ? SidebarNavButtonHeight * 2 : SidebarNavButtonHeight
+                : 0;
         }
 
         _toggleSidebarButton.Checked = false;
@@ -17128,7 +17180,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySearchBarResponsiveVisibility()
     {
-        var showSearchControls = WindowState == FormWindowState.Maximized;
+        var showSearchControls = _simpleMode || WindowState == FormWindowState.Maximized;
         _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
@@ -17138,6 +17190,9 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Width = _simpleMode && showSearchControls
             ? Math.Max(120, _headerMenuButton.GetPreferredSize(Size.Empty).Width + 20)
             : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
+        var menuColumnWidth = _simpleMode && showSearchControls
+            ? _headerMenuButton.Width + 16
+            : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
             ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
@@ -17148,9 +17203,9 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
-            searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+            searchLayout.ColumnStyles[0].Width = menuColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding, menuColumnWidth) : 0;
             searchLayout.ColumnStyles[3].Width = 0;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
@@ -17172,10 +17227,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private int GetSearchBoxColumnWidth(Padding searchPadding)
+    private int GetSearchBoxColumnWidth(Padding searchPadding, int menuColumnWidth = SearchMenuColumnWidth)
     {
         var targetRightEdge = Math.Max(0, GetFixedListPanelWidth());
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - menuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
@@ -20964,10 +21019,10 @@ public sealed class MainForm : Form, IMessageFilter
         _showChannelEpgMenuItem.Visible = false;
         _buttonImages.Clear();
         _playlistChannelLogoCache.Clear();
-        _sidebarNav.Visible = false;
+        _sidebarNav.Visible = true;
         if (_tabHost.RowStyles.Count > 0)
         {
-            _tabHost.RowStyles[0].Height = 0;
+            _tabHost.RowStyles[0].Height = SidebarNavButtonHeight * 2;
         }
         _headerMenuButton.Image = null;
         _headerMenuButton.Text = "Indstillinger";
@@ -20989,7 +21044,7 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsBackButton.Text = "Tilbage";
         _seriesBackButton.Text = "Tilbage";
         _favoritesSeriesBackButton.Text = "Tilbage";
-        _tabs.ShowTabs = true;
+        _tabs.ShowTabs = false;
         _tabs.Appearance = TabAppearance.Normal;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem -= DrawTabItem;
@@ -21117,14 +21172,20 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (var button in GetSimpleModeTextButtons())
         {
-            button.ForeColor = Color.White;
-            button.AutoEllipsis = false;
-            var preferredWidth = Math.Max(button.MinimumSize.Width, button.GetPreferredSize(Size.Empty).Width);
-            button.MinimumSize = new Size(preferredWidth, Math.Max(button.MinimumSize.Height, 32));
-            button.MaximumSize = Size.Empty;
-            button.Width = Math.Max(button.Width, preferredWidth);
-            CenterButtonText(button);
+            ApplySimpleModeTextButtonSize(button);
         }
+    }
+
+    private static void ApplySimpleModeTextButtonSize(Button button)
+    {
+        button.ForeColor = Color.White;
+        button.AutoEllipsis = false;
+        var measured = TextRenderer.MeasureText(button.Text, button.Font);
+        var preferredWidth = Math.Max(button.MinimumSize.Width, measured.Width + button.Padding.Horizontal + 24);
+        button.MinimumSize = new Size(preferredWidth, Math.Max(button.MinimumSize.Height, 32));
+        button.MaximumSize = Size.Empty;
+        button.Width = Math.Max(button.Width, preferredWidth);
+        CenterButtonText(button);
     }
 
     private IEnumerable<Button> GetSimpleModeTextButtons()
