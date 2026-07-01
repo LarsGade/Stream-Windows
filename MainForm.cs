@@ -214,7 +214,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
-    private readonly ToolStripMenuItem _lightModeButton = new("Skift til light-udgave");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -452,7 +451,6 @@ public sealed class MainForm : Form, IMessageFilter
     private int _videoOriginalChildIndex = -1;
     private int _playerControlsOriginalChildIndex = -1;
     private bool _darkMode = true;
-    private bool _lightMode;
     private bool _splitConfigured;
     private const int MinimumVideoPanelWidth = 620;
     private readonly string _stateFilePath;
@@ -816,7 +814,6 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyBundledBrandingAssets();
         ApplyLanguage();
         ApplyTheme();
-        ApplyLightModeUi();
     }
 
     private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
@@ -1814,7 +1811,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
-            if (_showStartupSplash && !_startedWithWindows && !_lightMode)
+            if (_showStartupSplash && !_startedWithWindows)
             {
                 Hide();
                 showMainWindowAfterSplash = true;
@@ -1831,7 +1828,6 @@ public sealed class MainForm : Form, IMessageFilter
             _searchBar.Visible = true;
         }
         ApplySearchBarResponsiveVisibility();
-        ApplyLightModeUi();
 
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
@@ -1845,7 +1841,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (_lastPlayedItemFromState is not null)
         {
             _lastPlayableItem = _lastPlayedItemFromState;
-            if (_playOnStartup && !_lightMode)
+            if (_playOnStartup)
             {
                 await PlayItemAsync(_lastPlayedItemFromState);
             }
@@ -2408,15 +2404,12 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
-        _lightModeButton.Click += (_, _) => ToggleLightMode();
         ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
-        _settingsMenu.DropDownItems.Add(_lightModeButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -17662,7 +17655,6 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
         _resetAppButton.Text = L("Nulstil app", "Reset app");
-        _lightModeButton.Text = _lightMode ? L("Skift til standard-udgave", "Switch to standard version") : L("Skift til light-udgave", "Switch to light version");
         _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
@@ -20399,15 +20391,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _darkMode = true;
-            _lightMode = state.LightMode;
-            if (_lightMode)
-            {
-                _playOnStartup = false;
-                _showStartupSplash = false;
-                _showAppBanner = false;
-                _hideChannelLogos = true;
-                _epgEnabled = false;
-            }
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
@@ -20783,100 +20766,6 @@ public sealed class MainForm : Form, IMessageFilter
 
 
 
-    private void ToggleLightMode()
-    {
-        _lightMode = !_lightMode;
-        if (_lightMode)
-        {
-            _playOnStartup = false;
-            _showStartupSplash = false;
-            _showAppBanner = false;
-            _hideChannelLogos = true;
-            _epgEnabled = false;
-        }
-
-        ApplyLightModeUi();
-        ApplyLanguage();
-        ApplyTheme();
-        ApplyTabVisibility();
-        SaveState();
-    }
-
-    private void ApplyLightModeUi()
-    {
-        _lightModeButton.Text = _lightMode ? L("Skift til standard-udgave", "Switch to standard version") : L("Skift til light-udgave", "Switch to light version");
-        if (_lightMode)
-        {
-            _playOnStartup = false;
-            _playOnStartupButton.Checked = false;
-            _showStartupSplash = false;
-            _startupSplashEnabledButton.Checked = false;
-            _showAppBanner = false;
-            _showAppBannerButton.Checked = false;
-            _hideChannelLogos = true;
-            _hideChannelLogosButton.Checked = true;
-            _epgEnabled = false;
-        }
-
-        _refreshEpgMenu.Visible = !_lightMode;
-        _sportsEventsButton.Visible = !_lightMode;
-        _findSportsStreamButton.Visible = !_lightMode;
-        _recordingMenu.Visible = !_lightMode;
-        _notificationsMenu.Visible = !_lightMode;
-        _playOnStartupButton.Visible = !_lightMode;
-        _startupSplashEnabledButton.Visible = !_lightMode;
-        _showAppBannerButton.Visible = !_lightMode;
-        _checkExpiryButton.Visible = !_lightMode;
-        _epgTimezoneMenu.Visible = !_lightMode;
-        _downloadButton.Visible = !_lightMode;
-        _sidebarSportStreamButton.Visible = !_lightMode;
-        _sidebarTvGuideSearchButton.Visible = !_lightMode;
-        _sidebarTvGuideButton.Visible = !_lightMode;
-        if (_lightMode)
-        {
-            _tvGuideButton.Visible = false;
-            _recordButton.Visible = false;
-            _downloadMinimizedButton.Visible = false;
-            _activeRecordingsStatusPanel.Visible = false;
-            _appLogoBox.Visible = false;
-            _expiryWarningImageBox.Visible = false;
-        }
-        else
-        {
-            UpdateTvGuideButtonVisibility();
-            UpdateRecordingUi();
-            _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-            _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
-        }
-        _showFavoriteEpgMenuItem.Visible = !_lightMode;
-        _showFavoriteTimelineEpgMenuItem.Visible = !_lightMode;
-        _insertFavoriteEpgMenuItem.Visible = !_lightMode;
-        _resetFavoriteEpgMenuItem.Visible = !_lightMode;
-        _showChannelEpgMenuItem.Visible = !_lightMode;
-
-        var lightButtons = new[]
-        {
-            _channelsTabButton, _moviesTabButton, _seriesTabButton, _localVideosTabButton,
-            _favoritesTabButton, _sidebarSportStreamButton, _sidebarTvGuideSearchButton, _sidebarTvGuideButton,
-            _sidebarAddButton, _playPauseButton, _stopPlaybackButton, _muteButton, _fullscreenButton,
-            _subtitleButton, _audioButton, _castButton, _recordButton, _vlcButton, _tvGuideButton, _seeLiveButton
-        };
-        foreach (var button in lightButtons)
-        {
-            if (!_lightMode)
-            {
-                continue;
-            }
-
-            button.Image = null;
-            button.TextImageRelation = TextImageRelation.Overlay;
-            if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
-            {
-                button.Text = button.AccessibleName;
-            }
-        }
-    }
-
     private void ResetAppAndRestart()
     {
         var result = ShowConfirmationDialog(
@@ -21118,7 +21007,6 @@ public sealed class MainForm : Form, IMessageFilter
             var state = new AppState
             {
                 DarkMode = _darkMode,
-                LightMode = _lightMode,
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
@@ -22886,7 +22774,6 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class AppState
     {
         public bool DarkMode { get; set; }
-        public bool LightMode { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
