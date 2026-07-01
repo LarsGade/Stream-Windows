@@ -1679,8 +1679,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _downloadMinimizedButton.Text = string.Empty;
         _downloadMinimizedButton.AccessibleName = "Downloads";
-        _downloadMinimizedButton.Width = 36;
-        _downloadMinimizedButton.Height = 30;
+        _downloadMinimizedButton.Width = 28;
+        _downloadMinimizedButton.Height = 28;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Cursor = Cursors.Hand;
         _downloadMinimizedButton.FlatStyle = FlatStyle.Flat;
@@ -1690,7 +1690,7 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadMinimizedButton.UseVisualStyleBackColor = false;
         _downloadMinimizedButton.BackColor = Color.Transparent;
         _downloadMinimizedButton.ForeColor = Color.Transparent;
-        _downloadMinimizedButton.Image = GetButtonImage(DownloadButtonImageFileName, 0.75f);
+        _downloadMinimizedButton.Image = GetButtonImage(DownloadButtonImageFileName);
         _downloadMinimizedButton.ImageAlign = ContentAlignment.MiddleCenter;
         _downloadMinimizedButton.TextImageRelation = TextImageRelation.Overlay;
         _downloadMinimizedButton.Click += (_, _) => RestoreDownloadProgressDialogFromArrow();
@@ -1706,7 +1706,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadMinimizedButton.Location = new Point(
             Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth - _downloadMinimizedButton.Width - 8),
-            14);
+            16);
     }
 
 
@@ -3634,6 +3634,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Controls.Add(_localPictureSlideshowButton);
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
+        _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
         _volumePanel.ColumnCount = 1;
         _volumePanel.RowCount = 2;
@@ -13480,7 +13481,7 @@ public sealed class MainForm : Form, IMessageFilter
             Text = title,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = false
+            AutoEllipsis = true
         };
         var progressHost = new Panel
         {
@@ -13534,13 +13535,19 @@ public sealed class MainForm : Form, IMessageFilter
     private int GetDownloadTitleColumnWidth(string title)
     {
         var measured = TextRenderer.MeasureText(title, _downloadListPanel.Font).Width;
-        return Math.Max(280, measured + 24);
+        var availableWidth = GetDownloadListAvailableWidth();
+        var maximumTitleWidth = Math.Max(180, availableWidth - DownloadProgressBarWidth - 16);
+        return Math.Min(maximumTitleWidth, Math.Max(180, measured + 24));
     }
 
     private int GetDownloadRowWidth(int titleWidth)
     {
-        var minimumVisibleWidth = Math.Max(700, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
-        return Math.Max(minimumVisibleWidth, titleWidth + DownloadProgressBarWidth + 8);
+        return GetDownloadListAvailableWidth();
+    }
+
+    private int GetDownloadListAvailableWidth()
+    {
+        return Math.Max(420, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
     }
 
     private void ResizeDownloadRows()
@@ -21282,12 +21289,13 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else if (ReferenceEquals(b, _downloadMinimizedButton))
                 {
-                    b.MinimumSize = new Size(36, 30);
-                    b.MaximumSize = new Size(36, 30);
-                    b.Size = new Size(36, 30);
+                    var downloadButtonSize = new Size(28, 28);
+                    b.MinimumSize = downloadButtonSize;
+                    b.MaximumSize = downloadButtonSize;
+                    b.Size = downloadButtonSize;
                     b.Padding = Padding.Empty;
                     b.Text = string.Empty;
-                    b.Image = GetButtonImage(DownloadButtonImageFileName, 0.75f);
+                    b.Image = GetButtonImage(DownloadButtonImageFileName);
                     b.FlatAppearance.BorderSize = 0;
                     b.FlatAppearance.MouseDownBackColor = Color.Transparent;
                     b.FlatAppearance.MouseOverBackColor = Color.Transparent;
