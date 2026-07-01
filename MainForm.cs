@@ -306,6 +306,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Label _clockLabel = new FlickerFreeLabel();
     private readonly Label _dateLabel = new FlickerFreeLabel();
     private readonly PictureBox _restoreWindowImageButton = new();
+    private readonly Button _restoreWindowButton = new();
     private readonly Panel _appLogoHost = new();
     private readonly PictureBox _appLogoBox = new();
     private readonly PictureBox _expiryWarningImageBox = new();
@@ -486,6 +487,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
+    private TableLayoutPanel? _clockPanel;
     private readonly HiddenTabControl _favoritesSubTabs = new();
     private readonly TableLayoutPanel _tabHost = new();
     private readonly TableLayoutPanel _mainTabsRow = new();
@@ -693,7 +695,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
-    private const int PlaybackControlButtonMinWidth = 72;
+    private const int PlaybackControlButtonMinWidth = 96;
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int DownloadProgressBarWidth = 220;
@@ -1395,7 +1397,7 @@ public sealed class MainForm : Form, IMessageFilter
         _appLogoBox.Visible = false;
         _appLogoHost.Controls.Add(_appLogoBox);
 
-        var clockPanel = new FlickerFreeTableLayoutPanel
+        _clockPanel = new FlickerFreeTableLayoutPanel
         {
             Dock = DockStyle.Right,
             Width = AppLogoClockReservedWidth,
@@ -1404,8 +1406,8 @@ public sealed class MainForm : Form, IMessageFilter
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        _clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        _clockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
 
         _clockLabel.Dock = DockStyle.Fill;
         _clockLabel.TextAlign = ContentAlignment.TopCenter;
@@ -1416,9 +1418,9 @@ public sealed class MainForm : Form, IMessageFilter
         _dateLabel.Font = new Font(_clockLabel.Font.FontFamily, _clockLabel.Font.Size * 0.5f, FontStyle.Regular);
 
         UpdateClockAndDateLabels();
-        clockPanel.Controls.Add(_clockLabel, 0, 0);
-        clockPanel.Controls.Add(_dateLabel, 0, 1);
-        _appLogoHost.Controls.Add(clockPanel);
+        _clockPanel.Controls.Add(_clockLabel, 0, 0);
+        _clockPanel.Controls.Add(_dateLabel, 0, 1);
+        _appLogoHost.Controls.Add(_clockPanel);
         ConfigureDownloadMinimizedButton();
         _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
         _restoreWindowImageButton.Cursor = Cursors.Hand;
@@ -1430,10 +1432,22 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
         _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
         _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
+        _restoreWindowButton.Text = "Minimer";
+        _restoreWindowButton.AccessibleName = "Minimer";
+        _restoreWindowButton.AutoSize = false;
+        _restoreWindowButton.Size = new Size(96, 32);
+        _restoreWindowButton.Dock = DockStyle.None;
+        _restoreWindowButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _restoreWindowButton.Margin = Padding.Empty;
+        _restoreWindowButton.Location = new Point(12, 14);
+        _restoreWindowButton.Visible = false;
+        _restoreWindowButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
         _appLogoHost.Controls.Add(_restoreWindowImageButton);
+        _appLogoHost.Controls.Add(_restoreWindowButton);
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
         _restoreWindowImageButton.BringToFront();
+        _restoreWindowButton.BringToFront();
         _downloadMinimizedButton.BringToFront();
         _activeRecordingsStatusPanel.BringToFront();
         panel.Controls.Add(_appLogoHost, 4, 0);
@@ -1589,6 +1603,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _restoreWindowImageButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, 16);
+        _restoreWindowButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, 14);
     }
 
     private void PositionAppLogo()
@@ -3909,10 +3924,11 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var selectedTabText = _tabs.SelectedTab?.Text;
 
-        ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
-        ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
+        var showContentTabs = !_simpleMode;
+        ApplySingleTabVisibility(_channelsTabPage, showContentTabs && _showChannelsTab, 0);
+        ApplySingleTabVisibility(_moviesTabPage, showContentTabs && _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_seriesTabPage, showContentTabs && _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_localVideosTabPage, showContentTabs && _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -20874,6 +20890,14 @@ public sealed class MainForm : Form, IMessageFilter
         _activeRecordingsStatusPanel.Visible = false;
         _appLogoBox.Visible = false;
         _expiryWarningImageBox.Visible = false;
+        _restoreWindowImageButton.Visible = false;
+        _restoreWindowButton.Visible = true;
+        if (_clockPanel is not null)
+        {
+            _clockPanel.BackColor = Color.Transparent;
+        }
+        _clockLabel.BackColor = Color.Transparent;
+        _dateLabel.BackColor = Color.Transparent;
         _showFavoriteEpgMenuItem.Visible = false;
         _showFavoriteTimelineEpgMenuItem.Visible = false;
         _insertFavoriteEpgMenuItem.Visible = false;
@@ -20891,6 +20915,8 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Width = 120;
         _headerMenuButton.FlatStyle = FlatStyle.Standard;
         _frontSearchBox.BorderStyle = BorderStyle.Fixed3D;
+        _localVideosBackButton.Text = "Tilbage";
+        _localPicturesBackButton.Text = "Tilbage";
         _channelsPrevPageButton.Text = "Forrige";
         _moviesPrevPageButton.Text = "Forrige";
         _seriesPrevPageButton.Text = "Forrige";
@@ -20904,8 +20930,11 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSeriesBackButton.Text = "Tilbage";
         _tabs.ShowTabs = true;
         _tabs.Appearance = TabAppearance.Normal;
-        _tabs.SizeMode = TabSizeMode.Normal;
-        _tabs.ItemSize = new Size(96, 24);
+        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        _tabs.DrawItem -= DrawTabItem;
+        _tabs.DrawItem += DrawTabItem;
+        _tabs.SizeMode = TabSizeMode.Fixed;
+        _tabs.ItemSize = new Size(128, 30);
         _menu.RenderMode = ToolStripRenderMode.System;
         ApplyWin32SimpleModeRecursive(this);
 
@@ -20919,6 +20948,9 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 button.Text = button.AccessibleName;
             }
+            button.ForeColor = Color.White;
+            button.AutoEllipsis = false;
+            button.MinimumSize = new Size(Math.Max(button.MinimumSize.Width, button.GetPreferredSize(Size.Empty).Width), Math.Max(button.MinimumSize.Height, 32));
         }
         _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
         _stopPlaybackButton.Text = "Stop";
@@ -20941,7 +20973,7 @@ public sealed class MainForm : Form, IMessageFilter
         var simpleBack = DarkSurface;
         var simplePanel = DarkPanel;
         var simpleInput = DarkInput;
-        var simpleFore = DarkText;
+        var simpleFore = Color.White;
         switch (root)
         {
             case Form form:
@@ -20953,7 +20985,7 @@ public sealed class MainForm : Form, IMessageFilter
                 button.FlatStyle = FlatStyle.Standard;
                 button.UseVisualStyleBackColor = false;
                 button.BackColor = simplePanel;
-                button.ForeColor = simpleFore;
+                button.ForeColor = Color.White;
                 break;
             case PictureBox pictureBox:
                 pictureBox.Image = null;
@@ -20962,7 +20994,7 @@ public sealed class MainForm : Form, IMessageFilter
             case ListBox listBox:
                 listBox.BackColor = simpleInput;
                 listBox.ForeColor = simpleFore;
-                listBox.BorderStyle = BorderStyle.Fixed3D;
+                listBox.BorderStyle = BorderStyle.None;
                 listBox.Font = Font;
                 break;
             case TextBoxBase textBox:
@@ -20983,12 +21015,17 @@ public sealed class MainForm : Form, IMessageFilter
                 break;
             case TabControl tabControl:
                 tabControl.Appearance = TabAppearance.Normal;
+                tabControl.DrawMode = TabDrawMode.OwnerDrawFixed;
                 tabControl.BackColor = simplePanel;
                 tabControl.ForeColor = simpleFore;
                 break;
             case TabPage tabPage:
                 tabPage.BackColor = simplePanel;
                 tabPage.ForeColor = simpleFore;
+                break;
+            case Panel panel when Equals(panel.Tag, CleanListFrameTag):
+                panel.BackColor = DarkBorder;
+                panel.ForeColor = simpleFore;
                 break;
             case Panel:
             case SplitContainer:
@@ -21013,6 +21050,20 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _seriesTabButton;
         yield return _favoritesTabButton;
         yield return _favoriteChannelsSubTabButton;
+        yield return _channelsBackButton;
+        yield return _seriesBackButton;
+        yield return _favoritesSeriesBackButton;
+        yield return _localVideosBackButton;
+        yield return _localPicturesBackButton;
+        yield return _channelsPrevPageButton;
+        yield return _channelsNextPageButton;
+        yield return _moviesPrevPageButton;
+        yield return _moviesNextPageButton;
+        yield return _seriesPrevPageButton;
+        yield return _seriesNextPageButton;
+        yield return _favoritesPrevPageButton;
+        yield return _favoritesNextPageButton;
+        yield return _restoreWindowButton;
         yield return _playPauseButton;
         yield return _stopPlaybackButton;
         yield return _muteButton;
@@ -21569,7 +21620,7 @@ public sealed class MainForm : Form, IMessageFilter
                 sidebarButton.FlatStyle = FlatStyle.Flat;
                 sidebarButton.FlatAppearance.BorderSize = 0;
                 sidebarButton.BackColor = useDark ? DarkSurface : SystemColors.Control;
-                sidebarButton.ForeColor = fore;
+                sidebarButton.ForeColor = _simpleMode ? Color.White : fore;
                 sidebarButton.Padding = Padding.Empty;
                 sidebarButton.MinimumSize = Size.Empty;
                 sidebarButton.Cursor = Cursors.Hand;
@@ -21591,7 +21642,7 @@ public sealed class MainForm : Form, IMessageFilter
                 b.FlatAppearance.MouseOverBackColor = useDark ? DarkAccentHover : SystemColors.ControlLight;
                 b.FlatAppearance.MouseDownBackColor = useDark ? DarkAccent : SystemColors.ControlDark;
                 b.BackColor = useDark ? DarkInput : SystemColors.ControlLight;
-                b.ForeColor = fore;
+                b.ForeColor = _simpleMode ? Color.White : fore;
                 b.Padding = new Padding(8, 4, 8, 4);
                 b.MinimumSize = new Size(72, 32);
                 b.AutoEllipsis = false;
