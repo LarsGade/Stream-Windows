@@ -3924,11 +3924,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var selectedTabText = _tabs.SelectedTab?.Text;
 
-        var showContentTabs = !_simpleMode;
-        ApplySingleTabVisibility(_channelsTabPage, showContentTabs && _showChannelsTab, 0);
-        ApplySingleTabVisibility(_moviesTabPage, showContentTabs && _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_seriesTabPage, showContentTabs && _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_localVideosTabPage, showContentTabs && _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
+        ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -16078,6 +16077,7 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         _recordButton.Visible = true;
+        ApplySimpleModePlaybackControlVisibility();
         foreach (Control child in _playerControls.Controls)
         {
             child.Visible = true;
@@ -16094,6 +16094,21 @@ public sealed class MainForm : Form, IMessageFilter
                 child.Visible = true;
             }
         }
+
+        ApplySimpleModePlaybackControlVisibility();
+    }
+
+    private void ApplySimpleModePlaybackControlVisibility()
+    {
+        if (!_simpleMode)
+        {
+            return;
+        }
+
+        _tvGuideButton.Visible = false;
+        _stopPlaybackButton.Visible = false;
+        _recordButton.Visible = false;
+        _recordButtonIndicatorLabel.Visible = false;
     }
 
     private void EnsurePlaybackControlsVisible()
@@ -16140,6 +16155,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateTvGuideButtonVisibility()
     {
+        if (_simpleMode)
+        {
+            _tvGuideButton.Visible = false;
+            _sidebarSportStreamButton.Visible = false;
+            _sidebarTvGuideSearchButton.Visible = false;
+            _sidebarTvGuideButton.Visible = false;
+            return;
+        }
+
         _tvGuideButton.Visible = ShouldShowPlaybackControls();
         _tvGuideButton.Enabled = true;
         _sidebarSportStreamButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySportId);
@@ -20954,6 +20978,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
         _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
         _stopPlaybackButton.Text = "Stop";
+        _stopPlaybackButton.Visible = false;
+        _recordButton.Visible = false;
         _muteButton.Text = _mediaPlayer.Mute ? "Lyd" : "Lydløs";
         _fullscreenButton.Text = "Fuld skærm";
         _subtitleButton.Text = "Undertekster";
@@ -20961,6 +20987,8 @@ public sealed class MainForm : Form, IMessageFilter
         _castButton.Text = "Cast";
         _vlcButton.Text = "VLC";
         _seeLiveButton.Text = "LIVE";
+        ApplySimpleModeTextButtonSizing();
+        ApplySimpleModePlaybackControlVisibility();
 
         ApplyTabVisibility();
         ShowFavoriteSidebarTab("Kanaler");
@@ -21040,6 +21068,16 @@ public sealed class MainForm : Form, IMessageFilter
         foreach (Control child in root.Controls)
         {
             ApplyWin32SimpleModeRecursive(child);
+        }
+    }
+
+    private void ApplySimpleModeTextButtonSizing()
+    {
+        foreach (var button in GetSimpleModeTextButtons())
+        {
+            button.ForeColor = Color.White;
+            button.AutoEllipsis = false;
+            CenterButtonText(button);
         }
     }
 
