@@ -3115,7 +3115,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var bg = new SolidBrush(back);
         e.Graphics.FillRectangle(bg, bounds);
         using var tabFont = new Font(Font.FontFamily, Font.Size * 1.08f, FontStyle.Bold);
-        TextRenderer.DrawText(e.Graphics, tabPage.Text, tabFont, bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(e.Graphics, tabPage.Text, tabFont, bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
         using var separatorPen = new Pen(separator);
         if (e.Index < _tabs.TabPages.Count - 1)
@@ -3154,7 +3154,7 @@ public sealed class MainForm : Form, IMessageFilter
             _favoritesSubTabs.Font,
             bounds,
             fore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
         using var separatorPen = new Pen(separator);
         if (e.Index < _favoritesSubTabs.TabPages.Count - 1)
@@ -12354,7 +12354,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButtonFont,
             bounds,
             text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
     private enum FavoriteEpisodeAction
@@ -12468,7 +12468,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButtonFont,
             bounds,
             Color.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
@@ -13059,7 +13059,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _downloadQueueProcessing = true;
-        var keepDownloadDialogVisible = false;
         try
         {
             using var client = new HttpClient
@@ -13073,7 +13072,6 @@ public sealed class MainForm : Form, IMessageFilter
                 var entry = queued.Entry;
                 if (entry.CancelRequested)
                 {
-                    keepDownloadDialogVisible = true;
                     UpdateDownloadListEntry(entry, 0, "0%", "Annulleret");
                     continue;
                 }
@@ -13092,7 +13090,6 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 catch (OperationCanceledException)
                 {
-                    keepDownloadDialogVisible = true;
                     UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Annulleret");
                     _statusLabel.Text = "Download annulleret.";
                 }
@@ -13120,14 +13117,7 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedDownloadEntry = null;
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
-            if (keepDownloadDialogVisible)
-            {
-                KeepDownloadProgressDialogVisibleAfterCancel();
-            }
-            else
-            {
-                HideDownloadProgress();
-            }
+            KeepDownloadProgressDialogVisibleAfterDownload();
         }
     }
 
@@ -13478,7 +13468,7 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private void KeepDownloadProgressDialogVisibleAfterCancel()
+    private void KeepDownloadProgressDialogVisibleAfterDownload()
     {
         _downloadProgressRow.Visible = false;
         _cancelDownloadButton.Enabled = false;
@@ -23063,7 +23053,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Font,
                 bounds,
                 TextColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         }
     }
 
