@@ -50,6 +50,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
+    private const string DownloadButtonImageFileName = "download.png";
     private const string TvGuideButtonImageFileName = "guide.png";
     private const string MuteButtonImageFileName = "lydlos.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
@@ -213,6 +214,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
+    private readonly ToolStripMenuItem _lightModeButton = new("Skift til light-udgave");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -354,12 +356,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly TableLayoutPanel _downloadProgressRow = new();
     private readonly ProgressBar _downloadDialogProgressBar = new();
     private readonly Label _downloadDialogProgressLabel = new();
-    private readonly Label _downloadDialogStatusLabel = new();
-    private readonly Button _downloadDialogPauseButton = new();
     private readonly Button _downloadDialogMinimizeButton = new();
     private readonly Button _downloadDialogCancelButton = new();
     private readonly Button _downloadDialogClearButton = new();
-    private readonly Button _downloadMinimizedButton = new();
+    private readonly Button _downloadMinimizedButton = new BorderlessIconButton();
     private readonly FlowLayoutPanel _downloadListPanel = new();
     private readonly List<DownloadListEntry> _downloadListEntries = [];
     private readonly Queue<DownloadQueueItem> _downloadQueue = new();
@@ -452,6 +452,7 @@ public sealed class MainForm : Form, IMessageFilter
     private int _videoOriginalChildIndex = -1;
     private int _playerControlsOriginalChildIndex = -1;
     private bool _darkMode = true;
+    private bool _lightMode;
     private bool _splitConfigured;
     private const int MinimumVideoPanelWidth = 620;
     private readonly string _stateFilePath;
@@ -815,6 +816,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyBundledBrandingAssets();
         ApplyLanguage();
         ApplyTheme();
+        ApplyLightModeUi();
     }
 
     private static void MigrateLegacyStateFile(string legacyStateFilePath, string stateFilePath)
@@ -1678,15 +1680,24 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureDownloadMinimizedButton()
     {
-        _downloadMinimizedButton.Text = "Downloads";
-        _downloadMinimizedButton.Width = 96;
-        _downloadMinimizedButton.Height = 30;
+        _downloadMinimizedButton.Text = string.Empty;
+        _downloadMinimizedButton.AccessibleName = "Downloads";
+        _downloadMinimizedButton.Width = 42;
+        _downloadMinimizedButton.Height = 42;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Cursor = Cursors.Hand;
         _downloadMinimizedButton.FlatStyle = FlatStyle.Flat;
+        _downloadMinimizedButton.FlatAppearance.BorderSize = 0;
+        _downloadMinimizedButton.FlatAppearance.MouseDownBackColor = Color.Transparent;
+        _downloadMinimizedButton.FlatAppearance.MouseOverBackColor = Color.Transparent;
         _downloadMinimizedButton.UseVisualStyleBackColor = false;
-        _downloadMinimizedButton.BackColor = Color.White;
-        _downloadMinimizedButton.ForeColor = Color.Black;
+        _downloadMinimizedButton.BackColor = Color.Transparent;
+        _downloadMinimizedButton.ForeColor = Color.Transparent;
+        _downloadMinimizedButton.Image = GetButtonImage(DownloadButtonImageFileName, 1.5f);
+        _downloadMinimizedButton.ImageAlign = ContentAlignment.MiddleCenter;
+        _downloadMinimizedButton.TextImageRelation = TextImageRelation.Overlay;
+        _downloadMinimizedButton.TabStop = false;
+        _downloadMinimizedButton.NotifyDefault(false);
         _downloadMinimizedButton.Click += (_, _) => RestoreDownloadProgressDialogFromArrow();
         PositionDownloadMinimizedButton();
     }
@@ -1700,7 +1711,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadMinimizedButton.Location = new Point(
             Math.Max(0, _appLogoHost.ClientSize.Width - AppLogoClockReservedWidth - _downloadMinimizedButton.Width - 8),
-            14);
+            9);
     }
 
 
@@ -1803,15 +1814,13 @@ public sealed class MainForm : Form, IMessageFilter
         if (!_startupFlowCompleted)
         {
             _startupFlowCompleted = true;
-            if (_showStartupSplash && !_startedWithWindows)
+            if (_showStartupSplash && !_startedWithWindows && !_lightMode)
             {
                 Hide();
                 showMainWindowAfterSplash = true;
                 startupSplashTask = ShowStartupSplashAsync();
             }
         }
-
-        Opacity = 1;
 
         ConfigureSplitterSafe();
         PositionHeaderImageButtons();
@@ -1822,6 +1831,7 @@ public sealed class MainForm : Form, IMessageFilter
             _searchBar.Visible = true;
         }
         ApplySearchBarResponsiveVisibility();
+        ApplyLightModeUi();
 
         ApplySearchFilter();
         _ = RefreshFavoritesGridAsync();
@@ -1835,7 +1845,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (_lastPlayedItemFromState is not null)
         {
             _lastPlayableItem = _lastPlayedItemFromState;
-            if (_playOnStartup)
+            if (_playOnStartup && !_lightMode)
             {
                 await PlayItemAsync(_lastPlayedItemFromState);
             }
@@ -1868,6 +1878,11 @@ public sealed class MainForm : Form, IMessageFilter
         else if (_trayOnly)
         {
             HideToNotificationArea();
+        }
+
+        if (!_trayOnly && !IsDisposed)
+        {
+            BeginInvokeIfReady(() => Opacity = 1);
         }
     }
 
@@ -2393,12 +2408,15 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
+        _lightModeButton.Click += (_, _) => ToggleLightMode();
         ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
+        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        _settingsMenu.DropDownItems.Add(_lightModeButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -3104,7 +3122,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var bg = new SolidBrush(back);
         e.Graphics.FillRectangle(bg, bounds);
         using var tabFont = new Font(Font.FontFamily, Font.Size * 1.08f, FontStyle.Bold);
-        TextRenderer.DrawText(e.Graphics, tabPage.Text, tabFont, bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(e.Graphics, tabPage.Text, tabFont, bounds, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
         using var separatorPen = new Pen(separator);
         if (e.Index < _tabs.TabPages.Count - 1)
@@ -3143,7 +3161,7 @@ public sealed class MainForm : Form, IMessageFilter
             _favoritesSubTabs.Font,
             bounds,
             fore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
         using var separatorPen = new Pen(separator);
         if (e.Index < _favoritesSubTabs.TabPages.Count - 1)
@@ -3628,6 +3646,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Controls.Add(_localPictureSlideshowButton);
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
+        _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
         _volumePanel.ColumnCount = 1;
         _volumePanel.RowCount = 2;
@@ -8057,6 +8076,8 @@ public sealed class MainForm : Form, IMessageFilter
         RestoreListPosition(list, previousTopIndex, previousSelectedItem);
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
+        list.Invalidate();
+        list.Refresh();
     }
 
     private void BindObjectList(ListBox list, IReadOnlyList<object> items)
@@ -8080,6 +8101,8 @@ public sealed class MainForm : Form, IMessageFilter
         RestoreListPosition(list, previousTopIndex, previousSelectedItem);
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
+        list.Invalidate();
+        list.Refresh();
     }
 
     private static int GetSafeTopIndex(ListBox list)
@@ -12338,7 +12361,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButtonFont,
             bounds,
             text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
     private enum FavoriteEpisodeAction
@@ -12452,7 +12475,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButtonFont,
             bounds,
             Color.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
@@ -13064,7 +13087,6 @@ public sealed class MainForm : Form, IMessageFilter
                 _downloadCancellationTokenSource = cancellationSource;
                 _activeDownloadEntry = entry;
                 _downloadPaused = false;
-                UpdateDownloadPauseButtonText();
                 SelectDownloadEntry(entry);
 
                 try
@@ -13075,12 +13097,12 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 catch (OperationCanceledException)
                 {
-                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Annulleret");
+                    UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Annulleret");
                     _statusLabel.Text = "Download annulleret.";
                 }
                 catch (Exception ex)
                 {
-                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Fejlede");
+                    UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Fejlede");
                     MessageBox.Show($"Download fejlede.\n\n{ex.Message}");
                 }
                 finally
@@ -13089,7 +13111,6 @@ public sealed class MainForm : Form, IMessageFilter
                     _activeDownloadEntry = null;
                     _downloadCancellationTokenSource?.Dispose();
                     _downloadCancellationTokenSource = null;
-                    UpdateDownloadPauseButtonText();
                 }
             }
 
@@ -13103,7 +13124,7 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedDownloadEntry = null;
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
-            HideDownloadProgress();
+            KeepDownloadProgressDialogVisibleAfterDownload();
         }
     }
 
@@ -13172,7 +13193,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch
         {
-            UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, cancellationToken.IsCancellationRequested ? "Annulleret" : "Fejlede");
+            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, cancellationToken.IsCancellationRequested ? "Annulleret" : "Fejlede");
             if (File.Exists(outputPath))
             {
                 File.Delete(outputPath);
@@ -13316,7 +13337,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var safePercent = Math.Max(0, Math.Min(100, percent));
         var dialog = EnsureDownloadProgressDialog();
-        _downloadDialogStatusLabel.Text = statusText;
         _downloadDialogProgressBar.Value = safePercent;
         _downloadDialogProgressLabel.Text = text;
         if (entry is not null)
@@ -13324,12 +13344,10 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateDownloadListEntry(entry, safePercent, text, _downloadPaused ? "Pause" : "Downloader");
         }
 
-        _downloadDialogPauseButton.Enabled = true;
         _downloadDialogMinimizeButton.Enabled = true;
         _downloadDialogCancelButton.Enabled = true;
         _downloadDialogClearButton.Enabled = false;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-        UpdateDownloadPauseButtonText();
 
         PositionDownloadProgressDialog();
         if (!dialog.Visible && !_downloadDialogHiddenByUser)
@@ -13363,21 +13381,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 3,
+            RowCount = 2,
             Padding = new Padding(12),
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-
-        _downloadDialogStatusLabel.Dock = DockStyle.Fill;
-        _downloadDialogStatusLabel.Text = "Downloads";
-        _downloadDialogStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _downloadDialogStatusLabel.AutoEllipsis = false;
-        _downloadDialogStatusLabel.AutoSize = false;
-        _downloadDialogStatusLabel.Margin = new Padding(0, 0, 8, 4);
 
         _downloadDialogMinimizeButton.Text = "Skjul";
         _downloadDialogMinimizeButton.AutoSize = false;
@@ -13407,26 +13417,17 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogCancelButton.Click += (_, _) => CancelSelectedDownload();
 
-        _downloadDialogPauseButton.Text = "Pause";
-        _downloadDialogPauseButton.AutoSize = false;
-        _downloadDialogPauseButton.Width = 120;
-        _downloadDialogPauseButton.Enabled = false;
-        _downloadDialogPauseButton.Click += (_, _) => ToggleSelectedDownloadPause();
-
         _downloadDialogClearButton.Text = "Ryd downloads";
         _downloadDialogClearButton.AutoSize = false;
         _downloadDialogClearButton.Width = 130;
         _downloadDialogClearButton.Click += (_, _) => ClearDownloadList();
 
-        buttonPanel.Controls.Add(_downloadDialogCancelButton);
-        buttonPanel.Controls.Add(_downloadDialogPauseButton);
+        buttonPanel.Controls.Add(_downloadDialogMinimizeButton);
         buttonPanel.Controls.Add(_downloadDialogClearButton);
 
-        content.Controls.Add(_downloadDialogStatusLabel, 0, 0);
-        content.Controls.Add(_downloadDialogMinimizeButton, 1, 0);
-        content.Controls.Add(_downloadListPanel, 0, 1);
+        content.Controls.Add(_downloadListPanel, 0, 0);
         content.SetColumnSpan(_downloadListPanel, 2);
-        content.Controls.Add(buttonPanel, 0, 2);
+        content.Controls.Add(buttonPanel, 0, 1);
         content.SetColumnSpan(buttonPanel, 2);
         dialog.Controls.Add(content);
         dialog.FormClosing += (_, e) =>
@@ -13460,15 +13461,12 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadProgressBar.Value = 0;
         _downloadProgressLabel.Text = "0%";
         _downloadPaused = false;
-        _downloadDialogPauseButton.Enabled = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadDialogProgressBar.Value = 0;
         _downloadDialogProgressLabel.Text = "0%";
-        _downloadDialogStatusLabel.Text = "";
-        UpdateDownloadPauseButtonText();
 
         if (_downloadProgressDialog is { IsDisposed: false } dialog)
         {
@@ -13477,60 +13475,68 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+    private void KeepDownloadProgressDialogVisibleAfterDownload()
+    {
+        _downloadProgressRow.Visible = false;
+        _cancelDownloadButton.Enabled = false;
+        _downloadPaused = false;
+        _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogCancelButton.Enabled = false;
+        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+        if (_downloadProgressDialog is { IsDisposed: false } dialog)
+        {
+            PositionDownloadProgressDialog();
+            if (!dialog.Visible)
+            {
+                dialog.Show(this);
+            }
+            dialog.BringToFront();
+        }
+    }
+
     private DownloadListEntry AddDownloadListEntry(string title)
     {
         EnsureDownloadProgressDialog();
-        var titleWidth = GetDownloadTitleColumnWidth(title);
-        var row = new TableLayoutPanel
+        var row = new Panel
         {
-            ColumnCount = 4,
-            RowCount = 1,
-            Height = 40,
-            Width = GetDownloadRowWidth(titleWidth),
-            Margin = new Padding(0, 0, 0, 6),
+            Height = 52,
+            Width = GetDownloadRowWidth(),
+            Margin = new Padding(0),
             Padding = Padding.Empty
         };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, titleWidth));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DownloadProgressBarWidth));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
 
         var nameLabel = new Label
         {
             Text = title,
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.None,
             TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = false
+            AutoEllipsis = true
         };
-        var progressBar = new ProgressBar
+        var progressHost = new DownloadProgressBarControl
         {
-            Dock = DockStyle.Fill,
-            Minimum = 0,
-            Maximum = 100,
-            Value = 0,
-            Margin = new Padding(8, 7, 8, 7),
-            Style = ProgressBarStyle.Continuous
-        };
-        var percentLabel = new Label
-        {
-            Text = "0%",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleRight
-        };
-        var statusLabel = new Label
-        {
-            Text = "Venter",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = false
+            ProgressText = "Venter - 0%",
+            TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248),
+            FillColor = GetDownloadProgressFillColor("Venter"),
+            TextColor = _darkMode ? Color.White : Color.Black
         };
 
-        row.Controls.Add(nameLabel, 0, 0);
-        row.Controls.Add(progressBar, 1, 0);
-        row.Controls.Add(percentLabel, 2, 0);
-        row.Controls.Add(statusLabel, 3, 0);
+        var separator = new Panel
+        {
+            Height = 1,
+            BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200)
+        };
+        row.Controls.Add(nameLabel);
+        row.Controls.Add(progressHost);
+        row.Controls.Add(separator);
+        LayoutDownloadRow(row, nameLabel, progressHost, separator);
+        row.Resize += (_, _) => LayoutDownloadRow(row, nameLabel, progressHost, separator);
         _downloadListPanel.Controls.Add(row);
-        var entry = new DownloadListEntry(row, nameLabel, progressBar, percentLabel, statusLabel);
+        var entry = new DownloadListEntry(row, nameLabel, progressHost, separator);
+        var rowMenu = CreateDownloadListEntryContextMenu(entry);
+        row.ContextMenuStrip = rowMenu;
+        nameLabel.ContextMenuStrip = rowMenu;
+        progressHost.ContextMenuStrip = rowMenu;
         row.Click += (_, _) => SelectDownloadEntry(entry);
         foreach (Control child in row.Controls)
         {
@@ -13539,41 +13545,100 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadListEntries.Add(entry);
         ApplyThemeRecursive(row, _darkMode ? DarkPanel : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
+        progressHost.TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
+        progressHost.TextColor = _darkMode ? Color.White : Color.Black;
+        nameLabel.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
+        ApplyDownloadRowSelectionColors(entry, selected: false);
         _downloadMinimizedButton.Visible = true;
         _downloadDialogClearButton.Enabled = _downloadCancellationTokenSource is null;
         return entry;
     }
 
-    private int GetDownloadTitleColumnWidth(string title)
+    private int GetDownloadRowWidth()
     {
-        var measured = TextRenderer.MeasureText(title, _downloadDialogStatusLabel.Font).Width;
-        return Math.Max(280, measured + 24);
+        return GetDownloadListAvailableWidth();
     }
 
-    private int GetDownloadRowWidth(int titleWidth)
+    private int GetDownloadListAvailableWidth()
     {
-        var minimumVisibleWidth = Math.Max(700, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
-        return Math.Max(minimumVisibleWidth, titleWidth + DownloadProgressBarWidth + 64 + 120 + 8);
+        return Math.Max(420, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
     }
 
     private void ResizeDownloadRows()
     {
         foreach (var entry in _downloadListEntries)
         {
-            var titleWidth = GetDownloadTitleColumnWidth(entry.TitleLabel.Text);
-            if (entry.Row is TableLayoutPanel row && row.ColumnStyles.Count > 0)
-            {
-                row.ColumnStyles[0].Width = titleWidth;
-                row.Width = GetDownloadRowWidth(titleWidth);
-            }
+            entry.Row.Width = GetDownloadRowWidth();
+            LayoutDownloadRow(entry.Row, entry.TitleLabel, entry.ProgressHost, entry.Separator);
+            entry.ProgressHost.Invalidate();
         }
+    }
+
+    private static void LayoutDownloadRow(Control row, Control titleLabel, Control progressHost, Control separator)
+    {
+        var width = Math.Max(0, row.ClientSize.Width);
+        titleLabel.Bounds = new Rectangle(0, 4, width, 22);
+        var progressWidth = Math.Max(120, width - 32);
+        progressHost.Bounds = new Rectangle(16, 30, progressWidth, 16);
+        separator.Bounds = new Rectangle(0, row.Height - 1, width, 1);
     }
 
     private static void UpdateDownloadListEntry(DownloadListEntry entry, int percent, string percentText, string statusText)
     {
-        entry.ProgressBar.Value = Math.Max(0, Math.Min(100, percent));
-        entry.PercentLabel.Text = percentText;
-        entry.StatusLabel.Text = statusText;
+        entry.ProgressValue = Math.Max(0, Math.Min(100, percent));
+        entry.PercentText = percentText;
+        entry.ProgressHost.ProgressValue = entry.ProgressValue;
+        entry.ProgressHost.ProgressText = $"{statusText} - {percentText}";
+        entry.ProgressHost.FillColor = GetDownloadProgressFillColor(statusText);
+        entry.ProgressHost.Invalidate();
+    }
+
+    private static Color GetDownloadProgressFillColor(string statusText)
+    {
+        if (string.Equals(statusText, "Annulleret", StringComparison.OrdinalIgnoreCase))
+        {
+            return Color.FromArgb(190, 60, 60);
+        }
+
+        if (string.Equals(statusText, "Færdig", StringComparison.OrdinalIgnoreCase))
+        {
+            return Color.FromArgb(60, 150, 80);
+        }
+
+        if (string.Equals(statusText, "Pause", StringComparison.OrdinalIgnoreCase))
+        {
+            return Color.FromArgb(210, 170, 45);
+        }
+
+        return Color.FromArgb(80, 130, 190);
+    }
+
+    private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
+    {
+        var menu = CreateContextMenuStrip();
+        menu.Items.Add("Annuller", null, (_, _) =>
+        {
+            SelectDownloadEntry(entry);
+            CancelSelectedDownload();
+        });
+        menu.Items.Add("Pause", null, (_, _) =>
+        {
+            SelectDownloadEntry(entry);
+            ToggleSelectedDownloadPause();
+        });
+        menu.Opening += (_, _) =>
+        {
+            if (menu.Items.Count < 2)
+            {
+                return;
+            }
+
+            menu.Items[0].Enabled = !entry.CancelRequested && _downloadCancellationTokenSource is not null;
+            menu.Items[1].Text = _downloadPaused && ReferenceEquals(entry, _activeDownloadEntry) ? "Genoptag" : "Pause";
+            menu.Items[1].Enabled = ReferenceEquals(entry, _activeDownloadEntry) && _downloadCancellationTokenSource is not null && !entry.CancelRequested;
+        };
+        return menu;
     }
 
     private void SelectDownloadEntry(DownloadListEntry entry)
@@ -13581,13 +13646,21 @@ public sealed class MainForm : Form, IMessageFilter
         _selectedDownloadEntry = entry;
         foreach (var listEntry in _downloadListEntries)
         {
-            listEntry.Row.BackColor = ReferenceEquals(listEntry, entry)
-                ? (_darkMode ? Color.FromArgb(70, 90, 120) : Color.FromArgb(220, 235, 255))
-                : (_darkMode ? DarkPanel : SystemColors.Control);
+            ApplyDownloadRowSelectionColors(listEntry, ReferenceEquals(listEntry, entry));
         }
 
         _downloadDialogCancelButton.Enabled = _downloadCancellationTokenSource is not null && !entry.CancelRequested;
-        _downloadDialogPauseButton.Enabled = ReferenceEquals(entry, _activeDownloadEntry) && _downloadCancellationTokenSource is not null;
+    }
+
+    private void ApplyDownloadRowSelectionColors(DownloadListEntry entry, bool selected)
+    {
+        var rowBackColor = selected
+            ? Color.FromArgb(64, 64, 64)
+            : (_darkMode ? DarkPanel : SystemColors.Control);
+        entry.Row.BackColor = rowBackColor;
+        entry.TitleLabel.BackColor = rowBackColor;
+        entry.TitleLabel.ForeColor = _darkMode || selected ? Color.White : SystemColors.ControlText;
+        entry.Separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
     }
 
     private void CancelSelectedDownload()
@@ -13600,7 +13673,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         entry.CancelRequested = true;
-        UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Annulleret");
+        UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Annulleret");
         if (ReferenceEquals(entry, _activeDownloadEntry))
         {
             CancelActiveDownloadImmediately();
@@ -13617,7 +13690,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _downloadPaused = !_downloadPaused;
-        UpdateDownloadPauseButtonText();
+        UpdateDownloadListEntry(_selectedDownloadEntry, _selectedDownloadEntry.ProgressValue, _selectedDownloadEntry.PercentText, _downloadPaused ? "Pause" : "Downloader");
     }
 
     private void ClearDownloadList()
@@ -13706,26 +13779,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void UpdateDownloadPauseButtonText()
-    {
-        if (_downloadDialogPauseButton.IsDisposed)
-        {
-            return;
-        }
-
-        _downloadDialogPauseButton.Text = _downloadPaused ? "Genoptag" : "Pause";
-    }
-
     private void CancelActiveDownloadImmediately()
     {
         _downloadPaused = false;
-        UpdateDownloadPauseButtonText();
-        _downloadDialogPauseButton.Enabled = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-        _downloadDialogStatusLabel.Text = "Download annulleres...";
         _downloadCancellationTokenSource?.Cancel();
     }
 
@@ -15935,7 +15995,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Visible = true;
         _playbackButtonsFlow.Visible = true;
         _playPauseButton.Visible = true;
-        _stopPlaybackButton.Visible = false;
+        _stopPlaybackButton.Visible = true;
         _fullscreenButton.Visible = true;
         _castButton.Visible = true;
         _muteButton.Visible = true;
@@ -17602,6 +17662,7 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
         _resetAppButton.Text = L("Nulstil app", "Reset app");
+        _lightModeButton.Text = _lightMode ? L("Skift til standard-udgave", "Switch to standard version") : L("Skift til light-udgave", "Switch to light version");
         _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
@@ -20338,6 +20399,15 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _darkMode = true;
+            _lightMode = state.LightMode;
+            if (_lightMode)
+            {
+                _playOnStartup = false;
+                _showStartupSplash = false;
+                _showAppBanner = false;
+                _hideChannelLogos = true;
+                _epgEnabled = false;
+            }
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
@@ -20712,6 +20782,101 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+
+    private void ToggleLightMode()
+    {
+        _lightMode = !_lightMode;
+        if (_lightMode)
+        {
+            _playOnStartup = false;
+            _showStartupSplash = false;
+            _showAppBanner = false;
+            _hideChannelLogos = true;
+            _epgEnabled = false;
+        }
+
+        ApplyLightModeUi();
+        ApplyLanguage();
+        ApplyTheme();
+        ApplyTabVisibility();
+        SaveState();
+    }
+
+    private void ApplyLightModeUi()
+    {
+        _lightModeButton.Text = _lightMode ? L("Skift til standard-udgave", "Switch to standard version") : L("Skift til light-udgave", "Switch to light version");
+        if (_lightMode)
+        {
+            _playOnStartup = false;
+            _playOnStartupButton.Checked = false;
+            _showStartupSplash = false;
+            _startupSplashEnabledButton.Checked = false;
+            _showAppBanner = false;
+            _showAppBannerButton.Checked = false;
+            _hideChannelLogos = true;
+            _hideChannelLogosButton.Checked = true;
+            _epgEnabled = false;
+        }
+
+        _refreshEpgMenu.Visible = !_lightMode;
+        _sportsEventsButton.Visible = !_lightMode;
+        _findSportsStreamButton.Visible = !_lightMode;
+        _recordingMenu.Visible = !_lightMode;
+        _notificationsMenu.Visible = !_lightMode;
+        _playOnStartupButton.Visible = !_lightMode;
+        _startupSplashEnabledButton.Visible = !_lightMode;
+        _showAppBannerButton.Visible = !_lightMode;
+        _checkExpiryButton.Visible = !_lightMode;
+        _epgTimezoneMenu.Visible = !_lightMode;
+        _downloadButton.Visible = !_lightMode;
+        _sidebarSportStreamButton.Visible = !_lightMode;
+        _sidebarTvGuideSearchButton.Visible = !_lightMode;
+        _sidebarTvGuideButton.Visible = !_lightMode;
+        if (_lightMode)
+        {
+            _tvGuideButton.Visible = false;
+            _recordButton.Visible = false;
+            _downloadMinimizedButton.Visible = false;
+            _activeRecordingsStatusPanel.Visible = false;
+            _appLogoBox.Visible = false;
+            _expiryWarningImageBox.Visible = false;
+        }
+        else
+        {
+            UpdateTvGuideButtonVisibility();
+            UpdateRecordingUi();
+            _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+            _appLogoBox.Visible = _showAppBanner && _appLogoBox.Image is not null;
+        }
+        _showFavoriteEpgMenuItem.Visible = !_lightMode;
+        _showFavoriteTimelineEpgMenuItem.Visible = !_lightMode;
+        _insertFavoriteEpgMenuItem.Visible = !_lightMode;
+        _resetFavoriteEpgMenuItem.Visible = !_lightMode;
+        _showChannelEpgMenuItem.Visible = !_lightMode;
+
+        var lightButtons = new[]
+        {
+            _channelsTabButton, _moviesTabButton, _seriesTabButton, _localVideosTabButton,
+            _favoritesTabButton, _sidebarSportStreamButton, _sidebarTvGuideSearchButton, _sidebarTvGuideButton,
+            _sidebarAddButton, _playPauseButton, _stopPlaybackButton, _muteButton, _fullscreenButton,
+            _subtitleButton, _audioButton, _castButton, _recordButton, _vlcButton, _tvGuideButton, _seeLiveButton
+        };
+        foreach (var button in lightButtons)
+        {
+            if (!_lightMode)
+            {
+                continue;
+            }
+
+            button.Image = null;
+            button.TextImageRelation = TextImageRelation.Overlay;
+            if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
+            {
+                button.Text = button.AccessibleName;
+            }
+        }
+    }
+
     private void ResetAppAndRestart()
     {
         var result = ShowConfirmationDialog(
@@ -20953,6 +21118,7 @@ public sealed class MainForm : Form, IMessageFilter
             var state = new AppState
             {
                 DarkMode = _darkMode,
+                LightMode = _lightMode,
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
@@ -21282,13 +21448,21 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else if (ReferenceEquals(b, _downloadMinimizedButton))
                 {
-                    b.MinimumSize = new Size(96, 30);
-                    b.MaximumSize = new Size(96, 30);
-                    b.Size = new Size(96, 30);
+                    var downloadButtonSize = new Size(42, 42);
+                    b.MinimumSize = downloadButtonSize;
+                    b.MaximumSize = downloadButtonSize;
+                    b.Size = downloadButtonSize;
                     b.Padding = Padding.Empty;
-                    b.FlatAppearance.BorderSize = 1;
-                    b.BackColor = Color.White;
-                    b.ForeColor = Color.Black;
+                    b.Text = string.Empty;
+                    b.Image = GetButtonImage(DownloadButtonImageFileName, 1.5f);
+                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.MouseDownBackColor = Color.Transparent;
+                    b.FlatAppearance.MouseOverBackColor = Color.Transparent;
+                    b.UseVisualStyleBackColor = false;
+                    b.BackColor = Color.Transparent;
+                    b.ForeColor = Color.Transparent;
+                    b.TabStop = false;
+                    b.NotifyDefault(false);
                     PositionDownloadMinimizedButton();
                 }
                 else if (ReferenceEquals(b, _clearSearchButton))
@@ -22712,6 +22886,7 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class AppState
     {
         public bool DarkMode { get; set; }
+        public bool LightMode { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
@@ -22955,17 +23130,76 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => DisplayName;
     }
 
-    private sealed class DownloadListEntry(Control row, Label titleLabel, ProgressBar progressBar, Label percentLabel, Label statusLabel)
+
+    private sealed class DownloadProgressBarControl : Control
+    {
+        public int ProgressValue { get; set; }
+        public string ProgressText { get; set; } = string.Empty;
+        public Color TrackColor { get; set; } = Color.FromArgb(235, 240, 248);
+        public Color FillColor { get; set; } = Color.FromArgb(80, 130, 190);
+        public Color TextColor { get; set; } = Color.Black;
+
+        public DownloadProgressBarControl()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var bounds = ClientRectangle;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return;
+            }
+
+            using (var trackBrush = new SolidBrush(TrackColor))
+            {
+                e.Graphics.FillRectangle(trackBrush, bounds);
+            }
+
+            var safePercent = Math.Max(0, Math.Min(100, ProgressValue));
+            var fillWidth = (int)Math.Round(bounds.Width * (safePercent / 100d));
+            if (fillWidth > 0)
+            {
+                using var fillBrush = new SolidBrush(FillColor);
+                e.Graphics.FillRectangle(fillBrush, new Rectangle(0, 0, fillWidth, bounds.Height));
+            }
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                ProgressText,
+                Font,
+                bounds,
+                TextColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        }
+    }
+
+    private sealed class DownloadListEntry(Control row, Label titleLabel, DownloadProgressBarControl progressHost, Control separator)
     {
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
-        public ProgressBar ProgressBar { get; } = progressBar;
-        public Label PercentLabel { get; } = percentLabel;
-        public Label StatusLabel { get; } = statusLabel;
+        public DownloadProgressBarControl ProgressHost { get; } = progressHost;
+        public Control Separator { get; } = separator;
+        public int ProgressValue { get; set; }
+        public string PercentText { get; set; } = "0%";
         public bool CancelRequested { get; set; }
     }
 
     private sealed record DownloadQueueItem(PlaylistItem Target, DownloadListEntry Entry);
+
+
+    private sealed class BorderlessIconButton : Button
+    {
+        protected override bool ShowFocusCues => false;
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Parent?.Focus();
+        }
+    }
 
     private sealed class NonMovableDownloadProgressForm : Form
     {
