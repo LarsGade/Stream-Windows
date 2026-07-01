@@ -2591,8 +2591,9 @@ public sealed class MainForm : Form, IMessageFilter
                 _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
             }
 
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            var tabRowHeight = GetSimpleModeTabRowHeight();
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
             _sidebarNav.Controls.Clear();
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
@@ -2606,6 +2607,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _sidebarNav.ResumeLayout(performLayout: true);
         }
+    }
+
+    private int GetSimpleModeTabRowHeight()
+    {
+        var textHeight = TextRenderer.MeasureText("Kanaler", Font).Height;
+        return Math.Max(textHeight + 12, 28);
     }
 
     private void LayoutSidebarUtilityButtons()
@@ -15315,6 +15322,25 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureVlcButton()
     {
         ConfigurePlaybackControlButton(_vlcButton);
+        if (_simpleMode)
+        {
+            _vlcButton.MinimumSize = Size.Empty;
+            _vlcButton.MaximumSize = Size.Empty;
+            _vlcButton.UseVisualStyleBackColor = false;
+            _vlcButton.FlatStyle = FlatStyle.Standard;
+            if (string.IsNullOrWhiteSpace(_vlcButton.Text))
+            {
+                _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
+            }
+
+            _vlcButton.AccessibleName = _vlcButton.Text;
+            _vlcButton.TextAlign = ContentAlignment.MiddleCenter;
+            _vlcButton.AutoEllipsis = false;
+            ApplySimpleModeTextButtonSize(_vlcButton);
+            ApplyVlcButtonVisualState();
+            return;
+        }
+
         _vlcButton.MinimumSize = PlaybackIconButtonSize;
         _vlcButton.Width = PlaybackIconButtonSize.Width;
         _vlcButton.MaximumSize = PlaybackIconButtonSize;
@@ -15600,6 +15626,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetButtonImage(string fileName, float scale = 1f)
     {
+        if (_simpleMode)
+        {
+            return null;
+        }
+
         var cacheKey = Math.Abs(scale - 1f) < 0.01f
             ? fileName
             : $"{fileName}@{scale:0.##}";
@@ -16384,6 +16415,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowStartupScreenImage()
     {
+        if (_simpleMode)
+        {
+            _screenImageBox.Visible = false;
+            _videoView.BringToFront();
+            EnsurePlaybackControlsVisible();
+            return;
+        }
+
         if (_screenImageBox.Image is null)
         {
             var screenPath = Path.Combine(AppContext.BaseDirectory, "Screen.png");
@@ -16418,6 +16457,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowCastImage()
     {
+        if (_simpleMode)
+        {
+            _screenImageBox.Visible = false;
+            _castImageBox.Visible = false;
+            _videoView.BringToFront();
+            EnsurePlaybackControlsVisible();
+            return;
+        }
+
         if (_castImageBox.Image is null)
         {
             var castPath = GetBundledImagePath("cast.png", "Cast.png", CastButtonImageFileName);
@@ -17146,7 +17194,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (_tabHost.RowStyles.Count > 0)
         {
             _tabHost.RowStyles[0].Height = showSidebarNav
-                ? _simpleMode ? SidebarNavButtonHeight * 2 : SidebarNavButtonHeight
+                ? _simpleMode ? GetSimpleModeTabRowHeight() * 2 : SidebarNavButtonHeight
                 : 0;
         }
 
@@ -17163,6 +17211,7 @@ public sealed class MainForm : Form, IMessageFilter
             _headerMenuButton.Image = null;
             _headerMenuButton.Text = L("Indstillinger", "Settings");
             _headerMenuButton.Font = Font;
+            _headerMenuButton.Width = GetSimpleModeHeaderMenuButtonWidth();
             _headerMenuButton.AccessibleName = L("Indstillinger", "Settings");
             _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
             _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -17178,6 +17227,13 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
     }
 
+    private int GetSimpleModeHeaderMenuButtonWidth()
+    {
+        var text = L("Indstillinger", "Settings");
+        var measured = TextRenderer.MeasureText(text, _headerMenuButton.Font);
+        return measured.Width + _headerMenuButton.Padding.Horizontal + 16;
+    }
+
     private void ApplySearchBarResponsiveVisibility()
     {
         var showSearchControls = _simpleMode || WindowState == FormWindowState.Maximized;
@@ -17188,7 +17244,7 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
         _headerMenuButton.Width = _simpleMode && showSearchControls
-            ? Math.Max(120, _headerMenuButton.GetPreferredSize(Size.Empty).Width + 20)
+            ? GetSimpleModeHeaderMenuButtonWidth()
             : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         var menuColumnWidth = _simpleMode && showSearchControls
             ? _headerMenuButton.Width + 16
@@ -21022,14 +21078,14 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.Visible = true;
         if (_tabHost.RowStyles.Count > 0)
         {
-            _tabHost.RowStyles[0].Height = SidebarNavButtonHeight * 2;
+            _tabHost.RowStyles[0].Height = GetSimpleModeTabRowHeight() * 2;
         }
         _headerMenuButton.Image = null;
         _headerMenuButton.Text = "Indstillinger";
-        _headerMenuButton.Width = 120;
+        _headerMenuButton.Width = GetSimpleModeHeaderMenuButtonWidth();
         _headerMenuButton.FlatStyle = FlatStyle.Standard;
         _frontSearchBox.BorderStyle = BorderStyle.Fixed3D;
-        _frontSearchBoxHost.BorderStyle = BorderStyle.None;
+        _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
         _frontSearchBoxHost.Invalidate();
         _localVideosBackButton.Text = "Tilbage";
         _localPicturesBackButton.Text = "Tilbage";
@@ -21077,7 +21133,7 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Text = "Undertekster";
         _audioButton.Text = "Lydspor";
         _castButton.Text = "Cast";
-        _vlcButton.Text = "VLC";
+        _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
         _seeLiveButton.Text = "LIVE";
         ApplySimpleModeTextButtonSizing();
         ApplySimpleModePlaybackControlVisibility();
@@ -21148,7 +21204,7 @@ public sealed class MainForm : Form, IMessageFilter
                 panel.ForeColor = simpleFore;
                 break;
             case Panel panel when ReferenceEquals(panel, _frontSearchBoxHost):
-                panel.BorderStyle = BorderStyle.None;
+                panel.BorderStyle = BorderStyle.Fixed3D;
                 panel.BackColor = simplePanel;
                 panel.ForeColor = simpleFore;
                 break;
@@ -21864,7 +21920,7 @@ public sealed class MainForm : Form, IMessageFilter
                         b.Text = L("Indstillinger", "Settings");
                         b.FlatStyle = FlatStyle.Standard;
                         b.Padding = new Padding(8, 4, 8, 4);
-                        b.Width = Math.Max(120, b.GetPreferredSize(Size.Empty).Width + 20);
+                        b.Width = GetSimpleModeHeaderMenuButtonWidth();
                         b.ForeColor = Color.White;
                         b.BackColor = useDark ? DarkInput : SystemColors.ControlLight;
                         CenterButtonText(b);
