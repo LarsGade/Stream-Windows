@@ -1819,8 +1819,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        Opacity = 1;
-
         ConfigureSplitterSafe();
         PositionHeaderImageButtons();
         ApplyStartupTabSelection();
@@ -1876,6 +1874,11 @@ public sealed class MainForm : Form, IMessageFilter
         else if (_trayOnly)
         {
             HideToNotificationArea();
+        }
+
+        if (!_trayOnly && !IsDisposed)
+        {
+            BeginInvokeIfReady(() => Opacity = 1);
         }
     }
 
@@ -13056,6 +13059,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _downloadQueueProcessing = true;
+        var keepDownloadDialogVisible = false;
         try
         {
             using var client = new HttpClient
@@ -13069,6 +13073,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var entry = queued.Entry;
                 if (entry.CancelRequested)
                 {
+                    keepDownloadDialogVisible = true;
                     UpdateDownloadListEntry(entry, 0, "0%", "Annulleret");
                     continue;
                 }
@@ -13087,6 +13092,7 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 catch (OperationCanceledException)
                 {
+                    keepDownloadDialogVisible = true;
                     UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Annulleret");
                     _statusLabel.Text = "Download annulleret.";
                 }
@@ -13114,7 +13120,14 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedDownloadEntry = null;
             _downloadCancellationTokenSource?.Dispose();
             _downloadCancellationTokenSource = null;
-            HideDownloadProgress();
+            if (keepDownloadDialogVisible)
+            {
+                KeepDownloadProgressDialogVisibleAfterCancel();
+            }
+            else
+            {
+                HideDownloadProgress();
+            }
         }
     }
 
@@ -13465,6 +13478,26 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+    private void KeepDownloadProgressDialogVisibleAfterCancel()
+    {
+        _downloadProgressRow.Visible = false;
+        _cancelDownloadButton.Enabled = false;
+        _downloadPaused = false;
+        _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogCancelButton.Enabled = false;
+        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+        if (_downloadProgressDialog is { IsDisposed: false } dialog)
+        {
+            PositionDownloadProgressDialog();
+            if (!dialog.Visible)
+            {
+                dialog.Show(this);
+            }
+            dialog.BringToFront();
+        }
+    }
+
     private DownloadListEntry AddDownloadListEntry(string title)
     {
         EnsureDownloadProgressDialog();
@@ -13580,7 +13613,23 @@ public sealed class MainForm : Form, IMessageFilter
         entry.ProgressValue = Math.Max(0, Math.Min(100, percent));
         entry.PercentText = percentText;
         entry.ProgressTextLabel.Text = $"{statusText} - {percentText}";
+        entry.ProgressFillPanel.BackColor = GetDownloadProgressFillColor(statusText);
         UpdateDownloadProgressFill(entry.ProgressFillPanel, entry.ProgressHost, entry.ProgressValue);
+    }
+
+    private static Color GetDownloadProgressFillColor(string statusText)
+    {
+        if (string.Equals(statusText, "Annulleret", StringComparison.OrdinalIgnoreCase))
+        {
+            return Color.FromArgb(190, 60, 60);
+        }
+
+        if (string.Equals(statusText, "Færdig", StringComparison.OrdinalIgnoreCase))
+        {
+            return Color.FromArgb(60, 150, 80);
+        }
+
+        return Color.FromArgb(80, 130, 190);
     }
 
     private static void UpdateDownloadProgressFill(Panel fillPanel, Control host, int percent)
