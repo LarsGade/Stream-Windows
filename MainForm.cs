@@ -8235,13 +8235,17 @@ public sealed class MainForm : Form, IMessageFilter
         var nameWidth = TextRenderer.MeasureText(favorite.Name, baseFont).Width + imageWidth;
         if (!_showCurrentProgramInFavorites)
         {
-            return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+            return _simpleMode
+                ? nameWidth
+                : nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
         var programInfo = GetCachedFavoriteProgramInfo(favorite);
         if (programInfo.IsEmpty)
         {
-            return nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+            return _simpleMode
+                ? nameWidth
+                : nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
         using var labelFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, FontStyle.Bold);
@@ -8249,7 +8253,9 @@ public sealed class MainForm : Form, IMessageFilter
         var nowWidth = MeasureFavoriteProgramLineWidth("Nu:", programInfo.CurrentTitle, labelFont, programFont);
         var nextWidth = MeasureFavoriteProgramLineWidth("Næste:", programInfo.NextTitle, labelFont, programFont);
         var programWidth = Math.Max(nowWidth, nextWidth);
-        return nameWidth + programWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+        return _simpleMode
+            ? nameWidth + programWidth
+            : nameWidth + programWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
     }
 
     private static int MeasureFavoriteProgramLineWidth(string label, string title, Font labelFont, Font programFont)
@@ -12146,7 +12152,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
-        var showActionButtons = selected || IsCurrentlyPlayingFavorite(item);
+        var showActionButtons = ShouldShowFavoritesSimpleActionButtons(selected, item);
         var actionButtonWidth = showActionButtons ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
         var textBounds = showActionButtons
             ? new Rectangle(
@@ -12450,6 +12456,11 @@ public sealed class MainForm : Form, IMessageFilter
             || (ActiveFavoritesTab == "Film" && item.ItemType == PlaylistItemType.Movie);
     }
 
+    private bool ShouldShowFavoritesSimpleActionButtons(bool selected, PlaylistItem? item)
+    {
+        return !_simpleMode && (selected || IsCurrentlyPlayingFavorite(item));
+    }
+
     private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
     {
         if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
@@ -12544,6 +12555,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
     {
+        if (_simpleMode)
+        {
+            return FavoriteEpisodeAction.None;
+        }
+
         if (index < 0 || index >= _favoritesSimpleList.Items.Count || index != _favoritesSimpleList.SelectedIndex)
         {
             return FavoriteEpisodeAction.None;
@@ -12788,7 +12804,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoritesSimplePlayButton(object? item)
     {
-        if (item is not PlaylistItem)
+        if (_simpleMode || item is not PlaylistItem)
         {
             return false;
         }
