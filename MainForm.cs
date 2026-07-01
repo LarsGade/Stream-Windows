@@ -20947,8 +20947,6 @@ public sealed class MainForm : Form, IMessageFilter
                 break;
             case Panel:
             case SplitContainer:
-            case TableLayoutPanel:
-            case FlowLayoutPanel:
                 root.BackColor = SystemColors.Control;
                 root.ForeColor = SystemColors.ControlText;
                 break;
