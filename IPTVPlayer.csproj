@@ -29,6 +29,7 @@
     <Content Include="guide.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('guide.png')" />
     <Content Include="pause.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('pause.png')" />
     <Content Include="stop.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stop.png')" />
+    <Content Include="download.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('download.png')" />
     <Content Include="lydlos.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydlos.png')" />
     <Content Include="lyd.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lyd.png')" />
     <Content Include="undertekster.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('undertekster.png')" />

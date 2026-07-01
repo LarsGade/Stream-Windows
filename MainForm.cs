@@ -50,6 +50,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
+    private const string DownloadButtonImageFileName = "download.png";
     private const string TvGuideButtonImageFileName = "guide.png";
     private const string MuteButtonImageFileName = "lydlos.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
@@ -354,8 +355,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly TableLayoutPanel _downloadProgressRow = new();
     private readonly ProgressBar _downloadDialogProgressBar = new();
     private readonly Label _downloadDialogProgressLabel = new();
-    private readonly Label _downloadDialogStatusLabel = new();
-    private readonly Button _downloadDialogPauseButton = new();
     private readonly Button _downloadDialogMinimizeButton = new();
     private readonly Button _downloadDialogCancelButton = new();
     private readonly Button _downloadDialogClearButton = new();
@@ -1678,15 +1677,22 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureDownloadMinimizedButton()
     {
-        _downloadMinimizedButton.Text = "Downloads";
-        _downloadMinimizedButton.Width = 96;
+        _downloadMinimizedButton.Text = string.Empty;
+        _downloadMinimizedButton.AccessibleName = "Downloads";
+        _downloadMinimizedButton.Width = 36;
         _downloadMinimizedButton.Height = 30;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Cursor = Cursors.Hand;
         _downloadMinimizedButton.FlatStyle = FlatStyle.Flat;
+        _downloadMinimizedButton.FlatAppearance.BorderSize = 0;
+        _downloadMinimizedButton.FlatAppearance.MouseDownBackColor = Color.Transparent;
+        _downloadMinimizedButton.FlatAppearance.MouseOverBackColor = Color.Transparent;
         _downloadMinimizedButton.UseVisualStyleBackColor = false;
-        _downloadMinimizedButton.BackColor = Color.White;
-        _downloadMinimizedButton.ForeColor = Color.Black;
+        _downloadMinimizedButton.BackColor = Color.Transparent;
+        _downloadMinimizedButton.ForeColor = Color.Transparent;
+        _downloadMinimizedButton.Image = GetButtonImage(DownloadButtonImageFileName, 0.75f);
+        _downloadMinimizedButton.ImageAlign = ContentAlignment.MiddleCenter;
+        _downloadMinimizedButton.TextImageRelation = TextImageRelation.Overlay;
         _downloadMinimizedButton.Click += (_, _) => RestoreDownloadProgressDialogFromArrow();
         PositionDownloadMinimizedButton();
     }
@@ -13064,7 +13070,6 @@ public sealed class MainForm : Form, IMessageFilter
                 _downloadCancellationTokenSource = cancellationSource;
                 _activeDownloadEntry = entry;
                 _downloadPaused = false;
-                UpdateDownloadPauseButtonText();
                 SelectDownloadEntry(entry);
 
                 try
@@ -13075,12 +13080,12 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 catch (OperationCanceledException)
                 {
-                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Annulleret");
+                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentText, "Annulleret");
                     _statusLabel.Text = "Download annulleret.";
                 }
                 catch (Exception ex)
                 {
-                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Fejlede");
+                    UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentText, "Fejlede");
                     MessageBox.Show($"Download fejlede.\n\n{ex.Message}");
                 }
                 finally
@@ -13089,7 +13094,6 @@ public sealed class MainForm : Form, IMessageFilter
                     _activeDownloadEntry = null;
                     _downloadCancellationTokenSource?.Dispose();
                     _downloadCancellationTokenSource = null;
-                    UpdateDownloadPauseButtonText();
                 }
             }
 
@@ -13172,7 +13176,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch
         {
-            UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, cancellationToken.IsCancellationRequested ? "Annulleret" : "Fejlede");
+            UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentText, cancellationToken.IsCancellationRequested ? "Annulleret" : "Fejlede");
             if (File.Exists(outputPath))
             {
                 File.Delete(outputPath);
@@ -13316,7 +13320,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var safePercent = Math.Max(0, Math.Min(100, percent));
         var dialog = EnsureDownloadProgressDialog();
-        _downloadDialogStatusLabel.Text = statusText;
         _downloadDialogProgressBar.Value = safePercent;
         _downloadDialogProgressLabel.Text = text;
         if (entry is not null)
@@ -13324,12 +13327,10 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateDownloadListEntry(entry, safePercent, text, _downloadPaused ? "Pause" : "Downloader");
         }
 
-        _downloadDialogPauseButton.Enabled = true;
         _downloadDialogMinimizeButton.Enabled = true;
         _downloadDialogCancelButton.Enabled = true;
         _downloadDialogClearButton.Enabled = false;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-        UpdateDownloadPauseButtonText();
 
         PositionDownloadProgressDialog();
         if (!dialog.Visible && !_downloadDialogHiddenByUser)
@@ -13363,21 +13364,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 3,
+            RowCount = 2,
             Padding = new Padding(12),
         };
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-
-        _downloadDialogStatusLabel.Dock = DockStyle.Fill;
-        _downloadDialogStatusLabel.Text = "Downloads";
-        _downloadDialogStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _downloadDialogStatusLabel.AutoEllipsis = false;
-        _downloadDialogStatusLabel.AutoSize = false;
-        _downloadDialogStatusLabel.Margin = new Padding(0, 0, 8, 4);
 
         _downloadDialogMinimizeButton.Text = "Skjul";
         _downloadDialogMinimizeButton.AutoSize = false;
@@ -13407,26 +13400,18 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogCancelButton.Click += (_, _) => CancelSelectedDownload();
 
-        _downloadDialogPauseButton.Text = "Pause";
-        _downloadDialogPauseButton.AutoSize = false;
-        _downloadDialogPauseButton.Width = 120;
-        _downloadDialogPauseButton.Enabled = false;
-        _downloadDialogPauseButton.Click += (_, _) => ToggleSelectedDownloadPause();
-
         _downloadDialogClearButton.Text = "Ryd downloads";
         _downloadDialogClearButton.AutoSize = false;
         _downloadDialogClearButton.Width = 130;
         _downloadDialogClearButton.Click += (_, _) => ClearDownloadList();
 
+        buttonPanel.Controls.Add(_downloadDialogMinimizeButton);
         buttonPanel.Controls.Add(_downloadDialogCancelButton);
-        buttonPanel.Controls.Add(_downloadDialogPauseButton);
         buttonPanel.Controls.Add(_downloadDialogClearButton);
 
-        content.Controls.Add(_downloadDialogStatusLabel, 0, 0);
-        content.Controls.Add(_downloadDialogMinimizeButton, 1, 0);
-        content.Controls.Add(_downloadListPanel, 0, 1);
+        content.Controls.Add(_downloadListPanel, 0, 0);
         content.SetColumnSpan(_downloadListPanel, 2);
-        content.Controls.Add(buttonPanel, 0, 2);
+        content.Controls.Add(buttonPanel, 0, 1);
         content.SetColumnSpan(buttonPanel, 2);
         dialog.Controls.Add(content);
         dialog.FormClosing += (_, e) =>
@@ -13460,15 +13445,12 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadProgressBar.Value = 0;
         _downloadProgressLabel.Text = "0%";
         _downloadPaused = false;
-        _downloadDialogPauseButton.Enabled = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadDialogProgressBar.Value = 0;
         _downloadDialogProgressLabel.Text = "0%";
-        _downloadDialogStatusLabel.Text = "";
-        UpdateDownloadPauseButtonText();
 
         if (_downloadProgressDialog is { IsDisposed: false } dialog)
         {
@@ -13483,7 +13465,7 @@ public sealed class MainForm : Form, IMessageFilter
         var titleWidth = GetDownloadTitleColumnWidth(title);
         var row = new TableLayoutPanel
         {
-            ColumnCount = 4,
+            ColumnCount = 2,
             RowCount = 1,
             Height = 40,
             Width = GetDownloadRowWidth(titleWidth),
@@ -13491,9 +13473,7 @@ public sealed class MainForm : Form, IMessageFilter
             Padding = Padding.Empty
         };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, titleWidth));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DownloadProgressBarWidth));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         var nameLabel = new Label
         {
@@ -13502,35 +13482,42 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = false
         };
+        var progressHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(8, 7, 8, 7)
+        };
         var progressBar = new ProgressBar
         {
             Dock = DockStyle.Fill,
             Minimum = 0,
             Maximum = 100,
             Value = 0,
-            Margin = new Padding(8, 7, 8, 7),
+            Margin = Padding.Empty,
             Style = ProgressBarStyle.Continuous
         };
-        var percentLabel = new Label
+        var progressTextLabel = new Label
         {
-            Text = "0%",
+            Text = "Venter - 0%",
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleRight
+            TextAlign = ContentAlignment.MiddleCenter,
+            AutoEllipsis = false,
+            BackColor = Color.Transparent
         };
-        var statusLabel = new Label
-        {
-            Text = "Venter",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = false
-        };
+        progressHost.Controls.Add(progressBar);
+        progressHost.Controls.Add(progressTextLabel);
+        progressTextLabel.BringToFront();
 
         row.Controls.Add(nameLabel, 0, 0);
-        row.Controls.Add(progressBar, 1, 0);
-        row.Controls.Add(percentLabel, 2, 0);
-        row.Controls.Add(statusLabel, 3, 0);
+        row.Controls.Add(progressHost, 1, 0);
         _downloadListPanel.Controls.Add(row);
-        var entry = new DownloadListEntry(row, nameLabel, progressBar, percentLabel, statusLabel);
+        var entry = new DownloadListEntry(row, nameLabel, progressBar, progressTextLabel);
+        var rowMenu = CreateDownloadListEntryContextMenu(entry);
+        row.ContextMenuStrip = rowMenu;
+        nameLabel.ContextMenuStrip = rowMenu;
+        progressHost.ContextMenuStrip = rowMenu;
+        progressBar.ContextMenuStrip = rowMenu;
+        progressTextLabel.ContextMenuStrip = rowMenu;
         row.Click += (_, _) => SelectDownloadEntry(entry);
         foreach (Control child in row.Controls)
         {
@@ -13546,14 +13533,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetDownloadTitleColumnWidth(string title)
     {
-        var measured = TextRenderer.MeasureText(title, _downloadDialogStatusLabel.Font).Width;
+        var measured = TextRenderer.MeasureText(title, _downloadListPanel.Font).Width;
         return Math.Max(280, measured + 24);
     }
 
     private int GetDownloadRowWidth(int titleWidth)
     {
         var minimumVisibleWidth = Math.Max(700, _downloadListPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
-        return Math.Max(minimumVisibleWidth, titleWidth + DownloadProgressBarWidth + 64 + 120 + 8);
+        return Math.Max(minimumVisibleWidth, titleWidth + DownloadProgressBarWidth + 8);
     }
 
     private void ResizeDownloadRows()
@@ -13572,8 +13559,35 @@ public sealed class MainForm : Form, IMessageFilter
     private static void UpdateDownloadListEntry(DownloadListEntry entry, int percent, string percentText, string statusText)
     {
         entry.ProgressBar.Value = Math.Max(0, Math.Min(100, percent));
-        entry.PercentLabel.Text = percentText;
-        entry.StatusLabel.Text = statusText;
+        entry.PercentText = percentText;
+        entry.ProgressTextLabel.Text = $"{statusText} - {percentText}";
+    }
+
+    private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
+    {
+        var menu = CreateContextMenuStrip();
+        menu.Items.Add("Annuller", null, (_, _) =>
+        {
+            SelectDownloadEntry(entry);
+            CancelSelectedDownload();
+        });
+        menu.Items.Add("Pause", null, (_, _) =>
+        {
+            SelectDownloadEntry(entry);
+            ToggleSelectedDownloadPause();
+        });
+        menu.Opening += (_, _) =>
+        {
+            if (menu.Items.Count < 2)
+            {
+                return;
+            }
+
+            menu.Items[0].Enabled = !entry.CancelRequested && _downloadCancellationTokenSource is not null;
+            menu.Items[1].Text = _downloadPaused && ReferenceEquals(entry, _activeDownloadEntry) ? "Genoptag" : "Pause";
+            menu.Items[1].Enabled = ReferenceEquals(entry, _activeDownloadEntry) && _downloadCancellationTokenSource is not null && !entry.CancelRequested;
+        };
+        return menu;
     }
 
     private void SelectDownloadEntry(DownloadListEntry entry)
@@ -13587,7 +13601,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _downloadDialogCancelButton.Enabled = _downloadCancellationTokenSource is not null && !entry.CancelRequested;
-        _downloadDialogPauseButton.Enabled = ReferenceEquals(entry, _activeDownloadEntry) && _downloadCancellationTokenSource is not null;
     }
 
     private void CancelSelectedDownload()
@@ -13600,7 +13613,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         entry.CancelRequested = true;
-        UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentLabel.Text, "Annulleret");
+        UpdateDownloadListEntry(entry, entry.ProgressBar.Value, entry.PercentText, "Annulleret");
         if (ReferenceEquals(entry, _activeDownloadEntry))
         {
             CancelActiveDownloadImmediately();
@@ -13617,7 +13630,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _downloadPaused = !_downloadPaused;
-        UpdateDownloadPauseButtonText();
+        UpdateDownloadListEntry(_selectedDownloadEntry, _selectedDownloadEntry.ProgressBar.Value, _selectedDownloadEntry.PercentText, _downloadPaused ? "Pause" : "Downloader");
     }
 
     private void ClearDownloadList()
@@ -13706,26 +13719,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void UpdateDownloadPauseButtonText()
-    {
-        if (_downloadDialogPauseButton.IsDisposed)
-        {
-            return;
-        }
-
-        _downloadDialogPauseButton.Text = _downloadPaused ? "Genoptag" : "Pause";
-    }
-
     private void CancelActiveDownloadImmediately()
     {
         _downloadPaused = false;
-        UpdateDownloadPauseButtonText();
-        _downloadDialogPauseButton.Enabled = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-        _downloadDialogStatusLabel.Text = "Download annulleres...";
         _downloadCancellationTokenSource?.Cancel();
     }
 
@@ -15935,7 +15935,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Visible = true;
         _playbackButtonsFlow.Visible = true;
         _playPauseButton.Visible = true;
-        _stopPlaybackButton.Visible = false;
+        _stopPlaybackButton.Visible = true;
         _fullscreenButton.Visible = true;
         _castButton.Visible = true;
         _muteButton.Visible = true;
@@ -21282,13 +21282,18 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else if (ReferenceEquals(b, _downloadMinimizedButton))
                 {
-                    b.MinimumSize = new Size(96, 30);
-                    b.MaximumSize = new Size(96, 30);
-                    b.Size = new Size(96, 30);
+                    b.MinimumSize = new Size(36, 30);
+                    b.MaximumSize = new Size(36, 30);
+                    b.Size = new Size(36, 30);
                     b.Padding = Padding.Empty;
-                    b.FlatAppearance.BorderSize = 1;
-                    b.BackColor = Color.White;
-                    b.ForeColor = Color.Black;
+                    b.Text = string.Empty;
+                    b.Image = GetButtonImage(DownloadButtonImageFileName, 0.75f);
+                    b.FlatAppearance.BorderSize = 0;
+                    b.FlatAppearance.MouseDownBackColor = Color.Transparent;
+                    b.FlatAppearance.MouseOverBackColor = Color.Transparent;
+                    b.UseVisualStyleBackColor = false;
+                    b.BackColor = Color.Transparent;
+                    b.ForeColor = Color.Transparent;
                     PositionDownloadMinimizedButton();
                 }
                 else if (ReferenceEquals(b, _clearSearchButton))
@@ -22955,13 +22960,13 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => DisplayName;
     }
 
-    private sealed class DownloadListEntry(Control row, Label titleLabel, ProgressBar progressBar, Label percentLabel, Label statusLabel)
+    private sealed class DownloadListEntry(Control row, Label titleLabel, ProgressBar progressBar, Label progressTextLabel)
     {
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
         public ProgressBar ProgressBar { get; } = progressBar;
-        public Label PercentLabel { get; } = percentLabel;
-        public Label StatusLabel { get; } = statusLabel;
+        public Label ProgressTextLabel { get; } = progressTextLabel;
+        public string PercentText { get; set; } = "0%";
         public bool CancelRequested { get; set; }
     }
 
