@@ -20868,6 +20868,14 @@ public sealed class MainForm : Form, IMessageFilter
         _insertFavoriteEpgMenuItem.Visible = false;
         _resetFavoriteEpgMenuItem.Visible = false;
         _showChannelEpgMenuItem.Visible = false;
+        _buttonImages.Clear();
+        _playlistChannelLogoCache.Clear();
+        _tabs.ShowTabs = true;
+        _tabs.Appearance = TabAppearance.Normal;
+        _tabs.SizeMode = TabSizeMode.Normal;
+        _tabs.ItemSize = new Size(96, 24);
+        _menu.RenderMode = ToolStripRenderMode.System;
+        ApplyWin32SimpleModeRecursive(this);
 
         foreach (var button in GetSimpleModeTextButtons())
         {
@@ -20883,6 +20891,76 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyTabVisibility();
         ShowFavoriteSidebarTab("Kanaler");
+    }
+
+
+    private void ApplyWin32SimpleModeRecursive(Control root)
+    {
+        root.BackgroundImage = null;
+        switch (root)
+        {
+            case Form form:
+                form.BackColor = SystemColors.Control;
+                form.ForeColor = SystemColors.ControlText;
+                break;
+            case Button button:
+                button.Image = null;
+                button.FlatStyle = FlatStyle.Standard;
+                button.UseVisualStyleBackColor = true;
+                button.BackColor = SystemColors.Control;
+                button.ForeColor = SystemColors.ControlText;
+                break;
+            case PictureBox pictureBox:
+                pictureBox.Image = null;
+                pictureBox.Visible = false;
+                break;
+            case ListBox listBox:
+                listBox.BackColor = SystemColors.Window;
+                listBox.ForeColor = SystemColors.WindowText;
+                listBox.BorderStyle = BorderStyle.Fixed3D;
+                listBox.Font = Font;
+                break;
+            case TextBoxBase textBox:
+                textBox.BackColor = SystemColors.Window;
+                textBox.ForeColor = SystemColors.WindowText;
+                textBox.BorderStyle = BorderStyle.Fixed3D;
+                textBox.Font = Font;
+                break;
+            case DataGridView grid:
+                grid.BackgroundColor = SystemColors.Window;
+                grid.GridColor = SystemColors.ControlDark;
+                grid.BorderStyle = BorderStyle.Fixed3D;
+                grid.DefaultCellStyle.BackColor = SystemColors.Window;
+                grid.DefaultCellStyle.ForeColor = SystemColors.WindowText;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = SystemColors.Control;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = SystemColors.ControlText;
+                grid.EnableHeadersVisualStyles = true;
+                break;
+            case TabControl tabControl:
+                tabControl.Appearance = TabAppearance.Normal;
+                tabControl.BackColor = SystemColors.Control;
+                tabControl.ForeColor = SystemColors.ControlText;
+                break;
+            case TabPage tabPage:
+                tabPage.BackColor = SystemColors.Control;
+                tabPage.ForeColor = SystemColors.ControlText;
+                break;
+            case Panel:
+            case SplitContainer:
+            case TableLayoutPanel:
+            case FlowLayoutPanel:
+                root.BackColor = SystemColors.Control;
+                root.ForeColor = SystemColors.ControlText;
+                break;
+            default:
+                root.ForeColor = SystemColors.ControlText;
+                break;
+        }
+
+        foreach (Control child in root.Controls)
+        {
+            ApplyWin32SimpleModeRecursive(child);
+        }
     }
 
     private IEnumerable<Button> GetSimpleModeTextButtons()
@@ -22762,9 +22840,11 @@ public sealed class MainForm : Form, IMessageFilter
     {
         private const int TcmAdjustRect = 0x1328;
 
+        public bool ShowTabs { get; set; }
+
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == TcmAdjustRect && !DesignMode)
+            if (!ShowTabs && m.Msg == TcmAdjustRect && !DesignMode)
             {
                 m.Result = IntPtr.Zero;
                 return;
