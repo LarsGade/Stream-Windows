@@ -1183,7 +1183,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRestoreWindowImageButtonVisibility()
     {
-        _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
+        _restoreWindowImageButton.Visible = !_simpleMode && WindowState == FormWindowState.Maximized;
     }
 
     private Control BuildFooter()
@@ -1270,6 +1270,11 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _frontSearchBoxHost.Paint += (_, e) =>
         {
+            if (_simpleMode)
+            {
+                return;
+            }
+
             using var pen = new Pen(GetListFrameBorderColor());
             var bounds = new Rectangle(0, 0, Math.Max(0, _frontSearchBoxHost.ClientSize.Width - 1), Math.Max(0, _frontSearchBoxHost.ClientSize.Height - 1));
             e.Graphics.DrawRectangle(pen, bounds);
@@ -1441,7 +1446,7 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowButton.Margin = Padding.Empty;
         _restoreWindowButton.Location = new Point(12, 14);
         _restoreWindowButton.Visible = false;
-        _restoreWindowButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _restoreWindowButton.Click += (_, _) => WindowState = _simpleMode ? FormWindowState.Normal : FormWindowState.Minimized;
         _appLogoHost.Controls.Add(_restoreWindowImageButton);
         _appLogoHost.Controls.Add(_restoreWindowButton);
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
@@ -1603,7 +1608,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _restoreWindowImageButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, 16);
-        _restoreWindowButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, 14);
+        _restoreWindowButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, _simpleMode ? 16 : 14);
     }
 
     private void PositionAppLogo()
@@ -2471,6 +2476,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BuildSidebarNav()
     {
+        EnableDoubleBuffering(_sidebarNav);
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = Padding.Empty;
@@ -2514,6 +2520,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
+            if (_simpleMode)
+            {
+                ShowFavoriteSidebarTab("Kanaler");
+                return;
+            }
+
             if (_favoritesTabPage is not null)
             {
                 _tabs.SelectedTab = _favoritesTabPage;
@@ -2536,6 +2548,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutMainNavigationButtons()
     {
+        if (_simpleMode)
+        {
+            LayoutSimpleModeNavigationButtons();
+            return;
+        }
+
         var columnCount = _localVideosEnabled ? 4 : 3;
         _sidebarNav.SuspendLayout();
         try
@@ -2564,6 +2582,44 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _sidebarNav.ResumeLayout(performLayout: true);
         }
+    }
+
+    private void LayoutSimpleModeNavigationButtons()
+    {
+        _sidebarNav.SuspendLayout();
+        try
+        {
+            _sidebarNav.ColumnCount = 3;
+            _sidebarNav.RowCount = 2;
+            _sidebarNav.ColumnStyles.Clear();
+            _sidebarNav.RowStyles.Clear();
+            for (var i = 0; i < 3; i++)
+            {
+                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            }
+
+            var tabRowHeight = GetSimpleModeTabRowHeight();
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
+            _sidebarNav.Controls.Clear();
+            _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
+            _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
+            _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
+            _sidebarNav.SetColumnSpan(_favoritesTabButton, 3);
+            _localVideosTabButton.Visible = false;
+            _favoritesTabButton.Visible = true;
+        }
+        finally
+        {
+            _sidebarNav.ResumeLayout(performLayout: true);
+        }
+    }
+
+    private int GetSimpleModeTabRowHeight()
+    {
+        var textHeight = TextRenderer.MeasureText("Kanaler", Font).Height;
+        return Math.Max(textHeight + 12, 28);
     }
 
     private void LayoutSidebarUtilityButtons()
@@ -2784,6 +2840,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
         button.Click += (_, _) =>
         {
+            if (_simpleMode)
+            {
+                showAll();
+                return;
+            }
+
             if (!menu.Visible && button.Visible && button.Enabled)
             {
                 menu.Show(button, new Point(0, button.Height));
@@ -3717,8 +3779,8 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Cursor = Cursors.Default;
         _statusLabel.ShortcutsEnabled = false;
         _statusLabel.HideSelection = true;
-        _statusLabel.BackColor = Color.Black;
-        _statusLabel.ForeColor = Color.White;
+        _statusLabel.BackColor = GetPlayerBackdropColor();
+        _statusLabel.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
         _statusLabel.Text = "Tilføj en streamingtjeneste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
         _statusLabel.SelectionChanged += (_, _) => ClearStatusLabelSelection();
@@ -4300,6 +4362,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureHeaderNavigationButton(Button button)
     {
+        if (_simpleMode && IsPageNavigationButton(button))
+        {
+            button.Visible = false;
+            button.Size = Size.Empty;
+            return;
+        }
+
         ConfigurePlaybackControlButton(button);
         button.Text = string.Empty;
         button.AutoSize = false;
@@ -4324,6 +4393,16 @@ public sealed class MainForm : Form, IMessageFilter
         || ReferenceEquals(button, _localVideosBackButton)
         || ReferenceEquals(button, _favoritesSeriesBackButton)
         || ReferenceEquals(button, _channelsPrevPageButton)
+        || ReferenceEquals(button, _channelsNextPageButton)
+        || ReferenceEquals(button, _moviesPrevPageButton)
+        || ReferenceEquals(button, _moviesNextPageButton)
+        || ReferenceEquals(button, _seriesPrevPageButton)
+        || ReferenceEquals(button, _seriesNextPageButton)
+        || ReferenceEquals(button, _favoritesPrevPageButton)
+        || ReferenceEquals(button, _favoritesNextPageButton);
+
+    private bool IsPageNavigationButton(Button button) =>
+        ReferenceEquals(button, _channelsPrevPageButton)
         || ReferenceEquals(button, _channelsNextPageButton)
         || ReferenceEquals(button, _moviesPrevPageButton)
         || ReferenceEquals(button, _moviesNextPageButton)
@@ -7258,6 +7337,10 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTabButton.Visible = false;
         _favoritesSubTabsRow.Visible = false;
         ApplySidebarNavState();
+        if (_simpleMode)
+        {
+            _favoritesTabButton.Visible = !hideTabRows;
+        }
 
         StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler"));
         StyleTabButton(_moviesTabButton, selectedMainTab == "Film" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Film"));
@@ -7267,6 +7350,10 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
+        if (_simpleMode)
+        {
+            HideAllPageHeaders();
+        }
     }
 
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
@@ -7290,11 +7377,25 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (isSidebarButton)
         {
-            button.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+            button.BackColor = _simpleMode
+                ? DarkInput
+                : _darkMode ? DarkSurface : SystemColors.Control;
             button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
-            button.FlatAppearance.BorderColor = button.BackColor;
+            button.FlatAppearance.BorderColor = _simpleMode ? DarkBorder : button.BackColor;
             button.FlatAppearance.MouseOverBackColor = button.BackColor;
             button.FlatAppearance.MouseDownBackColor = button.BackColor;
+            if (_simpleMode)
+            {
+                button.Image = null;
+                button.AutoEllipsis = false;
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderSize = 1;
+                button.TextImageRelation = TextImageRelation.Overlay;
+                button.TextAlign = ContentAlignment.MiddleCenter;
+                ApplySimpleModeTextButtonSize(button);
+                return;
+            }
+
             button.Image = GetSidebarButtonImage(button, selected);
             return;
         }
@@ -8058,6 +8159,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
+        if (_simpleMode)
+        {
+            pageIndex = 0;
+            HidePageHeader(pageLabel, prevButton, nextButton);
+            BindList(list, items);
+            return;
+        }
+
         var pageItems = GetPage(items, ref pageIndex, out var totalPages);
         UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
         BindList(list, pageItems);
@@ -8065,13 +8174,57 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BindObjectPage(ListBox list, IReadOnlyList<object> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
     {
+        if (_simpleMode)
+        {
+            pageIndex = 0;
+            HidePageHeader(pageLabel, prevButton, nextButton);
+            BindObjectList(list, items);
+            return;
+        }
+
         var pageItems = GetPage(items, ref pageIndex, out var totalPages);
         UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
         BindObjectList(list, pageItems);
     }
 
+    private void HidePageHeader(Label pageLabel, Button prevButton, Button nextButton)
+    {
+        pageLabel.Visible = false;
+        prevButton.Visible = false;
+        nextButton.Visible = false;
+        pageLabel.Size = Size.Empty;
+        prevButton.Size = Size.Empty;
+        nextButton.Size = Size.Empty;
+        if (pageLabel.Parent is Control header)
+        {
+            header.Visible = false;
+            header.Size = Size.Empty;
+        }
+
+        prevButton.FindForm()?.PerformLayout();
+    }
+
+    private void HideAllPageHeaders()
+    {
+        HidePageHeader(_channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+        HidePageHeader(_moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
+        HidePageHeader(_seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        HidePageHeader(_favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
+    }
+
     private void UpdatePageHeader(int pageIndex, int totalPages, Label pageLabel, Button prevButton, Button nextButton)
     {
+        if (_simpleMode)
+        {
+            HidePageHeader(pageLabel, prevButton, nextButton);
+            return;
+        }
+
+        if (pageLabel.Parent is Control header)
+        {
+            header.Visible = true;
+        }
+
         pageLabel.Visible = true;
         prevButton.Visible = true;
         nextButton.Visible = true;
@@ -15070,7 +15223,9 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
         button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
         button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        button.ForeColor = button.Enabled
+            ? _darkMode ? DarkText : SystemColors.ControlText
+            : Color.FromArgb(96, 96, 96);
     }
 
     private void ApplyFullscreenButtonVisualState()
@@ -15219,7 +15374,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateMuteButtonIcon()
     {
-        ApplyPlaybackButtonImage(_muteButton, _isMuted ? MuteButtonImageFileName : SoundOnButtonImageFileName, _isMuted ? L("Lydløs", "Muted") : L("Lyd til", "Sound on"));
+        ApplyPlaybackButtonImage(_muteButton, _isMuted ? SoundOnButtonImageFileName : MuteButtonImageFileName, _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
         ApplyMuteButtonVisualState();
     }
 
@@ -15261,6 +15416,26 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureVlcButton()
     {
         ConfigurePlaybackControlButton(_vlcButton);
+        if (_simpleMode)
+        {
+            _vlcButton.MinimumSize = Size.Empty;
+            _vlcButton.MaximumSize = Size.Empty;
+            _vlcButton.UseVisualStyleBackColor = false;
+            _vlcButton.FlatStyle = FlatStyle.Flat;
+            _vlcButton.FlatAppearance.BorderSize = 1;
+            if (string.IsNullOrWhiteSpace(_vlcButton.Text))
+            {
+                _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
+            }
+
+            _vlcButton.AccessibleName = _vlcButton.Text;
+            _vlcButton.TextAlign = ContentAlignment.MiddleCenter;
+            _vlcButton.AutoEllipsis = false;
+            ApplySimpleModeTextButtonSize(_vlcButton);
+            ApplyVlcButtonVisualState();
+            return;
+        }
+
         _vlcButton.MinimumSize = PlaybackIconButtonSize;
         _vlcButton.Width = PlaybackIconButtonSize.Width;
         _vlcButton.MaximumSize = PlaybackIconButtonSize;
@@ -15546,6 +15721,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetButtonImage(string fileName, float scale = 1f)
     {
+        if (_simpleMode && !string.Equals(fileName, MenuButtonImageFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         var cacheKey = Math.Abs(scale - 1f) < 0.01f
             ? fileName
             : $"{fileName}@{scale:0.##}";
@@ -15612,6 +15792,7 @@ public sealed class MainForm : Form, IMessageFilter
             button.TextAlign = ContentAlignment.MiddleCenter;
             button.TextImageRelation = TextImageRelation.Overlay;
             button.AutoEllipsis = false;
+            ApplySimpleModeTextButtonSize(button);
             return;
         }
 
@@ -16093,7 +16274,6 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         _recordButton.Visible = true;
-        ApplySimpleModePlaybackControlVisibility();
         foreach (Control child in _playerControls.Controls)
         {
             child.Visible = true;
@@ -16329,6 +16509,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowStartupScreenImage()
     {
+        if (_simpleMode)
+        {
+            _screenImageBox.Visible = false;
+            _videoView.BringToFront();
+            EnsurePlaybackControlsVisible();
+            return;
+        }
+
         if (_screenImageBox.Image is null)
         {
             var screenPath = Path.Combine(AppContext.BaseDirectory, "Screen.png");
@@ -16363,6 +16551,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowCastImage()
     {
+        if (_simpleMode)
+        {
+            _screenImageBox.Visible = false;
+            _castImageBox.Visible = false;
+            _videoView.BringToFront();
+            EnsurePlaybackControlsVisible();
+            return;
+        }
+
         if (_castImageBox.Image is null)
         {
             var castPath = GetBundledImagePath("cast.png", "Cast.png", CastButtonImageFileName);
@@ -17085,11 +17282,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplySidebarNavState()
     {
         _sidebarNavExpanded = true;
-        LayoutMainNavigationButtons();
-        _sidebarNav.Visible = !_hideTabsShowFavoritesOnly;
+        if (!_simpleMode || !IsSimpleModeNavigationLayoutReady())
+        {
+            LayoutMainNavigationButtons();
+        }
+        var showSidebarNav = !_hideTabsShowFavoritesOnly;
+        _sidebarNav.Visible = showSidebarNav;
         if (_tabHost.RowStyles.Count > 0)
         {
-            _tabHost.RowStyles[0].Height = _hideTabsShowFavoritesOnly ? 0 : SidebarNavButtonHeight;
+            _tabHost.RowStyles[0].Height = showSidebarNav
+                ? _simpleMode ? GetSimpleModeTabRowHeight() * 2 : SidebarNavButtonHeight
+                : 0;
         }
 
         _toggleSidebarButton.Checked = false;
@@ -17097,9 +17300,32 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySearchBarResponsiveVisibility();
     }
 
+    private bool IsSimpleModeNavigationLayoutReady()
+    {
+        return _sidebarNav.RowCount == 2
+            && _sidebarNav.ColumnCount == 3
+            && _sidebarNav.Controls.Contains(_channelsTabButton)
+            && _sidebarNav.Controls.Contains(_moviesTabButton)
+            && _sidebarNav.Controls.Contains(_seriesTabButton)
+            && _sidebarNav.Controls.Contains(_favoritesTabButton);
+    }
+
     private void ApplyHeaderMenuButtonImage()
     {
         var showMenu = WindowState == FormWindowState.Maximized;
+        if (_simpleMode)
+        {
+            var image = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
+            _headerMenuButton.Image = image;
+            _headerMenuButton.Text = image is null && showMenu ? "☰" : string.Empty;
+            _headerMenuButton.Font = Font;
+            _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : string.Empty;
+            _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
+            _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
+            _headerMenuButton.Visible = showMenu;
+            return;
+        }
+
         var image = GetButtonImage(showMenu ? MenuButtonImageFileName : MaximizeMenuImageFileName);
         _headerMenuButton.Image = image;
         _headerMenuButton.Text = image is null ? (showMenu ? "☰" : L("Maksimer", "Maximize")) : string.Empty;
@@ -17118,20 +17344,31 @@ public sealed class MainForm : Form, IMessageFilter
         _clearSearchButton.Visible = false;
         UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Width = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
+        _headerMenuButton.Width = _simpleMode
+            ? HeaderMenuIconButtonSize
+            : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
+        var menuColumnWidth = _simpleMode && showSearchControls
+            ? SearchMenuColumnWidth
+            : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
-            ? new Padding(GetHeaderMenuButtonLeftMargin(HeaderMenuIconButtonSize), 12, 0, 2)
+            ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
             : new Padding(GetHeaderMenuButtonLeftMargin(PlaybackIconButtonSize.Height), 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
+        if (_simpleMode)
+        {
+            _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
+            _restoreWindowButton.Visible = false;
+            _restoreWindowImageButton.Visible = false;
+        }
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
         {
-            searchLayout.ColumnStyles[0].Width = showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+            searchLayout.ColumnStyles[0].Width = menuColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding) : 0;
+            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding, menuColumnWidth) : 0;
             searchLayout.ColumnStyles[3].Width = 0;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
@@ -17153,10 +17390,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private int GetSearchBoxColumnWidth(Padding searchPadding)
+    private int GetSearchBoxColumnWidth(Padding searchPadding, int menuColumnWidth = SearchMenuColumnWidth)
     {
         var targetRightEdge = Math.Max(0, GetFixedListPanelWidth());
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - SearchMenuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - menuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
     }
 
     private int GetTabListRightEdge()
@@ -20206,6 +20443,11 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesGrid.DefaultCellStyle.SelectionBackColor = GetFavoriteSelectionBackColor();
         _favoritesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
         UpdateTabButtonStates();
+        if (_simpleMode)
+        {
+            ApplySimpleModeButtonChromeRecursive(this);
+            HideAllPageHeaders();
+        }
     }
 
     private void ApplyTitleBarTheme()
@@ -20931,7 +21173,7 @@ public sealed class MainForm : Form, IMessageFilter
         _appLogoBox.Visible = false;
         _expiryWarningImageBox.Visible = false;
         _restoreWindowImageButton.Visible = false;
-        _restoreWindowButton.Visible = true;
+        _restoreWindowButton.Visible = false;
         if (_clockPanel is not null)
         {
             _clockPanel.BackColor = Color.Transparent;
@@ -20945,16 +21187,19 @@ public sealed class MainForm : Form, IMessageFilter
         _showChannelEpgMenuItem.Visible = false;
         _buttonImages.Clear();
         _playlistChannelLogoCache.Clear();
-        _sidebarNav.Visible = false;
+        _sidebarNav.Visible = true;
         if (_tabHost.RowStyles.Count > 0)
         {
-            _tabHost.RowStyles[0].Height = 0;
+            _tabHost.RowStyles[0].Height = GetSimpleModeTabRowHeight() * 2;
         }
-        _headerMenuButton.Image = null;
-        _headerMenuButton.Text = "Indstillinger";
-        _headerMenuButton.Width = 120;
-        _headerMenuButton.FlatStyle = FlatStyle.Standard;
-        _frontSearchBox.BorderStyle = BorderStyle.Fixed3D;
+        ApplyHeaderMenuButtonImage();
+        _headerMenuButton.Width = HeaderMenuIconButtonSize;
+        _headerMenuButton.Height = HeaderMenuIconButtonSize;
+        _headerMenuButton.FlatStyle = FlatStyle.Flat;
+        _frontSearchBox.BorderStyle = BorderStyle.None;
+        _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
+        _frontSearchBoxHost.Invalidate();
+        HideAllPageHeaders();
         _localVideosBackButton.Text = "Tilbage";
         _localPicturesBackButton.Text = "Tilbage";
         _channelsPrevPageButton.Text = "Forrige";
@@ -20968,7 +21213,7 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsBackButton.Text = "Tilbage";
         _seriesBackButton.Text = "Tilbage";
         _favoritesSeriesBackButton.Text = "Tilbage";
-        _tabs.ShowTabs = true;
+        _tabs.ShowTabs = false;
         _tabs.Appearance = TabAppearance.Normal;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem -= DrawTabItem;
@@ -20977,11 +21222,12 @@ public sealed class MainForm : Form, IMessageFilter
         _tabs.ItemSize = new Size(128, 30);
         _menu.RenderMode = ToolStripRenderMode.System;
         ApplyWin32SimpleModeRecursive(this);
+        ApplySimpleModeButtonChromeRecursive(this);
 
         foreach (var button in GetSimpleModeTextButtons())
         {
             button.Image = null;
-            button.FlatStyle = FlatStyle.Standard;
+            button.FlatStyle = FlatStyle.Flat;
             button.UseVisualStyleBackColor = false;
             button.TextImageRelation = TextImageRelation.Overlay;
             if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
@@ -20996,18 +21242,41 @@ public sealed class MainForm : Form, IMessageFilter
         _stopPlaybackButton.Text = "Stop";
         _stopPlaybackButton.Visible = false;
         _recordButton.Visible = false;
-        _muteButton.Text = _mediaPlayer.Mute ? "Lyd" : "Lydløs";
+        _muteButton.Text = _isMuted ? "Lyd til" : "Lydløs";
         _fullscreenButton.Text = "Fuld skærm";
         _subtitleButton.Text = "Undertekster";
         _audioButton.Text = "Lydspor";
         _castButton.Text = "Cast";
-        _vlcButton.Text = "VLC";
+        _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
         _seeLiveButton.Text = "LIVE";
         ApplySimpleModeTextButtonSizing();
+        ApplySimpleModePlaybackButtonColors();
         ApplySimpleModePlaybackControlVisibility();
 
         ApplyTabVisibility();
         ShowFavoriteSidebarTab("Kanaler");
+        HideAllPageHeaders();
+        ApplySimpleModeButtonChromeRecursive(this);
+    }
+
+    private void ApplySimpleModeButtonChromeRecursive(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is Button button)
+            {
+                button.FlatStyle = FlatStyle.Flat;
+                button.UseVisualStyleBackColor = false;
+                button.BackColor = DarkInput;
+                button.ForeColor = button.Enabled ? Color.White : Color.FromArgb(96, 96, 96);
+                button.FlatAppearance.BorderSize = 1;
+                button.FlatAppearance.BorderColor = DarkBorder;
+                button.FlatAppearance.MouseOverBackColor = DarkInput;
+                button.FlatAppearance.MouseDownBackColor = DarkInput;
+            }
+
+            ApplySimpleModeButtonChromeRecursive(child);
+        }
     }
 
 
@@ -21017,6 +21286,7 @@ public sealed class MainForm : Form, IMessageFilter
         var simpleBack = DarkSurface;
         var simplePanel = DarkPanel;
         var simpleInput = DarkInput;
+        var simpleListBack = DarkInput;
         var simpleFore = Color.White;
         switch (root)
         {
@@ -21026,9 +21296,9 @@ public sealed class MainForm : Form, IMessageFilter
                 break;
             case Button button:
                 button.Image = null;
-                button.FlatStyle = FlatStyle.Standard;
+                button.FlatStyle = FlatStyle.Flat;
                 button.UseVisualStyleBackColor = false;
-                button.BackColor = simplePanel;
+                button.BackColor = simpleInput;
                 button.ForeColor = Color.White;
                 break;
             case PictureBox pictureBox:
@@ -21036,26 +21306,36 @@ public sealed class MainForm : Form, IMessageFilter
                 pictureBox.Visible = false;
                 break;
             case ListBox listBox:
-                listBox.BackColor = simpleInput;
+                listBox.BackColor = simpleListBack;
                 listBox.ForeColor = simpleFore;
                 listBox.BorderStyle = BorderStyle.None;
+                listBox.HorizontalScrollbar = false;
                 listBox.Font = Font;
+                break;
+            case RichTextBox richTextBox when ReferenceEquals(richTextBox, _statusLabel):
+                richTextBox.BackColor = simplePanel;
+                richTextBox.ForeColor = Color.White;
+                richTextBox.BorderStyle = BorderStyle.None;
+                richTextBox.Font = Font;
                 break;
             case TextBoxBase textBox:
                 textBox.BackColor = simpleInput;
                 textBox.ForeColor = simpleFore;
-                textBox.BorderStyle = BorderStyle.Fixed3D;
+                textBox.BorderStyle = ReferenceEquals(textBox, _frontSearchBox)
+                    ? BorderStyle.None
+                    : BorderStyle.Fixed3D;
                 textBox.Font = Font;
                 break;
             case DataGridView grid:
-                grid.BackgroundColor = simpleInput;
+                grid.BackgroundColor = simpleListBack;
                 grid.GridColor = DarkBorder;
                 grid.BorderStyle = BorderStyle.Fixed3D;
-                grid.DefaultCellStyle.BackColor = simpleInput;
+                grid.DefaultCellStyle.BackColor = simpleListBack;
                 grid.DefaultCellStyle.ForeColor = simpleFore;
                 grid.ColumnHeadersDefaultCellStyle.BackColor = simplePanel;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = simpleFore;
                 grid.EnableHeadersVisualStyles = true;
+                grid.ScrollBars = ScrollBars.Vertical;
                 break;
             case TabControl tabControl:
                 tabControl.Appearance = TabAppearance.Normal;
@@ -21069,6 +21349,15 @@ public sealed class MainForm : Form, IMessageFilter
                 break;
             case Panel panel when Equals(panel.Tag, CleanListFrameTag):
                 panel.BackColor = DarkBorder;
+                panel.ForeColor = simpleFore;
+                break;
+            case Panel panel when ReferenceEquals(panel, _frontSearchBoxHost):
+                panel.BorderStyle = BorderStyle.Fixed3D;
+                panel.BackColor = simplePanel;
+                panel.ForeColor = simpleFore;
+                break;
+            case Panel panel when ReferenceEquals(panel, _volumePanel):
+                panel.BackColor = Color.Transparent;
                 panel.ForeColor = simpleFore;
                 break;
             case Panel:
@@ -21091,10 +21380,45 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (var button in GetSimpleModeTextButtons())
         {
-            button.ForeColor = Color.White;
-            button.AutoEllipsis = false;
-            CenterButtonText(button);
+            ApplySimpleModeTextButtonSize(button);
         }
+    }
+
+    private void ApplySimpleModePlaybackButtonColors()
+    {
+        foreach (var button in GetSimpleModePlaybackButtons())
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 1;
+            ApplyStandardPlaybackButtonColors(button);
+        }
+    }
+
+    private IEnumerable<Button> GetSimpleModePlaybackButtons()
+    {
+        yield return _playPauseButton;
+        yield return _stopPlaybackButton;
+        yield return _muteButton;
+        yield return _fullscreenButton;
+        yield return _subtitleButton;
+        yield return _audioButton;
+        yield return _castButton;
+        yield return _vlcButton;
+        yield return _seeLiveButton;
+    }
+
+    private bool IsSimpleModePlaybackButton(Button button) => GetSimpleModePlaybackButtons().Contains(button);
+
+    private static void ApplySimpleModeTextButtonSize(Button button)
+    {
+        button.ForeColor = Color.White;
+        button.AutoEllipsis = false;
+        var measured = TextRenderer.MeasureText(button.Text, button.Font);
+        var preferredWidth = Math.Max(button.MinimumSize.Width, measured.Width + button.Padding.Horizontal + 24);
+        button.MinimumSize = new Size(preferredWidth, Math.Max(button.MinimumSize.Height, 32));
+        button.MaximumSize = Size.Empty;
+        button.Width = Math.Max(button.Width, preferredWidth);
+        CenterButtonText(button);
     }
 
     private IEnumerable<Button> GetSimpleModeTextButtons()
@@ -21117,7 +21441,6 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _seriesNextPageButton;
         yield return _favoritesPrevPageButton;
         yield return _favoritesNextPageButton;
-        yield return _restoreWindowButton;
         yield return _playPauseButton;
         yield return _stopPlaybackButton;
         yield return _muteButton;
@@ -21580,7 +21903,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (ReferenceEquals(c, _volumePercentLabel))
             {
                 c.BackColor = Color.Transparent;
-                c.ForeColor = Color.White;
+                c.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
             }
             else if (ReferenceEquals(c, _searchLabel))
             {
@@ -21603,8 +21926,8 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (ReferenceEquals(c, _statusLabel))
             {
-                c.BackColor = Color.Black;
-                c.ForeColor = Color.White;
+                c.BackColor = GetPlayerBackdropColor();
+                c.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
                 _statusLabel.BorderStyle = BorderStyle.None;
             }
             else if (ReferenceEquals(c, _activeRecordingsStatusPanel))
@@ -21682,6 +22005,10 @@ public sealed class MainForm : Form, IMessageFilter
                 sidebarButton.FlatAppearance.MouseDownBackColor = ReferenceEquals(sidebarButton, _sidebarTvGuideButton) || ReferenceEquals(sidebarButton, _sidebarTvGuideSearchButton) || ReferenceEquals(sidebarButton, _sidebarSportStreamButton)
                     ? sidebarButton.BackColor
                     : Color.FromArgb(64, 64, 64);
+            }
+            else if (_simpleMode && c is Button pageButton && IsPageNavigationButton(pageButton))
+            {
+                pageButton.Visible = false;
             }
             else if (c is Button headerIconButton && IsPagedHeaderButton(headerIconButton))
             {
@@ -21767,6 +22094,22 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else if (ReferenceEquals(b, _headerMenuButton))
                 {
+                    if (_simpleMode)
+                    {
+                        ApplyHeaderMenuButtonImage();
+                        b.FlatStyle = FlatStyle.Flat;
+                        b.FlatAppearance.BorderSize = 0;
+                        b.Padding = Padding.Empty;
+                        b.Width = HeaderMenuIconButtonSize;
+                        b.Height = HeaderMenuIconButtonSize;
+                        b.ForeColor = Color.White;
+                        b.BackColor = _darkMode ? DarkSurface : Color.Black;
+                        b.FlatAppearance.MouseOverBackColor = b.BackColor;
+                        b.FlatAppearance.MouseDownBackColor = b.BackColor;
+                        CenterButtonText(b);
+                        continue;
+                    }
+
                     b.FlatStyle = FlatStyle.Flat;
                     b.FlatAppearance.BorderSize = 0;
                     b.FlatAppearance.BorderColor = _darkMode ? DarkSurface : Color.Black;
@@ -21812,6 +22155,13 @@ public sealed class MainForm : Form, IMessageFilter
                     b.ImageAlign = ContentAlignment.MiddleCenter;
                 }
 
+                if (_simpleMode && IsSimpleModePlaybackButton(b))
+                {
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.FlatAppearance.BorderSize = 1;
+                    ApplyStandardPlaybackButtonColors(b);
+                }
+
                 if (!ReferenceEquals(b, _playPauseButton)
                     && !ReferenceEquals(b, _seeLiveButton)
                     && !ReferenceEquals(b, _channelsBackButton)
@@ -21845,7 +22195,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (IsListWindowControl(c))
             {
-                c.BackColor = useDark ? DarkSurface : SystemColors.Control;
+                c.BackColor = _simpleMode ? DarkInput : useDark ? DarkSurface : SystemColors.Control;
                 c.ForeColor = fore;
             }
             else if (c is ListView listView)
@@ -21854,13 +22204,18 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (c is ListBox or TabPage or DataGridView or TreeView)
             {
-                c.BackColor = useDark ? DarkInput : Color.White;
+                c.BackColor = _simpleMode ? DarkInput : useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
             }
             else if (c is Panel framePanel && Equals(framePanel.Tag, CleanListFrameTag))
             {
                 framePanel.BackColor = useDark ? DarkBorder : Color.Silver;
                 framePanel.ForeColor = fore;
+            }
+            else if (_simpleMode && ReferenceEquals(c, _volumePanel))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = fore;
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
@@ -22607,6 +22962,12 @@ public sealed class MainForm : Form, IMessageFilter
             base.NotifyDefault(false);
         }
 
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs pevent)
         {
             base.OnPaint(pevent);
@@ -22616,7 +22977,9 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            var textColor = ForeColor.IsEmpty ? SystemColors.ControlText : ForeColor;
+            var textColor = Enabled
+                ? ForeColor.IsEmpty ? SystemColors.ControlText : ForeColor
+                : Color.FromArgb(96, 96, 96);
             var textBounds = new Rectangle(
                 Padding.Left,
                 Padding.Top,
@@ -23664,14 +24027,9 @@ public sealed class MainForm : Form, IMessageFilter
             if (ReferenceEquals(e.Item, _plainTopLevelItem) && e.Item.Owner is MenuStrip)
             {
                 var isHighlighted = e.Item.Selected || (e.Item is ToolStripMenuItem menuItem && menuItem.Pressed);
-                var isExpandButton = string.Equals(e.Item.Text, "Udvid", StringComparison.Ordinal);
-                var backgroundColor = isExpandButton
-                    ? isHighlighted
-                        ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
-                        : (_darkMode ? DarkInput : SystemColors.ControlLight)
-                    : isHighlighted
-                        ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
-                        : e.ToolStrip?.BackColor ?? SystemColors.Control;
+                var backgroundColor = isHighlighted
+                    ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
+                    : e.ToolStrip?.BackColor ?? SystemColors.Control;
 
                 var bounds = new Rectangle(Point.Empty, e.Item.Size);
                 using var brush = new SolidBrush(backgroundColor);
