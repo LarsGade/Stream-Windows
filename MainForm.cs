@@ -21491,14 +21491,33 @@ public sealed class MainForm : Form, IMessageFilter
         _currentPlayingItem = null;
         _playbackTimer.Stop();
 
+        TryPlaybackRestartOperation(() => _videoView.MediaPlayer = null);
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
         TryPlaybackRestartOperation(() => _mediaPlayer.Pause());
         TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
+        WaitForPlaybackToStopForRestart();
 
         if (updatePlaybackUi)
         {
             UpdatePlayPauseButtonText();
             _progressSlider.Value = 0;
+        }
+    }
+
+    private void WaitForPlaybackToStopForRestart()
+    {
+        var timeout = Stopwatch.StartNew();
+        while (timeout.ElapsedMilliseconds < 1500)
+        {
+            var isPlaying = false;
+            TryPlaybackRestartOperation(() => isPlaying = _mediaPlayer.IsPlaying);
+            if (!isPlaying)
+            {
+                return;
+            }
+
+            Application.DoEvents();
+            Thread.Sleep(50);
         }
     }
 
@@ -22401,10 +22420,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _stopRequestedByUser = true;
             _playbackTimer.Stop();
+            _videoView.MediaPlayer = null;
             _mediaPlayer.SetRenderer(null);
             if (_mediaPlayer.IsPlaying)
             {
                 _mediaPlayer.Stop();
+                WaitForPlaybackToStopForRestart();
             }
         }
         catch (ObjectDisposedException)
