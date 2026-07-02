@@ -214,7 +214,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
-    private readonly ToolStripMenuItem _simpleModeButton = new("Skift til simpel-tilstand");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -2428,15 +2427,12 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
-        _simpleModeButton.Click += (_, _) => ToggleSimpleModeAndRestart();
         ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
-        _settingsMenu.DropDownItems.Add(_simpleModeButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -18009,7 +18005,6 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
         _resetAppButton.Text = L("Nulstil app", "Reset app");
-        _simpleModeButton.Text = _simpleMode ? L("Skift til standard-tilstand", "Switch to standard mode") : L("Skift til simpel-tilstand", "Switch to simple mode");
         _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
@@ -20745,12 +20740,8 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _simpleMode = state.SimpleMode;
-            _darkMode = !_simpleMode;
-            if (_simpleMode)
-            {
-                ApplySimpleModeSettings();
-            }
+            _simpleMode = false;
+            _darkMode = state.DarkMode;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
@@ -21087,163 +21078,8 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private void ToggleSimpleModeAndRestart()
-    {
-        _simpleMode = !_simpleMode;
-        if (_simpleMode)
-        {
-            ApplySimpleModeSettings();
-        }
-
-        ClearRuntimeCache();
-        _refreshAllPlaylistsOnStartup = true;
-        _refreshPlaylistOnStartupSourceKeys.Clear();
-        _refreshAllEpgOnStartup = !_simpleMode;
-        _refreshEpgOnStartupKeys.Clear();
-        SaveState();
-        _allowExitFromTray = true;
-        RestartApplicationAfterCurrentProcessExits();
-    }
-
-    private void ApplySimpleModeSettings()
-    {
-        _darkMode = true;
-        _playOnStartup = false;
-        _showStartupSplash = false;
-        _showAppBanner = false;
-        _hideChannelLogos = true;
-        _epgEnabled = false;
-        _localVideosEnabled = false;
-        _showCurrentProgramInFavorites = false;
-        _showExpiryNotifications = false;
-        _favoritesSubTab = "Kanaler";
-        _startupFavoritesSubTab = "Kanaler";
-    }
-
     private void ApplySimpleModeUi()
     {
-        _simpleModeButton.Text = _simpleMode ? L("Skift til standard-tilstand", "Switch to standard mode") : L("Skift til simpel-tilstand", "Switch to simple mode");
-        if (!_simpleMode)
-        {
-            return;
-        }
-
-        ApplySimpleModeSettings();
-        _playOnStartupButton.Checked = false;
-        _startupSplashEnabledButton.Checked = false;
-        _showAppBannerButton.Checked = false;
-        _hideChannelLogosButton.Checked = true;
-        _localVideosEnableButton.Checked = false;
-        _expiryNotificationButton.Checked = false;
-
-        _refreshEpgMenu.Visible = false;
-        _sportsEventsButton.Visible = false;
-        _findSportsStreamButton.Visible = false;
-        _recordingMenu.Visible = false;
-        _notificationsMenu.Visible = false;
-        _playOnStartupButton.Visible = false;
-        _startupSplashEnabledButton.Visible = false;
-        _showAppBannerButton.Visible = false;
-        _hideMenu.Visible = false;
-        _localVideosMenu.Visible = false;
-        _checkExpiryButton.Visible = false;
-        _epgTimezoneMenu.Visible = false;
-        _downloadButton.Visible = false;
-        _sidebarSportStreamButton.Visible = false;
-        _sidebarTvGuideSearchButton.Visible = false;
-        _sidebarTvGuideButton.Visible = false;
-        _localVideosTabButton.Visible = false;
-        _favoriteMoviesSubTabButton.Visible = false;
-        _favoriteSeriesSubTabButton.Visible = false;
-        _tvGuideButton.Visible = false;
-        _recordButton.Visible = false;
-        _downloadMinimizedButton.Visible = false;
-        _activeRecordingsStatusPanel.Visible = false;
-        _appLogoBox.Visible = false;
-        _expiryWarningImageBox.Visible = false;
-        _restoreWindowImageButton.Visible = false;
-        _restoreWindowButton.Visible = false;
-        if (_clockPanel is not null)
-        {
-            _clockPanel.BackColor = Color.Transparent;
-        }
-        _clockLabel.BackColor = Color.Transparent;
-        _dateLabel.BackColor = Color.Transparent;
-        _showFavoriteEpgMenuItem.Visible = false;
-        _showFavoriteTimelineEpgMenuItem.Visible = false;
-        _insertFavoriteEpgMenuItem.Visible = false;
-        _resetFavoriteEpgMenuItem.Visible = false;
-        _showChannelEpgMenuItem.Visible = false;
-        _buttonImages.Clear();
-        _playlistChannelLogoCache.Clear();
-        _sidebarNav.Visible = true;
-        if (_tabHost.RowStyles.Count > 0)
-        {
-            _tabHost.RowStyles[0].Height = GetSimpleModeTabRowHeight() * 2;
-        }
-        ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Width = HeaderMenuIconButtonSize;
-        _headerMenuButton.Height = HeaderMenuIconButtonSize;
-        _headerMenuButton.FlatStyle = FlatStyle.Flat;
-        _frontSearchBox.BorderStyle = BorderStyle.None;
-        _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
-        _frontSearchBoxHost.Invalidate();
-        HideAllPageHeaders();
-        _localVideosBackButton.Text = "Tilbage";
-        _localPicturesBackButton.Text = "Tilbage";
-        _channelsPrevPageButton.Text = "Forrige";
-        _moviesPrevPageButton.Text = "Forrige";
-        _seriesPrevPageButton.Text = "Forrige";
-        _favoritesPrevPageButton.Text = "Forrige";
-        _channelsNextPageButton.Text = "Næste";
-        _moviesNextPageButton.Text = "Næste";
-        _seriesNextPageButton.Text = "Næste";
-        _favoritesNextPageButton.Text = "Næste";
-        _channelsBackButton.Text = "Tilbage";
-        _seriesBackButton.Text = "Tilbage";
-        _favoritesSeriesBackButton.Text = "Tilbage";
-        _tabs.ShowTabs = false;
-        _tabs.Appearance = TabAppearance.Normal;
-        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-        _tabs.DrawItem -= DrawTabItem;
-        _tabs.DrawItem += DrawTabItem;
-        _tabs.SizeMode = TabSizeMode.Fixed;
-        _tabs.ItemSize = new Size(128, 30);
-        _menu.RenderMode = ToolStripRenderMode.System;
-        ApplyWin32SimpleModeRecursive(this);
-
-        foreach (var button in GetSimpleModeTextButtons())
-        {
-            button.Image = null;
-            button.FlatStyle = FlatStyle.Flat;
-            button.UseVisualStyleBackColor = false;
-            button.TextImageRelation = TextImageRelation.Overlay;
-            if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
-            {
-                button.Text = button.AccessibleName;
-            }
-            button.ForeColor = Color.White;
-            button.AutoEllipsis = false;
-            button.MinimumSize = new Size(Math.Max(button.MinimumSize.Width, button.GetPreferredSize(Size.Empty).Width), Math.Max(button.MinimumSize.Height, 32));
-        }
-        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
-        _stopPlaybackButton.Text = "Stop";
-        _stopPlaybackButton.Visible = false;
-        _recordButton.Visible = false;
-        _muteButton.Text = _isMuted ? "Lyd til" : "Lydløs";
-        _fullscreenButton.Text = "Fuld skærm";
-        _subtitleButton.Text = "Undertekster";
-        _audioButton.Text = "Lydspor";
-        _castButton.Text = "Cast";
-        _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
-        _seeLiveButton.Text = "LIVE";
-        ApplySimpleModeTextButtonSizing();
-        ApplySimpleModePlaybackButtonColors();
-        ApplySimpleModePlaybackControlVisibility();
-
-        ApplyTabVisibility();
-        ShowFavoriteSidebarTab("Kanaler");
-        HideAllPageHeaders();
     }
 
 
@@ -21700,7 +21536,6 @@ public sealed class MainForm : Form, IMessageFilter
             var state = new AppState
             {
                 DarkMode = _darkMode,
-                SimpleMode = _simpleMode,
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
@@ -23510,7 +23345,6 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class AppState
     {
         public bool DarkMode { get; set; }
-        public bool SimpleMode { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
