@@ -4362,6 +4362,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureHeaderNavigationButton(Button button)
     {
+        if (_simpleMode && IsPageNavigationButton(button))
+        {
+            button.Visible = false;
+            button.Size = Size.Empty;
+            return;
+        }
+
         ConfigurePlaybackControlButton(button);
         button.Text = string.Empty;
         button.AutoSize = false;
@@ -7343,6 +7350,10 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
+        if (_simpleMode)
+        {
+            HideAllPageHeaders();
+        }
     }
 
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
@@ -21204,7 +21215,7 @@ public sealed class MainForm : Form, IMessageFilter
         foreach (var button in GetSimpleModeTextButtons())
         {
             button.Image = null;
-            button.FlatStyle = FlatStyle.Standard;
+            button.FlatStyle = FlatStyle.Flat;
             button.UseVisualStyleBackColor = false;
             button.TextImageRelation = TextImageRelation.Overlay;
             if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
@@ -21252,7 +21263,7 @@ public sealed class MainForm : Form, IMessageFilter
                 break;
             case Button button:
                 button.Image = null;
-                button.FlatStyle = FlatStyle.Standard;
+                button.FlatStyle = FlatStyle.Flat;
                 button.UseVisualStyleBackColor = false;
                 button.BackColor = simpleInput;
                 button.ForeColor = Color.White;
