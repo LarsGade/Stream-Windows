@@ -21554,29 +21554,19 @@ public sealed class MainForm : Form, IMessageFilter
 
         await StopPlaybackForRestartAsync(updatePlaybackUi: false);
 
-        try
-        {
-            _stateSaveDebounceTimer.Stop();
-            ClearRuntimeCache();
-            ClearAllUserSettingsInMemory();
-            DeleteAppStateDirectories();
-        }
-        catch (Exception ex)
+        _stateSaveDebounceTimer.Stop();
+        _allowExitFromTray = true;
+        if (!RestartApplicationAfterCurrentProcessExits("--restart --reset-app-state"))
         {
             _resettingApp = false;
             _suppressPlaybackEventsForRestart = false;
             _stopRequestedByUser = false;
             _clearCacheButton.Enabled = true;
             _resetAppButton.Enabled = true;
-            MessageBox.Show($"Appen kunne ikke nulstilles helt.\n\n{ex.Message}", "Nulstil app", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
         }
-
-        _allowExitFromTray = true;
-        RestartApplicationAfterCurrentProcessExits();
     }
 
-    private void RestartApplicationAfterCurrentProcessExits()
+    private bool RestartApplicationAfterCurrentProcessExits(string arguments = "--restart")
     {
         var restartStarted = false;
         try
@@ -21584,7 +21574,7 @@ public sealed class MainForm : Form, IMessageFilter
             Process.Start(new ProcessStartInfo
             {
                 FileName = Application.ExecutablePath,
-                Arguments = "--restart",
+                Arguments = arguments,
                 UseShellExecute = false
             });
             restartStarted = true;
@@ -21598,6 +21588,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Environment.Exit(0);
         }
+
+        return restartStarted;
     }
 
 
