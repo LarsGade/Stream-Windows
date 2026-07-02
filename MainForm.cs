@@ -8182,6 +8182,11 @@ public sealed class MainForm : Form, IMessageFilter
         pageLabel.Visible = false;
         prevButton.Visible = false;
         nextButton.Visible = false;
+        if (pageLabel.Parent is Control header)
+        {
+            header.Visible = false;
+        }
+
         prevButton.FindForm()?.PerformLayout();
     }
 
@@ -8195,6 +8200,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdatePageHeader(int pageIndex, int totalPages, Label pageLabel, Button prevButton, Button nextButton)
     {
+        if (pageLabel.Parent is Control header)
+        {
+            header.Visible = true;
+        }
+
         pageLabel.Visible = true;
         prevButton.Visible = true;
         nextButton.Visible = true;
@@ -15193,7 +15203,9 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
         button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
         button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
-        button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        button.ForeColor = button.Enabled
+            ? _darkMode ? DarkText : SystemColors.ControlText
+            : Color.FromArgb(96, 96, 96);
     }
 
     private void ApplyFullscreenButtonVisualState()
@@ -17350,6 +17362,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Udvid", "Expand");
             _restoreWindowButton.Visible = showSearchControls;
+            _restoreWindowButton.Height = _headerMenuButton.Height;
+            _restoreWindowButton.BackColor = _headerMenuButton.BackColor;
+            _restoreWindowButton.ForeColor = _headerMenuButton.ForeColor;
+            _restoreWindowButton.FlatStyle = _headerMenuButton.FlatStyle;
+            _restoreWindowButton.FlatAppearance.BorderSize = _headerMenuButton.FlatAppearance.BorderSize;
+            _restoreWindowButton.FlatAppearance.BorderColor = _headerMenuButton.FlatAppearance.BorderColor;
         }
 
         if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
@@ -21237,6 +21255,7 @@ public sealed class MainForm : Form, IMessageFilter
         _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
         _seeLiveButton.Text = "LIVE";
         ApplySimpleModeTextButtonSizing();
+        ApplySimpleModePlaybackButtonColors();
         ApplySimpleModePlaybackControlVisibility();
 
         ApplyTabVisibility();
@@ -21343,6 +21362,31 @@ public sealed class MainForm : Form, IMessageFilter
             ApplySimpleModeTextButtonSize(button);
         }
     }
+
+    private void ApplySimpleModePlaybackButtonColors()
+    {
+        foreach (var button in GetSimpleModePlaybackButtons())
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 1;
+            ApplyStandardPlaybackButtonColors(button);
+        }
+    }
+
+    private IEnumerable<Button> GetSimpleModePlaybackButtons()
+    {
+        yield return _playPauseButton;
+        yield return _stopPlaybackButton;
+        yield return _muteButton;
+        yield return _fullscreenButton;
+        yield return _subtitleButton;
+        yield return _audioButton;
+        yield return _castButton;
+        yield return _vlcButton;
+        yield return _seeLiveButton;
+    }
+
+    private bool IsSimpleModePlaybackButton(Button button) => GetSimpleModePlaybackButtons().Contains(button);
 
     private static void ApplySimpleModeTextButtonSize(Button button)
     {
@@ -22085,6 +22129,13 @@ public sealed class MainForm : Form, IMessageFilter
                     b.MinimumSize = Size.Empty;
                     b.MaximumSize = Size.Empty;
                     b.ImageAlign = ContentAlignment.MiddleCenter;
+                }
+
+                if (_simpleMode && IsSimpleModePlaybackButton(b))
+                {
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.FlatAppearance.BorderSize = 1;
+                    ApplyStandardPlaybackButtonColors(b);
                 }
 
                 if (!ReferenceEquals(b, _playPauseButton)
