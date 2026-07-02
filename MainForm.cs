@@ -15182,6 +15182,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void StopPlaybackFromButton()
     {
+        StopPlaybackLikeStopButton(saveState: true);
+    }
+
+    private void StopPlaybackLikeStopButton(bool saveState)
+    {
         if (_currentPlayingItem is not null)
         {
             _lastPlayableItem = _currentPlayingItem;
@@ -15221,7 +15226,10 @@ public sealed class MainForm : Form, IMessageFilter
             SetStatusLabelPlainText("Klar");
             _channelsList.Invalidate();
             _favoritesSimpleList.Invalidate();
-            SaveState();
+            if (saveState)
+            {
+                SaveState();
+            }
         }
         finally
         {
@@ -21487,17 +21495,24 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task StopPlaybackForRestartAsync(bool updatePlaybackUi)
     {
-        SuppressLiveAutoRestart();
-        _stopRequestedByUser = true;
-        _activeRendererName = null;
-        _currentPlayingItem = null;
-        _playbackTimer.Stop();
+        try
+        {
+            StopPlaybackLikeStopButton(saveState: false);
+        }
+        catch
+        {
+            // Cache-rydning/nulstilling må ikke crashe, hvis afspilleren fejler under samme stopsekvens som stop-knappen.
+            SuppressLiveAutoRestart();
+            _stopRequestedByUser = true;
+            TryPlaybackRestartOperation(() => _mediaPlayer.Pause());
+            TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
+            _playbackTimer.Stop();
+            _currentPlayingItem = null;
+        }
 
-        TryPlaybackRestartOperation(() => _mediaPlayer.Pause());
-        TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
         await WaitForPlaybackToStopForRestartAsync();
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
-        TryPlaybackRestartOperation(() => _videoView.MediaPlayer = null);
+        _activeRendererName = null;
 
         if (updatePlaybackUi)
         {
