@@ -7366,19 +7366,18 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (isSidebarButton)
         {
-            var simpleSelectedBack = Color.FromArgb(96, 96, 96);
-            button.BackColor = _simpleMode && selected
-                ? simpleSelectedBack
+            button.BackColor = _simpleMode
+                ? DarkInput
                 : _darkMode ? DarkSurface : SystemColors.Control;
             button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
-            button.FlatAppearance.BorderColor = button.BackColor;
+            button.FlatAppearance.BorderColor = _simpleMode ? DarkBorder : button.BackColor;
             button.FlatAppearance.MouseOverBackColor = button.BackColor;
-            button.FlatAppearance.MouseDownBackColor = _simpleMode ? simpleSelectedBack : button.BackColor;
+            button.FlatAppearance.MouseDownBackColor = button.BackColor;
             if (_simpleMode)
             {
                 button.Image = null;
                 button.AutoEllipsis = false;
-                button.FlatStyle = FlatStyle.Standard;
+                button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderSize = 1;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
@@ -8182,9 +8181,13 @@ public sealed class MainForm : Form, IMessageFilter
         pageLabel.Visible = false;
         prevButton.Visible = false;
         nextButton.Visible = false;
+        pageLabel.Size = Size.Empty;
+        prevButton.Size = Size.Empty;
+        nextButton.Size = Size.Empty;
         if (pageLabel.Parent is Control header)
         {
             header.Visible = false;
+            header.Size = Size.Empty;
         }
 
         prevButton.FindForm()?.PerformLayout();
@@ -21229,6 +21232,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyTabVisibility();
         ShowFavoriteSidebarTab("Kanaler");
+        HideAllPageHeaders();
     }
 
 
@@ -21250,7 +21254,7 @@ public sealed class MainForm : Form, IMessageFilter
                 button.Image = null;
                 button.FlatStyle = FlatStyle.Standard;
                 button.UseVisualStyleBackColor = false;
-                button.BackColor = simplePanel;
+                button.BackColor = simpleInput;
                 button.ForeColor = Color.White;
                 break;
             case PictureBox pictureBox:
@@ -21306,6 +21310,10 @@ public sealed class MainForm : Form, IMessageFilter
             case Panel panel when ReferenceEquals(panel, _frontSearchBoxHost):
                 panel.BorderStyle = BorderStyle.Fixed3D;
                 panel.BackColor = simplePanel;
+                panel.ForeColor = simpleFore;
+                break;
+            case Panel panel when ReferenceEquals(panel, _volumePanel):
+                panel.BackColor = Color.Transparent;
                 panel.ForeColor = simpleFore;
                 break;
             case Panel:
@@ -22159,6 +22167,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 framePanel.BackColor = useDark ? DarkBorder : Color.Silver;
                 framePanel.ForeColor = fore;
+            }
+            else if (_simpleMode && ReferenceEquals(c, _volumePanel))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = fore;
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
