@@ -21521,7 +21521,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         await WaitForPlaybackToStopForRestartAsync();
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(1));
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
         _activeRendererName = null;
 
