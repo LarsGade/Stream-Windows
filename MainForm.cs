@@ -21495,6 +21495,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task StopPlaybackForRestartAsync(bool updatePlaybackUi)
     {
+        var playbackWasActive = _currentPlayingItem is not null || IsMediaPlayerPlayingForRestart();
+
         try
         {
             StopPlaybackLikeStopButton(saveState: false);
@@ -21511,6 +21513,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         await WaitForPlaybackToStopForRestartAsync();
+        if (playbackWasActive)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
         _activeRendererName = null;
 
