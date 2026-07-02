@@ -203,7 +203,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
-    private readonly ToolStripMenuItem _showLogoScreenButton = new("Skjul logoskærm");
+    private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
@@ -2674,14 +2674,19 @@ public sealed class MainForm : Form, IMessageFilter
             _favoritesTabButton.Visible = true;
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
             _sidebarNav.SetColumnSpan(_favoritesTabButton, _sidebarNav.ColumnCount);
+            ConfigureTabButtonRow(_favoritesSubTabsRow, 3);
+            _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
             _favoriteChannelsSubTabButton.Visible = showFavoritesSubTabs;
             _favoriteMoviesSubTabButton.Visible = showFavoritesSubTabs;
             _favoriteSeriesSubTabButton.Visible = showFavoritesSubTabs;
             if (showFavoritesSubTabs)
             {
-                _sidebarNav.Controls.Add(_favoriteChannelsSubTabButton, 0, 2);
-                _sidebarNav.Controls.Add(_favoriteMoviesSubTabButton, 1, 2);
-                _sidebarNav.Controls.Add(_favoriteSeriesSubTabButton, 2, 2);
+                _favoriteSeriesSubTabButton.Text = "Serie";
+                _favoritesSubTabsRow.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
+                _favoritesSubTabsRow.Controls.Add(_favoriteMoviesSubTabButton, 1, 0);
+                _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
+                _sidebarNav.Controls.Add(_favoritesSubTabsRow, 0, 2);
+                _sidebarNav.SetColumnSpan(_favoritesSubTabsRow, _sidebarNav.ColumnCount);
             }
         }
         finally
@@ -7469,15 +7474,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
     {
         var isSidebarButton = ReferenceEquals(button.Parent, _sidebarNav);
+        var isSimpleTabsSubTabButton = _simpleTabs && ReferenceEquals(button.Parent, _favoritesSubTabsRow);
+        var isSimpleNavigationButton = isSidebarButton || isSimpleTabsSubTabButton;
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = isSidebarButton ? 0 : 1;
+        button.FlatAppearance.BorderSize = isSimpleNavigationButton ? 0 : 1;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.MinimumSize = Size.Empty;
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Cursor = isSidebarButton ? Cursors.Hand : button.Cursor;
+        button.Cursor = isSimpleNavigationButton ? Cursors.Hand : button.Cursor;
         var selectedBack = useFavoriteAccent
             ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
@@ -7485,21 +7492,24 @@ public sealed class MainForm : Form, IMessageFilter
             ? DarkFavoriteAccentHover
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
 
-        if (isSidebarButton)
+        if (isSimpleNavigationButton)
         {
+            var simpleTabHighlight = DarkAccentHover;
+            var simpleTabBack = selected ? simpleTabHighlight : DarkInput;
+            var simpleTabHoverBack = _simpleTabs ? simpleTabHighlight : hoverBack;
             button.BackColor = (_simpleMode || _simpleTabs)
-                ? DarkInput
+                ? simpleTabBack
                 : _darkMode ? DarkSurface : SystemColors.Control;
             button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
             button.FlatAppearance.BorderColor = (_simpleMode || _simpleTabs) ? DarkBorder : button.BackColor;
-            button.FlatAppearance.MouseOverBackColor = button.BackColor;
-            button.FlatAppearance.MouseDownBackColor = button.BackColor;
+            button.FlatAppearance.MouseOverBackColor = (_simpleMode || _simpleTabs) ? simpleTabHoverBack : button.BackColor;
+            button.FlatAppearance.MouseDownBackColor = (_simpleMode || _simpleTabs) ? simpleTabHoverBack : button.BackColor;
             if (_simpleMode || _simpleTabs)
             {
                 button.Image = null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderSize = 1;
+                button.FlatAppearance.BorderSize = _simpleMode ? 1 : 0;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
                 ApplySimpleModeTextButtonSize(button);
@@ -17858,7 +17868,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Opstartsskærm"] = "Startup screen",
         ["Vis opstartsbillede"] = "Show startup image",
         ["Vis banner"] = "Show banner",
-        ["Skjul logoskærm"] = "Hide logo screen",
+        ["Vis logoskærm"] = "Show logo screen",
         ["Simple faner"] = "Simple tabs",
         ["Vælg billede..."] = "Choose image...",
         ["Brug standard"] = "Use default",
@@ -18114,7 +18124,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
         _showAppBannerButton.Text = L("Vis banner", "Show banner");
-        _showLogoScreenButton.Text = L("Skjul logoskærm", "Hide logo screen");
+        _showLogoScreenButton.Text = L("Vis logoskærm", "Show logo screen");
         _simpleTabsButton.Text = L("Simple faner", "Simple tabs");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
