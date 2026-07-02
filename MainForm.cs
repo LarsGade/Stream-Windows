@@ -7509,7 +7509,7 @@ public sealed class MainForm : Form, IMessageFilter
                 button.Image = null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderSize = _simpleMode ? 1 : 0;
+                button.FlatAppearance.BorderSize = 1;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
                 ApplySimpleModeTextButtonSize(button);
