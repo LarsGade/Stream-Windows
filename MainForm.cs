@@ -1357,11 +1357,13 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchBox.GotFocus += (_, _) =>
         {
             _frontSearchPlaceholderHiddenByClick = true;
+            _frontSearchBox.BackColor = _frontSearchBoxHost.BackColor;
             UpdateClearSearchIconVisibility();
         };
         _frontSearchBox.LostFocus += (_, _) =>
         {
             _frontSearchPlaceholderHiddenByClick = false;
+            _frontSearchBox.BackColor = _frontSearchBoxHost.BackColor;
             UpdateClearSearchIconVisibility();
         };
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
@@ -7377,8 +7379,9 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (isSidebarButton)
         {
+            var simpleTabBack = selected ? Color.FromArgb(96, 96, 96) : DarkInput;
             button.BackColor = _simpleMode
-                ? DarkInput
+                ? simpleTabBack
                 : _darkMode ? DarkSurface : SystemColors.Control;
             button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
             button.FlatAppearance.BorderColor = _simpleMode ? DarkBorder : button.BackColor;
@@ -8195,12 +8198,6 @@ public sealed class MainForm : Form, IMessageFilter
         pageLabel.Size = Size.Empty;
         prevButton.Size = Size.Empty;
         nextButton.Size = Size.Empty;
-        if (pageLabel.Parent is Control header)
-        {
-            header.Visible = false;
-            header.Size = Size.Empty;
-        }
-
         prevButton.FindForm()?.PerformLayout();
     }
 
@@ -8218,11 +8215,6 @@ public sealed class MainForm : Form, IMessageFilter
         {
             HidePageHeader(pageLabel, prevButton, nextButton);
             return;
-        }
-
-        if (pageLabel.Parent is Control header)
-        {
-            header.Visible = true;
         }
 
         pageLabel.Visible = true;
@@ -17352,7 +17344,7 @@ public sealed class MainForm : Form, IMessageFilter
             : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
-            ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
+            ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), _simpleMode ? 16 : 12, 0, 2)
             : new Padding(GetHeaderMenuButtonLeftMargin(PlaybackIconButtonSize.Height), 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         PositionHeaderImageButtons();
@@ -21265,6 +21257,23 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (child is Button button)
             {
+                if (ReferenceEquals(button, _headerMenuButton) || ReferenceEquals(button.Parent, _sidebarNav))
+                {
+                    if (ReferenceEquals(button, _headerMenuButton))
+                    {
+                        ApplyHeaderMenuButtonImage();
+                        button.FlatStyle = FlatStyle.Flat;
+                        button.UseVisualStyleBackColor = false;
+                        button.FlatAppearance.BorderSize = 0;
+                        button.BackColor = _darkMode ? DarkSurface : Color.Black;
+                        button.FlatAppearance.MouseOverBackColor = button.BackColor;
+                        button.FlatAppearance.MouseDownBackColor = button.BackColor;
+                    }
+
+                    ApplySimpleModeButtonChromeRecursive(child);
+                    continue;
+                }
+
                 button.FlatStyle = FlatStyle.Flat;
                 button.UseVisualStyleBackColor = false;
                 button.BackColor = DarkInput;
