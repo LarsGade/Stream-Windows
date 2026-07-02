@@ -203,6 +203,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
+    private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
+    private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
@@ -214,7 +216,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
-    private readonly ToolStripMenuItem _simpleModeButton = new("Skift til simpel-tilstand");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
@@ -408,6 +409,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolTip _playlistItemToolTip = new();
     private readonly Form _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
+    private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
+    private readonly HashSet<Control> _playbackHoverParents = new();
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
     private readonly HashSet<ComboBox> _darkComboBoxes = [];
@@ -524,6 +527,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
     private bool _hideTabsShowFavoritesOnly;
+    private bool _showLogoScreen = true;
+    private bool _simpleTabs;
     private bool _sidebarNavExpanded = true;
     private bool _localVideosEnabled;
     private bool _suppressLocalVideosToggle;
@@ -695,6 +700,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
+    private const int DefaultVolumePercent = 50;
     private const int PlaybackControlButtonMinWidth = 96;
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
@@ -2279,6 +2285,40 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
         };
+        _showLogoScreenButton.CheckOnClick = true;
+        _showLogoScreenButton.Checked = _showLogoScreen;
+        _showLogoScreenButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _showLogoScreen = _showLogoScreenButton.Checked;
+            if (!_showLogoScreen)
+            {
+                HideStartupScreenImage();
+            }
+            else
+            {
+                ShowIdleScreenImageIfNeeded();
+            }
+            SaveState();
+        };
+        _simpleTabsButton.CheckOnClick = true;
+        _simpleTabsButton.Checked = _simpleTabs;
+        _simpleTabsButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _simpleTabs = _simpleTabsButton.Checked;
+            ApplySidebarNavState();
+            UpdateTabButtonStates();
+            SaveState();
+        };
         _resetWatchedEpisodesButton.Click += (_, _) => ResetWatchedEpisodes();
         _showChannelsTabButton.CheckOnClick = true;
         _showMoviesTabButton.CheckOnClick = true;
@@ -2428,15 +2468,14 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += (_, _) => ClearAppCacheAndRestart();
         _resetAppButton.Click += (_, _) => ResetAppAndRestart();
-        _simpleModeButton.Click += (_, _) => ToggleSimpleModeAndRestart();
         ApplyDestructiveSettingsMenuTextColors();
         _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
+        _settingsMenu.DropDownItems.Add(_showLogoScreenButton);
+        _settingsMenu.DropDownItems.Add(_simpleTabsButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
-        _settingsMenu.DropDownItems.Add(_simpleModeButton);
         _menu.Items.Add(_settingsMenu);
 
         UpdateStartupTabChecks();
@@ -2520,7 +2559,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
         {
-            if (_simpleMode)
+            if (_simpleMode || _simpleTabs)
             {
                 ShowFavoriteSidebarTab("Kanaler");
                 return;
@@ -2554,6 +2593,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (_simpleTabs)
+        {
+            LayoutSimpleTabsNavigationButtons();
+            return;
+        }
+
         var columnCount = _localVideosEnabled ? 4 : 3;
         _sidebarNav.SuspendLayout();
         try
@@ -2569,6 +2614,14 @@ public sealed class MainForm : Form, IMessageFilter
 
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             _sidebarNav.Controls.Clear();
+            _channelsTabButton.Text = string.Empty;
+            _moviesTabButton.Text = string.Empty;
+            _seriesTabButton.Text = string.Empty;
+            _localVideosTabButton.Text = string.Empty;
+            _favoritesTabButton.Text = string.Empty;
+            _favoriteChannelsSubTabButton.Text = string.Empty;
+            _favoriteMoviesSubTabButton.Text = string.Empty;
+            _favoriteSeriesSubTabButton.Text = string.Empty;
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
@@ -2576,6 +2629,67 @@ public sealed class MainForm : Form, IMessageFilter
             if (_localVideosEnabled)
             {
                 _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+            }
+        }
+        finally
+        {
+            _sidebarNav.ResumeLayout(performLayout: true);
+        }
+    }
+
+    private void LayoutSimpleTabsNavigationButtons()
+    {
+        var showFavoritesSubTabs = _tabs.SelectedTab?.Text == "Favoritter";
+        var topColumnCount = _localVideosEnabled ? 4 : 3;
+        _sidebarNav.SuspendLayout();
+        try
+        {
+            _sidebarNav.ColumnCount = Math.Max(topColumnCount, 3);
+            _sidebarNav.RowCount = 3;
+            _sidebarNav.ColumnStyles.Clear();
+            _sidebarNav.RowStyles.Clear();
+            for (var i = 0; i < _sidebarNav.ColumnCount; i++)
+            {
+                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / _sidebarNav.ColumnCount));
+            }
+
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, showFavoritesSubTabs ? GetSimpleModeTabRowHeight() : 0));
+            _sidebarNav.Controls.Clear();
+            _channelsTabButton.Text = "Kanaler";
+            _moviesTabButton.Text = "Film";
+            _seriesTabButton.Text = "Serier";
+            _localVideosTabButton.Text = "Lokale filer";
+            _favoritesTabButton.Text = "Favoritter";
+            _favoriteChannelsSubTabButton.Text = "Kanaler";
+            _favoriteMoviesSubTabButton.Text = "Film";
+            _favoriteSeriesSubTabButton.Text = "Serier";
+            _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
+            _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
+            _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _localVideosTabButton.Visible = _localVideosEnabled;
+            if (_localVideosEnabled)
+            {
+                _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+            }
+
+            _favoritesTabButton.Visible = true;
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
+            _sidebarNav.SetColumnSpan(_favoritesTabButton, _sidebarNav.ColumnCount);
+            ConfigureTabButtonRow(_favoritesSubTabsRow, 3);
+            _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
+            _favoriteChannelsSubTabButton.Visible = showFavoritesSubTabs;
+            _favoriteMoviesSubTabButton.Visible = showFavoritesSubTabs;
+            _favoriteSeriesSubTabButton.Visible = showFavoritesSubTabs;
+            if (showFavoritesSubTabs)
+            {
+                _favoriteSeriesSubTabButton.Text = "Serie";
+                _favoritesSubTabsRow.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
+                _favoritesSubTabsRow.Controls.Add(_favoriteMoviesSubTabButton, 1, 0);
+                _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
+                _sidebarNav.Controls.Add(_favoritesSubTabsRow, 0, 2);
+                _sidebarNav.SetColumnSpan(_favoritesSubTabsRow, _sidebarNav.ColumnCount);
             }
         }
         finally
@@ -2840,7 +2954,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         button.Click += (_, _) =>
         {
-            if (_simpleMode)
+            if (_simpleMode || _simpleTabs)
             {
                 showAll();
                 return;
@@ -3613,9 +3727,9 @@ public sealed class MainForm : Form, IMessageFilter
         _volumeSlider.Maximum = VolumePercentMaximum;
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.TabStop = false;
-        _volumeSlider.Value = VolumePercentMaximum;
-        _lastNonZeroVolume = VolumePercentMaximum;
-        _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(VolumePercentMaximum);
+        _volumeSlider.Value = DefaultVolumePercent;
+        _lastNonZeroVolume = DefaultVolumePercent;
+        _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(DefaultVolumePercent);
         _volumePercentLabel.AutoSize = false;
         _volumePercentLabel.Width = _volumeSlider.Width;
         _volumePercentLabel.Height = 18;
@@ -7332,19 +7446,23 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var selectedMainTab = _tabs.SelectedTab?.Text;
         var hideTabRows = _hideTabsShowFavoritesOnly;
+        if (_simpleTabs && !hideTabRows)
+        {
+            LayoutSimpleTabsNavigationButtons();
+        }
         _sidebarNav.Visible = !hideTabRows && _sidebarNavExpanded;
         _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
         _favoritesTabButton.Visible = false;
         _favoritesSubTabsRow.Visible = false;
         ApplySidebarNavState();
-        if (_simpleMode)
+        if (_simpleMode || _simpleTabs)
         {
             _favoritesTabButton.Visible = !hideTabRows;
         }
 
-        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler"));
-        StyleTabButton(_moviesTabButton, selectedMainTab == "Film" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Film"));
-        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier" || (selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier"));
+        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler" || (!_simpleTabs && selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler"));
+        StyleTabButton(_moviesTabButton, selectedMainTab == "Film" || (!_simpleTabs && selectedMainTab == "Favoritter" && _favoritesSubTab == "Film"));
+        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier" || (!_simpleTabs && selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier"));
         StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
         StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
@@ -7359,15 +7477,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void StyleTabButton(Button button, bool selected, bool useFavoriteAccent = false)
     {
         var isSidebarButton = ReferenceEquals(button.Parent, _sidebarNav);
+        var isSimpleTabsSubTabButton = _simpleTabs && ReferenceEquals(button.Parent, _favoritesSubTabsRow);
+        var isSimpleNavigationButton = isSidebarButton || isSimpleTabsSubTabButton;
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = isSidebarButton ? 0 : 1;
+        button.FlatAppearance.BorderSize = isSimpleNavigationButton ? 0 : 1;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.MinimumSize = Size.Empty;
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Cursor = isSidebarButton ? Cursors.Hand : button.Cursor;
+        button.Cursor = isSimpleNavigationButton ? Cursors.Hand : button.Cursor;
         var selectedBack = useFavoriteAccent
             ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
             : (_darkMode ? DarkAccent : SystemColors.Highlight);
@@ -7375,16 +7495,21 @@ public sealed class MainForm : Form, IMessageFilter
             ? DarkFavoriteAccentHover
             : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
 
-        if (isSidebarButton)
+        if (isSimpleNavigationButton)
         {
-            button.BackColor = _simpleMode
-                ? DarkInput
+            var simpleTabSelectedBack = DarkAccent;
+            var simpleTabHoverBack = _simpleTabs
+                ? (selected ? simpleTabSelectedBack : DarkAccentHover)
+                : hoverBack;
+            var simpleTabBack = selected ? simpleTabSelectedBack : DarkInput;
+            button.BackColor = (_simpleMode || _simpleTabs)
+                ? simpleTabBack
                 : _darkMode ? DarkSurface : SystemColors.Control;
             button.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
-            button.FlatAppearance.BorderColor = _simpleMode ? DarkBorder : button.BackColor;
-            button.FlatAppearance.MouseOverBackColor = button.BackColor;
-            button.FlatAppearance.MouseDownBackColor = button.BackColor;
-            if (_simpleMode)
+            button.FlatAppearance.BorderColor = (_simpleMode || _simpleTabs) ? DarkBorder : button.BackColor;
+            button.FlatAppearance.MouseOverBackColor = (_simpleMode || _simpleTabs) ? simpleTabHoverBack : button.BackColor;
+            button.FlatAppearance.MouseDownBackColor = (_simpleMode || _simpleTabs) ? simpleTabHoverBack : button.BackColor;
+            if (_simpleMode || _simpleTabs)
             {
                 button.Image = null;
                 button.AutoEllipsis = false;
@@ -15155,7 +15280,7 @@ public sealed class MainForm : Form, IMessageFilter
             ? (_localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"))
             : (_mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play")));
         AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
-        AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
+        AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on"));
         AttachPlaybackHoverMenu(_fullscreenButton, () => _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
         AttachPlaybackHoverMenu(_subtitleButton, () => L("Undertekster", "Subtitles"));
         AttachPlaybackHoverMenu(_audioButton, () => L("Lydspor", "Audio tracks"));
@@ -15166,15 +15291,51 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
     {
+        _playbackHoverTextProviders[control] = textProvider;
         control.MouseEnter += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
         control.MouseMove += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
         control.MouseLeave += (_, _) => HidePlaybackHoverMenu();
         control.VisibleChanged += (_, _) => { if (!control.Visible) HidePlaybackHoverMenu(); };
+        control.ParentChanged += (_, _) => RegisterPlaybackHoverParent(control.Parent);
+        RegisterPlaybackHoverParent(control.Parent);
+    }
+
+    private void RegisterPlaybackHoverParent(Control? parent)
+    {
+        if (parent is null || !_playbackHoverParents.Add(parent))
+        {
+            return;
+        }
+
+        parent.MouseMove += HandlePlaybackHoverParentMouseMove;
+        parent.MouseLeave += (_, _) => HidePlaybackHoverMenu();
+    }
+
+    private void HandlePlaybackHoverParentMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (sender is not Control parent)
+        {
+            return;
+        }
+
+        foreach (var entry in _playbackHoverTextProviders)
+        {
+            var control = entry.Key;
+            if (!ReferenceEquals(control.Parent, parent) || control.Enabled || !control.Visible || !control.Bounds.Contains(e.Location))
+            {
+                continue;
+            }
+
+            ShowPlaybackHoverMenu(control, entry.Value());
+            return;
+        }
+
+        HidePlaybackHoverMenu();
     }
 
     private void ShowPlaybackHoverMenu(Control control, string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || !control.Visible || !control.Enabled)
+        if (string.IsNullOrWhiteSpace(text) || !control.Visible)
         {
             HidePlaybackHoverMenu();
             return;
@@ -15368,7 +15529,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateMuteButtonIcon()
     {
-        ApplyPlaybackButtonImage(_muteButton, _isMuted ? SoundOnButtonImageFileName : MuteButtonImageFileName, _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
+        ApplyPlaybackButtonImage(_muteButton, _isMuted ? MuteButtonImageFileName : SoundOnButtonImageFileName, _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on"));
         ApplyMuteButtonVisualState();
     }
 
@@ -16503,7 +16664,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowStartupScreenImage()
     {
-        if (_simpleMode)
+        if (_simpleMode || !_showLogoScreen)
         {
             _screenImageBox.Visible = false;
             _videoView.BringToFront();
@@ -16513,13 +16674,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_screenImageBox.Image is null)
         {
-            var screenPath = Path.Combine(AppContext.BaseDirectory, "Screen.png");
-            if (!File.Exists(screenPath))
-            {
-                screenPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Screen.png");
-            }
-
-            if (File.Exists(screenPath))
+            var screenPath = GetBundledImagePath("screen.png", "Screen.png");
+            if (!string.IsNullOrWhiteSpace(screenPath))
             {
                 using var image = Image.FromFile(screenPath);
                 _screenImageBox.Image = new Bitmap(image);
@@ -17276,7 +17432,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplySidebarNavState()
     {
         _sidebarNavExpanded = true;
-        if (!_simpleMode || !IsSimpleModeNavigationLayoutReady())
+        if (_simpleTabs || !_simpleMode || !IsSimpleModeNavigationLayoutReady())
         {
             LayoutMainNavigationButtons();
         }
@@ -17285,13 +17441,24 @@ public sealed class MainForm : Form, IMessageFilter
         if (_tabHost.RowStyles.Count > 0)
         {
             _tabHost.RowStyles[0].Height = showSidebarNav
-                ? _simpleMode ? GetSimpleModeTabRowHeight() * 2 : SidebarNavButtonHeight
+                ? GetNavigationRowHeight()
                 : 0;
         }
 
         _toggleSidebarButton.Checked = false;
         _tabHost.PerformLayout();
         ApplySearchBarResponsiveVisibility();
+    }
+
+    private int GetNavigationRowHeight()
+    {
+        if (_simpleTabs)
+        {
+            var rowCount = _tabs.SelectedTab?.Text == "Favoritter" ? 3 : 2;
+            return GetSimpleModeTabRowHeight() * rowCount;
+        }
+
+        return _simpleMode ? GetSimpleModeTabRowHeight() * 2 : SidebarNavButtonHeight;
     }
 
     private bool IsSimpleModeNavigationLayoutReady()
@@ -17309,9 +17476,9 @@ public sealed class MainForm : Form, IMessageFilter
         var showMenu = WindowState == FormWindowState.Maximized;
         if (_simpleMode)
         {
-            var image = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
-            _headerMenuButton.Image = image;
-            _headerMenuButton.Text = image is null && showMenu ? "☰" : string.Empty;
+            var menuImage = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
+            _headerMenuButton.Image = menuImage;
+            _headerMenuButton.Text = menuImage is null && showMenu ? "☰" : string.Empty;
             _headerMenuButton.Font = Font;
             _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : string.Empty;
             _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
@@ -17742,6 +17909,8 @@ public sealed class MainForm : Form, IMessageFilter
         ["Opstartsskærm"] = "Startup screen",
         ["Vis opstartsbillede"] = "Show startup image",
         ["Vis banner"] = "Show banner",
+        ["Vis logoskærm"] = "Show logo screen",
+        ["Simple faner"] = "Simple tabs",
         ["Vælg billede..."] = "Choose image...",
         ["Brug standard"] = "Use default",
         ["Indsæt TV-Guide"] = "Insert TV Guide",
@@ -17996,6 +18165,8 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
         _showAppBannerButton.Text = L("Vis banner", "Show banner");
+        _showLogoScreenButton.Text = L("Vis logoskærm", "Show logo screen");
+        _simpleTabsButton.Text = L("Simple faner", "Simple tabs");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _languageMenu.Text = "App-sprog/App-language";
@@ -18009,7 +18180,6 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.Text = "English";
         _clearCacheButton.Text = L("Ryd cache", "Clear cache");
         _resetAppButton.Text = L("Nulstil app", "Reset app");
-        _simpleModeButton.Text = _simpleMode ? L("Skift til standard-tilstand", "Switch to standard mode") : L("Skift til simpel-tilstand", "Switch to simple mode");
         _favoriteButton.Text = L("Tilføj favorit", "Add favorite");
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
@@ -20745,12 +20915,8 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _simpleMode = state.SimpleMode;
-            _darkMode = !_simpleMode;
-            if (_simpleMode)
-            {
-                ApplySimpleModeSettings();
-            }
+            _simpleMode = false;
+            _darkMode = state.DarkMode;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
@@ -20801,6 +20967,10 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressLocalVideosToggle = false;
             _hideChannelLogos = state.HideChannelLogos;
             _hideChannelLogosButton.Checked = _hideChannelLogos;
+            _showLogoScreen = state.ShowLogoScreen ?? true;
+            _showLogoScreenButton.Checked = _showLogoScreen;
+            _simpleTabs = state.SimpleTabs;
+            _simpleTabsButton.Checked = _simpleTabs;
             _sidebarHidden = state.SidebarHidden;
             ApplySavedSidebarUtilityButtons(state);
             if (_sidebarNav.RowStyles.Count > 8)
@@ -21087,163 +21257,8 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private void ToggleSimpleModeAndRestart()
-    {
-        _simpleMode = !_simpleMode;
-        if (_simpleMode)
-        {
-            ApplySimpleModeSettings();
-        }
-
-        ClearRuntimeCache();
-        _refreshAllPlaylistsOnStartup = true;
-        _refreshPlaylistOnStartupSourceKeys.Clear();
-        _refreshAllEpgOnStartup = !_simpleMode;
-        _refreshEpgOnStartupKeys.Clear();
-        SaveState();
-        _allowExitFromTray = true;
-        RestartApplicationAfterCurrentProcessExits();
-    }
-
-    private void ApplySimpleModeSettings()
-    {
-        _darkMode = true;
-        _playOnStartup = false;
-        _showStartupSplash = false;
-        _showAppBanner = false;
-        _hideChannelLogos = true;
-        _epgEnabled = false;
-        _localVideosEnabled = false;
-        _showCurrentProgramInFavorites = false;
-        _showExpiryNotifications = false;
-        _favoritesSubTab = "Kanaler";
-        _startupFavoritesSubTab = "Kanaler";
-    }
-
     private void ApplySimpleModeUi()
     {
-        _simpleModeButton.Text = _simpleMode ? L("Skift til standard-tilstand", "Switch to standard mode") : L("Skift til simpel-tilstand", "Switch to simple mode");
-        if (!_simpleMode)
-        {
-            return;
-        }
-
-        ApplySimpleModeSettings();
-        _playOnStartupButton.Checked = false;
-        _startupSplashEnabledButton.Checked = false;
-        _showAppBannerButton.Checked = false;
-        _hideChannelLogosButton.Checked = true;
-        _localVideosEnableButton.Checked = false;
-        _expiryNotificationButton.Checked = false;
-
-        _refreshEpgMenu.Visible = false;
-        _sportsEventsButton.Visible = false;
-        _findSportsStreamButton.Visible = false;
-        _recordingMenu.Visible = false;
-        _notificationsMenu.Visible = false;
-        _playOnStartupButton.Visible = false;
-        _startupSplashEnabledButton.Visible = false;
-        _showAppBannerButton.Visible = false;
-        _hideMenu.Visible = false;
-        _localVideosMenu.Visible = false;
-        _checkExpiryButton.Visible = false;
-        _epgTimezoneMenu.Visible = false;
-        _downloadButton.Visible = false;
-        _sidebarSportStreamButton.Visible = false;
-        _sidebarTvGuideSearchButton.Visible = false;
-        _sidebarTvGuideButton.Visible = false;
-        _localVideosTabButton.Visible = false;
-        _favoriteMoviesSubTabButton.Visible = false;
-        _favoriteSeriesSubTabButton.Visible = false;
-        _tvGuideButton.Visible = false;
-        _recordButton.Visible = false;
-        _downloadMinimizedButton.Visible = false;
-        _activeRecordingsStatusPanel.Visible = false;
-        _appLogoBox.Visible = false;
-        _expiryWarningImageBox.Visible = false;
-        _restoreWindowImageButton.Visible = false;
-        _restoreWindowButton.Visible = false;
-        if (_clockPanel is not null)
-        {
-            _clockPanel.BackColor = Color.Transparent;
-        }
-        _clockLabel.BackColor = Color.Transparent;
-        _dateLabel.BackColor = Color.Transparent;
-        _showFavoriteEpgMenuItem.Visible = false;
-        _showFavoriteTimelineEpgMenuItem.Visible = false;
-        _insertFavoriteEpgMenuItem.Visible = false;
-        _resetFavoriteEpgMenuItem.Visible = false;
-        _showChannelEpgMenuItem.Visible = false;
-        _buttonImages.Clear();
-        _playlistChannelLogoCache.Clear();
-        _sidebarNav.Visible = true;
-        if (_tabHost.RowStyles.Count > 0)
-        {
-            _tabHost.RowStyles[0].Height = GetSimpleModeTabRowHeight() * 2;
-        }
-        ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Width = HeaderMenuIconButtonSize;
-        _headerMenuButton.Height = HeaderMenuIconButtonSize;
-        _headerMenuButton.FlatStyle = FlatStyle.Flat;
-        _frontSearchBox.BorderStyle = BorderStyle.None;
-        _frontSearchBoxHost.BorderStyle = BorderStyle.Fixed3D;
-        _frontSearchBoxHost.Invalidate();
-        HideAllPageHeaders();
-        _localVideosBackButton.Text = "Tilbage";
-        _localPicturesBackButton.Text = "Tilbage";
-        _channelsPrevPageButton.Text = "Forrige";
-        _moviesPrevPageButton.Text = "Forrige";
-        _seriesPrevPageButton.Text = "Forrige";
-        _favoritesPrevPageButton.Text = "Forrige";
-        _channelsNextPageButton.Text = "Næste";
-        _moviesNextPageButton.Text = "Næste";
-        _seriesNextPageButton.Text = "Næste";
-        _favoritesNextPageButton.Text = "Næste";
-        _channelsBackButton.Text = "Tilbage";
-        _seriesBackButton.Text = "Tilbage";
-        _favoritesSeriesBackButton.Text = "Tilbage";
-        _tabs.ShowTabs = false;
-        _tabs.Appearance = TabAppearance.Normal;
-        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-        _tabs.DrawItem -= DrawTabItem;
-        _tabs.DrawItem += DrawTabItem;
-        _tabs.SizeMode = TabSizeMode.Fixed;
-        _tabs.ItemSize = new Size(128, 30);
-        _menu.RenderMode = ToolStripRenderMode.System;
-        ApplyWin32SimpleModeRecursive(this);
-
-        foreach (var button in GetSimpleModeTextButtons())
-        {
-            button.Image = null;
-            button.FlatStyle = FlatStyle.Flat;
-            button.UseVisualStyleBackColor = false;
-            button.TextImageRelation = TextImageRelation.Overlay;
-            if (string.IsNullOrWhiteSpace(button.Text) && !string.IsNullOrWhiteSpace(button.AccessibleName))
-            {
-                button.Text = button.AccessibleName;
-            }
-            button.ForeColor = Color.White;
-            button.AutoEllipsis = false;
-            button.MinimumSize = new Size(Math.Max(button.MinimumSize.Width, button.GetPreferredSize(Size.Empty).Width), Math.Max(button.MinimumSize.Height, 32));
-        }
-        _playPauseButton.Text = _mediaPlayer.IsPlaying ? "Pause" : "Afspil";
-        _stopPlaybackButton.Text = "Stop";
-        _stopPlaybackButton.Visible = false;
-        _recordButton.Visible = false;
-        _muteButton.Text = _isMuted ? "Lyd til" : "Lydløs";
-        _fullscreenButton.Text = "Fuld skærm";
-        _subtitleButton.Text = "Undertekster";
-        _audioButton.Text = "Lydspor";
-        _castButton.Text = "Cast";
-        _vlcButton.Text = L("Afspil i VLC", "Play in VLC");
-        _seeLiveButton.Text = "LIVE";
-        ApplySimpleModeTextButtonSizing();
-        ApplySimpleModePlaybackButtonColors();
-        ApplySimpleModePlaybackControlVisibility();
-
-        ApplyTabVisibility();
-        ShowFavoriteSidebarTab("Kanaler");
-        HideAllPageHeaders();
     }
 
 
@@ -21566,6 +21581,20 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
+        ResetVolumeToDefault();
+    }
+
+    private void ResetVolumeToDefault()
+    {
+        _isMuted = false;
+        _lastNonZeroVolume = DefaultVolumePercent;
+        if (_volumeSlider.Value != DefaultVolumePercent)
+        {
+            _volumeSlider.Value = DefaultVolumePercent;
+        }
+
+        UpdateVolumePercentLabel();
+        ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
     }
 
     private void ResetIconAndImageSettings()
@@ -21700,7 +21729,6 @@ public sealed class MainForm : Form, IMessageFilter
             var state = new AppState
             {
                 DarkMode = _darkMode,
-                SimpleMode = _simpleMode,
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
@@ -21746,6 +21774,8 @@ public sealed class MainForm : Form, IMessageFilter
                 RecordingsFolderPath = _recordingsFolderPath,
                 ShowStartupSplash = _showStartupSplash,
                 ShowAppBanner = _showAppBanner,
+                ShowLogoScreen = _showLogoScreen,
+                SimpleTabs = _simpleTabs,
                 PlaceholderAndCreditColorArgb = _placeholderAndCreditText.ToArgb(),
                 PlayOnStartup = _playOnStartup,
                 OpenWithWindows = _openWithWindows,
@@ -23510,7 +23540,6 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class AppState
     {
         public bool DarkMode { get; set; }
-        public bool SimpleMode { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
@@ -23532,6 +23561,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool ShowMoviesTab { get; set; } = true;
         public bool ShowSeriesTab { get; set; } = true;
         public bool HideTabsShowFavoritesOnly { get; set; }
+        public bool SimpleTabs { get; set; }
         public bool LocalVideosEnabled { get; set; }
         public string? LocalVideosFolderPath { get; set; }
         public bool LocalPicturesEnabled { get; set; }
@@ -23552,6 +23582,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? RecordingsFolderPath { get; set; }
         public bool ShowStartupSplash { get; set; } = true;
         public bool? ShowAppBanner { get; set; }
+        public bool? ShowLogoScreen { get; set; }
         public int? PlaceholderAndCreditColorArgb { get; set; }
         public bool? PlayOnStartup { get; set; } = true;
         public bool OpenWithWindows { get; set; }
@@ -24001,14 +24032,6 @@ public sealed class MainForm : Form, IMessageFilter
                 var bounds = new Rectangle(Point.Empty, e.Item.Size);
                 using var brush = new SolidBrush(backgroundColor);
                 e.Graphics.FillRectangle(brush, bounds);
-
-                if (isExpandButton)
-                {
-                    var borderColor = _darkMode ? DarkBorder : Color.Silver;
-                    using var pen = new Pen(borderColor);
-                    var borderBounds = new Rectangle(0, 0, Math.Max(0, bounds.Width - 1), Math.Max(0, bounds.Height - 1));
-                    e.Graphics.DrawRectangle(pen, borderBounds);
-                }
 
                 return;
             }
