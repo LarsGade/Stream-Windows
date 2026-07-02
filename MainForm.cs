@@ -21467,21 +21467,25 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task ClearAppCacheAndRestartAsync()
     {
-        var result = ShowConfirmationDialog(
-            "Vil du rydde appens cache og genstarte Stream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
-            "Ryd cache",
-            MessageBoxButtons.YesNo);
-        if (result != DialogResult.Yes)
-        {
-            return;
-        }
-
         _clearCacheButton.Enabled = false;
         _resetAppButton.Enabled = false;
         _suppressPlaybackEventsForRestart = true;
         _stopRequestedByUser = true;
 
         await StopPlaybackForRestartAsync(updatePlaybackUi: true);
+
+        var result = ShowConfirmationDialog(
+            "Vil du rydde appens cache og genstarte Stream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
+            "Ryd cache",
+            MessageBoxButtons.YesNo);
+        if (result != DialogResult.Yes)
+        {
+            _suppressPlaybackEventsForRestart = false;
+            _stopRequestedByUser = false;
+            _clearCacheButton.Enabled = true;
+            _resetAppButton.Enabled = true;
+            return;
+        }
 
         ClearRuntimeCache();
         _refreshAllPlaylistsOnStartup = true;
@@ -21496,10 +21500,14 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task StopPlaybackForRestartAsync(bool updatePlaybackUi)
     {
         var playbackWasActive = _currentPlayingItem is not null || IsMediaPlayerPlayingForRestart();
+        if (!playbackWasActive)
+        {
+            return;
+        }
 
         try
         {
-            StopPlaybackLikeStopButton(saveState: false);
+            StopPlaybackFromButton();
         }
         catch
         {
@@ -21513,11 +21521,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         await WaitForPlaybackToStopForRestartAsync();
-        if (playbackWasActive)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(3));
-        }
-
+        await Task.Delay(TimeSpan.FromSeconds(3));
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
         _activeRendererName = null;
 
@@ -21559,15 +21563,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task ResetAppAndRestartAsync()
     {
-        var result = ShowConfirmationDialog(
-            "Vil du nulstille Stream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
-            "Nulstil app",
-            MessageBoxButtons.YesNo);
-        if (result != DialogResult.Yes)
-        {
-            return;
-        }
-
         _clearCacheButton.Enabled = false;
         _resetAppButton.Enabled = false;
         _resettingApp = true;
@@ -21575,6 +21570,20 @@ public sealed class MainForm : Form, IMessageFilter
         _stopRequestedByUser = true;
 
         await StopPlaybackForRestartAsync(updatePlaybackUi: false);
+
+        var result = ShowConfirmationDialog(
+            "Vil du nulstille Stream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
+            "Nulstil app",
+            MessageBoxButtons.YesNo);
+        if (result != DialogResult.Yes)
+        {
+            _resettingApp = false;
+            _suppressPlaybackEventsForRestart = false;
+            _stopRequestedByUser = false;
+            _clearCacheButton.Enabled = true;
+            _resetAppButton.Enabled = true;
+            return;
+        }
 
         _stateSaveDebounceTimer.Stop();
         _allowExitFromTray = true;
