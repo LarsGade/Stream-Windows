@@ -17315,9 +17315,9 @@ public sealed class MainForm : Form, IMessageFilter
         var showMenu = WindowState == FormWindowState.Maximized;
         if (_simpleMode)
         {
-            var image = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
-            _headerMenuButton.Image = image;
-            _headerMenuButton.Text = image is null && showMenu ? "☰" : string.Empty;
+            var simpleMenuImage = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
+            _headerMenuButton.Image = simpleMenuImage;
+            _headerMenuButton.Text = simpleMenuImage is null && showMenu ? "☰" : string.Empty;
             _headerMenuButton.Font = Font;
             _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : string.Empty;
             _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
@@ -24034,14 +24034,6 @@ public sealed class MainForm : Form, IMessageFilter
                 var bounds = new Rectangle(Point.Empty, e.Item.Size);
                 using var brush = new SolidBrush(backgroundColor);
                 e.Graphics.FillRectangle(brush, bounds);
-
-                if (isExpandButton)
-                {
-                    var borderColor = _darkMode ? DarkBorder : Color.Silver;
-                    using var pen = new Pen(borderColor);
-                    var borderBounds = new Rectangle(0, 0, Math.Max(0, bounds.Width - 1), Math.Max(0, bounds.Height - 1));
-                    e.Graphics.DrawRectangle(pen, borderBounds);
-                }
 
                 return;
             }
