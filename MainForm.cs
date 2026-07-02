@@ -3779,7 +3779,7 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Cursor = Cursors.Default;
         _statusLabel.ShortcutsEnabled = false;
         _statusLabel.HideSelection = true;
-        _statusLabel.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
+        _statusLabel.BackColor = GetPlayerBackdropColor();
         _statusLabel.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
         _statusLabel.Text = "Tilføj en streamingtjeneste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
@@ -21862,8 +21862,8 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (ReferenceEquals(c, _statusLabel))
             {
-                c.BackColor = _darkMode ? DarkPanel : SystemColors.Control;
-                c.ForeColor = Color.White;
+                c.BackColor = GetPlayerBackdropColor();
+                c.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
                 _statusLabel.BorderStyle = BorderStyle.None;
             }
             else if (ReferenceEquals(c, _activeRecordingsStatusPanel))
