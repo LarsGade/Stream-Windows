@@ -7494,9 +7494,9 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (isSimpleNavigationButton)
         {
-            var simpleTabHighlight = DarkAccentHover;
-            var simpleTabBack = selected ? simpleTabHighlight : DarkInput;
-            var simpleTabHoverBack = _simpleTabs ? simpleTabHighlight : hoverBack;
+            var simpleTabSelectedBack = DarkAccent;
+            var simpleTabHoverBack = _simpleTabs ? DarkAccentHover : hoverBack;
+            var simpleTabBack = selected ? simpleTabSelectedBack : DarkInput;
             button.BackColor = (_simpleMode || _simpleTabs)
                 ? simpleTabBack
                 : _darkMode ? DarkSurface : SystemColors.Control;
