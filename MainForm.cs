@@ -698,6 +698,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
+    private const int DefaultVolumePercent = 50;
     private const int PlaybackControlButtonMinWidth = 96;
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
@@ -3724,9 +3725,9 @@ public sealed class MainForm : Form, IMessageFilter
         _volumeSlider.Maximum = VolumePercentMaximum;
         _volumeSlider.TickStyle = TickStyle.None;
         _volumeSlider.TabStop = false;
-        _volumeSlider.Value = VolumePercentMaximum;
-        _lastNonZeroVolume = VolumePercentMaximum;
-        _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(VolumePercentMaximum);
+        _volumeSlider.Value = DefaultVolumePercent;
+        _lastNonZeroVolume = DefaultVolumePercent;
+        _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(DefaultVolumePercent);
         _volumePercentLabel.AutoSize = false;
         _volumePercentLabel.Width = _volumeSlider.Width;
         _volumePercentLabel.Height = 18;
@@ -15277,7 +15278,7 @@ public sealed class MainForm : Form, IMessageFilter
             ? (_localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"))
             : (_mediaPlayer.IsPlaying ? L("Pause", "Pause") : L("Afspil", "Play")));
         AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
-        AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
+        AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on"));
         AttachPlaybackHoverMenu(_fullscreenButton, () => _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
         AttachPlaybackHoverMenu(_subtitleButton, () => L("Undertekster", "Subtitles"));
         AttachPlaybackHoverMenu(_audioButton, () => L("Lydspor", "Audio tracks"));
@@ -15490,7 +15491,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateMuteButtonIcon()
     {
-        ApplyPlaybackButtonImage(_muteButton, _isMuted ? SoundOnButtonImageFileName : MuteButtonImageFileName, _isMuted ? L("Lyd til", "Sound on") : L("Lydløs", "Mute"));
+        ApplyPlaybackButtonImage(_muteButton, _isMuted ? MuteButtonImageFileName : SoundOnButtonImageFileName, _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on"));
         ApplyMuteButtonVisualState();
     }
 
@@ -21542,6 +21543,20 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
+        ResetVolumeToDefault();
+    }
+
+    private void ResetVolumeToDefault()
+    {
+        _isMuted = false;
+        _lastNonZeroVolume = DefaultVolumePercent;
+        if (_volumeSlider.Value != DefaultVolumePercent)
+        {
+            _volumeSlider.Value = DefaultVolumePercent;
+        }
+
+        UpdateVolumePercentLabel();
+        ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
     }
 
     private void ResetIconAndImageSettings()
