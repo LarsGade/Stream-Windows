@@ -5237,7 +5237,7 @@ public sealed class MainForm : Form, IMessageFilter
         var frame = new Panel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 12, 0, 0),
+            Margin = Padding.Empty,
             Padding = new Padding(1),
             Tag = CleanListFrameTag,
             BackColor = GetListFrameBorderColor()
@@ -7603,8 +7603,9 @@ public sealed class MainForm : Form, IMessageFilter
                 var boldMainTab = ReferenceEquals(button, _channelsTabButton)
                     || ReferenceEquals(button, _moviesTabButton)
                     || ReferenceEquals(button, _seriesTabButton)
-                    || ReferenceEquals(button, _localVideosTabButton);
-                button.Font = new Font(Font.FontFamily, Font.Size, boldMainTab ? FontStyle.Bold : FontStyle.Regular);
+                    || ReferenceEquals(button, _localVideosTabButton)
+                    || ReferenceEquals(button, _favoritesTabButton);
+                button.Font = new Font(Font.FontFamily, Font.Size * (boldMainTab ? 1.2f : 1f), boldMainTab ? FontStyle.Bold : FontStyle.Regular);
                 button.Image = null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
