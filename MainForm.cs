@@ -194,7 +194,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
     private readonly ToolStripMenuItem _clearFavoritesMenu = new("Ryd favoritter");
-    private readonly ToolStripMenuItem _clearChannelFavoritesButton = new("TV-Kanaler");
+    private readonly ToolStripMenuItem _clearChannelFavoritesButton = new("TV");
     private readonly ToolStripMenuItem _clearMovieFavoritesButton = new("Film");
     private readonly ToolStripMenuItem _clearSeriesFavoritesButton = new("Serier");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
@@ -233,12 +233,12 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _minimizeCloseToTrayButton = new("Minimer/Luk til meddelelsesområde");
     private readonly ToolStripMenuItem _openMinimizedButton = new("Åbn minimeret");
     private readonly ToolStripMenuItem _trayOnlyButton = new("Vis kun i meddelelsesområdet");
-    private readonly ToolStripMenuItem _startupChannels = new("TV-Kanaler");
+    private readonly ToolStripMenuItem _startupChannels = new("TV");
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupLocalVideos = new("Lokale videoer");
     private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
-    private readonly ToolStripMenuItem _startupFavoritesChannels = new("TV-Kanaler");
+    private readonly ToolStripMenuItem _startupFavoritesChannels = new("TV");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
     private readonly Label _searchLabel = new();
@@ -2524,7 +2524,7 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = Padding.Empty;
 
-        ConfigureSidebarTabButton(_channelsTabButton, L("TV-kanaler", "TV channels"), SidebarChannelsImageFileName, () => { });
+        ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
         ConfigureSidebarTabButton(_localVideosTabButton, "Lokale videoer", SidebarLocalVideosImageFileName, () =>
@@ -2575,7 +2575,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }, emphasize: true);
 
-        ConfigureSidebarTabButton(_favoriteChannelsSubTabButton, "TV-Kanaler (Favoritter)", SidebarFavoriteChannelsImageFileName, () => ShowFavoriteSidebarTab("Kanaler"), useFavoriteAccent: true);
+        ConfigureSidebarTabButton(_favoriteChannelsSubTabButton, "TV (Favoritter)", SidebarFavoriteChannelsImageFileName, () => ShowFavoriteSidebarTab("Kanaler"), useFavoriteAccent: true);
         _favoriteChannelsSubTabButton.MouseUp += FavoriteChannelsSubTabButtonMouseUp;
         ConfigureSidebarTabButton(_favoriteMoviesSubTabButton, "Film (Favoritter)", SidebarFavoriteMoviesImageFileName, () => ShowFavoriteSidebarTab("Film"), useFavoriteAccent: true);
         ConfigureSidebarTabButton(_favoriteSeriesSubTabButton, "Serier (Favoritter)", SidebarFavoriteSeriesImageFileName, () => ShowFavoriteSidebarTab("Serier"), useFavoriteAccent: true);
@@ -2665,12 +2665,12 @@ public sealed class MainForm : Form, IMessageFilter
                 _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
             }
             _sidebarNav.Controls.Clear();
-            _channelsTabButton.Text = "TV-Kanaler";
+            _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = "Film";
             _seriesTabButton.Text = "Serier";
             _localVideosTabButton.Text = "Lokale filer";
             _favoritesTabButton.Text = "Favoritter";
-            _favoriteChannelsSubTabButton.Text = "TV-Kanaler";
+            _favoriteChannelsSubTabButton.Text = "TV";
             _favoriteMoviesSubTabButton.Text = "Film";
             _favoriteSeriesSubTabButton.Text = "Serier";
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
@@ -2740,7 +2740,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetSimpleModeTabRowHeight()
     {
-        var textHeight = TextRenderer.MeasureText("TV-Kanaler", Font).Height;
+        var textHeight = TextRenderer.MeasureText("TV", Font).Height;
         return Math.Max(textHeight + 12, 28);
     }
 
@@ -18081,8 +18081,8 @@ public sealed class MainForm : Form, IMessageFilter
         ["Eksporter..."] = "Export...",
         ["Ryd favoritter"] = "Clear favorites",
         ["Kanaler"] = "Channels",
-        ["TV-kanaler"] = "TV channels",
-        ["TV-kanaler (Favoritter)"] = "TV channels (Favorites)",
+        ["TV"] = "TV",
+        ["TV (Favoritter)"] = "TV (Favorites)",
         ["Film"] = "Movies",
         ["Serier"] = "Series",
         ["Vis aktuel udsendelse"] = "Show current program",
@@ -18091,7 +18091,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul faner"] = "Hide tabs",
         ["Skjul kanallogoer"] = "Hide channel logos",
         ["Vis Kanaler"] = "Show Channels",
-        ["Vis TV-kanaler"] = "Show TV channels",
+        ["Vis TV"] = "Show TV",
         ["Vis Film"] = "Show Movies",
         ["Vis Serier"] = "Show Series",
         ["App-ikon"] = "App icon",
@@ -18331,7 +18331,7 @@ public sealed class MainForm : Form, IMessageFilter
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
         _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
-        _clearChannelFavoritesButton.Text = L("TV-kanaler", "TV channels");
+        _clearChannelFavoritesButton.Text = L("TV", "TV");
         _clearMovieFavoritesButton.Text = L("Film", "Movies");
         _clearSeriesFavoritesButton.Text = L("Serier", "Series");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
@@ -18341,7 +18341,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
         _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
-        _showChannelsTabButton.Text = L("Vis TV-kanaler", "Show TV channels");
+        _showChannelsTabButton.Text = L("Vis TV", "Show TV");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
         _refreshAllButton.Text = L("Opdatér alt", "Update all");
@@ -18350,12 +18350,12 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleDefaultsMenu.Text = L("Undertekster", "Subtitles");
         _audioDefaultsMenu.Text = L("Lydspor", "Audio tracks");
         BuildDefaultTrackMenus();
-        _startupChannels.Text = L("TV-kanaler", "TV channels");
+        _startupChannels.Text = L("TV", "TV");
         _startupMovies.Text = L("Film", "Movies");
         _startupSeries.Text = L("Serier", "Series");
         _startupLocalVideos.Text = L("Lokale videoer", "Local videos");
         _startupFavorites.Text = L("Favoritter", "Favorites");
-        _startupFavoritesChannels.Text = L("TV-kanaler", "TV channels");
+        _startupFavoritesChannels.Text = L("TV", "TV");
         _startupFavoritesMovies.Text = L("Film", "Movies");
         _startupFavoritesSeries.Text = L("Serier", "Series");
         _appIconButton.Text = L("App-ikon", "App icon");
@@ -18441,11 +18441,11 @@ public sealed class MainForm : Form, IMessageFilter
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
         if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
         if (_localVideosTabPage is not null) _localVideosTabPage.Text = L("Lokale videoer", "Local videos");
-        _channelsTabButton.AccessibleName = L("TV-kanaler", "TV channels");
+        _channelsTabButton.AccessibleName = L("TV", "TV");
         _moviesTabButton.AccessibleName = L("Film", "Movies");
         _seriesTabButton.AccessibleName = L("Serier", "Series");
         _localVideosTabButton.AccessibleName = L("Lokale videoer", "Local videos");
-        _favoriteChannelsSubTabButton.AccessibleName = L("TV-kanaler (Favoritter)", "TV channels (Favorites)");
+        _favoriteChannelsSubTabButton.AccessibleName = L("TV (Favoritter)", "TV (Favorites)");
         _favoriteMoviesSubTabButton.AccessibleName = L("Film (Favoritter)", "Movies (Favorites)");
         _favoriteSeriesSubTabButton.AccessibleName = L("Serier (Favoritter)", "Series (Favorites)");
         _localVideosTabButton.Text = string.Empty;
@@ -18478,7 +18478,7 @@ public sealed class MainForm : Form, IMessageFilter
             FormBorderStyle = FormBorderStyle.FixedToolWindow
         };
 
-        var channelsOption = new RadioButton { Text = "TV-Kanaler", Checked = true, AutoSize = true };
+        var channelsOption = new RadioButton { Text = "TV", Checked = true, AutoSize = true };
         var moviesOption = new RadioButton { Text = "Film", AutoSize = true };
         var seriesOption = new RadioButton { Text = "Serier", AutoSize = true };
         var optionsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) };
@@ -24325,7 +24325,7 @@ public sealed class MainForm : Form, IMessageFilter
         private readonly TextBox _m3u = new();
         private readonly FlowLayoutPanel _tvGuideSourcesPanel = new();
         private readonly List<CheckBox> _tvGuideSourceChecks = [];
-        private readonly CheckBox _includeChannels = new() { Text = "TV-Kanaler", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
+        private readonly CheckBox _includeChannels = new() { Text = "TV", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly Label _serverLabel = new();
@@ -24486,7 +24486,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 if (DialogResult == DialogResult.OK && !IncludeChannels && !IncludeMovies && !IncludeSeries)
                 {
-                    MessageBox.Show("Vælg mindst én indholdstype: TV-Kanaler, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Vælg mindst én indholdstype: TV, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                 }
             };
