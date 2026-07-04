@@ -8742,7 +8742,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var favoriteEpisodes = episodes
                 .OrderBy(episode => episode.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(CreateFavoriteFromSelection)
+                .Select(episode => CreateFavoriteFromSelection(episode))
                 .ToList();
             UpdateFavoritesSimpleListItemHeight(favoriteEpisodes);
             BindList(_favoritesSimpleList, favoriteEpisodes);
