@@ -1204,7 +1204,7 @@ public sealed class MainForm : Form, IMessageFilter
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
-        _developerLabel.ForeColor = DeveloperCreditText;
+        ApplyDeveloperCreditTextColor();
         _developerLabel.Text = "Udviklet af Lars Gade";
         _footerPanel.Controls.Add(_developerLabel);
         return _footerPanel;
@@ -17812,9 +17812,15 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyPlaceholderAndCreditColor()
     {
         _frontSearchPlaceholderLabel.ForeColor = _placeholderAndCreditText;
-        _developerLabel.ForeColor = DeveloperCreditText;
+        ApplyDeveloperCreditTextColor();
         _frontSearchPlaceholderLabel.Invalidate();
         _developerLabel.Invalidate();
+    }
+
+    private void ApplyDeveloperCreditTextColor()
+    {
+        // Krediteringsteksten skal altid være uafhængig af appens øvrige tema- og brugerfarver.
+        _developerLabel.ForeColor = DeveloperCreditText;
     }
 
     private void ChooseStartupSplashImage()
@@ -20784,7 +20790,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDown.BackColor = DarkPanel;
         _settingsMenu.DropDown.ForeColor = DarkText;
         StyleMenuItems(_settingsMenu.DropDownItems, DarkText, dark: true);
-        _developerLabel.ForeColor = DeveloperCreditText;
+        ApplyDeveloperCreditTextColor();
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
