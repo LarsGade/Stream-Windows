@@ -1488,6 +1488,7 @@ public sealed class MainForm : Form, IMessageFilter
         RegisterContextMenuTheme(_recordButtonContextMenu);
         RegisterContextMenuTheme(_favoritesContextMenu);
         RegisterContextMenuTheme(_favoriteTimelineContextMenu);
+        RegisterContextMenuTheme(_favoriteChannelListContextMenu);
         RegisterContextMenuTheme(_notifyIconMenu);
     }
 
@@ -20938,7 +20939,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         menu.BackColor = DarkPanel;
         menu.ForeColor = DarkText;
-        menu.Renderer = new ToolStripProfessionalRenderer(new DarkColorTable());
+        menu.Renderer = new DarkContextMenuRenderer();
         StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items, forceDark: true);
     }
@@ -24208,6 +24209,20 @@ public sealed class MainForm : Form, IMessageFilter
         public override Color ImageMarginGradientBegin => DarkPanel;
         public override Color ImageMarginGradientMiddle => DarkPanel;
         public override Color ImageMarginGradientEnd => DarkPanel;
+    }
+
+    private sealed class DarkContextMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public DarkContextMenuRenderer()
+            : base(new DarkColorTable())
+        {
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = DarkText;
+            base.OnRenderArrow(e);
+        }
     }
 
     private sealed class AppMenuRenderer : ToolStripProfessionalRenderer
