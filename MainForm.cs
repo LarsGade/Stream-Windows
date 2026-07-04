@@ -7641,7 +7641,7 @@ public sealed class MainForm : Form, IMessageFilter
                     || ReferenceEquals(button, _seriesTabButton)
                     || ReferenceEquals(button, _localVideosTabButton)
                     || ReferenceEquals(button, _favoritesTabButton);
-                button.Font = new Font(Font.FontFamily, Font.Size * (boldMainTab ? 1.2f : 1f), boldMainTab ? FontStyle.Bold : FontStyle.Regular);
+                button.Font = new Font(Font.FontFamily, GetSimpleTabFontSize(button, boldMainTab), boldMainTab ? FontStyle.Bold : FontStyle.Regular);
                 button.Image = null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
@@ -7663,6 +7663,48 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
         button.FlatAppearance.MouseOverBackColor = hoverBack;
         button.FlatAppearance.MouseDownBackColor = selectedBack;
+    }
+
+    private float GetSimpleTabFontSize(Button button, bool boldMainTab)
+    {
+        var style = boldMainTab ? FontStyle.Bold : FontStyle.Regular;
+        var preferredSize = Font.Size * (boldMainTab ? 1.2f : 1f);
+        if (!_localVideosEnabled || string.IsNullOrWhiteSpace(button.Text))
+        {
+            return preferredSize;
+        }
+
+        var availableWidth = GetSimpleTabAvailableWidth(button);
+        if (availableWidth <= 0)
+        {
+            return preferredSize;
+        }
+
+        var minimumSize = Font.Size * 0.9f;
+        for (var size = preferredSize; size >= minimumSize; size -= 0.25f)
+        {
+            using var testFont = new Font(Font.FontFamily, size, style);
+            if (TextRenderer.MeasureText(button.Text, testFont).Width + 12 <= availableWidth)
+            {
+                return size;
+            }
+        }
+
+        return minimumSize;
+    }
+
+    private int GetSimpleTabAvailableWidth(Button button)
+    {
+        if (ReferenceEquals(button.Parent, _favoritesSubTabsRow))
+        {
+            return Math.Max(1, (_favoritesSubTabsRow.Width > 0 ? _favoritesSubTabsRow.Width : GetFixedListPanelWidth()) / 3);
+        }
+
+        var columnCount = _localVideosEnabled ? 4 : 3;
+        var navigationWidth = _sidebarNav.Width > 0
+            ? _sidebarNav.Width
+            : Math.Max(1, GetFixedListPanelWidth() - GetListPaneLeftMargin());
+        return Math.Max(1, navigationWidth / columnCount);
     }
 
     private Image? GetSidebarButtonImage(Button button, bool selected)
