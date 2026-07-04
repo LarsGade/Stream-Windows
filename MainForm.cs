@@ -2645,12 +2645,12 @@ public sealed class MainForm : Form, IMessageFilter
     private void LayoutSimpleTabsNavigationButtons()
     {
         var showFavoritesSubTabs = _tabs.SelectedTab?.Text == "Favoritter";
-        var topColumnCount = _localVideosEnabled ? 5 : 4;
+        var topColumnCount = _localVideosEnabled ? 4 : 3;
         _sidebarNav.SuspendLayout();
         try
         {
             _sidebarNav.ColumnCount = Math.Max(topColumnCount, 3);
-            _sidebarNav.RowCount = showFavoritesSubTabs ? 2 : 1;
+            _sidebarNav.RowCount = showFavoritesSubTabs ? 3 : 2;
             _sidebarNav.ColumnStyles.Clear();
             _sidebarNav.RowStyles.Clear();
             for (var i = 0; i < _sidebarNav.ColumnCount; i++)
@@ -2658,6 +2658,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / _sidebarNav.ColumnCount));
             }
 
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
             if (showFavoritesSubTabs)
             {
@@ -2676,15 +2677,14 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
             _localVideosTabButton.Visible = _localVideosEnabled;
-            var favoritesColumn = 3;
             if (_localVideosEnabled)
             {
                 _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
-                favoritesColumn = 4;
             }
 
             _favoritesTabButton.Visible = true;
-            _sidebarNav.Controls.Add(_favoritesTabButton, favoritesColumn, 0);
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
+            _sidebarNav.SetColumnSpan(_favoritesTabButton, _sidebarNav.ColumnCount);
             ConfigureTabButtonRow(_favoritesSubTabsRow, 3);
             _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
             _favoriteChannelsSubTabButton.Visible = showFavoritesSubTabs;
@@ -2696,7 +2696,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _favoritesSubTabsRow.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
                 _favoritesSubTabsRow.Controls.Add(_favoriteMoviesSubTabButton, 1, 0);
                 _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
-                _sidebarNav.Controls.Add(_favoritesSubTabsRow, 0, 1);
+                _sidebarNav.Controls.Add(_favoritesSubTabsRow, 0, 2);
                 _sidebarNav.SetColumnSpan(_favoritesSubTabsRow, _sidebarNav.ColumnCount);
             }
         }
@@ -17646,7 +17646,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_simpleTabs)
         {
-            var rowCount = _tabs.SelectedTab?.Text == "Favoritter" ? 2 : 1;
+            var rowCount = _tabs.SelectedTab?.Text == "Favoritter" ? 3 : 2;
             return GetSimpleModeTabRowHeight() * rowCount;
         }
 
