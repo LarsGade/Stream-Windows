@@ -2737,10 +2737,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private int GetSimpleModeTabRowHeight()
+    private static int GetSimpleModeTabRowHeight()
     {
-        var textHeight = TextRenderer.MeasureText("TV", Font).Height;
-        return Math.Max(textHeight + 12, 28);
+        return 32;
     }
 
     private void LayoutSidebarUtilityButtons()
