@@ -2645,12 +2645,12 @@ public sealed class MainForm : Form, IMessageFilter
     private void LayoutSimpleTabsNavigationButtons()
     {
         var showFavoritesSubTabs = _tabs.SelectedTab?.Text == "Favoritter";
-        var topColumnCount = _localVideosEnabled ? 4 : 3;
+        var topColumnCount = _localVideosEnabled ? 5 : 4;
         _sidebarNav.SuspendLayout();
         try
         {
             _sidebarNav.ColumnCount = Math.Max(topColumnCount, 3);
-            _sidebarNav.RowCount = 3;
+            _sidebarNav.RowCount = showFavoritesSubTabs ? 2 : 1;
             _sidebarNav.ColumnStyles.Clear();
             _sidebarNav.RowStyles.Clear();
             for (var i = 0; i < _sidebarNav.ColumnCount; i++)
@@ -2659,8 +2659,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, showFavoritesSubTabs ? GetSimpleModeTabRowHeight() : 0));
+            if (showFavoritesSubTabs)
+            {
+                _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
+            }
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV-Kanaler";
             _moviesTabButton.Text = "Film";
@@ -2674,14 +2676,15 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
             _localVideosTabButton.Visible = _localVideosEnabled;
+            var favoritesColumn = 3;
             if (_localVideosEnabled)
             {
                 _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+                favoritesColumn = 4;
             }
 
             _favoritesTabButton.Visible = true;
-            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
-            _sidebarNav.SetColumnSpan(_favoritesTabButton, _sidebarNav.ColumnCount);
+            _sidebarNav.Controls.Add(_favoritesTabButton, favoritesColumn, 0);
             ConfigureTabButtonRow(_favoritesSubTabsRow, 3);
             _favoritesSubTabsRow.Visible = showFavoritesSubTabs;
             _favoriteChannelsSubTabButton.Visible = showFavoritesSubTabs;
@@ -2693,7 +2696,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _favoritesSubTabsRow.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
                 _favoritesSubTabsRow.Controls.Add(_favoriteMoviesSubTabButton, 1, 0);
                 _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
-                _sidebarNav.Controls.Add(_favoritesSubTabsRow, 0, 2);
+                _sidebarNav.Controls.Add(_favoritesSubTabsRow, 0, 1);
                 _sidebarNav.SetColumnSpan(_favoritesSubTabsRow, _sidebarNav.ColumnCount);
             }
         }
@@ -7599,6 +7602,11 @@ public sealed class MainForm : Form, IMessageFilter
             button.FlatAppearance.MouseDownBackColor = (_simpleMode || _simpleTabs) ? simpleTabHoverBack : button.BackColor;
             if (_simpleMode || _simpleTabs)
             {
+                var boldMainTab = ReferenceEquals(button, _channelsTabButton)
+                    || ReferenceEquals(button, _moviesTabButton)
+                    || ReferenceEquals(button, _seriesTabButton)
+                    || ReferenceEquals(button, _localVideosTabButton);
+                button.Font = new Font(Font.FontFamily, Font.Size, boldMainTab ? FontStyle.Bold : FontStyle.Regular);
                 button.Image = null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
@@ -17638,7 +17646,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_simpleTabs)
         {
-            var rowCount = _tabs.SelectedTab?.Text == "Favoritter" ? 3 : 2;
+            var rowCount = _tabs.SelectedTab?.Text == "Favoritter" ? 2 : 1;
             return GetSimpleModeTabRowHeight() * rowCount;
         }
 
