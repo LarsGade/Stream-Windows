@@ -698,7 +698,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteListHorizontalPadding = 5;
     private const int MainTabSlotWidth = 144;
     private const int MainTabSlotCount = 4;
-    private const int ListPaneLeftMargin = 4;
     private const string PlayIconText = "Afspil";
     private const string PauseIconText = "Pause";
     private const int VolumePercentMinimum = 0;
@@ -2504,7 +2503,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildTabHost()
     {
         _tabHost.Dock = DockStyle.Fill;
-        _tabHost.Margin = new Padding(ListPaneLeftMargin, 0, 0, 0);
+        _tabHost.Margin = new Padding(GetListPaneLeftMargin(), 0, 0, 0);
         _tabHost.Padding = Padding.Empty;
         _tabHost.ColumnCount = 1;
         _tabHost.RowCount = 2;
@@ -2519,6 +2518,11 @@ public sealed class MainForm : Form, IMessageFilter
         _tabHost.Controls.Add(_sidebarNav, 0, 0);
         _tabHost.Controls.Add(_tabs, 0, 1);
         ApplySidebarNavState();
+    }
+
+    private int GetListPaneLeftMargin()
+    {
+        return Math.Max(0, _layout.SplitterWidth);
     }
 
     private void BuildSidebarNav()
