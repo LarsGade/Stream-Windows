@@ -23600,6 +23600,10 @@ public sealed class MainForm : Form, IMessageFilter
 
         public bool ShowTabs { get; set; }
 
+        public override Rectangle DisplayRectangle => ShowTabs
+            ? base.DisplayRectangle
+            : new Rectangle(0, 0, Width, Height);
+
         protected override void WndProc(ref Message m)
         {
             if (!ShowTabs && m.Msg == TcmAdjustRect && !DesignMode)
