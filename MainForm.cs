@@ -683,6 +683,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
+    private static readonly Color DeveloperCreditText = Color.FromArgb(64, 64, 64);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoriteNowPlayingButtonWidth = 86;
@@ -1203,7 +1204,7 @@ public sealed class MainForm : Form, IMessageFilter
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
         _developerLabel.Font = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular);
-        _developerLabel.ForeColor = _placeholderAndCreditText;
+        _developerLabel.ForeColor = DeveloperCreditText;
         _developerLabel.Text = "Udviklet af Lars Gade";
         _footerPanel.Controls.Add(_developerLabel);
         return _footerPanel;
@@ -1958,7 +1959,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Text = "Udviklet af Lars Gade",
                 TextAlign = ContentAlignment.TopCenter,
                 Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
-                ForeColor = Color.White,
+                ForeColor = DeveloperCreditText,
                 BackColor = Color.Transparent
             };
 
@@ -17780,7 +17781,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyPlaceholderAndCreditColor()
     {
         _frontSearchPlaceholderLabel.ForeColor = _placeholderAndCreditText;
-        _developerLabel.ForeColor = _placeholderAndCreditText;
+        _developerLabel.ForeColor = DeveloperCreditText;
         _frontSearchPlaceholderLabel.Invalidate();
         _developerLabel.Invalidate();
     }
@@ -20752,7 +20753,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDown.BackColor = DarkPanel;
         _settingsMenu.DropDown.ForeColor = DarkText;
         StyleMenuItems(_settingsMenu.DropDownItems, DarkText, dark: true);
-        _developerLabel.ForeColor = _placeholderAndCreditText;
+        _developerLabel.ForeColor = DeveloperCreditText;
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
