@@ -696,7 +696,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteSimpleListMinWidth = 220;
     private const int ListHorizontalPadding = 24;
     private const int FavoriteListHorizontalPadding = 5;
-    private const int MainTabSlotWidth = 128;
+    private const int MainTabSlotWidth = 144;
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "Afspil";
     private const string PauseIconText = "Pause";
@@ -2743,7 +2743,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetSimpleModeTabRowHeight()
     {
-        return 32;
+        return 36;
     }
 
     private void LayoutSidebarUtilityButtons()
@@ -2921,6 +2921,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.AutoSize = false;
+        button.UseCompatibleTextRendering = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 1;
         button.UseVisualStyleBackColor = false;
@@ -3014,6 +3015,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.AutoSize = false;
+        button.UseCompatibleTextRendering = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 1;
         button.UseVisualStyleBackColor = false;
@@ -7596,6 +7598,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.AutoSize = false;
+        button.UseCompatibleTextRendering = false;
         button.MinimumSize = Size.Empty;
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
