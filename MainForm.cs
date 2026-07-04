@@ -683,7 +683,6 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
-    private static readonly Color DeveloperCreditText = Color.FromArgb(64, 64, 64);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoriteNowPlayingButtonWidth = 86;
@@ -1959,7 +1958,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Text = "Udviklet af Lars Gade",
                 TextAlign = ContentAlignment.TopCenter,
                 Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
-                ForeColor = DeveloperCreditText,
+                ForeColor = GetFavoritePlayButtonBackColor(),
                 BackColor = Color.Transparent
             };
 
@@ -17819,8 +17818,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDeveloperCreditTextColor()
     {
-        // Krediteringsteksten skal altid være uafhængig af appens øvrige tema- og brugerfarver.
-        _developerLabel.ForeColor = DeveloperCreditText;
+        _developerLabel.ForeColor = GetFavoritePlayButtonBackColor();
     }
 
     private void ChooseStartupSplashImage()
