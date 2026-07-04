@@ -90,6 +90,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string StopSlideshowButtonImageFileName = "stopslideshow.png";
+    private const int ListFrameLeftMargin = 4;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -5261,7 +5262,7 @@ public sealed class MainForm : Form, IMessageFilter
         var frame = new Panel
         {
             Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
+            Margin = new Padding(ListFrameLeftMargin, 0, 0, 0),
             Padding = new Padding(1),
             Tag = CleanListFrameTag,
             BackColor = GetListFrameBorderColor()
