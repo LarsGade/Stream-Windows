@@ -8456,6 +8456,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
     {
+        if (ReferenceEquals(list, _favoritesSimpleList) && ListPlaylistItemsMatch(list, items))
+        {
+            return;
+        }
+
         var previousTopIndex = GetSafeTopIndex(list);
         var previousSelectedItem = list.SelectedItem;
         list.BeginUpdate();
@@ -8476,6 +8481,24 @@ public sealed class MainForm : Form, IMessageFilter
         InvalidateListWidthCache(list);
         UpdateListHorizontalExtent(list);
         list.Invalidate();
+    }
+
+    private static bool ListPlaylistItemsMatch(ListBox list, IReadOnlyList<PlaylistItem> items)
+    {
+        if (list.Items.Count != items.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (list.Items[i] is not PlaylistItem existing || existing != items[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void BindObjectList(ListBox list, IReadOnlyList<object> items)
