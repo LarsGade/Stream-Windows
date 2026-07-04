@@ -283,6 +283,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ContextMenuStrip _recordButtonContextMenu = new();
     private readonly ToolStripMenuItem _recordButtonContextMenuItem = new("Optag");
     private readonly ToolStripMenuItem _addChannelCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
+    private readonly ContextMenuStrip _favoriteChannelListContextMenu = new();
     private readonly ToolStripMenuItem _toggleMovieFavoriteMenuItem = new("Tilføj til favoritter");
     private readonly ToolStripMenuItem _addMovieCategoryToFavoritesMenuItem = new("Tilføj alle til favoritter");
     private readonly ToolStripMenuItem _toggleSeriesFavoriteMenuItem = new("Tilføj til favoritter");
@@ -463,6 +464,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string _startupTab = "Favoritter";
     private string _favoritesSubTab = "Kanaler";
     private string _startupFavoritesSubTab = "Kanaler";
+    private int _activeChannelFavoriteList = 1;
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
@@ -2573,6 +2575,7 @@ public sealed class MainForm : Form, IMessageFilter
         }, emphasize: true);
 
         ConfigureSidebarTabButton(_favoriteChannelsSubTabButton, "Kanaler (Favoritter)", SidebarFavoriteChannelsImageFileName, () => ShowFavoriteSidebarTab("Kanaler"), useFavoriteAccent: true);
+        _favoriteChannelsSubTabButton.MouseUp += FavoriteChannelsSubTabButtonMouseUp;
         ConfigureSidebarTabButton(_favoriteMoviesSubTabButton, "Film (Favoritter)", SidebarFavoriteMoviesImageFileName, () => ShowFavoriteSidebarTab("Film"), useFavoriteAccent: true);
         ConfigureSidebarTabButton(_favoriteSeriesSubTabButton, "Serier (Favoritter)", SidebarFavoriteSeriesImageFileName, () => ShowFavoriteSidebarTab("Serier"), useFavoriteAccent: true);
         ConfigureSidebarIconButton(_sidebarSportStreamButton, L("Find sport-stream", "Find sports stream"), SportStreamButtonImageFileName, () => _ = ShowSportsStreamBrowserAsync());
@@ -3051,8 +3054,8 @@ public sealed class MainForm : Form, IMessageFilter
         AttachEnterKeyAction(_seriesList, HandleSeriesListActionAsync);
 
         _playChannelContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
-        _toggleFavoriteMenuItem.Click += (_, _) => ToggleSelectedFavorite();
-        _addChannelCategoryToFavoritesMenuItem.Click += (_, _) => AddSelectedChannelCategoryToFavorites();
+        BuildChannelFavoriteListMenu(_toggleFavoriteMenuItem, AddSelectedToChannelFavoriteList);
+        BuildChannelFavoriteListMenu(_addChannelCategoryToFavoritesMenuItem, AddSelectedChannelCategoryToFavorites);
         _channelContextMenu.Items.Add(_playChannelContextMenuItem);
         _channelContextMenu.Items.Add(_toggleFavoriteMenuItem);
         _channelContextMenu.Items.Add(_addChannelCategoryToFavoritesMenuItem);
@@ -3066,7 +3069,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _toggleFavoriteMenuItem.Visible = false;
                 _showChannelEpgMenuItem.Visible = false;
                 _addChannelCategoryToFavoritesMenuItem.Visible = true;
-                _addChannelCategoryToFavoritesMenuItem.Enabled = GetChannelsForCategory(selectedCategory).Any(x => !IsFavorite(x));
+                UpdateChannelFavoriteListMenu(_addChannelCategoryToFavoritesMenuItem, listIndex => GetChannelsForCategory(selectedCategory).Any(x => !IsFavoriteInChannelList(x, listIndex)));
                 return;
             }
 
@@ -3081,9 +3084,8 @@ public sealed class MainForm : Form, IMessageFilter
             _toggleFavoriteMenuItem.Visible = true;
             _showChannelEpgMenuItem.Visible = true;
             _addChannelCategoryToFavoritesMenuItem.Visible = false;
-            _toggleFavoriteMenuItem.Text = IsFavorite(selected)
-                ? L("Fjern fra favoritter", "Remove from favorites")
-                : L("Tilføj til favoritter", "Add to favorites");
+            _toggleFavoriteMenuItem.Text = L("Tilføj til favoritter", "Add to favorites");
+            UpdateChannelFavoriteListMenu(_toggleFavoriteMenuItem, listIndex => !IsFavoriteInChannelList(selected, listIndex));
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
         _playMovieContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
@@ -3324,6 +3326,79 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         e.Graphics.DrawLine(separatorPen, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
+    }
+
+    private void FavoritesSubTabsMouseUp(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Right)
+        {
+            return;
+        }
+
+        for (var i = 0; i < _favoritesSubTabs.TabPages.Count; i++)
+        {
+            if (_favoritesSubTabs.GetTabRect(i).Contains(e.Location) && _favoritesSubTabs.TabPages[i].Text == "Kanaler")
+            {
+                ShowFavoriteChannelListContextMenu(_favoritesSubTabs, e.Location);
+                return;
+            }
+        }
+    }
+
+    private void FavoriteChannelsSubTabButtonMouseUp(object? sender, MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Right)
+        {
+            ShowFavoriteChannelListContextMenu(_favoriteChannelsSubTabButton, e.Location);
+        }
+    }
+
+    private void ShowFavoriteChannelListContextMenu(Control owner, Point location)
+    {
+        _favoriteChannelListContextMenu.Items.Clear();
+        for (var listIndex = 1; listIndex <= 3; listIndex++)
+        {
+            var captured = listIndex;
+            var item = new ToolStripMenuItem($"Favoritliste {listIndex}")
+            {
+                Checked = _activeChannelFavoriteList == listIndex
+            };
+            item.Click += (_, _) => SelectChannelFavoriteList(captured);
+            _favoriteChannelListContextMenu.Items.Add(item);
+        }
+
+        _favoriteChannelListContextMenu.Show(owner, location);
+    }
+
+    private void SelectChannelFavoriteList(int listIndex)
+    {
+        _activeChannelFavoriteList = Math.Clamp(listIndex, 1, 3);
+        _favoritesSubTab = "Kanaler";
+        _favoritesPageIndex = 0;
+        ShowFavoriteSidebarTab("Kanaler");
+        _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        SaveState();
+    }
+
+    private void BuildChannelFavoriteListMenu(ToolStripMenuItem parent, Action<int> action)
+    {
+        parent.DropDownItems.Clear();
+        for (var listIndex = 1; listIndex <= 3; listIndex++)
+        {
+            var captured = listIndex;
+            parent.DropDownItems.Add($"Favoritliste {listIndex}", null, (_, _) => action(captured));
+        }
+    }
+
+    private void UpdateChannelFavoriteListMenu(ToolStripMenuItem parent, Func<int, bool> enabledFactory)
+    {
+        parent.Enabled = false;
+        for (var i = 0; i < parent.DropDownItems.Count; i++)
+        {
+            var listIndex = i + 1;
+            parent.DropDownItems[i].Enabled = enabledFactory(listIndex);
+            parent.Enabled |= parent.DropDownItems[i].Enabled;
+        }
     }
 
     private void DrawFavoritesSubTabItem(object? sender, DrawItemEventArgs e)
@@ -5306,6 +5381,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSubTabs.ItemSize = new Size(GetFixedListPanelWidth() / 3, 30);
         _favoritesSubTabs.Padding = new Point(0, 0);
         _favoritesSubTabs.DrawItem += DrawFavoritesSubTabItem;
+        _favoritesSubTabs.MouseUp += FavoritesSubTabsMouseUp;
         _favoritesSubTabs.TabPages.Clear();
         _favoritesSubTabs.TabPages.Add("Kanaler", "Kanaler");
         _favoritesSubTabs.TabPages.Add("Film", "Film");
@@ -8858,18 +8934,23 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void AddSelectedToFavorites()
     {
+        AddSelectedToChannelFavoriteList(_activeChannelFavoriteList);
+    }
+
+    private void AddSelectedToChannelFavoriteList(int listIndex)
+    {
         var selected = GetSelectedItem();
         if (selected is null)
         {
             return;
         }
 
-        if (_favorites.Any(x => IsSamePlaylistItem(x, selected)))
+        if (IsFavoriteInChannelList(selected, listIndex))
         {
             return;
         }
 
-        _favorites.Add(CreateFavoriteFromSelection(selected));
+        _favorites.Add(CreateFavoriteFromSelection(selected, listIndex));
         _ = RefreshFavoritesGridAsync();
         SaveState();
     }
@@ -8884,7 +8965,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (IsFavorite(selected))
         {
-            _favorites.RemoveAll(x => IsSamePlaylistItem(x, selected));
+            _favorites.RemoveAll(x => IsSamePlaylistItem(x, selected)
+                && (!IsChannelFavorite(selected) || x.FavoriteListIndex == _activeChannelFavoriteList));
         }
         else
         {
@@ -8897,9 +8979,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void AddSelectedChannelCategoryToFavorites()
     {
+        AddSelectedChannelCategoryToFavorites(_activeChannelFavoriteList);
+    }
+
+    private void AddSelectedChannelCategoryToFavorites(int listIndex)
+    {
         if (_channelsList.SelectedItem is CategoryListItem selectedCategory)
         {
-            AddItemsToFavorites(GetChannelsForCategory(selectedCategory));
+            AddItemsToFavorites(GetChannelsForCategory(selectedCategory), listIndex);
         }
     }
 
@@ -8992,18 +9079,57 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
     }
 
+    private void AddItemsToFavorites(IEnumerable<PlaylistItem> items, int listIndex)
+    {
+        var addedAny = false;
+        foreach (var item in items)
+        {
+            var alreadyFavorite = IsChannelFavorite(item)
+                ? IsFavoriteInChannelList(item, listIndex)
+                : _favorites.Any(x => IsSamePlaylistItem(x, item));
+            if (alreadyFavorite)
+            {
+                continue;
+            }
+
+            _favorites.Add(CreateFavoriteFromSelection(item, listIndex));
+            addedAny = true;
+        }
+
+        if (!addedAny)
+        {
+            return;
+        }
+
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
+    }
+
     private bool IsFavorite(PlaylistItem item)
     {
-        return _favorites.Any(x => IsSamePlaylistItem(x, item));
+        return IsChannelFavorite(item)
+            ? IsFavoriteInChannelList(item, _activeChannelFavoriteList)
+            : _favorites.Any(x => IsSamePlaylistItem(x, item));
+    }
+
+    private bool IsFavoriteInChannelList(PlaylistItem item, int listIndex)
+    {
+        return _favorites.Any(x => IsChannelFavorite(x) && x.FavoriteListIndex == listIndex && IsSamePlaylistItem(x, item));
     }
 
     private PlaylistItem CreateFavoriteFromSelection(PlaylistItem selected)
+    {
+        return CreateFavoriteFromSelection(selected, _activeChannelFavoriteList);
+    }
+
+    private PlaylistItem CreateFavoriteFromSelection(PlaylistItem selected, int listIndex)
     {
         var originalName = GetOriginalFavoriteName(selected);
         return selected with
         {
             Name = GetFavoriteDisplayName(selected, originalName),
-            OriginalName = originalName
+            OriginalName = originalName,
+            FavoriteListIndex = IsChannelFavorite(selected) ? Math.Clamp(listIndex, 1, 3) : 1
         };
     }
 
@@ -10719,7 +10845,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var index = _favorites.FindIndex(x => IsSamePlaylistItem(x, selected) && x.Name == selected.Name);
+        var index = FindFavoriteIndex(selected);
         if (index < 0)
         {
             return;
@@ -10742,7 +10868,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var index = _favorites.FindIndex(x => IsSamePlaylistItem(x, selected) && x.Name == selected.Name);
+        var index = FindFavoriteIndex(selected);
         if (index < 0)
         {
             return;
@@ -10755,7 +10881,8 @@ public sealed class MainForm : Form, IMessageFilter
             while (newIndex >= 0 && newIndex < _favorites.Count)
             {
                 var candidate = _favorites[newIndex];
-                if (candidate.ItemType == PlaylistItemType.Live || candidate.ItemType == PlaylistItemType.Favorite)
+                if ((candidate.ItemType == PlaylistItemType.Live || candidate.ItemType == PlaylistItemType.Favorite)
+                    && candidate.FavoriteListIndex == selected.FavoriteListIndex)
                 {
                     break;
                 }
@@ -10779,13 +10906,15 @@ public sealed class MainForm : Form, IMessageFilter
         {
             "Film" => x.ItemType == PlaylistItemType.Movie,
             "Serier" => x.ItemType == PlaylistItemType.Series,
-            _ => x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite
+            _ => (x.ItemType == PlaylistItemType.Live || x.ItemType == PlaylistItemType.Favorite) && x.FavoriteListIndex == _activeChannelFavoriteList
         });
     }
 
     private int FindFavoriteIndex(PlaylistItem item)
     {
-        return _favorites.FindIndex(x => IsSamePlaylistItem(x, item) && x.Name == item.Name);
+        return _favorites.FindIndex(x => IsSamePlaylistItem(x, item)
+            && x.Name == item.Name
+            && (!IsChannelFavorite(item) || x.FavoriteListIndex == item.FavoriteListIndex));
     }
 
     private int GetFavoriteGlobalInsertionIndex(IReadOnlyList<PlaylistItem> scopedFavorites, int scopedInsertIndex)
@@ -10839,7 +10968,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var index = _favorites.FindIndex(x => IsSamePlaylistItem(x, selected) && x.Name == selected.Name);
+        var index = FindFavoriteIndex(selected);
         if (index < 0)
         {
             return;
@@ -21000,6 +21129,7 @@ public sealed class MainForm : Form, IMessageFilter
             _hideChannelLogosButton.Checked = _hideChannelLogos;
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
+            _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 3);
             _simpleTabs = state.SimpleTabs;
             _simpleTabsButton.Checked = _simpleTabs;
             _sidebarHidden = state.SidebarHidden;
@@ -21660,6 +21790,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         _favoritesSubTab = "Kanaler";
+        _activeChannelFavoriteList = 1;
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
         ResetVolumeToDefault();
     }
@@ -21812,6 +21943,7 @@ public sealed class MainForm : Form, IMessageFilter
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 FavoritesSubTab = _favoritesSubTab,
+                ActiveChannelFavoriteList = _activeChannelFavoriteList,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 AppTimeZoneId = _appTimeZoneId,
@@ -23627,6 +23759,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? AppTimeZoneLocation { get; set; }
         public string? StartupFavoritesSubTab { get; set; }
         public string? FavoritesSubTab { get; set; }
+        public int ActiveChannelFavoriteList { get; set; } = 1;
         public bool EpgEnabled { get; set; } = true;
         public bool? ShowCurrentProgramInFavorites { get; set; }
         public bool? AutoPlayNextEpisode { get; set; }
