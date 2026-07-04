@@ -90,7 +90,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string StopSlideshowButtonImageFileName = "stopslideshow.png";
-    private const int ListFrameLeftMargin = 4;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -2898,6 +2897,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Dock = DockStyle.Fill;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
+        button.AutoSize = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
         button.UseVisualStyleBackColor = false;
@@ -2920,6 +2920,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Dock = DockStyle.Fill;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
+        button.AutoSize = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 1;
         button.UseVisualStyleBackColor = false;
@@ -3012,6 +3013,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Dock = DockStyle.Fill;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
+        button.AutoSize = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 1;
         button.UseVisualStyleBackColor = false;
@@ -4590,9 +4592,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.UseVisualStyleBackColor = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
-        var headerBackColor = ReferenceEquals(button, _localVideosBackButton)
-            ? (_darkMode ? DarkSurface : SystemColors.Control)
-            : GetSearchInputBackColor();
+        var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
         button.BackColor = headerBackColor;
         button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
@@ -5157,9 +5157,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Control BuildBackHeader(Button backButton, bool useListSurfaceBackColor = false)
     {
-        var headerBackColor = useListSurfaceBackColor
-            ? (_darkMode ? DarkSurface : SystemColors.Control)
-            : GetSearchInputBackColor();
+        var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -5197,7 +5195,7 @@ public sealed class MainForm : Form, IMessageFilter
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             Visible = true,
-            BackColor = GetSearchInputBackColor()
+            BackColor = _darkMode ? DarkSurface : SystemColors.Control
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -5262,7 +5260,7 @@ public sealed class MainForm : Form, IMessageFilter
         var frame = new Panel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(ListFrameLeftMargin, 0, 0, 0),
+            Margin = Padding.Empty,
             Padding = new Padding(1),
             Tag = CleanListFrameTag,
             BackColor = GetListFrameBorderColor()
@@ -7597,6 +7595,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.BorderSize = isSimpleNavigationButton ? 0 : 1;
         button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
+        button.AutoSize = false;
         button.MinimumSize = Size.Empty;
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
