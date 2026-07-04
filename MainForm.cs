@@ -2924,6 +2924,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.UseVisualStyleBackColor = false;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
         button.Image = GetButtonImage(imageFileName, SidebarIconScale);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
@@ -3014,6 +3015,8 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.BorderSize = 1;
         button.UseVisualStyleBackColor = false;
         button.TextAlign = ContentAlignment.MiddleCenter;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
         button.Font = emphasize
             ? new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Bold)
             : new Font(Font.FontFamily, Font.Size, FontStyle.Regular);
@@ -4257,7 +4260,8 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosBackButton.Enabled = false;
         _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
 
-        var header = BuildBackHeader(_localVideosBackButton);
+        var header = BuildBackHeader(_localVideosBackButton, useListSurfaceBackColor: true);
+        StyleLocalVideosBackHeader(header, _localVideosBackButton);
         _localVideosList.Dock = DockStyle.Fill;
         _localVideosList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localVideosList);
@@ -4585,7 +4589,10 @@ public sealed class MainForm : Form, IMessageFilter
         button.UseVisualStyleBackColor = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
-        button.BackColor = GetSearchInputBackColor();
+        var headerBackColor = ReferenceEquals(button, _localVideosBackButton)
+            ? (_darkMode ? DarkSurface : SystemColors.Control)
+            : GetSearchInputBackColor();
+        button.BackColor = headerBackColor;
         button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
         button.FlatAppearance.MouseDownBackColor = button.BackColor;
@@ -5147,8 +5154,11 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private Control BuildBackHeader(Button backButton)
+    private Control BuildBackHeader(Button backButton, bool useListSurfaceBackColor = false)
     {
+        var headerBackColor = useListSurfaceBackColor
+            ? (_darkMode ? DarkSurface : SystemColors.Control)
+            : GetSearchInputBackColor();
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -5157,13 +5167,23 @@ public sealed class MainForm : Form, IMessageFilter
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             Visible = true,
-            BackColor = GetSearchInputBackColor()
+            BackColor = headerBackColor
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.Controls.Add(backButton, 0, 0);
         return header;
+    }
+
+    private void StyleLocalVideosBackHeader(Control header, Button backButton)
+    {
+        var backColor = _darkMode ? DarkSurface : SystemColors.Control;
+        header.BackColor = backColor;
+        backButton.BackColor = backColor;
+        backButton.FlatAppearance.BorderColor = backColor;
+        backButton.FlatAppearance.MouseOverBackColor = backColor;
+        backButton.FlatAppearance.MouseDownBackColor = backColor;
     }
 
     private Control BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
@@ -7580,6 +7600,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.AutoEllipsis = true;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
         button.Cursor = isSimpleNavigationButton ? Cursors.Hand : button.Cursor;
         var selectedBack = useFavoriteAccent
             ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
@@ -7616,6 +7637,8 @@ public sealed class MainForm : Form, IMessageFilter
                 button.FlatAppearance.BorderSize = 1;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
+                button.ImageAlign = ContentAlignment.MiddleCenter;
+                CenterButtonText(button);
                 ApplySimpleModeTextButtonSize(button);
                 return;
             }
