@@ -812,7 +812,11 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureNativeDarkModeSupport();
         BuildLayout();
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
-        Resize += (_, _) => UpdateRestoreWindowImageButtonVisibility();
+        Resize += (_, _) =>
+        {
+            UpdateRestoreWindowImageButtonVisibility();
+            UpdateTvGuideButtonVisibility();
+        };
         SizeChanged += (_, _) =>
         {
             if (WindowState == FormWindowState.Minimized)
@@ -16706,7 +16710,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _tvGuideButton.Visible = ShouldShowPlaybackControls();
+        _tvGuideButton.Visible = WindowState == FormWindowState.Maximized && ShouldShowPlaybackControls();
         _tvGuideButton.Enabled = true;
         _sidebarSportStreamButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySportId);
         _sidebarTvGuideSearchButton.Visible = !_hiddenSidebarUtilityButtons.Contains(SidebarUtilitySearchId);
