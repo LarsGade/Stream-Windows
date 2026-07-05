@@ -479,6 +479,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<string, List<PlaylistItem>> _seriesEpisodesBySeason = [];
     private readonly Dictionary<string, Dictionary<string, List<PlaylistItem>>> _seriesSeasonsCache = [];
     private string? _activeChannelCategoryId;
+    private string? _activeChannelCategorySourceKey;
     private PlaylistItem? _activeSeriesItem;
     private string? _activeSeriesSeason;
     private BrowserMode _channelBrowserMode = BrowserMode.Root;
@@ -690,8 +691,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
-    private const int FavoriteNowPlayingButtonWidth = 69;
-    private const int FavoritePlayButtonWidth = FavoriteNowPlayingButtonWidth;
+    private const int FavoritePlayButtonWidth = 69;
+    private const int FavoriteNowPlayingButtonWidth = 92;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 38;
@@ -732,7 +733,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
     private const int SearchBoxLeftInset = 12;
     private const int PlayIconVerticalOffset = 0;
-    private const int FavoritePlayIconVerticalOffset = 2;
+    private const int FavoritePlayIconVerticalOffset = 0;
 
     private enum BrowserMode
     {
@@ -6709,6 +6710,7 @@ public sealed class MainForm : Form, IMessageFilter
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
         _activeChannelCategoryId = null;
+        _activeChannelCategorySourceKey = null;
         _channelBrowserMode = BrowserMode.Root;
         _seriesBrowserMode = BrowserMode.Root;
         _seriesSearchTermBeforeDrilldown = null;
@@ -8122,9 +8124,15 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_channelBrowserMode == BrowserMode.Root)
         {
+            var showSourceLabels = ShouldShowChannelSourceLabels();
             var groups = available
-                .GroupBy(x => new { Id = x.CategoryId ?? string.Empty, Name = string.IsNullOrWhiteSpace(x.CategoryName) ? "Ukendt" : x.CategoryName! })
-                .Select(g => new CategoryListItem(g.Key.Id, g.Key.Name, g.Count(), GetCategorySourceOrder(g)))
+                .GroupBy(x => new
+                {
+                    Id = x.CategoryId ?? string.Empty,
+                    Name = string.IsNullOrWhiteSpace(x.CategoryName) ? "Ukendt" : x.CategoryName!,
+                    SourceKey = showSourceLabels ? x.SourceKey ?? string.Empty : string.Empty
+                })
+                .Select(g => new CategoryListItem(g.Key.Id, g.Key.Name, g.Count(), GetCategorySourceOrder(g), GetSourceLabelForSourceKey(g.Key.SourceKey), g.Key.SourceKey))
                 .ToList();
             groups = OrderCategoriesForDisplay(groups).ToList();
             BindObjectPage(_channelsList, groups.Cast<object>().ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
@@ -8133,7 +8141,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var items = OrderPlaylistItemsForDisplay(available
-                .Where(x => (x.CategoryId ?? string.Empty) == (_activeChannelCategoryId ?? string.Empty)))
+                .Where(x => (x.CategoryId ?? string.Empty) == (_activeChannelCategoryId ?? string.Empty)
+                    && (string.IsNullOrWhiteSpace(_activeChannelCategorySourceKey)
+                        || string.Equals(x.SourceKey, _activeChannelCategorySourceKey, StringComparison.OrdinalIgnoreCase))))
             .ToList();
         BindPage(_channelsList, items, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
         _channelsBackButton.Enabled = true;
@@ -8163,13 +8173,38 @@ public sealed class MainForm : Form, IMessageFilter
             return $"{playlistItem.Name} [{profile.Name}]";
         }
 
+        if (ReferenceEquals(list, _channelsList)
+            && ShouldShowChannelSourceLabels()
+            && FindProfileForItem(playlistItem) is { } channelProfile)
+        {
+            return $"{playlistItem.Name} [{channelProfile.Name}]";
+        }
+
         return playlistItem.Name;
+    }
+
+    private bool ShouldShowChannelSourceLabels()
+    {
+        return GetPlaylistProfiles()
+            .Count(profile => profile.IncludeChannels) > 1;
     }
 
     private bool ShouldShowMovieSeriesSourceLabels()
     {
         return GetPlaylistProfiles()
             .Count(profile => profile.IncludeMovies || profile.IncludeSeries) > 1;
+    }
+
+    private string? GetSourceLabelForSourceKey(string? sourceKey)
+    {
+        if (string.IsNullOrWhiteSpace(sourceKey))
+        {
+            return null;
+        }
+
+        return GetPlaylistProfiles()
+            .FirstOrDefault(profile => string.Equals(profile.SourceKey, sourceKey, StringComparison.OrdinalIgnoreCase))
+            ?.Name;
     }
 
 
@@ -8181,8 +8216,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return GetPlaylistProfiles().FirstOrDefault(profile =>
-            profile.SourceType == PlaylistSourceType.Xtream
-            && string.Equals(item.SourceKey, profile.SourceKey, StringComparison.OrdinalIgnoreCase))
+            string.Equals(item.SourceKey, profile.SourceKey, StringComparison.OrdinalIgnoreCase))
             ?? GetPlaylistProfiles().FirstOrDefault(profile =>
                 profile.SourceType == PlaylistSourceType.Xtream
                 && !string.IsNullOrWhiteSpace(item.Url)
@@ -8291,6 +8325,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _channelsRootPageBeforeDrilldown = _channelsPageIndex;
             _activeChannelCategoryId = category.Id;
+            _activeChannelCategorySourceKey = category.SourceKey;
             _channelBrowserMode = BrowserMode.Child;
             _channelsPageIndex = 0;
             RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
@@ -8342,6 +8377,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _channelBrowserMode = BrowserMode.Root;
         _activeChannelCategoryId = null;
+        _activeChannelCategorySourceKey = null;
         _channelsPageIndex = _channelsRootPageBeforeDrilldown;
         RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
@@ -8350,6 +8386,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _channelBrowserMode = BrowserMode.Root;
         _activeChannelCategoryId = null;
+        _activeChannelCategorySourceKey = null;
         _channelsPageIndex = 0;
         _channelsRootPageBeforeDrilldown = 0;
         RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
@@ -9177,7 +9214,9 @@ public sealed class MainForm : Form, IMessageFilter
     private IEnumerable<PlaylistItem> GetChannelsForCategory(CategoryListItem category)
     {
         return OrderPlaylistItemsForDisplay(_allChannels
-            .Where(x => string.Equals(x.CategoryId ?? string.Empty, category.Id, StringComparison.OrdinalIgnoreCase)));
+            .Where(x => string.Equals(x.CategoryId ?? string.Empty, category.Id, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(category.SourceKey)
+                    || string.Equals(x.SourceKey, category.SourceKey, StringComparison.OrdinalIgnoreCase))));
     }
 
     private IEnumerable<PlaylistItem> GetMoviesForCategory(string category)
@@ -13016,7 +13055,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoritesSimpleActionButtons(bool selected, PlaylistItem? item)
     {
-        return !_simpleMode && (selected || IsCurrentlyPlayingFavorite(item));
+        return !_simpleMode && (selected || IsCurrentlyPlayingFavorite(item) || IsFavoriteSeriesEpisodeRow(item));
+    }
+
+    private bool IsFavoriteSeriesEpisodeRow(PlaylistItem? item)
+    {
+        return ActiveFavoritesTab == "Serier"
+            && _favoriteSeriesNavigationLevel == 2
+            && item?.ItemType == PlaylistItemType.Series;
     }
 
     private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
@@ -13083,11 +13129,11 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
         using var backBrush = new SolidBrush(isNowPlaying
-            ? Color.FromArgb(0, 128, 0)
+            ? GetFavoritePlayButtonBackColor()
             : isPlayButton && isHovered ? GetFavoritePlayButtonHoverColor()
             : isPlayButton ? GetFavoritePlayButtonBackColor() : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent));
         using var borderPen = new Pen(isNowPlaying
-            ? Color.FromArgb(0, 90, 0)
+            ? GetFavoritePlayButtonBorderColor()
             : isPlayButton ? GetFavoritePlayButtonBorderColor() : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds);
@@ -13101,13 +13147,16 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
+        var textColor = (isNowPlaying || isPlayButton)
+            ? (_darkMode ? DarkText : SystemColors.ControlText)
+            : Color.White;
         using var playButtonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
             text,
             playButtonFont,
             bounds,
-            Color.White,
+            textColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
@@ -13118,12 +13167,17 @@ public sealed class MainForm : Form, IMessageFilter
             return FavoriteEpisodeAction.None;
         }
 
-        if (index < 0 || index >= _favoritesSimpleList.Items.Count || index != _favoritesSimpleList.SelectedIndex)
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count)
         {
             return FavoriteEpisodeAction.None;
         }
 
         if (_favoritesSimpleList.Items[index] is not PlaylistItem item)
+        {
+            return FavoriteEpisodeAction.None;
+        }
+
+        if (index != _favoritesSimpleList.SelectedIndex && !IsFavoriteSeriesEpisodeRow(item))
         {
             return FavoriteEpisodeAction.None;
         }
@@ -24522,13 +24576,20 @@ public sealed class MainForm : Form, IMessageFilter
         public PlaylistItem Channel { get; } = channel;
     }
 
-    private sealed class CategoryListItem(string id, string name, int count, int? sourceOrder = null)
+    private sealed class CategoryListItem(string id, string name, int count, int? sourceOrder = null, string? sourceName = null, string? sourceKey = null)
     {
         public string Id { get; } = id;
         public string Name { get; } = name;
         public int Count { get; } = count;
         public int? SourceOrder { get; } = sourceOrder;
-        public override string ToString() => Count > 0 ? $"{Name} ({Count})" : Name;
+        public string? SourceName { get; } = sourceName;
+        public string? SourceKey { get; } = sourceKey;
+
+        public override string ToString()
+        {
+            var name = string.IsNullOrWhiteSpace(SourceName) ? Name : $"{Name} [{SourceName}]";
+            return Count > 0 ? $"{name} ({Count})" : name;
+        }
     }
 
     private sealed class TrackOption(int id, string? name)
