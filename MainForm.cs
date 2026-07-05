@@ -731,6 +731,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
     private const int SearchBoxLeftInset = 12;
     private const int PlayIconVerticalOffset = 0;
+    private const int FavoritePlayIconVerticalOffset = 2;
 
     private enum BrowserMode
     {
@@ -12295,7 +12296,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
-        playButton.Image = GetCenteredButtonImage(PlayButtonImageFileName, playButton.Size);
+        playButton.Image = GetCenteredButtonImage(PlayButtonImageFileName, playButton.Size, FavoritePlayIconVerticalOffset);
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
@@ -12976,7 +12977,7 @@ public sealed class MainForm : Form, IMessageFilter
         var playImage = GetButtonImage(PlayButtonImageFileName);
         if (playImage is not null)
         {
-            DrawCenteredImage(graphics, playImage, bounds, PlayIconVerticalOffset);
+            DrawCenteredImage(graphics, playImage, bounds, FavoritePlayIconVerticalOffset);
             return;
         }
 
@@ -13094,7 +13095,7 @@ public sealed class MainForm : Form, IMessageFilter
             var playImage = GetButtonImage(PlayButtonImageFileName);
             if (playImage is not null)
             {
-                DrawCenteredImage(graphics, playImage, bounds, PlayIconVerticalOffset);
+                DrawCenteredImage(graphics, playImage, bounds, FavoritePlayIconVerticalOffset);
                 return;
             }
         }
@@ -16344,9 +16345,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize)
+    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null)
     {
-        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{PlayIconVerticalOffset}";
+        var verticalOffset = verticalOffsetOverride ?? (string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
+        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -16358,7 +16360,7 @@ public sealed class MainForm : Form, IMessageFilter
             return null;
         }
 
-        var centered = CreateCenteredButtonImage(image, targetSize, string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
+        var centered = CreateCenteredButtonImage(image, targetSize, verticalOffset);
         _buttonImages[cacheKey] = centered;
         return centered;
     }
