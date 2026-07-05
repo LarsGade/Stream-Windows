@@ -12301,7 +12301,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
             playButton.TextImageRelation = TextImageRelation.Overlay;
-            playButton.Padding = new Padding(0, PlayIconVerticalOffset, 0, 0);
+            playButton.Padding = Padding.Empty;
         }
 
         playButton.Click += async (_, _) =>

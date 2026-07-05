@@ -42,6 +42,7 @@
     <Content Include="stopoptag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stopoptag.png')" />
     <Content Include="vlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc.png')" />
     <Content Include="lukvlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc.png')" />
+    <Content Include="skift.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('skift.png')" />
     <Content Include="maksimer.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('maksimer.png')" />
     <Content Include="menu.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('menu.png')" />
     <Content Include="minimer.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('minimer.png')" />
