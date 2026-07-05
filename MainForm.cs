@@ -725,7 +725,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchControlsTopMargin = 16;
     private const float SearchTextFontScale = 1.1f;
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
-    private const int SearchBoxLeftInset = 20;
+    private const int SearchBoxLeftInset = 12;
+    private const int PlayIconVerticalOffset = 1;
 
     private enum BrowserMode
     {
@@ -12286,7 +12287,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
             playButton.TextImageRelation = TextImageRelation.Overlay;
-            playButton.Padding = Padding.Empty;
+            playButton.Padding = new Padding(0, PlayIconVerticalOffset, 0, 0);
         }
 
         playButton.Click += async (_, _) =>
@@ -12940,10 +12941,10 @@ public sealed class MainForm : Form, IMessageFilter
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds)
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int verticalOffset = 0)
     {
         var x = bounds.Left + Math.Max(0, (bounds.Width - image.Width) / 2);
-        var y = bounds.Top + Math.Max(0, (bounds.Height - image.Height) / 2);
+        var y = bounds.Top + Math.Max(0, (bounds.Height - image.Height) / 2) + verticalOffset;
         graphics.DrawImage(image, x, y, image.Width, image.Height);
     }
 
@@ -12960,7 +12961,7 @@ public sealed class MainForm : Form, IMessageFilter
         var playImage = GetButtonImage(PlayButtonImageFileName);
         if (playImage is not null)
         {
-            DrawCenteredImage(graphics, playImage, bounds);
+            DrawCenteredImage(graphics, playImage, bounds, PlayIconVerticalOffset);
             return;
         }
 
@@ -13078,7 +13079,7 @@ public sealed class MainForm : Form, IMessageFilter
             var playImage = GetButtonImage(PlayButtonImageFileName);
             if (playImage is not null)
             {
-                DrawCenteredImage(graphics, playImage, bounds);
+                DrawCenteredImage(graphics, playImage, bounds, PlayIconVerticalOffset);
                 return;
             }
         }
@@ -16246,7 +16247,9 @@ public sealed class MainForm : Form, IMessageFilter
         button.AutoEllipsis = false;
         if (image is not null)
         {
-            button.Padding = Padding.Empty;
+            button.Padding = string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase)
+                ? new Padding(0, PlayIconVerticalOffset, 0, 0)
+                : Padding.Empty;
             button.MinimumSize = PlaybackIconButtonSize;
             button.Size = PlaybackIconButtonSize;
             button.MaximumSize = PlaybackIconButtonSize;
