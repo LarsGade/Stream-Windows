@@ -1617,7 +1617,12 @@ public sealed class MainForm : Form, IMessageFilter
     private void PositionHeaderImageButtons()
     {
         var targetLeft = 12;
-        if (_appLogoHost.IsHandleCreated && _layout.Panel2.IsHandleCreated)
+        if (_appLogoHost.IsHandleCreated && _videoSurfacePanel.IsHandleCreated)
+        {
+            var videoLeftInHeader = _videoSurfacePanel.PointToScreen(Point.Empty);
+            targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
+        }
+        else if (_appLogoHost.IsHandleCreated && _layout.Panel2.IsHandleCreated)
         {
             var videoLeftInHeader = _layout.Panel2.PointToScreen(Point.Empty);
             targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
@@ -14468,6 +14473,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _videoSurfacePanel.SendToBack();
         }
+
+        PositionHeaderImageButtons();
     }
 
     private static Rectangle GetTargetVideoSurfaceBounds(int availableWidth, int availableHeight)
@@ -16453,7 +16460,7 @@ public sealed class MainForm : Form, IMessageFilter
         var targetSize = _tvGuideButton.Size.Width > 0 && _tvGuideButton.Size.Height > 0
             ? _tvGuideButton.Size
             : new Size(SidebarNavButtonHeight, SidebarNavButtonHeight);
-        var left = 0;
+        var left = Math.Max(0, Math.Min(_videoSurfacePanel.Left, Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width)));
         var controlCenterY = topPadding + (PlaybackIconButtonSize.Height / 2);
         var top = Math.Max(0, controlCenterY - (targetSize.Height / 2));
         var targetBounds = new Rectangle(left, top, targetSize.Width, targetSize.Height);
