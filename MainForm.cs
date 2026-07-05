@@ -1174,6 +1174,7 @@ public sealed class MainForm : Form, IMessageFilter
         _layout.Panel2.Controls.Add(_videoHost);
 
         _rootLayout.Dock = DockStyle.Fill;
+        _rootLayout.Padding = new Padding(GetListPaneLeftMargin(), 0, 0, 0);
         _rootLayout.RowCount = 3;
         _rootLayout.ColumnCount = 1;
         _rootLayout.RowStyles.Clear();
@@ -2503,7 +2504,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildTabHost()
     {
         _tabHost.Dock = DockStyle.Fill;
-        _tabHost.Margin = new Padding(GetListPaneLeftMargin(), 0, 0, 0);
+        _tabHost.Margin = Padding.Empty;
         _tabHost.Padding = Padding.Empty;
         _tabHost.ColumnCount = 1;
         _tabHost.RowCount = 2;
