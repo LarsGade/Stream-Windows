@@ -690,7 +690,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private const string CleanListFrameTag = "clean-list-frame";
-    private const int FavoriteNowPlayingButtonWidth = 86;
+    private const int FavoriteNowPlayingButtonWidth = 69;
     private const int FavoritePlayButtonWidth = FavoriteNowPlayingButtonWidth;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
@@ -709,7 +709,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int VolumePercentMaximum = 100;
     private const int MediaPlayerVolumeMaximum = 200;
     private const int DefaultVolumePercent = 50;
-    private const int PlaybackControlButtonMinWidth = 96;
+    private const int PlaybackControlButtonMinWidth = 86;
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int DownloadProgressBarWidth = 220;
@@ -16010,8 +16010,7 @@ public sealed class MainForm : Form, IMessageFilter
             .Where(channel => !string.IsNullOrWhiteSpace(channel.Url)
                 && !usedUrls.Contains(channel.Url)
                 && !string.Equals(channel.Url, currentUrl, StringComparison.OrdinalIgnoreCase)
-                && IsSameChannelCountryAndContent(source, channel)
-                && IsSameChannelContentName(source.Name, channel.Name))
+                && IsSameChannelCountry(source, channel))
             .Select(channel => (Channel: channel, Score: GetChannelNameSimilarityScore(source.Name, channel.Name)))
             .Where(match => match.Score > 0)
             .OrderByDescending(match => match.Score)
@@ -16020,75 +16019,32 @@ public sealed class MainForm : Form, IMessageFilter
             .ToList();
     }
 
-    private static bool IsSameChannelCountryAndContent(PlaylistItem source, PlaylistItem candidate)
+    private static bool IsSameChannelCountry(PlaylistItem source, PlaylistItem candidate)
     {
-        if (!string.IsNullOrWhiteSpace(source.CategoryId) || !string.IsNullOrWhiteSpace(candidate.CategoryId))
+        if (!string.IsNullOrWhiteSpace(source.CategoryId)
+            && !string.IsNullOrWhiteSpace(candidate.CategoryId)
+            && string.Equals(source.CategoryId, candidate.CategoryId, StringComparison.OrdinalIgnoreCase))
         {
-            return string.Equals(source.CategoryId, candidate.CategoryId, StringComparison.OrdinalIgnoreCase);
+            return true;
         }
 
-        if (!string.IsNullOrWhiteSpace(source.CategoryName) || !string.IsNullOrWhiteSpace(candidate.CategoryName))
+        if (!string.IsNullOrWhiteSpace(source.CategoryName)
+            && !string.IsNullOrWhiteSpace(candidate.CategoryName)
+            && string.Equals(source.CategoryName, candidate.CategoryName, StringComparison.OrdinalIgnoreCase))
         {
-            return string.Equals(source.CategoryName, candidate.CategoryName, StringComparison.OrdinalIgnoreCase);
+            return true;
         }
 
-        return !string.IsNullOrWhiteSpace(source.SourceKey)
+        var sourceHasCountryGroup = !string.IsNullOrWhiteSpace(source.CategoryId) || !string.IsNullOrWhiteSpace(source.CategoryName);
+        var candidateHasCountryGroup = !string.IsNullOrWhiteSpace(candidate.CategoryId) || !string.IsNullOrWhiteSpace(candidate.CategoryName);
+        return !sourceHasCountryGroup
+            && !candidateHasCountryGroup
+            && !string.IsNullOrWhiteSpace(source.SourceKey)
             && string.Equals(source.SourceKey, candidate.SourceKey, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string GetSimilarChannelSwitchKey(PlaylistItem item) =>
         $"{item.SourceKey ?? string.Empty}|{item.CategoryId ?? item.CategoryName ?? string.Empty}|{NormalizeChannelNameForMatching(item.Name)}";
-
-    private static bool IsSameChannelContentName(string? sourceName, string? candidateName)
-    {
-        var source = NormalizeChannelContentNameForMatching(sourceName);
-        var candidate = NormalizeChannelContentNameForMatching(candidateName);
-        return !string.IsNullOrWhiteSpace(source)
-            && string.Equals(source, candidate, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string NormalizeChannelContentNameForMatching(string? name)
-    {
-        var tokens = TokenizeChannelName(NormalizeChannelNameForMatching(name))
-            .Where(token => !IsChannelVariantToken(token))
-            .ToList();
-        return RemoveTrailingChannelVariantSuffixes(string.Concat(tokens));
-    }
-
-    private static string RemoveTrailingChannelVariantSuffixes(string compactName)
-    {
-        var result = compactName;
-        var removedSuffix = true;
-        while (removedSuffix)
-        {
-            removedSuffix = false;
-            foreach (var suffix in ChannelVariantSuffixes)
-            {
-                if (result.Length > suffix.Length
-                    && result.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                {
-                    result = result[..^suffix.Length];
-                    removedSuffix = true;
-                    break;
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private static readonly string[] ChannelVariantSuffixes = ["fhd", "uhd", "hevc", "h265", "hd", "4k", "sd"];
-
-    private static bool IsChannelVariantToken(string token) =>
-        string.Equals(token, "hd", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "fhd", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "uhd", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "4k", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "sd", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "hevc", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "h265", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "backup", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(token, "alt", StringComparison.OrdinalIgnoreCase);
 
     private static int GetChannelNameSimilarityScore(string? sourceName, string? candidateName)
     {
