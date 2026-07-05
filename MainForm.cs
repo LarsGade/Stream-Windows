@@ -391,6 +391,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _vlcButton = new ReadableDisabledButton();
     private readonly Button _findSimilarChannelButton = new ReadableDisabledButton();
     private readonly HashSet<string> _similarChannelSwitchUsedUrls = new(StringComparer.OrdinalIgnoreCase);
+    private PlaylistItem? _similarChannelSwitchSourceItem;
     private string? _similarChannelSwitchKey;
     private readonly TableLayoutPanel _volumePanel = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
@@ -15934,9 +15935,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var canFindSimilar = _currentPlayingItem is { ItemType: PlaylistItemType.Live } current
             && !string.IsNullOrWhiteSpace(current.Name)
-            && _allChannels.Any(channel => !ReferenceEquals(channel, current)
-                && !string.Equals(channel.Url, current.Url, StringComparison.OrdinalIgnoreCase)
-                && GetChannelNameSimilarityScore(current.Name, channel.Name) > 0);
+            && GetSimilarChannelMatches(current, current.Url, new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Count > 0;
         _findSimilarChannelButton.Enabled = canFindSimilar;
         ApplyStandardPlaybackButtonColors(_findSimilarChannelButton);
     }
@@ -15949,27 +15948,21 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var key = NormalizeChannelNameForMatching(current.Name);
-        if (!string.Equals(_similarChannelSwitchKey, key, StringComparison.OrdinalIgnoreCase))
+        var currentKey = GetSimilarChannelSwitchKey(current);
+        if (!IsContinuingSimilarChannelSwitch(current, currentKey))
         {
-            _similarChannelSwitchKey = key;
+            _similarChannelSwitchSourceItem = current;
+            _similarChannelSwitchKey = currentKey;
             _similarChannelSwitchUsedUrls.Clear();
         }
 
+        var source = _similarChannelSwitchSourceItem ?? current;
         if (!string.IsNullOrWhiteSpace(current.Url))
         {
             _similarChannelSwitchUsedUrls.Add(current.Url);
         }
 
-        var candidates = _allChannels
-            .Where(channel => !string.IsNullOrWhiteSpace(channel.Url)
-                && !_similarChannelSwitchUsedUrls.Contains(channel.Url)
-                && !string.Equals(channel.Url, current.Url, StringComparison.OrdinalIgnoreCase))
-            .Select(channel => new { Channel = channel, Score = GetChannelNameSimilarityScore(current.Name, channel.Name) })
-            .Where(match => match.Score > 0)
-            .OrderByDescending(match => match.Score)
-            .ThenBy(match => match.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        var candidates = GetSimilarChannelMatches(source, current.Url, _similarChannelSwitchUsedUrls);
 
         if (candidates.Count == 0 && _similarChannelSwitchUsedUrls.Count > 1)
         {
@@ -15979,18 +15972,16 @@ public sealed class MainForm : Form, IMessageFilter
                 _similarChannelSwitchUsedUrls.Add(current.Url);
             }
 
-            candidates = _allChannels
-                .Where(channel => !string.IsNullOrWhiteSpace(channel.Url)
-                    && !_similarChannelSwitchUsedUrls.Contains(channel.Url)
-                    && !string.Equals(channel.Url, current.Url, StringComparison.OrdinalIgnoreCase))
-                .Select(channel => new { Channel = channel, Score = GetChannelNameSimilarityScore(current.Name, channel.Name) })
-                .Where(match => match.Score > 0)
-                .OrderByDescending(match => match.Score)
-                .ThenBy(match => match.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
+            if (!string.IsNullOrWhiteSpace(source.Url)
+                && !string.Equals(source.Url, current.Url, StringComparison.OrdinalIgnoreCase))
+            {
+                _similarChannelSwitchUsedUrls.Add(source.Url);
+            }
+
+            candidates = GetSimilarChannelMatches(source, current.Url, _similarChannelSwitchUsedUrls);
         }
 
-        var next = candidates.FirstOrDefault()?.Channel;
+        var next = candidates.FirstOrDefault().Channel;
         if (next is null)
         {
             _statusLabel.Text = L("Ingen tilsvarende kanal fundet.", "No similar channel found.");
@@ -16001,6 +15992,103 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Text = $"{L("Skifter til", "Switching to")} {next.Name}";
         await PlayItemAsync(next);
     }
+
+    private bool IsContinuingSimilarChannelSwitch(PlaylistItem current, string currentKey)
+    {
+        return _similarChannelSwitchSourceItem is not null
+            && !string.IsNullOrWhiteSpace(_similarChannelSwitchKey)
+            && (_similarChannelSwitchUsedUrls.Contains(current.Url)
+                || string.Equals(_similarChannelSwitchKey, currentKey, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private List<(PlaylistItem Channel, int Score)> GetSimilarChannelMatches(
+        PlaylistItem source,
+        string? currentUrl,
+        ISet<string> usedUrls)
+    {
+        return _allChannels
+            .Where(channel => !string.IsNullOrWhiteSpace(channel.Url)
+                && !usedUrls.Contains(channel.Url)
+                && !string.Equals(channel.Url, currentUrl, StringComparison.OrdinalIgnoreCase)
+                && IsSameChannelCountryAndContent(source, channel)
+                && IsSameChannelContentName(source.Name, channel.Name))
+            .Select(channel => (Channel: channel, Score: GetChannelNameSimilarityScore(source.Name, channel.Name)))
+            .Where(match => match.Score > 0)
+            .OrderByDescending(match => match.Score)
+            .ThenBy(match => Math.Abs((match.Channel.SourceOrder ?? int.MaxValue) - (source.SourceOrder ?? int.MaxValue)))
+            .ThenBy(match => match.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static bool IsSameChannelCountryAndContent(PlaylistItem source, PlaylistItem candidate)
+    {
+        if (!string.IsNullOrWhiteSpace(source.CategoryId) || !string.IsNullOrWhiteSpace(candidate.CategoryId))
+        {
+            return string.Equals(source.CategoryId, candidate.CategoryId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (!string.IsNullOrWhiteSpace(source.CategoryName) || !string.IsNullOrWhiteSpace(candidate.CategoryName))
+        {
+            return string.Equals(source.CategoryName, candidate.CategoryName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return !string.IsNullOrWhiteSpace(source.SourceKey)
+            && string.Equals(source.SourceKey, candidate.SourceKey, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetSimilarChannelSwitchKey(PlaylistItem item) =>
+        $"{item.SourceKey ?? string.Empty}|{item.CategoryId ?? item.CategoryName ?? string.Empty}|{NormalizeChannelNameForMatching(item.Name)}";
+
+    private static bool IsSameChannelContentName(string? sourceName, string? candidateName)
+    {
+        var source = NormalizeChannelContentNameForMatching(sourceName);
+        var candidate = NormalizeChannelContentNameForMatching(candidateName);
+        return !string.IsNullOrWhiteSpace(source)
+            && string.Equals(source, candidate, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeChannelContentNameForMatching(string? name)
+    {
+        var tokens = TokenizeChannelName(NormalizeChannelNameForMatching(name))
+            .Where(token => !IsChannelVariantToken(token))
+            .ToList();
+        return RemoveTrailingChannelVariantSuffixes(string.Concat(tokens));
+    }
+
+    private static string RemoveTrailingChannelVariantSuffixes(string compactName)
+    {
+        var result = compactName;
+        var removedSuffix = true;
+        while (removedSuffix)
+        {
+            removedSuffix = false;
+            foreach (var suffix in ChannelVariantSuffixes)
+            {
+                if (result.Length > suffix.Length
+                    && result.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    result = result[..^suffix.Length];
+                    removedSuffix = true;
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static readonly string[] ChannelVariantSuffixes = ["fhd", "uhd", "hevc", "h265", "hd", "4k", "sd"];
+
+    private static bool IsChannelVariantToken(string token) =>
+        string.Equals(token, "hd", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "fhd", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "uhd", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "4k", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "sd", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "hevc", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "h265", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "backup", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(token, "alt", StringComparison.OrdinalIgnoreCase);
 
     private static int GetChannelNameSimilarityScore(string? sourceName, string? candidateName)
     {
