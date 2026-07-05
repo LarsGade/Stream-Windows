@@ -12336,7 +12336,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
-        playButton.Image = GetCenteredButtonImage(PlayButtonImageFileName, playButton.Size, FavoritePlayIconVerticalOffset);
+        playButton.Image = GetCenteredButtonImage(PlayButtonImageFileName, playButton.Size, FavoritePlayIconVerticalOffset, allowInSimpleMode: true);
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
@@ -13014,10 +13014,10 @@ public sealed class MainForm : Form, IMessageFilter
         using var borderPen = new Pen(border);
         graphics.FillRectangle(fillBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
-        var playImage = GetButtonImage(PlayButtonImageFileName);
+        var playImage = GetCenteredButtonImage(PlayButtonImageFileName, bounds.Size, FavoritePlayIconVerticalOffset, allowInSimpleMode: true);
         if (playImage is not null)
         {
-            DrawCenteredImage(graphics, playImage, bounds, FavoritePlayIconVerticalOffset);
+            graphics.DrawImageUnscaled(playImage, bounds.Location);
             return;
         }
 
@@ -13055,7 +13055,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoritesSimpleActionButtons(bool selected, PlaylistItem? item)
     {
-        return !_simpleMode && (selected || IsCurrentlyPlayingFavorite(item) || IsFavoriteSeriesEpisodeRow(item));
+        return IsFavoriteSeriesEpisodeRow(item)
+            || (!_simpleMode && (selected || IsCurrentlyPlayingFavorite(item)));
     }
 
     private bool IsFavoriteSeriesEpisodeRow(PlaylistItem? item)
@@ -13139,10 +13140,10 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawRectangle(borderPen, bounds);
         if (isPlayButton)
         {
-            var playImage = GetButtonImage(PlayButtonImageFileName);
+            var playImage = GetCenteredButtonImage(PlayButtonImageFileName, bounds.Size, FavoritePlayIconVerticalOffset, allowInSimpleMode: true);
             if (playImage is not null)
             {
-                DrawCenteredImage(graphics, playImage, bounds, FavoritePlayIconVerticalOffset);
+                graphics.DrawImageUnscaled(playImage, bounds.Location);
                 return;
             }
         }
@@ -13162,17 +13163,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
     {
-        if (_simpleMode)
-        {
-            return FavoriteEpisodeAction.None;
-        }
-
         if (index < 0 || index >= _favoritesSimpleList.Items.Count)
         {
             return FavoriteEpisodeAction.None;
         }
 
         if (_favoritesSimpleList.Items[index] is not PlaylistItem item)
+        {
+            return FavoriteEpisodeAction.None;
+        }
+
+        if (_simpleMode && !IsFavoriteSeriesEpisodeRow(item))
         {
             return FavoriteEpisodeAction.None;
         }
@@ -13416,12 +13417,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoritesSimplePlayButton(object? item)
     {
-        if (_simpleMode || item is not PlaylistItem)
+        if (item is not PlaylistItem playlistItem)
         {
             return false;
         }
 
-        return ActiveFavoritesTab != "Serier" || _favoriteSeriesNavigationLevel >= 2;
+        if (IsFavoriteSeriesEpisodeRow(playlistItem))
+        {
+            return true;
+        }
+
+        return !_simpleMode && (ActiveFavoritesTab != "Serier" || _favoriteSeriesNavigationLevel >= 2);
     }
 
     private Font GetFavoritesSimpleItemFont(Font baseFont, bool watchedEpisode = false)
@@ -16400,16 +16406,16 @@ public sealed class MainForm : Form, IMessageFilter
         _playPauseButton.AutoEllipsis = false;
     }
 
-    private Image? GetButtonImage(string fileName, float scale = 1f)
+    private Image? GetButtonImage(string fileName, float scale = 1f, bool allowInSimpleMode = false)
     {
-        if (_simpleMode && !string.Equals(fileName, MenuButtonImageFileName, StringComparison.OrdinalIgnoreCase))
+        if (_simpleMode && !allowInSimpleMode && !string.Equals(fileName, MenuButtonImageFileName, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
         var cacheKey = Math.Abs(scale - 1f) < 0.01f
-            ? fileName
-            : $"{fileName}@{scale:0.##}";
+            ? $"{fileName}:{allowInSimpleMode}"
+            : $"{fileName}@{scale:0.##}:{allowInSimpleMode}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -16443,16 +16449,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null)
+    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null, bool allowInSimpleMode = false)
     {
         var verticalOffset = verticalOffsetOverride ?? (string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
-        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}";
+        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
         }
 
-        var image = GetButtonImage(imageFileName);
+        var image = GetButtonImage(imageFileName, allowInSimpleMode: allowInSimpleMode);
         if (image is null)
         {
             return null;
