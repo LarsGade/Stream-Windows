@@ -2523,7 +2523,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetListPaneLeftMargin()
     {
-        return Math.Max(0, _layout.SplitterWidth);
+        return Math.Max(0, _layout.SplitterWidth * 3);
     }
 
     private void BuildSidebarNav()
