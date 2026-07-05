@@ -725,7 +725,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchControlsTopMargin = 16;
     private const float SearchTextFontScale = 1.1f;
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
-    private const int SearchBoxLeftInset = SidebarNavWidth - SearchMenuColumnWidth;
+    private const int SearchBoxLeftInset = 20;
 
     private enum BrowserMode
     {
