@@ -64,7 +64,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string StopRecordButtonImageFileName = "stopoptag.png";
     private const string VlcButtonImageFileName = "vlc.png";
     private const string StreamButtonImageFileName = "lukvlc.png";
-    private const string FindSimilarChannelButtonImageFileName = "skift.png";
     private const string MaximizeMenuImageFileName = "maksimer.png";
     private const string MenuButtonImageFileName = "menu.png";
     private const string RestoreWindowImageFileName = "minimer.png";
@@ -389,10 +388,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _fullscreenButton = new ReadableDisabledButton();
     private readonly Button _castButton = new ReadableDisabledButton();
     private readonly Button _vlcButton = new ReadableDisabledButton();
-    private readonly Button _findSimilarChannelButton = new ReadableDisabledButton();
-    private readonly HashSet<string> _similarChannelSwitchUsedUrls = new(StringComparer.OrdinalIgnoreCase);
-    private PlaylistItem? _similarChannelSwitchSourceItem;
-    private string? _similarChannelSwitchKey;
     private readonly TableLayoutPanel _volumePanel = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
@@ -3753,13 +3748,11 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Controls.Add(_vlcButton);
         _playbackButtonsContainer.Controls.Add(_recordButton);
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
-        _playbackButtonsContainer.Controls.Add(_findSimilarChannelButton);
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _castButton.BringToFront();
         _vlcButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
-        _findSimilarChannelButton.BringToFront();
 
         _playbackButtonsFlow.SizeChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
         _playbackButtonsContainer.Resize += (_, _) => SchedulePlaybackControlLayoutRefresh();
@@ -3838,13 +3831,6 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureVlcButton();
         _vlcButton.Click += async (_, _) => await ToggleVlcPlaybackAsync();
         UpdateVlcButtonState();
-
-        ConfigurePlaybackControlButton(_findSimilarChannelButton);
-        ApplyPlaybackButtonImage(_findSimilarChannelButton, FindSimilarChannelButtonImageFileName, L("Find tilsvarende kanal", "Find similar channel"));
-        _findSimilarChannelButton.Text = _findSimilarChannelButton.Image is null ? L("Find tilsvarende kanal", "Find similar channel") : string.Empty;
-        _findSimilarChannelButton.AccessibleName = L("Find tilsvarende kanal", "Find similar channel");
-        _findSimilarChannelButton.Enabled = false;
-        _findSimilarChannelButton.Click += async (_, _) => await SwitchToSimilarChannelAsync();
 
         _playPauseButton.AccessibleName = "Afspil";
         _volumeSlider.Width = 140;
@@ -9080,7 +9066,6 @@ public sealed class MainForm : Form, IMessageFilter
             _lastPlayableItem = playable;
             _stopRequestedByUser = false;
             UpdateVlcButtonState();
-            UpdateFindSimilarChannelButtonState();
             UpdateTvGuideButtonVisibility();
             UpdateRecordingUi();
             UpdatePlaybackControlVisibility();
@@ -15650,7 +15635,6 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_castButton, () => L("Cast", "Cast"));
         AttachPlaybackHoverMenu(_recordButton, () => IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record"));
         AttachPlaybackHoverMenu(_vlcButton, () => _vlcButton.AccessibleName ?? _vlcButton.Text);
-        AttachPlaybackHoverMenu(_findSimilarChannelButton, () => _findSimilarChannelButton.AccessibleName ?? L("Find tilsvarende kanal", "Find similar channel"));
     }
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
@@ -15989,174 +15973,6 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureVlcButton();
         CenterButtonText(_vlcButton);
         ApplyVlcButtonVisualState();
-    }
-
-    private void UpdateFindSimilarChannelButtonState()
-    {
-        var canFindSimilar = _currentPlayingItem is { ItemType: PlaylistItemType.Live } current
-            && !string.IsNullOrWhiteSpace(current.Name)
-            && GetSimilarChannelMatches(current, current.Url, new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Count > 0;
-        _findSimilarChannelButton.Enabled = canFindSimilar;
-        ApplyStandardPlaybackButtonColors(_findSimilarChannelButton);
-    }
-
-    private async Task SwitchToSimilarChannelAsync()
-    {
-        if (_currentPlayingItem is not { ItemType: PlaylistItemType.Live } current)
-        {
-            _statusLabel.Text = L("Der afspilles ikke en TV-kanal.", "No TV channel is currently playing.");
-            return;
-        }
-
-        var currentKey = GetSimilarChannelSwitchKey(current);
-        if (!IsContinuingSimilarChannelSwitch(current, currentKey))
-        {
-            _similarChannelSwitchSourceItem = current;
-            _similarChannelSwitchKey = currentKey;
-            _similarChannelSwitchUsedUrls.Clear();
-        }
-
-        var source = _similarChannelSwitchSourceItem ?? current;
-        if (!string.IsNullOrWhiteSpace(current.Url))
-        {
-            _similarChannelSwitchUsedUrls.Add(current.Url);
-        }
-
-        var candidates = GetSimilarChannelMatches(source, current.Url, _similarChannelSwitchUsedUrls);
-
-        if (candidates.Count == 0 && _similarChannelSwitchUsedUrls.Count > 1)
-        {
-            _similarChannelSwitchUsedUrls.Clear();
-            if (!string.IsNullOrWhiteSpace(current.Url))
-            {
-                _similarChannelSwitchUsedUrls.Add(current.Url);
-            }
-
-            if (!string.IsNullOrWhiteSpace(source.Url)
-                && !string.Equals(source.Url, current.Url, StringComparison.OrdinalIgnoreCase))
-            {
-                _similarChannelSwitchUsedUrls.Add(source.Url);
-            }
-
-            candidates = GetSimilarChannelMatches(source, current.Url, _similarChannelSwitchUsedUrls);
-        }
-
-        var next = candidates.FirstOrDefault().Channel;
-        if (next is null)
-        {
-            _statusLabel.Text = L("Ingen tilsvarende kanal fundet.", "No similar channel found.");
-            return;
-        }
-
-        _similarChannelSwitchUsedUrls.Add(next.Url);
-        _statusLabel.Text = $"{L("Skifter til", "Switching to")} {next.Name}";
-        await PlayItemAsync(next);
-    }
-
-    private bool IsContinuingSimilarChannelSwitch(PlaylistItem current, string currentKey)
-    {
-        return _similarChannelSwitchSourceItem is not null
-            && !string.IsNullOrWhiteSpace(_similarChannelSwitchKey)
-            && (_similarChannelSwitchUsedUrls.Contains(current.Url)
-                || string.Equals(_similarChannelSwitchKey, currentKey, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private List<(PlaylistItem Channel, int Score)> GetSimilarChannelMatches(
-        PlaylistItem source,
-        string? currentUrl,
-        ISet<string> usedUrls)
-    {
-        return _allChannels
-            .Where(channel => !string.IsNullOrWhiteSpace(channel.Url)
-                && !usedUrls.Contains(channel.Url)
-                && !string.Equals(channel.Url, currentUrl, StringComparison.OrdinalIgnoreCase)
-                && IsSameChannelCountry(source, channel))
-            .Select(channel => (Channel: channel, Score: GetChannelNameSimilarityScore(source.Name, channel.Name)))
-            .Where(match => match.Score > 0)
-            .OrderByDescending(match => match.Score)
-            .ThenBy(match => Math.Abs((match.Channel.SourceOrder ?? int.MaxValue) - (source.SourceOrder ?? int.MaxValue)))
-            .ThenBy(match => match.Channel.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-    }
-
-    private static bool IsSameChannelCountry(PlaylistItem source, PlaylistItem candidate)
-    {
-        if (!string.IsNullOrWhiteSpace(source.CategoryId)
-            && !string.IsNullOrWhiteSpace(candidate.CategoryId)
-            && string.Equals(source.CategoryId, candidate.CategoryId, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (!string.IsNullOrWhiteSpace(source.CategoryName)
-            && !string.IsNullOrWhiteSpace(candidate.CategoryName)
-            && string.Equals(source.CategoryName, candidate.CategoryName, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var sourceHasCountryGroup = !string.IsNullOrWhiteSpace(source.CategoryId) || !string.IsNullOrWhiteSpace(source.CategoryName);
-        var candidateHasCountryGroup = !string.IsNullOrWhiteSpace(candidate.CategoryId) || !string.IsNullOrWhiteSpace(candidate.CategoryName);
-        return !sourceHasCountryGroup
-            && !candidateHasCountryGroup
-            && !string.IsNullOrWhiteSpace(source.SourceKey)
-            && string.Equals(source.SourceKey, candidate.SourceKey, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string GetSimilarChannelSwitchKey(PlaylistItem item) =>
-        $"{item.SourceKey ?? string.Empty}|{item.CategoryId ?? item.CategoryName ?? string.Empty}|{NormalizeChannelNameForMatching(item.Name)}";
-
-    private static int GetChannelNameSimilarityScore(string? sourceName, string? candidateName)
-    {
-        var source = NormalizeChannelNameForMatching(sourceName);
-        var candidate = NormalizeChannelNameForMatching(candidateName);
-        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(candidate))
-        {
-            return 0;
-        }
-
-        var sourceCompact = source.Replace(" ", string.Empty, StringComparison.Ordinal);
-        var candidateCompact = candidate.Replace(" ", string.Empty, StringComparison.Ordinal);
-        if (string.Equals(sourceCompact, candidateCompact, StringComparison.OrdinalIgnoreCase))
-        {
-            return 1000;
-        }
-
-        if (sourceCompact.Contains(candidateCompact, StringComparison.OrdinalIgnoreCase) || candidateCompact.Contains(sourceCompact, StringComparison.OrdinalIgnoreCase))
-        {
-            return 850 - Math.Abs(sourceCompact.Length - candidateCompact.Length);
-        }
-
-        var sourceTokens = TokenizeChannelName(source).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var candidateTokens = TokenizeChannelName(candidate).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var overlap = sourceTokens.Count(token => candidateTokens.Contains(token));
-        return overlap == 0 ? 0 : (overlap * 100) - Math.Abs(sourceTokens.Count - candidateTokens.Count);
-    }
-
-    private static IEnumerable<string> TokenizeChannelName(string normalizedName) =>
-        Regex.Split(normalizedName, "[^a-z0-9]+", RegexOptions.IgnoreCase).Where(token => token.Length > 0);
-
-    private static string NormalizeChannelNameForMatching(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return string.Empty;
-        }
-
-        var normalized = name.Normalize(NormalizationForm.FormD).ToLowerInvariant();
-        var builder = new StringBuilder(normalized.Length);
-        foreach (var ch in normalized)
-        {
-            var category = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (category == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            builder.Append(char.IsLetterOrDigit(ch) ? ch : ' ');
-        }
-
-        return Regex.Replace(builder.ToString(), "\\s+", " ").Trim();
     }
 
     private void ApplyVlcButtonVisualState()
@@ -16830,7 +16646,6 @@ public sealed class MainForm : Form, IMessageFilter
             + _vlcButton.Width + _vlcButton.Margin.Horizontal
             + _recordButton.Width + _recordButton.Margin.Horizontal
             + indicatorWidth
-            + _findSimilarChannelButton.Width + _findSimilarChannelButton.Margin.Horizontal
             + 16;
     }
 
@@ -16841,18 +16656,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PositionRightPlaybackButtons(int containerWidth, int buttonTop)
     {
-        var x = Math.Max(8, containerWidth - 8 - _findSimilarChannelButton.Width);
+        var x = Math.Max(8, containerWidth - 8 - _recordButton.Width);
         var y = buttonTop;
-        SetControlLocationIfChanged(_findSimilarChannelButton, new Point(x, y));
+        SetControlLocationIfChanged(_recordButton, new Point(x, y));
 
         if (_recordButtonIndicatorLabel.Visible)
         {
             x -= _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal;
             SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
-
-        x -= _recordButton.Width + _recordButton.Margin.Horizontal;
-        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
 
         x -= _vlcButton.Width + _vlcButton.Margin.Horizontal;
         SetControlLocationIfChanged(_vlcButton, new Point(Math.Max(8, x), y));
@@ -16900,8 +16712,7 @@ public sealed class MainForm : Form, IMessageFilter
             _castButton,
             _vlcButton,
             _recordButton,
-            _recordButtonIndicatorLabel,
-            _findSimilarChannelButton
+            _recordButtonIndicatorLabel
         };
 
         for (var index = 0; index < orderedControls.Length; index++)
@@ -16919,7 +16730,6 @@ public sealed class MainForm : Form, IMessageFilter
         MoveControlToPlaybackFlow(_vlcButton);
         MoveControlToPlaybackFlow(_recordButton);
         MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
-        MoveControlToPlaybackFlow(_findSimilarChannelButton);
     }
 
     private void MoveRightPlaybackButtonsToContainer()
@@ -16929,12 +16739,10 @@ public sealed class MainForm : Form, IMessageFilter
         MoveControlToPlaybackContainer(_vlcButton);
         MoveControlToPlaybackContainer(_recordButton);
         MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
-        MoveControlToPlaybackContainer(_findSimilarChannelButton);
         _castButton.BringToFront();
         _vlcButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
-        _findSimilarChannelButton.BringToFront();
     }
 
     private void MoveControlToPlaybackFlow(Control control)
@@ -16991,7 +16799,6 @@ public sealed class MainForm : Form, IMessageFilter
         _audioButton.Visible = false;
         _recordButton.Visible = false;
         _recordButtonIndicatorLabel.Visible = false;
-        _findSimilarChannelButton.Visible = false;
         _vlcButton.Visible = false;
         _tvGuideButton.Visible = false;
         _seeLiveButton.Visible = false;
@@ -17046,8 +16853,6 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         _recordButton.Visible = true;
-        _findSimilarChannelButton.Visible = true;
-        UpdateFindSimilarChannelButtonState();
         foreach (Control child in _playerControls.Controls)
         {
             child.Visible = true;
@@ -17079,7 +16884,6 @@ public sealed class MainForm : Form, IMessageFilter
         _stopPlaybackButton.Visible = false;
         _recordButton.Visible = false;
         _recordButtonIndicatorLabel.Visible = false;
-        _findSimilarChannelButton.Visible = false;
     }
 
     private void EnsurePlaybackControlsVisible()
@@ -22012,7 +21816,6 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _audioButton;
         yield return _castButton;
         yield return _vlcButton;
-        yield return _findSimilarChannelButton;
         yield return _seeLiveButton;
     }
 
@@ -22058,7 +21861,6 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _audioButton;
         yield return _castButton;
         yield return _vlcButton;
-        yield return _findSimilarChannelButton;
         yield return _seeLiveButton;
     }
 
