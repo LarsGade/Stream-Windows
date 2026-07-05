@@ -12281,7 +12281,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
-        playButton.Image = GetButtonImage(PlayButtonImageFileName);
+        playButton.Image = GetCenteredButtonImage(PlayButtonImageFileName, playButton.Size);
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
@@ -12943,9 +12943,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int verticalOffset = 0)
     {
-        var x = bounds.Left + Math.Max(0, (bounds.Width - image.Width) / 2);
-        var y = bounds.Top + Math.Max(0, (bounds.Height - image.Height) / 2) + verticalOffset;
-        graphics.DrawImage(image, x, y, image.Width, image.Height);
+        var sourceBounds = GetVisibleImageBounds(image);
+        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width) / 2);
+        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height) / 2) + verticalOffset;
+        graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
 
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds)
@@ -16203,6 +16204,80 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize)
+    {
+        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{PlayIconVerticalOffset}";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = GetButtonImage(imageFileName);
+        if (image is null)
+        {
+            return null;
+        }
+
+        var centered = CreateCenteredButtonImage(image, targetSize, string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
+        _buttonImages[cacheKey] = centered;
+        return centered;
+    }
+
+    private static Bitmap CreateCenteredButtonImage(Image image, Size targetSize, int verticalOffset = 0)
+    {
+        var canvas = new Bitmap(Math.Max(1, targetSize.Width), Math.Max(1, targetSize.Height));
+        using var graphics = Graphics.FromImage(canvas);
+        graphics.Clear(Color.Transparent);
+        var sourceBounds = GetVisibleImageBounds(image);
+        var x = Math.Max(0, (canvas.Width - sourceBounds.Width) / 2);
+        var y = Math.Max(0, (canvas.Height - sourceBounds.Height) / 2) + verticalOffset;
+        graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
+        return canvas;
+    }
+
+    private static Rectangle GetVisibleImageBounds(Image image)
+    {
+        Bitmap? temporaryBitmap = null;
+        var bitmap = image as Bitmap;
+        if (bitmap is null)
+        {
+            temporaryBitmap = new Bitmap(image);
+            bitmap = temporaryBitmap;
+        }
+
+        try
+        {
+            var minX = bitmap.Width;
+            var minY = bitmap.Height;
+            var maxX = -1;
+            var maxY = -1;
+
+            for (var y = 0; y < bitmap.Height; y++)
+            {
+                for (var x = 0; x < bitmap.Width; x++)
+                {
+                    if (bitmap.GetPixel(x, y).A <= 16)
+                    {
+                        continue;
+                    }
+
+                    minX = Math.Min(minX, x);
+                    minY = Math.Min(minY, y);
+                    maxX = Math.Max(maxX, x);
+                    maxY = Math.Max(maxY, y);
+                }
+            }
+
+            return maxX >= minX && maxY >= minY
+                ? Rectangle.FromLTRB(minX, minY, maxX + 1, maxY + 1)
+                : new Rectangle(0, 0, image.Width, image.Height);
+        }
+        finally
+        {
+            temporaryBitmap?.Dispose();
+        }
+    }
+
     private Image CreatePlusButtonImage(float scale)
     {
         var baseImageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
@@ -16237,7 +16312,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var image = GetButtonImage(imageFileName);
+        var image = GetCenteredButtonImage(imageFileName, PlaybackIconButtonSize);
         button.Image = image;
         button.AccessibleName = accessibleText;
         button.Text = image is null ? accessibleText : string.Empty;
