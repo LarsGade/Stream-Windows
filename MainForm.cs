@@ -167,6 +167,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
+    private readonly ToolStripMenuItem _importExportSettingsMenu = new("Importér/Eksportér");
+    private readonly ToolStripMenuItem _importSettingsButton = new("Importér...");
+    private readonly ToolStripMenuItem _exportSettingsButton = new("Eksportér...");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
@@ -2206,6 +2209,10 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshEpgMenu.DropDownItems.Add(_addEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
+        _importSettingsButton.Click += (_, _) => ImportStreamingAndTvGuideSettings();
+        _exportSettingsButton.Click += (_, _) => ExportStreamingAndTvGuideSettings();
+        _importExportSettingsMenu.DropDownItems.Add(_importSettingsButton);
+        _importExportSettingsMenu.DropDownItems.Add(_exportSettingsButton);
         _sportsEventsButton.Click += (_, _) => ShowSportsEventsSearchDialog();
         _findSportsStreamButton.Click += async (_, _) => await ShowSportsStreamBrowserAsync();
         ApplyRefreshMenuTextColor();
@@ -2444,6 +2451,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_refreshAllButton);
         _settingsMenu.DropDownItems.Add(_credentialsButton);
         _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
+        _settingsMenu.DropDownItems.Add(_importExportSettingsMenu);
         _settingsMenu.DropDownItems.Add(_sportsEventsButton);
         _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
@@ -11390,6 +11398,252 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
         _ = RefreshFavoritesGridAsync();
         ShowTemporaryStatus("Favoritter importeret.", 5000);
+    }
+
+    private void ExportStreamingAndTvGuideSettings()
+    {
+        var profiles = GetPlaylistProfiles().ToList();
+        if (profiles.Count == 0 && _tvGuideSources.Count == 0)
+        {
+            MessageBox.Show("Der er ingen streamingtjenester eller TV-Guides at eksportere.", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Eksportér streamingtjenester og TV-Guide",
+            Filter = "Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            FileName = $"Stream-indstillinger-{DateTime.Now:yyyyMMdd-HHmm}.json",
+            AddExtension = true,
+            DefaultExt = "json"
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        var export = new StreamingSettingsExport
+        {
+            ExportedAtUtc = DateTime.UtcNow,
+            Profiles = profiles.Select(CreateSavedProfile).ToList(),
+            TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList()
+        };
+
+        try
+        {
+            var json = JsonSerializer.Serialize(export, JsonWriteOptions);
+            File.WriteAllText(dialog.FileName, json);
+            ShowTemporaryStatus("Indstillinger eksporteret.", 5000);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Indstillingerne kunne ikke eksporteres.\n\n{ex.Message}", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ImportStreamingAndTvGuideSettings()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Importér streamingtjenester og TV-Guide",
+            Filter = "Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        StreamingSettingsExport? import;
+        try
+        {
+            var json = File.ReadAllText(dialog.FileName);
+            import = JsonSerializer.Deserialize<StreamingSettingsExport>(json);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Filen kunne ikke læses som en indstillingseksport.\n\n{ex.Message}", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        import ??= new StreamingSettingsExport();
+        var importedTvGuides = import.TvGuideSources?
+            .Select(CreateTvGuideSource)
+            .Where(source => source.Urls.Count > 0)
+            .ToList() ?? [];
+        var importedProfiles = import.Profiles?
+            .Where(profile => HasImportablePlaylistCredentials(profile))
+            .ToList() ?? [];
+
+        if (importedTvGuides.Count == 0 && importedProfiles.Count == 0)
+        {
+            MessageBox.Show("Filen indeholder ingen gyldige streamingtjenester eller TV-Guides.", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var originalTvGuideSources = _tvGuideSources.ToList();
+        var originalProfiles = _playlistProfiles.ToList();
+        var originalActiveProfile = _activeProfile;
+
+        ImportTvGuideSources(importedTvGuides);
+        var allowedTvGuideUrls = GetSavedTvGuideUrls();
+        var addedProfiles = 0;
+        var overwrittenProfiles = 0;
+        var skippedProfiles = 0;
+
+        if (_playlistProfiles.Count == 0 && _activeProfile is not null)
+        {
+            _playlistProfiles.Add(_activeProfile);
+        }
+
+        foreach (var savedProfile in importedProfiles)
+        {
+            var importedProfile = CreatePlaylistProfile(savedProfile, allowedTvGuideUrls);
+            var existingIndex = _playlistProfiles.FindIndex(existing => IsSamePlaylistCredentials(existing, importedProfile));
+            if (existingIndex >= 0)
+            {
+                var result = ShowConfirmationDialog(
+                    $"Streamingtjenesten \"{_playlistProfiles[existingIndex].Name}\" findes allerede.\n\nVil du overskrive den med \"{importedProfile.Name}\"?",
+                    "Importér indstillinger",
+                    MessageBoxButtons.YesNoCancel);
+                if (result == DialogResult.Cancel)
+                {
+                    RestoreImportedStreamingSettings(originalTvGuideSources, originalProfiles, originalActiveProfile);
+                    return;
+                }
+
+                if (result != DialogResult.Yes)
+                {
+                    skippedProfiles++;
+                    continue;
+                }
+
+                _playlistProfiles[existingIndex] = importedProfile;
+                overwrittenProfiles++;
+            }
+            else
+            {
+                _playlistProfiles.Add(importedProfile);
+                addedProfiles++;
+            }
+        }
+
+        SyncActiveProfile();
+        ClearEpgData();
+        SaveState();
+        ShowTemporaryStatus($"Indstillinger importeret. Tilføjet: {addedProfiles}, overskrevet: {overwrittenProfiles}, sprunget over: {skippedProfiles}.", 7000);
+    }
+
+    private void RestoreImportedStreamingSettings(
+        IReadOnlyList<TvGuideSource> tvGuideSources,
+        IReadOnlyList<PlaylistProfile> profiles,
+        PlaylistProfile? activeProfile)
+    {
+        _tvGuideSources.Clear();
+        _tvGuideSources.AddRange(tvGuideSources);
+        _playlistProfiles.Clear();
+        _playlistProfiles.AddRange(profiles);
+        _activeProfile = activeProfile;
+    }
+
+    private void ImportTvGuideSources(IEnumerable<TvGuideSource> importedSources)
+    {
+        foreach (var importedSource in importedSources)
+        {
+            var source = importedSource with
+            {
+                Name = string.IsNullOrWhiteSpace(importedSource.Name)
+                    ? GetShortDisplayUrl(importedSource.Urls.First())
+                    : importedSource.Name.Trim(),
+                Urls = importedSource.Urls
+                    .Where(url => !string.IsNullOrWhiteSpace(url))
+                    .Select(url => url.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
+
+            if (source.Urls.Count == 0)
+            {
+                continue;
+            }
+
+            _tvGuideSources.RemoveAll(existing =>
+                string.Equals(existing.Name, source.Name, StringComparison.OrdinalIgnoreCase)
+                || existing.Urls.Any(url => source.Urls.Contains(url, StringComparer.OrdinalIgnoreCase)));
+            _tvGuideSources.Add(source);
+        }
+    }
+
+    private PlaylistProfile CreatePlaylistProfile(SavedProfile profile, IReadOnlySet<string> allowedTvGuideUrls)
+    {
+        IEnumerable<string> savedEpgUrls = profile.EpgUrls is { Count: > 0 }
+            ? profile.EpgUrls
+            : string.IsNullOrWhiteSpace(profile.EpgUrl) ? Array.Empty<string>() : new[] { profile.EpgUrl! };
+        var epgUrls = savedEpgUrls
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url.Trim())
+            .Where(url => allowedTvGuideUrls.Contains(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new PlaylistProfile(
+            profile.Name ?? "Liste",
+            profile.SourceType ?? PlaylistSourceType.Xtream,
+            profile.ServerUrl ?? string.Empty,
+            profile.Username ?? string.Empty,
+            profile.Password ?? string.Empty,
+            profile.M3uUrl ?? string.Empty,
+            epgUrls,
+            profile.IncludeChannels ?? true,
+            profile.IncludeMovies ?? true,
+            profile.IncludeSeries ?? true);
+    }
+
+    private static bool HasImportablePlaylistCredentials(SavedProfile profile)
+    {
+        var sourceType = profile.SourceType ?? PlaylistSourceType.Xtream;
+        return sourceType == PlaylistSourceType.M3U
+            ? !string.IsNullOrWhiteSpace(profile.M3uUrl)
+            : !string.IsNullOrWhiteSpace(profile.ServerUrl) && !string.IsNullOrWhiteSpace(profile.Username);
+    }
+
+    private static bool IsSamePlaylistCredentials(PlaylistProfile left, PlaylistProfile right)
+    {
+        if (left.SourceType != right.SourceType)
+        {
+            return false;
+        }
+
+        return left.SourceType == PlaylistSourceType.M3U
+            ? string.Equals(left.M3uUrl, right.M3uUrl, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(left.ServerUrl, right.ServerUrl, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(left.Username, right.Username, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static SavedTvGuideSource CreateSavedTvGuideSource(TvGuideSource source)
+    {
+        return new SavedTvGuideSource
+        {
+            Name = source.Name,
+            Urls = source.Urls.ToList()
+        };
+    }
+
+    private static TvGuideSource CreateTvGuideSource(SavedTvGuideSource source)
+    {
+        IEnumerable<string> sourceUrls = source.Urls is { Count: > 0 }
+            ? source.Urls
+            : string.IsNullOrWhiteSpace(source.Url) ? Array.Empty<string>() : new[] { source.Url! };
+        var urls = sourceUrls
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new TvGuideSource(string.IsNullOrWhiteSpace(source.Name) ? string.Empty : source.Name!.Trim(), urls);
     }
 
     private PlaylistItem? GetSelectedFavoriteForEditing()
@@ -24020,6 +24274,13 @@ public sealed class MainForm : Form, IMessageFilter
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
+    }
+
+    private sealed class StreamingSettingsExport
+    {
+        public DateTime ExportedAtUtc { get; set; }
+        public List<SavedProfile>? Profiles { get; set; }
+        public List<SavedTvGuideSource>? TvGuideSources { get; set; }
     }
 
     private sealed class AppState
