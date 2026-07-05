@@ -715,7 +715,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
     private const int HeaderMenuIconButtonSize = 28;
-    private const int RestoreWindowIconLeftAlignmentOffset = HeaderMenuIconButtonSize + 8;
+    private const int RestoreWindowIconLeftAlignmentOffset = 0;
     private const int SearchIconSize = 28;
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
     private const int SearchLabelColumnWidth = 0;
@@ -16239,6 +16239,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.AutoEllipsis = false;
         if (image is not null)
         {
+            button.Padding = Padding.Empty;
             button.MinimumSize = PlaybackIconButtonSize;
             button.Size = PlaybackIconButtonSize;
             button.MaximumSize = PlaybackIconButtonSize;
@@ -16452,9 +16453,7 @@ public sealed class MainForm : Form, IMessageFilter
         var targetSize = _tvGuideButton.Size.Width > 0 && _tvGuideButton.Size.Height > 0
             ? _tvGuideButton.Size
             : new Size(SidebarNavButtonHeight, SidebarNavButtonHeight);
-        var preferredLeft = PlaybackControlButtonGap * 8;
-        var maxLeft = Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width);
-        var left = Math.Min(preferredLeft, maxLeft);
+        var left = 0;
         var controlCenterY = topPadding + (PlaybackIconButtonSize.Height / 2);
         var top = Math.Max(0, controlCenterY - (targetSize.Height / 2));
         var targetBounds = new Rectangle(left, top, targetSize.Width, targetSize.Height);
