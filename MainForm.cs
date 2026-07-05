@@ -726,7 +726,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const float SearchTextFontScale = 1.1f;
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
     private const int SearchBoxLeftInset = 12;
-    private const int PlayIconVerticalOffset = 1;
+    private const int PlayIconVerticalOffset = 0;
 
     private enum BrowserMode
     {
@@ -16573,9 +16573,9 @@ public sealed class MainForm : Form, IMessageFilter
             _subtitleButton,
             _audioButton,
             _castButton,
+            _vlcButton,
             _recordButton,
-            _recordButtonIndicatorLabel,
-            _vlcButton
+            _recordButtonIndicatorLabel
         };
 
         for (var index = 0; index < orderedControls.Length; index++)
