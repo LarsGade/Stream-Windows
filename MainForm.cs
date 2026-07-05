@@ -722,6 +722,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchClearButtonColumnWidth = 0;
     private const int SearchClearButtonRightAlignmentInset = 0;
     private const int SearchBoxHeight = 32;
+    private const int SearchControlsTopMargin = 16;
     private const float SearchTextFontScale = 1.1f;
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
     private const int SearchBoxLeftInset = SidebarNavWidth - SearchMenuColumnWidth;
@@ -1174,7 +1175,7 @@ public sealed class MainForm : Form, IMessageFilter
         _layout.Panel2.Controls.Add(_videoHost);
 
         _rootLayout.Dock = DockStyle.Fill;
-        _rootLayout.Padding = new Padding(GetListPaneLeftMargin(), 0, 0, 0);
+        _rootLayout.Padding = Padding.Empty;
         _rootLayout.RowCount = 3;
         _rootLayout.ColumnCount = 1;
         _rootLayout.RowStyles.Clear();
@@ -1228,7 +1229,7 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _headerMenuButton.Height = HeaderMenuIconButtonSize;
         _headerMenuButton.Width = HeaderMenuIconButtonSize;
-        _headerMenuButton.Margin = new Padding(GetHeaderMenuButtonLeftMargin(HeaderMenuIconButtonSize), 12, 0, 2);
+        _headerMenuButton.Margin = new Padding(GetHeaderMenuButtonLeftMargin(HeaderMenuIconButtonSize), GetHeaderMenuButtonTopMargin(), 0, 2);
         _headerMenuButton.TabStop = false;
         _headerMenuButton.Cursor = Cursors.Hand;
         _headerMenuButton.FlatStyle = FlatStyle.Flat;
@@ -1260,7 +1261,7 @@ public sealed class MainForm : Form, IMessageFilter
         _searchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
         _searchLabel.Height = SearchIconSize;
         _searchLabel.Width = SearchIconSize;
-        _searchLabel.Margin = new Padding(4, 16, 2, 2);
+        _searchLabel.Margin = new Padding(4, SearchControlsTopMargin, 2, 2);
         _searchLabel.TextAlign = ContentAlignment.MiddleCenter;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BackColor = _darkMode ? DarkSurface : Color.Black;
@@ -1272,7 +1273,7 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchBoxHost.Height = SearchBoxHeight;
         _frontSearchBoxHost.MinimumSize = new Size(0, SearchBoxHeight);
         _frontSearchBoxHost.MaximumSize = new Size(0, SearchBoxHeight);
-        _frontSearchBoxHost.Margin = new Padding(SearchBoxLeftInset, 16, 0, 2);
+        _frontSearchBoxHost.Margin = new Padding(SearchBoxLeftInset, SearchControlsTopMargin, 0, 2);
         _frontSearchBoxHost.Padding = new Padding(4, 0, 0, 0);
         _frontSearchBoxHost.BorderStyle = BorderStyle.None;
         _frontSearchBoxHost.BackColor = GetSearchInputBackColor();
@@ -1478,6 +1479,11 @@ public sealed class MainForm : Form, IMessageFilter
     private static int GetHeaderMenuButtonLeftMargin(int buttonWidth)
     {
         return Math.Max(0, ((SidebarNavWidth - buttonWidth) / 2) - HeaderMenuSidebarAlignmentNudgeLeft);
+    }
+
+    private static int GetHeaderMenuButtonTopMargin()
+    {
+        return SearchControlsTopMargin + Math.Max(0, (SearchBoxHeight - HeaderMenuIconButtonSize) / 2);
     }
 
 
@@ -2523,7 +2529,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetListPaneLeftMargin()
     {
-        return Math.Max(0, _layout.SplitterWidth * 3);
+        return 0;
     }
 
     private void BuildSidebarNav()
