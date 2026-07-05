@@ -3743,14 +3743,14 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Controls.Add(_playbackButtonsFlow);
         _playbackButtonsContainer.Controls.Add(_fullscreenButton);
         _playbackButtonsContainer.Controls.Add(_castButton);
+        _playbackButtonsContainer.Controls.Add(_vlcButton);
         _playbackButtonsContainer.Controls.Add(_recordButton);
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
-        _playbackButtonsContainer.Controls.Add(_vlcButton);
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _castButton.BringToFront();
+        _vlcButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
-        _vlcButton.BringToFront();
 
         _playbackButtonsFlow.SizeChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
         _playbackButtonsContainer.Resize += (_, _) => SchedulePlaybackControlLayoutRefresh();
@@ -16519,9 +16519,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PositionRightPlaybackButtons(int containerWidth, int buttonTop)
     {
-        var x = Math.Max(8, containerWidth - 8 - _vlcButton.Width);
+        var x = Math.Max(8, containerWidth - 8 - _recordButton.Width);
         var y = buttonTop;
-        SetControlLocationIfChanged(_vlcButton, new Point(x, y));
+        SetControlLocationIfChanged(_recordButton, new Point(x, y));
 
         if (_recordButtonIndicatorLabel.Visible)
         {
@@ -16529,8 +16529,8 @@ public sealed class MainForm : Form, IMessageFilter
             SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
 
-        x -= _recordButton.Width + _recordButton.Margin.Horizontal;
-        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
+        x -= _vlcButton.Width + _vlcButton.Margin.Horizontal;
+        SetControlLocationIfChanged(_vlcButton, new Point(Math.Max(8, x), y));
 
         x -= _castButton.Width + _castButton.Margin.Horizontal;
         SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), y));
@@ -16590,22 +16590,22 @@ public sealed class MainForm : Form, IMessageFilter
     private void MoveRightPlaybackButtonsToFlow()
     {
         MoveControlToPlaybackFlow(_castButton);
+        MoveControlToPlaybackFlow(_vlcButton);
         MoveControlToPlaybackFlow(_recordButton);
         MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
-        MoveControlToPlaybackFlow(_vlcButton);
     }
 
     private void MoveRightPlaybackButtonsToContainer()
     {
         MoveControlToPlaybackFlow(_fullscreenButton);
         MoveControlToPlaybackContainer(_castButton);
+        MoveControlToPlaybackContainer(_vlcButton);
         MoveControlToPlaybackContainer(_recordButton);
         MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
-        MoveControlToPlaybackContainer(_vlcButton);
         _castButton.BringToFront();
+        _vlcButton.BringToFront();
         _recordButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
-        _vlcButton.BringToFront();
     }
 
     private void MoveControlToPlaybackFlow(Control control)
