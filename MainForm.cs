@@ -12575,7 +12575,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
-        playButton.Image = GetCenteredButtonImage(PlayButtonImageFileName, playButton.Size, FavoritePlayIconVerticalOffset, allowInSimpleMode: true);
+        playButton.Image = GetFavoritePlayButtonImage(playButton.Size);
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
@@ -13243,31 +13243,63 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
 
+    private Image GetFavoritePlayButtonImage(Size targetSize)
+    {
+        var cacheKey = $"favorite-play:{targetSize.Width}x{targetSize.Height}";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(Math.Max(1, targetSize.Width), Math.Max(1, targetSize.Height));
+        using var graphics = Graphics.FromImage(image);
+        graphics.Clear(Color.Transparent);
+        DrawFavoritePlayIcon(graphics, new Rectangle(Point.Empty, targetSize));
+        _buttonImages[cacheKey] = image;
+        return image;
+    }
+
+    private static void DrawFavoritePlayIcon(Graphics graphics, Rectangle bounds)
+    {
+        var previousSmoothingMode = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        try
+        {
+            var iconHeight = Math.Max(8f, Math.Min(18f, bounds.Height * 0.46f));
+            var iconWidth = iconHeight * 0.88f;
+            var centerX = bounds.Left + (bounds.Width / 2f);
+            var centerY = bounds.Top + (bounds.Height / 2f);
+            var left = centerX - (iconWidth / 3f);
+            var right = left + iconWidth;
+            var top = centerY - (iconHeight / 2f);
+            var bottom = centerY + (iconHeight / 2f);
+
+            using var path = new GraphicsPath();
+            path.AddPolygon(
+            [
+                new PointF(left, top),
+                new PointF(left, bottom),
+                new PointF(right, centerY)
+            ]);
+            using var brush = new SolidBrush(Color.White);
+            graphics.FillPath(brush, path);
+        }
+        finally
+        {
+            graphics.SmoothingMode = previousSmoothingMode;
+        }
+    }
+
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds)
     {
         var fill = GetFavoritePlayButtonBackColor();
         var border = GetFavoritePlayButtonBorderColor();
-        var text = _darkMode ? Color.White : SystemColors.ControlText;
 
         using var fillBrush = new SolidBrush(fill);
         using var borderPen = new Pen(border);
         graphics.FillRectangle(fillBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
-        var playImage = GetCenteredButtonImage(PlayButtonImageFileName, bounds.Size, FavoritePlayIconVerticalOffset, allowInSimpleMode: true);
-        if (playImage is not null)
-        {
-            graphics.DrawImageUnscaled(playImage, bounds.Location);
-            return;
-        }
-
-        using var playButtonFont = CreateFavoritePlayButtonFont();
-        TextRenderer.DrawText(
-            graphics,
-            L("Afspil", "Play"),
-            playButtonFont,
-            bounds,
-            text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        DrawFavoritePlayIcon(graphics, bounds);
     }
 
     private enum FavoriteEpisodeAction
@@ -13379,12 +13411,8 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawRectangle(borderPen, bounds);
         if (isPlayButton)
         {
-            var playImage = GetCenteredButtonImage(PlayButtonImageFileName, bounds.Size, FavoritePlayIconVerticalOffset, allowInSimpleMode: true);
-            if (playImage is not null)
-            {
-                graphics.DrawImageUnscaled(playImage, bounds.Location);
-                return;
-            }
+            DrawFavoritePlayIcon(graphics, bounds);
+            return;
         }
 
         var textColor = (isNowPlaying || isPlayButton)
