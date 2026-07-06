@@ -18,7 +18,7 @@ public sealed record XtreamCatalog(
 
 public static class XtreamClient
 {
-    private static readonly HttpClient SharedHttpClient = new();
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     public static async Task<DateTimeOffset?> GetPlaylistExpiryAsync(
         string serverUrl,

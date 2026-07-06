@@ -20,7 +20,8 @@ public sealed record PlaylistItem(
     string? OriginalName = null,
     string? SourceKey = null,
     string? LogoUrl = null,
-    int? SourceOrder = null)
+    int? SourceOrder = null,
+    int FavoriteListIndex = 1)
 {
     public override string ToString() => Name;
 }
