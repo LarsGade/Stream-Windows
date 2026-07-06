@@ -14820,6 +14820,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         PositionHeaderImageButtons();
+        if (_tvGuideButton.Parent is not null && _playbackButtonsContainer.IsHandleCreated)
+        {
+            PositionPlaybackTvGuideButton(_playbackButtonsFlow.Padding.Top);
+        }
     }
 
     private static Rectangle GetTargetVideoSurfaceBounds(int availableWidth, int availableHeight)
