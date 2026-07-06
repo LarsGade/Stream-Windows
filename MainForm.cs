@@ -2558,7 +2558,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
-        ConfigureSidebarTabButton(_localVideosTabButton, "Lokale videoer", SidebarLocalVideosImageFileName, () =>
+        ConfigureSidebarTabButton(_localVideosTabButton, "Lokale", SidebarLocalVideosImageFileName, () =>
         {
             if (_localVideosTabPage is not null)
             {
@@ -2699,7 +2699,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = "Film";
             _seriesTabButton.Text = "Serier";
-            _localVideosTabButton.Text = "Lokale videoer";
+            _localVideosTabButton.Text = "Lokale";
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.ImageAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.TextImageRelation = TextImageRelation.Overlay;
