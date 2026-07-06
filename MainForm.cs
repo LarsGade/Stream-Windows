@@ -2699,7 +2699,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = "Film";
             _seriesTabButton.Text = "Serier";
-            _localVideosTabButton.Text = "Lokale filer";
+            _localVideosTabButton.Text = "Lokale videoer";
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.ImageAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.TextImageRelation = TextImageRelation.Overlay;
