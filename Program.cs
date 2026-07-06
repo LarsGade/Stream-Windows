@@ -16,6 +16,7 @@ internal static class Program
         using var showExistingInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowExistingInstanceEventName);
         using var singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isFirstInstance);
         var restartRequested = args.Any(arg => string.Equals(arg, "--restart", StringComparison.OrdinalIgnoreCase));
+        var resetAppStateRequested = args.Any(arg => string.Equals(arg, "--reset-app-state", StringComparison.OrdinalIgnoreCase));
         if (!isFirstInstance)
         {
             var restartCanContinue = false;
@@ -45,6 +46,18 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "Stream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
+        if (resetAppStateRequested)
+        {
+            try
+            {
+                DeleteAppStateDirectories();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Stream kunne ikke nulstilles helt.\n\n{ex.Message}", "Nulstil app", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         ApplicationConfiguration.Initialize();
         using var shutdownEvent = new ManualResetEvent(false);
         var startedWithWindows = args.Any(arg => string.Equals(arg, "--windows-startup", StringComparison.OrdinalIgnoreCase));
@@ -53,6 +66,19 @@ internal static class Program
         Application.Run(mainForm);
         shutdownEvent.Set();
         activationThread.Join(TimeSpan.FromSeconds(1));
+    }
+
+    private static void DeleteAppStateDirectories()
+    {
+        var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        foreach (var folderName in new[] { "Stream", "StreetStream", "GadeStream", "GADE Streaming", "Streamy", "IPTVPlayer" })
+        {
+            var path = Path.Combine(appDataFolder, folderName);
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
     }
 
     private static Thread StartExistingInstanceActivationListener(
