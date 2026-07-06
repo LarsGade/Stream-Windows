@@ -16827,6 +16827,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _playbackButtonsFlow.Bounds = targetBounds;
             }
 
+            UpdateNormalVideoSurfaceBounds();
             PositionPlaybackTvGuideButton(topPadding);
         }
         finally
@@ -16882,7 +16883,13 @@ public sealed class MainForm : Form, IMessageFilter
         var targetSize = _tvGuideButton.Size.Width > 0 && _tvGuideButton.Size.Height > 0
             ? _tvGuideButton.Size
             : new Size(SidebarNavButtonHeight, SidebarNavButtonHeight);
-        var left = Math.Max(0, Math.Min(_videoSurfacePanel.Left, Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width)));
+        var videoLeft = _videoSurfacePanel.Left;
+        if (_videoSurfacePanel.IsHandleCreated && _playbackButtonsContainer.IsHandleCreated)
+        {
+            videoLeft = _playbackButtonsContainer.PointToClient(_videoSurfacePanel.PointToScreen(Point.Empty)).X;
+        }
+
+        var left = Math.Max(0, Math.Min(videoLeft, Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width)));
         var controlCenterY = topPadding + (PlaybackIconButtonSize.Height / 2);
         var top = Math.Max(0, controlCenterY - (targetSize.Height / 2));
         var targetBounds = new Rectangle(left, top, targetSize.Width, targetSize.Height);
