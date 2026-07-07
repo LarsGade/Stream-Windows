@@ -8140,7 +8140,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_channelBrowserMode == BrowserMode.Root)
         {
-            var showSourceLabels = ShouldShowChannelSourceLabels();
+            const bool showSourceLabels = false;
             var groups = available
                 .GroupBy(x => new
                 {
