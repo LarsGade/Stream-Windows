@@ -5535,7 +5535,7 @@ public sealed class MainForm : Form, IMessageFilter
             ResetFavoriteSeriesNavigation();
             UpdateTabButtonStates();
             ScheduleStateSave();
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+            ScheduleFavoritesTabRefresh();
         };
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -7679,8 +7679,13 @@ public sealed class MainForm : Form, IMessageFilter
         ScheduleStateSave();
         if (refresh)
         {
-            _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+            ScheduleFavoritesTabRefresh();
         }
+    }
+
+    private void ScheduleFavoritesTabRefresh()
+    {
+        BeginInvokeIfReady(() => _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false));
     }
 
     private void UpdateTabButtonStates()
@@ -11795,7 +11800,8 @@ public sealed class MainForm : Form, IMessageFilter
         var baseHeight = Math.Max(_favoritesSimpleList.Font.Height + 8, 28);
         var hasChannelImages = scopedFavorites.Any(HasFavoriteChannelImage);
         var programLineHeight = (int)Math.Ceiling(_favoritesSimpleList.Font.Height * 0.9f);
-        var programHeight = _showCurrentProgramInFavorites ? (programLineHeight * 2) + 8 : baseHeight;
+        var showProgramText = _showCurrentProgramInFavorites && ActiveFavoritesTab == "Kanaler";
+        var programHeight = showProgramText ? (programLineHeight * 2) + 8 : baseHeight;
         var targetHeight = hasChannelImages
             ? (int)Math.Ceiling(Math.Max(Math.Max(baseHeight, programHeight), FavoriteChannelImageSize + 8) * 1.2)
             : Math.Max(baseHeight, programHeight);
