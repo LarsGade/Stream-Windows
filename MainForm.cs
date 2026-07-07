@@ -325,6 +325,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _epgBackButton = new();
     private readonly Button _epgForwardButton = new();
     private readonly Button _channelsBackButton = new();
+    private readonly Dictionary<Button, float> _backButtonColumnWidths = [];
     private readonly Button _seriesBackButton = new();
     private readonly Button _channelsPrevPageButton = new();
     private readonly Button _channelsNextPageButton = new();
@@ -4207,7 +4208,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_channelsBackButton);
         _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
-        _channelsBackButton.Enabled = false;
+        SetBackButtonAvailable(_channelsBackButton, false);
         _channelsBackButton.Click += (_, _) => NavigateChannelsBack();
         var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsPageLabel);
         _channelsPrevPageButton.Click += (_, _) => ChangePage("Kanaler", -1);
@@ -4215,6 +4216,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (header is TableLayoutPanel channelsHeader)
         {
             channelsHeader.Controls.Add(_channelsBackButton, 0, 0);
+            SetBackButtonAvailable(_channelsBackButton, false);
         }
         root.Controls.Add(CreateCleanListFrame(_channelsList, header), 0, 0);
         page.Controls.Add(root);
@@ -4300,7 +4302,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosBackButton.Dock = DockStyle.Fill;
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_localVideosBackButton);
-        _localVideosBackButton.Enabled = false;
+        SetBackButtonAvailable(_localVideosBackButton, false);
         _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
 
         var header = BuildBackHeader(_localVideosBackButton, useListSurfaceBackColor: true);
@@ -4424,7 +4426,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _activeLocalVideosFolderPath = null;
             _localVideosList.Items.Clear();
-            _localVideosBackButton.Enabled = false;
+            SetBackButtonAvailable(_localVideosBackButton, false);
             return;
         }
 
@@ -4446,7 +4448,7 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosList.EndUpdate();
         }
 
-        _localVideosBackButton.Enabled = false;
+        SetBackButtonAvailable(_localVideosBackButton, false);
     }
 
     private static IEnumerable<string> EnumerateLocalVideoFilesRecursive(string rootPath)
@@ -4492,7 +4494,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _activeLocalVideosFolderPath = null;
             _localVideosList.Items.Clear();
-            _localVideosBackButton.Enabled = false;
+            SetBackButtonAvailable(_localVideosBackButton, false);
             return;
         }
 
@@ -4532,7 +4534,7 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosList.EndUpdate();
         }
 
-        _localVideosBackButton.Enabled = !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        SetBackButtonAvailable(_localVideosBackButton, !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(_localVideosFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase);
     }
@@ -5180,7 +5182,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_seriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_seriesBackButton);
         _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
-        _seriesBackButton.Enabled = false;
+        SetBackButtonAvailable(_seriesBackButton, false);
         _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
         var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
         _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
@@ -5188,6 +5190,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (header is TableLayoutPanel seriesHeader)
         {
             seriesHeader.Controls.Add(_seriesBackButton, 0, 0);
+            SetBackButtonAvailable(_seriesBackButton, false);
         }
         root.Controls.Add(CreateCleanListFrame(_seriesList, header), 0, 0);
         page.Controls.Add(root);
@@ -5223,6 +5226,33 @@ public sealed class MainForm : Form, IMessageFilter
         backButton.FlatAppearance.BorderColor = backColor;
         backButton.FlatAppearance.MouseOverBackColor = backColor;
         backButton.FlatAppearance.MouseDownBackColor = backColor;
+    }
+
+    private void SetBackButtonAvailable(Button backButton, bool canGoBack)
+    {
+        backButton.Enabled = canGoBack;
+        backButton.Visible = canGoBack;
+
+        if (backButton.Parent is TableLayoutPanel parent)
+        {
+            var column = parent.GetColumn(backButton);
+            if (column >= 0 && column < parent.ColumnStyles.Count && parent.ColumnStyles[column].SizeType == SizeType.Absolute)
+            {
+                if (parent.ColumnStyles[column].Width > 0)
+                {
+                    _backButtonColumnWidths[backButton] = parent.ColumnStyles[column].Width;
+                }
+
+                parent.ColumnStyles[column].Width = canGoBack
+                    ? _backButtonColumnWidths.GetValueOrDefault(backButton, PlaybackControlButtonMinWidth)
+                    : 0;
+            }
+
+            if (parent.Controls.Count == 1)
+            {
+                parent.Visible = canGoBack;
+            }
+        }
     }
 
     private Control BuildPagedHeader(Button prevButton, Button nextButton, Label pageLabel)
@@ -5616,7 +5646,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_favoritesSeriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_favoritesSeriesBackButton);
         _favoritesSeriesBackButton.Visible = true;
-        _favoritesSeriesBackButton.Enabled = false;
+        SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
         var favoritesHeader = BuildPagedHeader(_favoritesPrevPageButton, _favoritesNextPageButton, _favoritesPageLabel);
@@ -5625,6 +5655,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (favoritesHeader is TableLayoutPanel favoritesHeaderLayout)
         {
             favoritesHeaderLayout.Controls.Add(_favoritesSeriesBackButton, 0, 0);
+            SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         }
         _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader));
 
@@ -6744,8 +6775,8 @@ public sealed class MainForm : Form, IMessageFilter
         BindObjectList(_channelCategoriesList, Array.Empty<object>());
         BindObjectList(_seriesSeasonsList, Array.Empty<object>());
         BindObjectList(_seriesEpisodesList, Array.Empty<object>());
-        _channelsBackButton.Enabled = false;
-        _seriesBackButton.Enabled = false;
+        SetBackButtonAvailable(_channelsBackButton, false);
+        SetBackButtonAvailable(_seriesBackButton, false);
     }
 
 
@@ -7846,7 +7877,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             UpdateFavoritesSimpleListWidth();
         }
-        _epgBackButton.Visible = _favoritesEpgHost.Visible;
+        SetBackButtonAvailable(_epgBackButton, _favoritesEpgHost.Visible && _epgHorizontalScroll.Value > 0);
         _epgForwardButton.Visible = _favoritesEpgHost.Visible;
         _epgWindowLabel.Text = _favoritesEpgHost.Visible ? _epgWindowLabel.Text : "Favoritter";
         if (waitForTvGuide)
@@ -8134,7 +8165,7 @@ public sealed class MainForm : Form, IMessageFilter
                     .Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
             BindPage(_channelsList, filteredChannels, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
-            _channelsBackButton.Enabled = _channelBrowserMode != BrowserMode.Root;
+            SetBackButtonAvailable(_channelsBackButton, _channelBrowserMode != BrowserMode.Root);
             return;
         }
 
@@ -8152,7 +8183,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .ToList();
             groups = OrderCategoriesForDisplay(groups).ToList();
             BindObjectPage(_channelsList, groups.Cast<object>().ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
-            _channelsBackButton.Enabled = false;
+            SetBackButtonAvailable(_channelsBackButton, false);
             return;
         }
 
@@ -8162,7 +8193,7 @@ public sealed class MainForm : Form, IMessageFilter
                         || string.Equals(x.SourceKey, _activeChannelCategorySourceKey, StringComparison.OrdinalIgnoreCase))))
             .ToList();
         BindPage(_channelsList, items, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
-        _channelsBackButton.Enabled = true;
+        SetBackButtonAvailable(_channelsBackButton, true);
     }
 
 
@@ -8292,7 +8323,7 @@ public sealed class MainForm : Form, IMessageFilter
             ? episodes
             : episodes.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
         BindPage(_seriesList, filtered.OrderBy(x => x.Name).ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
-        _seriesBackButton.Enabled = true;
+        SetBackButtonAvailable(_seriesBackButton, true);
     }
 
     private void RefreshSeriesBrowser(string term)
@@ -8303,7 +8334,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
                 .ToList();
             BindPage(_seriesList, Filter(visibleSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
-            _seriesBackButton.Enabled = _seriesBrowserMode != BrowserMode.Root;
+            SetBackButtonAvailable(_seriesBackButton, _seriesBrowserMode != BrowserMode.Root);
             return;
         }
 
@@ -8315,7 +8346,7 @@ public sealed class MainForm : Form, IMessageFilter
                 seasons = seasons.Where(x => x.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
             }
             BindObjectPage(_seriesList, seasons.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
-            _seriesBackButton.Enabled = true;
+            SetBackButtonAvailable(_seriesBackButton, true);
             return;
         }
 
@@ -8901,7 +8932,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RefreshFavoriteSeriesNavigationList()
     {
-        _favoritesSeriesBackButton.Enabled = ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0;
+        SetBackButtonAvailable(_favoritesSeriesBackButton, ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0);
         UpdateFavoritesListHeaderVisibility();
         UpdateFavoritesSimpleContextMenuState();
         if (_favoriteSeriesNavigationLevel == 1)
@@ -8960,7 +8991,7 @@ public sealed class MainForm : Form, IMessageFilter
         _activeFavoriteSeriesItem = null;
         _activeFavoriteSeriesSeason = null;
         _favoriteSeriesEpisodesBySeason.Clear();
-        _favoritesSeriesBackButton.Enabled = false;
+        SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         UpdateFavoritesSimpleContextMenuState();
     }
 
@@ -11744,7 +11775,7 @@ public sealed class MainForm : Form, IMessageFilter
                     ResetFavoriteSeriesNavigation();
                 }
 
-                _favoritesSeriesBackButton.Enabled = false;
+                SetBackButtonAvailable(_favoritesSeriesBackButton, false);
                 UpdateFavoritesListHeaderVisibility();
                 UpdateFavoritesSimpleListItemHeight(scopedFavorites);
                 BindList(_favoritesSimpleList, scopedFavorites);
@@ -12760,7 +12791,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _epgHorizontalScroll.Value = previous;
         ApplyTimelineScroll();
-        _epgBackButton.Enabled = previous > 0;
+        SetBackButtonAvailable(_epgBackButton, previous > 0);
         _epgForwardButton.Enabled = previous < maxOffset;
     }
 
@@ -12785,7 +12816,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _epgHorizontalScroll.Value = next;
         ApplyTimelineScroll();
-        _epgBackButton.Enabled = next > 0;
+        SetBackButtonAvailable(_epgBackButton, next > 0);
         _epgForwardButton.Enabled = next < maxOffset;
     }
 
