@@ -41,10 +41,10 @@ internal static class Program
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
-            MessageBox.Show($"Uventet fejl:\n\n{e.Exception}", "Stream - Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MainForm.ShowAppMessage($"Uventet fejl:\n\n{e.Exception}", "Stream - Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            MessageBox.Show($"Kritisk fejl:\n\n{e.ExceptionObject}", "Stream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MainForm.ShowAppMessage($"Kritisk fejl:\n\n{e.ExceptionObject}", "Stream - Kritisk fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
 
         if (resetAppStateRequested)
         {
@@ -54,7 +54,7 @@ internal static class Program
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Stream kunne ikke nulstilles helt.\n\n{ex.Message}", "Nulstil app", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MainForm.ShowAppMessage($"Stream kunne ikke nulstilles helt.\n\n{ex.Message}", "Nulstil app", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
