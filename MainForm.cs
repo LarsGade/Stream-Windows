@@ -13234,49 +13234,73 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
             var compactTextBounds = GetListTextBounds(e.Bounds);
+            var compactTitle = item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty;
             var isCompactFavoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
             using var compactTitleFont = isCompactFavoriteNowPlaying
                 ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
                 : null;
+            var titleFont = compactTitleFont ?? compactFont;
+            Rectangle? nowPlayingLabelBounds = null;
+            Font? nowPlayingFont = null;
             if (isCompactFavoriteNowPlaying)
             {
-                const string nowPlayingText = "Afspiller";
-                const int nowPlayingRightInset = 18;
-                using var nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
+                const string nowPlayingText = "afspiller";
+                const int nowPlayingGap = 8;
+                nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
                     nowPlayingText,
                     nowPlayingFont,
                     e.Bounds.Size,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                var labelWidth = Math.Min(compactTextBounds.Width, labelSize.Width + 12);
-                var labelRight = Math.Max(compactTextBounds.Left, compactTextBounds.Right - nowPlayingRightInset);
-                var labelBounds = new Rectangle(
-                    Math.Max(compactTextBounds.Left, labelRight - labelWidth),
+                var labelWidth = Math.Min(compactTextBounds.Width, labelSize.Width + 8);
+                var titleSize = TextRenderer.MeasureText(
+                    e.Graphics,
+                    compactTitle,
+                    titleFont,
+                    compactTextBounds.Size,
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                var labelLeft = Math.Min(
+                    compactTextBounds.Right - labelWidth,
+                    compactTextBounds.Left + titleSize.Width + nowPlayingGap);
+                labelLeft = Math.Max(compactTextBounds.Left, labelLeft);
+                nowPlayingLabelBounds = new Rectangle(
+                    labelLeft,
                     compactTextBounds.Top,
                     labelWidth,
                     compactTextBounds.Height);
                 compactTextBounds = new Rectangle(
                     compactTextBounds.Left,
                     compactTextBounds.Top,
-                    Math.Max(0, labelBounds.Left - compactTextBounds.Left - 8),
+                    Math.Max(0, labelLeft - compactTextBounds.Left - nowPlayingGap),
                     compactTextBounds.Height);
-                TextRenderer.DrawText(
-                    e.Graphics,
-                    nowPlayingText,
-                    nowPlayingFont,
-                    labelBounds,
-                    selected ? Color.Gainsboro : Color.Gray,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             }
 
             TextRenderer.DrawText(
                 e.Graphics,
-                item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
-                compactTitleFont ?? compactFont,
+                compactTitle,
+                titleFont,
                 compactTextBounds,
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
+            if (nowPlayingLabelBounds is Rectangle labelBounds && nowPlayingFont is not null)
+            {
+                try
+                {
+                    TextRenderer.DrawText(
+                        e.Graphics,
+                        "afspiller",
+                        nowPlayingFont,
+                        labelBounds,
+                        selected ? Color.Gainsboro : Color.Gray,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                }
+                finally
+                {
+                    nowPlayingFont.Dispose();
+                }
+            }
             e.DrawFocusRectangle();
             return;
         }
