@@ -5403,14 +5403,69 @@ public sealed class MainForm : Form, IMessageFilter
         var playlistItem = item as PlaylistItem;
         var isPlayingChannel = IsCurrentlyPlayingChannel(playlistItem);
         using var font = isPlayingChannel ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
-        TextRenderer.DrawText(
+        DrawPlaylistListDisplayText(
             e.Graphics,
+            list,
             GetPlaylistListDisplayText(list, item),
             font ?? e.Font ?? list.Font,
             e.Bounds,
-            selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText),
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            selected);
         e.DrawFocusRectangle();
+    }
+
+    private void DrawPlaylistListDisplayText(Graphics graphics, ListBox list, string text, Font mainFont, Rectangle bounds, bool selected)
+    {
+        var mainColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
+        if (!TrySplitTrailingBracketLabel(text, out var title, out var sourceLabel))
+        {
+            TextRenderer.DrawText(
+                graphics,
+                text,
+                mainFont,
+                bounds,
+                mainColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            return;
+        }
+
+        using var sourceFont = new Font(mainFont.FontFamily, 9f, FontStyle.Regular);
+        var sourceColor = selected ? Color.Gainsboro : Color.Gray;
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+        var sourceSize = TextRenderer.MeasureText(graphics, sourceLabel, sourceFont, bounds.Size, flags);
+        var availableTitleWidth = Math.Max(0, bounds.Width - sourceSize.Width - 4);
+        var titleBounds = new Rectangle(bounds.X, bounds.Y, availableTitleWidth, bounds.Height);
+        TextRenderer.DrawText(
+            graphics,
+            title,
+            mainFont,
+            titleBounds,
+            mainColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
+        var titleSize = TextRenderer.MeasureText(graphics, title, mainFont, titleBounds.Size, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        var sourceX = Math.Min(bounds.Right - sourceSize.Width, bounds.X + Math.Min(titleSize.Width, availableTitleWidth) + 4);
+        var sourceBounds = new Rectangle(sourceX, bounds.Y, Math.Max(0, bounds.Right - sourceX), bounds.Height);
+        TextRenderer.DrawText(graphics, sourceLabel, sourceFont, sourceBounds, sourceColor, flags | TextFormatFlags.EndEllipsis);
+    }
+
+    private static bool TrySplitTrailingBracketLabel(string text, out string title, out string sourceLabel)
+    {
+        title = text;
+        sourceLabel = string.Empty;
+        if (string.IsNullOrWhiteSpace(text) || !text.EndsWith("]", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var start = text.LastIndexOf(" [", StringComparison.Ordinal);
+        if (start <= 0)
+        {
+            return false;
+        }
+
+        title = text[..start].TrimEnd();
+        sourceLabel = text[start..];
+        return !string.IsNullOrWhiteSpace(title) && sourceLabel.Length > 2;
     }
 
 
@@ -8795,7 +8850,14 @@ public sealed class MainForm : Form, IMessageFilter
             return MeasureFavoriteListItemTextWidth(favorite, list.Font);
         }
 
-        return TextRenderer.MeasureText(GetPlaylistListDisplayText(list, item), list.Font).Width;
+        var displayText = GetPlaylistListDisplayText(list, item);
+        if (TrySplitTrailingBracketLabel(displayText, out var title, out var sourceLabel))
+        {
+            using var sourceFont = new Font(list.Font.FontFamily, 9f, FontStyle.Regular);
+            return TextRenderer.MeasureText(title, list.Font).Width + TextRenderer.MeasureText(sourceLabel, sourceFont).Width + 4;
+        }
+
+        return TextRenderer.MeasureText(displayText, list.Font).Width;
     }
 
     private int MeasureFavoriteListItemTextWidth(PlaylistItem favorite, Font baseFont)
@@ -15109,6 +15171,9 @@ public sealed class MainForm : Form, IMessageFilter
             case Keys.F:
                 ToggleVideoFullscreenSafe();
                 return true;
+            case Keys.Space when _currentPlayingItem is not null:
+                TogglePlayPause();
+                return true;
             case Keys.Left when _currentPlayingItem is not null:
                 SeekPlaybackBy(TimeSpan.FromSeconds(-5));
                 return true;
@@ -15210,6 +15275,10 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlaybackClickPosition = point;
         if (!isDoubleClick)
         {
+            if (_currentPlayingItem is not null)
+            {
+                TogglePlayPause();
+            }
             return;
         }
 
