@@ -979,7 +979,7 @@ public sealed class MainForm : Form, IMessageFilter
         _notifyIconMenu.Items.Add(_exitStreamTrayButton);
         _notifyIcon.ContextMenuStrip = _notifyIconMenu;
         _notifyIcon.Text = "Stream";
-        _notifyIcon.MouseClick += (_, e) =>
+        _notifyIcon.MouseDown += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
             {
@@ -1057,7 +1057,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ShowInTaskbar = !_trayOnly;
-        Opacity = 1;
+        Opacity = 0;
         _tabHost.SuspendLayout();
         _sidebarNav.SuspendLayout();
         try
@@ -1071,8 +1071,15 @@ public sealed class MainForm : Form, IMessageFilter
             _tabHost.ResumeLayout(performLayout: true);
         }
 
-        Activate();
-        BeginInvokeIfReady(RefreshNavigationAfterNotificationAreaRestore);
+        BeginInvokeIfReady(() =>
+        {
+            RefreshNavigationAfterNotificationAreaRestore();
+            if (Visible && !_isClosing && !IsDisposed)
+            {
+                Opacity = 1;
+                Activate();
+            }
+        });
         UpdateNotificationIconVisibility();
     }
 
