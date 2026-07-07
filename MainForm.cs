@@ -1059,9 +1059,26 @@ public sealed class MainForm : Form, IMessageFilter
 
         ShowInTaskbar = !_trayOnly;
         Opacity = 1;
+        RefreshNavigationAfterNotificationAreaRestore();
         Show();
         Activate();
+        RefreshNavigationAfterNotificationAreaRestore();
+        BeginInvokeIfReady(RefreshNavigationAfterNotificationAreaRestore);
         UpdateNotificationIconVisibility();
+    }
+
+    private void RefreshNavigationAfterNotificationAreaRestore()
+    {
+        if (_isClosing || IsDisposed)
+        {
+            return;
+        }
+
+        UpdateTabButtonStates();
+        _tabHost.PerformLayout();
+        _sidebarNav.PerformLayout();
+        _sidebarNav.Invalidate(invalidateChildren: true);
+        _tabHost.Invalidate(invalidateChildren: true);
     }
 
     internal void RestoreFromExternalActivation()
