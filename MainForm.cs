@@ -18469,7 +18469,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDeveloperCreditTextColor()
     {
-        _developerLabel.ForeColor = GetFavoritePlayButtonBackColor();
+        _developerLabel.ForeColor = Color.Gray;
     }
 
     private void ChooseStartupSplashImage()
