@@ -691,6 +691,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonStateWriteOptions = new() { WriteIndented = false };
     private const string CleanListFrameTag = "clean-list-frame";
     private const int FavoritePlayButtonWidth = 69;
     private const int FavoriteNowPlayingButtonWidth = 92;
@@ -1897,7 +1898,10 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySimpleModeUi();
 
         ApplySearchFilter();
-        _ = RefreshFavoritesGridAsync();
+        if (_tabs.SelectedTab?.Text != "Favoritter")
+        {
+            BeginInvokeIfReady(() => _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false));
+        }
         if (HasPlaylistProfiles())
         {
             _statusLabel.Text = "Klar.";
@@ -8045,7 +8049,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task HandleTabChangedAsync()
+    private Task HandleTabChangedAsync()
     {
         UpdateTabButtonStates();
         if (_localPictureViewer.Visible || _localPictureViewer.Image is not null)
@@ -8066,9 +8070,7 @@ public sealed class MainForm : Form, IMessageFilter
                     _searchBar.Visible = true;
                 }
                 ConfigureFixedListWindowLayout();
-
                 UpdateFavoritesViewMode();
-                await RefreshFavoritesGridAsync();
             }
             else
             {
@@ -8114,6 +8116,7 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyLocalPictureControlMode();
             RecenterPlaybackButtons();
         });
+        return Task.CompletedTask;
     }
 
     private void ConfigureFixedListWindowLayout()
@@ -8723,7 +8726,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
     {
-        if (ReferenceEquals(list, _favoritesSimpleList) && ListPlaylistItemsMatch(list, items))
+        if (ListPlaylistItemsMatch(list, items))
         {
             return;
         }
@@ -22190,7 +22193,16 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
-            RefreshLocalVideosList();
+            if (_localVideosEnabled && string.Equals(_startupTab, "Lokale videoer", StringComparison.Ordinal))
+            {
+                RefreshLocalVideosList();
+            }
+            else
+            {
+                _activeLocalVideosFolderPath = null;
+                _localVideosList.Items.Clear();
+                SetBackButtonAvailable(_localVideosBackButton, false);
+            }
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = !_sidebarNavExpanded;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
@@ -22997,7 +23009,7 @@ public sealed class MainForm : Form, IMessageFilter
                         .ToList())
             };
 
-            var json = JsonSerializer.Serialize(state, JsonWriteOptions);
+            var json = JsonSerializer.Serialize(state, JsonStateWriteOptions);
             File.WriteAllText(_stateFilePath, json);
         }
         catch
