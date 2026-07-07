@@ -13233,7 +13233,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (_compactFavoritesView)
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
-            var textBounds = GetListTextBounds(e.Bounds);
+            var compactTextBounds = GetListTextBounds(e.Bounds);
             if (item is not null && IsCurrentlyPlayingFavorite(item))
             {
                 const string nowPlayingText = "Afspiller";
@@ -13243,17 +13243,17 @@ public sealed class MainForm : Form, IMessageFilter
                     compactFont,
                     e.Bounds.Size,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                var labelWidth = Math.Min(textBounds.Width, labelSize.Width + 12);
+                var labelWidth = Math.Min(compactTextBounds.Width, labelSize.Width + 12);
                 var labelBounds = new Rectangle(
-                    Math.Max(textBounds.Left, textBounds.Right - labelWidth),
-                    textBounds.Top,
+                    Math.Max(compactTextBounds.Left, compactTextBounds.Right - labelWidth),
+                    compactTextBounds.Top,
                     labelWidth,
-                    textBounds.Height);
-                textBounds = new Rectangle(
-                    textBounds.Left,
-                    textBounds.Top,
-                    Math.Max(0, textBounds.Width - labelWidth - 8),
-                    textBounds.Height);
+                    compactTextBounds.Height);
+                compactTextBounds = new Rectangle(
+                    compactTextBounds.Left,
+                    compactTextBounds.Top,
+                    Math.Max(0, compactTextBounds.Width - labelWidth - 8),
+                    compactTextBounds.Height);
                 TextRenderer.DrawText(
                     e.Graphics,
                     nowPlayingText,
@@ -13267,7 +13267,7 @@ public sealed class MainForm : Form, IMessageFilter
                 e.Graphics,
                 item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
                 compactFont,
-                textBounds,
+                compactTextBounds,
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             e.DrawFocusRectangle();
@@ -20608,6 +20608,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
+        var messageBoxFont = SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont;
+
         if (icon != MessageBoxIcon.None)
         {
             content.Controls.Add(new Label
@@ -20616,7 +20618,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Dock = DockStyle.Fill,
                 Text = GetMessageIconGlyph(icon),
                 TextAlign = ContentAlignment.TopCenter,
-                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 28, FontStyle.Bold),
+                Font = new Font(messageBoxFont.FontFamily, 28, FontStyle.Bold),
                 ForeColor = GetMessageIconColor(icon),
                 BackColor = DarkSurface
             }, 0, 0);
@@ -20628,7 +20630,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleLeft,
             Text = text,
-            Font = SystemFonts.MessageBoxFont,
+            Font = messageBoxFont,
             BackColor = DarkSurface,
             ForeColor = DarkText
         };
@@ -20713,6 +20715,7 @@ public sealed class MainForm : Form, IMessageFilter
     private DialogResult ShowConfirmationDialog(string message, string title, MessageBoxButtons buttons)
     {
         var emphasizeCloseMessage = string.Equals(message, "Er du sikker på, at du vil lukke appen?", StringComparison.Ordinal);
+        var messageBoxFont = SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont;
         using var dialog = new Form
         {
             Text = TranslateUiText(title),
@@ -20732,8 +20735,8 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = emphasizeCloseMessage ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft,
             Text = TranslateUiText(message),
             Font = emphasizeCloseMessage
-                ? new Font(SystemFonts.MessageBoxFont.FontFamily, SystemFonts.MessageBoxFont.Size * 1.5f, FontStyle.Regular)
-                : SystemFonts.MessageBoxFont
+                ? new Font(messageBoxFont.FontFamily, messageBoxFont.Size * 1.5f, FontStyle.Regular)
+                : messageBoxFont
         };
         var buttonHost = new FlowLayoutPanel
         {
