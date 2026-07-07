@@ -702,6 +702,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteTimelineChannelTextHorizontalPadding = 12;
     private const int FavoriteSimpleListMinWidth = 220;
     private const int ListHorizontalPadding = 24;
+    private const int ListTextLeftPadding = 6;
     private const int FavoriteListHorizontalPadding = 5;
     private const int MainTabSlotWidth = 144;
     private const int MainTabSlotCount = 4;
@@ -5418,12 +5419,18 @@ public sealed class MainForm : Form, IMessageFilter
         e.DrawFocusRectangle();
     }
 
+    private static Rectangle GetListTextBounds(Rectangle bounds)
+    {
+        return new Rectangle(
+            bounds.Left + ListTextLeftPadding,
+            bounds.Top,
+            Math.Max(0, bounds.Width - ListTextLeftPadding),
+            bounds.Height);
+    }
+
     private Rectangle GetPlaylistListTextBounds(ListBox list, Rectangle bounds)
     {
-        var leftPadding = ReferenceEquals(list, _moviesList) || ReferenceEquals(list, _seriesList) ? 6 : 0;
-        return leftPadding <= 0
-            ? bounds
-            : new Rectangle(bounds.Left + leftPadding, bounds.Top, Math.Max(0, bounds.Width - leftPadding), bounds.Height);
+        return GetListTextBounds(bounds);
     }
 
     private void DrawPlaylistListDisplayText(Graphics graphics, ListBox list, string text, Font mainFont, Rectangle bounds, bool selected)
@@ -13179,7 +13186,7 @@ public sealed class MainForm : Form, IMessageFilter
                 e.Graphics,
                 item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
                 compactFont ?? e.Font ?? _favoritesSimpleList.Font,
-                e.Bounds,
+                GetListTextBounds(e.Bounds),
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             e.DrawFocusRectangle();
@@ -13195,6 +13202,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Math.Max(0, e.Bounds.Width - actionButtonWidth),
                 e.Bounds.Height)
             : e.Bounds;
+        textBounds = GetListTextBounds(textBounds);
         if (item is not null && HasFavoriteChannelImage(item))
         {
             var imageBounds = new Rectangle(
