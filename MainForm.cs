@@ -13234,11 +13234,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
             var compactTextBounds = GetListTextBounds(e.Bounds);
-            var compactIsCurrentlyPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
-            using var compactTitleFont = compactIsCurrentlyPlaying
+            var isCompactFavoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
+            using var compactTitleFont = isCompactFavoriteNowPlaying
                 ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
                 : null;
-            if (compactIsCurrentlyPlaying)
+            if (isCompactFavoriteNowPlaying)
             {
                 const string nowPlayingText = "Afspiller";
                 const int nowPlayingRightInset = 18;
