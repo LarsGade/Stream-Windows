@@ -23544,6 +23544,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (!ConfirmCloseApplication())
         {
             e.Cancel = true;
+            _allowExitFromTray = false;
             return;
         }
 
