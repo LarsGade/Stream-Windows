@@ -979,9 +979,12 @@ public sealed class MainForm : Form, IMessageFilter
         _notifyIconMenu.Items.Add(_exitStreamTrayButton);
         _notifyIcon.ContextMenuStrip = _notifyIconMenu;
         _notifyIcon.Text = "Stream";
-        _notifyIcon.DoubleClick += (_, _) =>
+        _notifyIcon.MouseClick += (_, e) =>
         {
-            RestoreFromNotificationArea();
+            if (e.Button == MouseButtons.Left)
+            {
+                RestoreFromNotificationArea();
+            }
         };
         UpdateWindowsViewChecks();
         UpdateNotificationIconIcon();
@@ -23529,17 +23532,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!ConfirmCloseApplication())
-        {
-            e.Cancel = true;
-            return;
-        }
-
         if (!_allowExitFromTray && !_resettingApp && (_minimizeCloseToTray || _trayOnly))
         {
             e.Cancel = true;
             HideToNotificationArea();
             SaveState();
+            return;
+        }
+
+        if (!ConfirmCloseApplication())
+        {
+            e.Cancel = true;
             return;
         }
 
