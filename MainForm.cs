@@ -5444,7 +5444,7 @@ public sealed class MainForm : Form, IMessageFilter
                 mainFont,
                 bounds,
                 mainColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             return;
         }
 
@@ -13188,7 +13188,7 @@ public sealed class MainForm : Form, IMessageFilter
                 compactFont ?? e.Font ?? _favoritesSimpleList.Font,
                 GetListTextBounds(e.Bounds),
                 foreColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             e.DrawFocusRectangle();
             return;
         }
@@ -13243,7 +13243,7 @@ public sealed class MainForm : Form, IMessageFilter
                     itemFont,
                     textBounds,
                     foreColor,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
             else
             {
@@ -13289,7 +13289,7 @@ public sealed class MainForm : Form, IMessageFilter
             nameFont,
             nameBounds,
             foreColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         var programInfo = GetCachedFavoriteProgramInfo(item);
         if (programInfo.IsEmpty)
