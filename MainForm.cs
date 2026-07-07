@@ -979,9 +979,12 @@ public sealed class MainForm : Form, IMessageFilter
         _notifyIconMenu.Items.Add(_exitStreamTrayButton);
         _notifyIcon.ContextMenuStrip = _notifyIconMenu;
         _notifyIcon.Text = "Stream";
-        _notifyIcon.DoubleClick += (_, _) =>
+        _notifyIcon.MouseDown += (_, e) =>
         {
-            RestoreFromNotificationArea();
+            if (e.Button == MouseButtons.Left)
+            {
+                ToggleNotificationAreaVisibility();
+            }
         };
         UpdateWindowsViewChecks();
         UpdateNotificationIconIcon();
@@ -1033,18 +1036,65 @@ public sealed class MainForm : Form, IMessageFilter
         Hide();
     }
 
+    private void ToggleNotificationAreaVisibility()
+    {
+        if (Visible && WindowState != FormWindowState.Minimized)
+        {
+            HideToNotificationArea();
+            return;
+        }
+
+        RestoreFromNotificationArea();
+    }
+
     private void RestoreFromNotificationArea()
     {
-        Show();
-        ShowInTaskbar = !_trayOnly;
         if (WindowState == FormWindowState.Minimized)
         {
             WindowState = _windowStateBeforeNotificationArea == FormWindowState.Minimized
                 ? FormWindowState.Maximized
                 : _windowStateBeforeNotificationArea;
         }
-        Activate();
+
+        ShowInTaskbar = !_trayOnly;
+        Opacity = 0;
+        _tabHost.SuspendLayout();
+        _sidebarNav.SuspendLayout();
+        try
+        {
+            Show();
+            RefreshNavigationAfterNotificationAreaRestore();
+        }
+        finally
+        {
+            _sidebarNav.ResumeLayout(performLayout: true);
+            _tabHost.ResumeLayout(performLayout: true);
+        }
+
+        BeginInvokeIfReady(() =>
+        {
+            RefreshNavigationAfterNotificationAreaRestore();
+            if (Visible && !_isClosing && !IsDisposed)
+            {
+                Opacity = 1;
+                Activate();
+            }
+        });
         UpdateNotificationIconVisibility();
+    }
+
+    private void RefreshNavigationAfterNotificationAreaRestore()
+    {
+        if (_isClosing || IsDisposed)
+        {
+            return;
+        }
+
+        UpdateTabButtonStates();
+        _tabHost.PerformLayout();
+        _sidebarNav.PerformLayout();
+        _sidebarNav.Invalidate(invalidateChildren: true);
+        _tabHost.Invalidate(invalidateChildren: true);
     }
 
     internal void RestoreFromExternalActivation()
@@ -5671,7 +5721,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
-        _favoritesSimpleList.Font = new Font(Font.FontFamily, 11f);
+        _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
@@ -7728,7 +7778,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateTabButtonStates()
     {
         var selectedMainTab = _tabs.SelectedTab?.Text;
-        var hideTabRows = _hideTabsShowFavoritesOnly;
+        var hideTabRows = false;
         if (_simpleTabs && !hideTabRows)
         {
             LayoutSimpleTabsNavigationButtons();
@@ -13182,14 +13232,42 @@ public sealed class MainForm : Form, IMessageFilter
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
         if (_compactFavoritesView)
         {
-            using var compactFont = item is not null && IsCurrentlyPlayingFavorite(item)
-                ? new Font(e.Font ?? _favoritesSimpleList.Font, FontStyle.Bold)
-                : null;
+            var compactFont = e.Font ?? _favoritesSimpleList.Font;
+            var textBounds = GetListTextBounds(e.Bounds);
+            if (item is not null && IsCurrentlyPlayingFavorite(item))
+            {
+                const string nowPlayingText = "Afspiller";
+                var labelSize = TextRenderer.MeasureText(
+                    e.Graphics,
+                    nowPlayingText,
+                    compactFont,
+                    e.Bounds.Size,
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                var labelWidth = Math.Min(textBounds.Width, labelSize.Width + 12);
+                var labelBounds = new Rectangle(
+                    Math.Max(textBounds.Left, textBounds.Right - labelWidth),
+                    textBounds.Top,
+                    labelWidth,
+                    textBounds.Height);
+                textBounds = new Rectangle(
+                    textBounds.Left,
+                    textBounds.Top,
+                    Math.Max(0, textBounds.Width - labelWidth - 8),
+                    textBounds.Height);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    nowPlayingText,
+                    compactFont,
+                    labelBounds,
+                    selected ? Color.Gainsboro : Color.Gray,
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            }
+
             TextRenderer.DrawText(
                 e.Graphics,
                 item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
-                compactFont ?? e.Font ?? _favoritesSimpleList.Font,
-                GetListTextBounds(e.Bounds),
+                compactFont,
+                textBounds,
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             e.DrawFocusRectangle();
@@ -18408,7 +18486,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             LayoutMainNavigationButtons();
         }
-        var showSidebarNav = !_hideTabsShowFavoritesOnly;
+        var showSidebarNav = true;
         _sidebarNav.Visible = showSidebarNav;
         if (_tabHost.RowStyles.Count > 0)
         {
@@ -20651,7 +20729,7 @@ public sealed class MainForm : Form, IMessageFilter
             Dock = DockStyle.Fill,
             AutoSize = false,
             Padding = new Padding(16),
-            TextAlign = ContentAlignment.MiddleLeft,
+            TextAlign = emphasizeCloseMessage ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft,
             Text = TranslateUiText(message),
             Font = emphasizeCloseMessage
                 ? new Font(SystemFonts.MessageBoxFont.FontFamily, SystemFonts.MessageBoxFont.Size * 1.5f, FontStyle.Regular)
@@ -23529,17 +23607,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!ConfirmCloseApplication())
-        {
-            e.Cancel = true;
-            return;
-        }
-
         if (!_allowExitFromTray && !_resettingApp && (_minimizeCloseToTray || _trayOnly))
         {
             e.Cancel = true;
             HideToNotificationArea();
             SaveState();
+            return;
+        }
+
+        if (!ConfirmCloseApplication())
+        {
+            e.Cancel = true;
+            _allowExitFromTray = false;
             return;
         }
 
