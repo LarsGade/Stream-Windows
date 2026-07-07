@@ -4932,7 +4932,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"{L("Billedet kunne ikke åbnes", "The picture could not be opened")}: {ex.Message}", L("Lokale billeder", "Local pictures"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowAppMessage(this, $"{L("Billedet kunne ikke åbnes", "The picture could not be opened")}: {ex.Message}", L("Lokale billeder", "Local pictures"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -5676,7 +5676,7 @@ public sealed class MainForm : Form, IMessageFilter
         var newProfile = CreatePlaylistProfileFromDialog(dialog);
         if (HasPlaylistWithSameUsername(newProfile))
         {
-            MessageBox.Show("Der findes allerede en streamingtjeneste med samme brugernavn.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Der findes allerede en streamingtjeneste med samme brugernavn.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -5699,7 +5699,7 @@ public sealed class MainForm : Form, IMessageFilter
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            MessageBox.Show("Der er ingen streamingtjeneste at redigere endnu.");
+            ShowAppMessage("Der er ingen streamingtjeneste at redigere endnu.");
             return;
         }
 
@@ -5733,7 +5733,7 @@ public sealed class MainForm : Form, IMessageFilter
         var updatedProfile = CreatePlaylistProfileFromDialog(dialog);
         if (HasPlaylistWithSameUsername(updatedProfile, profileToEdit))
         {
-            MessageBox.Show("Der findes allerede en streamingtjeneste med samme brugernavn.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Der findes allerede en streamingtjeneste med samme brugernavn.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -5787,7 +5787,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_tvGuideSources.Count == 0)
         {
-            MessageBox.Show(
+            ShowAppMessage(
                 L("Der er ikke tilføjet nogen TV-Guides endnu. Tilføj en TV-Guide under Indstillinger > TV-Guide, før du søger.", "No TV Guides have been added yet. Add a TV Guide under Settings > TV Guide before searching."),
                 L("Søg i TV-Guide", "Search TV Guide"),
                 MessageBoxButtons.OK,
@@ -6054,7 +6054,7 @@ public sealed class MainForm : Form, IMessageFilter
             catch (Exception ex)
             {
                 statusLabel.Text = L("Kunne ikke søge i TV-Guide.", "Could not search TV Guide.");
-                MessageBox.Show(dialog, $"{L("Kunne ikke søge i TV-Guide.", "Could not search TV Guide.")}\n\n{ex.Message}", L("Søg i TV-Guide", "Search TV Guide"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowAppMessage(dialog, $"{L("Kunne ikke søge i TV-Guide.", "Could not search TV Guide.")}\n\n{ex.Message}", L("Søg i TV-Guide", "Search TV Guide"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -6251,7 +6251,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_tvGuideSources.Count == 0)
         {
-            MessageBox.Show("Der er ingen TV-Guides at redigere endnu.", "Redigér TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Der er ingen TV-Guides at redigere endnu.", "Redigér TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -6591,7 +6591,7 @@ public sealed class MainForm : Form, IMessageFilter
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0)
         {
-            MessageBox.Show("Der er ingen streamingtjeneste at slette endnu.");
+            ShowAppMessage("Der er ingen streamingtjeneste at slette endnu.");
             return;
         }
 
@@ -6987,7 +6987,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
             ShowTemporaryStatus("Opdatering fejlede.", 5000);
         }
     }
@@ -7000,7 +7000,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (!silent)
             {
-                MessageBox.Show("Tilføj en streamingtjeneste først.");
+                ShowAppMessage("Tilføj en streamingtjeneste først.");
             }
             return;
         }
@@ -7045,7 +7045,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (!silent)
             {
-                MessageBox.Show($"Kunne ikke hente data fra streamingtjeneste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowAppMessage($"Kunne ikke hente data fra streamingtjeneste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 _statusLabel.Text = "Opdatering fejlede.";
             }
         }
@@ -7548,7 +7548,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (!silent && !_isClosing && !_appShutdownCancellation.IsCancellationRequested)
             {
-                MessageBox.Show($"TV-Guide kunne ikke opdateres.\n\n{ex.Message}", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowAppMessage($"TV-Guide kunne ikke opdateres.\n\n{ex.Message}", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         finally
@@ -9002,7 +9002,7 @@ public sealed class MainForm : Form, IMessageFilter
             var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(profile!.ServerUrl, profile.Username, profile.Password, selected);
             if (episodes.Count == 0)
             {
-                MessageBox.Show("Kunne ikke finde episode til serien.");
+                ShowAppMessage("Kunne ikke finde episode til serien.");
                 return;
             }
 
@@ -9019,7 +9019,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Afspilning fejlede.\n\n{ex.Message}");
+            ShowAppMessage($"Afspilning fejlede.\n\n{ex.Message}");
         }
     }
 
@@ -9393,7 +9393,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var originalName = GetOriginalFavoriteName(selected);
-        MessageBox.Show(
+        ShowAppMessage(
             $"Originalt navn:\n\n{originalName}",
             "Originalt navn",
             MessageBoxButtons.OK,
@@ -9558,7 +9558,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Kanalbilledet kunne ikke indlæses.\n\n{ex.Message}", "Kanalbillede", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Kanalbilledet kunne ikke indlæses.\n\n{ex.Message}", "Kanalbillede", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -9936,7 +9936,7 @@ public sealed class MainForm : Form, IMessageFilter
             .ToList();
         if (favoriteChannels.Count == 0)
         {
-            MessageBox.Show("Ingen favoritkanaler fundet.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Ingen favoritkanaler fundet.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -10651,7 +10651,7 @@ public sealed class MainForm : Form, IMessageFilter
         var channelId = ResolveEpgChannelId(selected);
         if (string.IsNullOrWhiteSpace(channelId) || !_epgEntriesByChannel.TryGetValue(channelId, out var entries))
         {
-            MessageBox.Show("Ingen TV-Guide fundet for denne kanal.");
+            ShowAppMessage("Ingen TV-Guide fundet for denne kanal.");
             return;
         }
 
@@ -10664,7 +10664,7 @@ public sealed class MainForm : Form, IMessageFilter
             .ToList();
         if (upcoming.Count == 0)
         {
-            MessageBox.Show("Ingen TV-Guide de næste 48 timer for denne kanal.");
+            ShowAppMessage("Ingen TV-Guide de næste 48 timer for denne kanal.");
             return;
         }
 
@@ -10797,7 +10797,7 @@ public sealed class MainForm : Form, IMessageFilter
             .ToList();
         if (source.Count == 0)
         {
-            MessageBox.Show("Ingen kanaler med TV-Guide fundet.");
+            ShowAppMessage("Ingen kanaler med TV-Guide fundet.");
             return;
         }
 
@@ -11170,7 +11170,7 @@ public sealed class MainForm : Form, IMessageFilter
         var favoritesToRemove = _favorites.Where(item => predicate(item)).ToList();
         if (favoritesToRemove.Count == 0)
         {
-            MessageBox.Show($"Der er ingen {label} i favoritter.", "Ryd favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage($"Der er ingen {label} i favoritter.", "Ryd favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -11278,7 +11278,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_favorites.Count == 0)
         {
-            MessageBox.Show("Der er ingen favoritter at eksportere.", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Der er ingen favoritter at eksportere.", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -11313,7 +11313,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Favoritterne kunne ikke eksporteres.\n\n{ex.Message}", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Favoritterne kunne ikke eksporteres.\n\n{ex.Message}", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -11348,7 +11348,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Filen kunne ikke læses som en favorit-eksport.\n\n{ex.Message}", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Filen kunne ikke læses som en favorit-eksport.\n\n{ex.Message}", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -11358,7 +11358,7 @@ public sealed class MainForm : Form, IMessageFilter
             .ToList() ?? [];
         if (importedFavorites.Count == 0)
         {
-            MessageBox.Show("Filen indeholder ingen gyldige favoritter.", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Filen indeholder ingen gyldige favoritter.", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -11414,7 +11414,7 @@ public sealed class MainForm : Form, IMessageFilter
         var profiles = GetPlaylistProfiles().ToList();
         if (profiles.Count == 0 && _tvGuideSources.Count == 0)
         {
-            MessageBox.Show("Der er ingen streamingtjenester eller TV-Guides at eksportere.", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Der er ingen streamingtjenester eller TV-Guides at eksportere.", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -11447,7 +11447,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Indstillingerne kunne ikke eksporteres.\n\n{ex.Message}", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Indstillingerne kunne ikke eksporteres.\n\n{ex.Message}", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -11474,7 +11474,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Filen kunne ikke læses som en indstillingseksport.\n\n{ex.Message}", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Filen kunne ikke læses som en indstillingseksport.\n\n{ex.Message}", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -11489,7 +11489,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (importedTvGuides.Count == 0 && importedProfiles.Count == 0)
         {
-            MessageBox.Show("Filen indeholder ingen gyldige streamingtjenester eller TV-Guides.", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Filen indeholder ingen gyldige streamingtjenester eller TV-Guides.", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -13932,14 +13932,14 @@ public sealed class MainForm : Form, IMessageFilter
         var profile = FindProfileForItem(selected);
         if (profile is null && selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
         {
-            MessageBox.Show("Vælg en streamingtjeneste først.");
+            ShowAppMessage("Vælg en streamingtjeneste først.");
             return;
         }
 
         PlaylistItem? target = selected;
         if (selected.ItemType == PlaylistItemType.Live)
         {
-            MessageBox.Show("Download understøttes kun for film og serier.");
+            ShowAppMessage("Download understøttes kun for film og serier.");
             return;
         }
 
@@ -13948,7 +13948,7 @@ public sealed class MainForm : Form, IMessageFilter
             var episodes = await XtreamClient.ResolveSeriesEpisodesAsync(profile!.ServerUrl, profile.Username, profile.Password, selected);
             if (episodes.Count == 0)
             {
-                MessageBox.Show("Kunne ikke finde episode til serien.");
+                ShowAppMessage("Kunne ikke finde episode til serien.");
                 return;
             }
 
@@ -13967,7 +13967,7 @@ public sealed class MainForm : Form, IMessageFilter
         var episodes = await ResolveSelectedSeriesEpisodesForBulkDownloadAsync();
         if (episodes.Count == 0)
         {
-            MessageBox.Show("Der blev ikke fundet episoder til download.");
+            ShowAppMessage("Der blev ikke fundet episoder til download.");
             return;
         }
 
@@ -14077,7 +14077,7 @@ public sealed class MainForm : Form, IMessageFilter
                 catch (Exception ex)
                 {
                     UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Fejlede");
-                    MessageBox.Show($"Download fejlede.\n\n{ex.Message}");
+                    ShowAppMessage($"Download fejlede.\n\n{ex.Message}");
                 }
                 finally
                 {
@@ -15625,7 +15625,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"{L("Undertekstfilen kunne ikke indlæses", "The subtitle file could not be loaded")}: {ex.Message}", L("Undertekster", "Subtitles"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowAppMessage(this, $"{L("Undertekstfilen kunne ikke indlæses", "The subtitle file could not be loaded")}: {ex.Message}", L("Undertekster", "Subtitles"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -16321,14 +16321,14 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_currentPlayingItem is null || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
-            MessageBox.Show("Der afspilles ikke noget, som kan åbnes i VLC.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("Der afspilles ikke noget, som kan åbnes i VLC.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         var vlcPath = FindVlcExecutablePath();
         if (vlcPath is null)
         {
-            MessageBox.Show("VLC er ikke installeret på computeren.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowAppMessage("VLC er ikke installeret på computeren.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -16344,7 +16344,7 @@ public sealed class MainForm : Form, IMessageFilter
             var process = Process.Start(startInfo);
             if (process is null)
             {
-                MessageBox.Show("VLC kunne ikke startes.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowAppMessage("VLC kunne ikke startes.", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -16363,7 +16363,7 @@ public sealed class MainForm : Form, IMessageFilter
         catch (Exception ex)
         {
             ClearVlcPlaybackState();
-            MessageBox.Show($"VLC kunne ikke startes.\n\n{ex.Message}", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"VLC kunne ikke startes.\n\n{ex.Message}", "Afspil i VLC", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         await Task.CompletedTask;
@@ -16399,7 +16399,7 @@ public sealed class MainForm : Form, IMessageFilter
             catch (Exception ex)
             {
                 RestorePlaybackStatus();
-                MessageBox.Show($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i Stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowAppMessage($"Afspilning i appen kunne ikke genoptages efter VLC blev lukket.\n\n{ex.Message}", "Afspil i Stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         finally
@@ -17330,7 +17330,7 @@ public sealed class MainForm : Form, IMessageFilter
         catch (Exception ex)
         {
             _sportsBrowserPanel.Visible = false;
-            MessageBox.Show($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -18354,7 +18354,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Mappen til optagelser og downloads kunne ikke vælges.\n\n{ex.Message}", "Optagelse og download", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Mappen til optagelser og downloads kunne ikke vælges.\n\n{ex.Message}", "Optagelse og download", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -18418,7 +18418,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"App-ikonet kunne ikke indlæses. Vælg en gyldig .ico-fil.\n\n{ex.Message}", "App-ikon", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"App-ikonet kunne ikke indlæses. Vælg en gyldig .ico-fil.\n\n{ex.Message}", "App-ikon", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -18450,7 +18450,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"App-banneret kunne ikke indlæses. Vælg en gyldig billedfil.\n\n{ex.Message}", "App-banner", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"App-banneret kunne ikke indlæses. Vælg en gyldig billedfil.\n\n{ex.Message}", "App-banner", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -19079,7 +19079,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (categories.Count == 0)
         {
-            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først.");
+            ShowAppMessage("Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først.");
             return;
         }
 
@@ -19130,7 +19130,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (categories.Count == 0)
         {
-            MessageBox.Show("Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først.");
+            ShowAppMessage("Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først.");
             return;
         }
 
@@ -20251,6 +20251,153 @@ public sealed class MainForm : Form, IMessageFilter
         return $"{channel.ItemId}|{startUtc:O}|{endUtc:O}|{entry.Title}";
     }
 
+
+    internal static DialogResult ShowAppMessage(string text)
+    {
+        return ShowAppMessage(null, text, "Stream", MessageBoxButtons.OK, MessageBoxIcon.None);
+    }
+
+    internal static DialogResult ShowAppMessage(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon)
+    {
+        return ShowAppMessage(null, text, caption, buttons, icon);
+    }
+
+    internal static DialogResult ShowAppMessage(IWin32Window? owner, string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon)
+    {
+        using var dialog = new Form
+        {
+            Text = caption,
+            StartPosition = owner is null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent,
+            Size = new Size(540, 230),
+            MinimumSize = new Size(420, 180),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowIcon = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            BackColor = DarkSurface,
+            ForeColor = DarkText
+        };
+
+        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog, darkMode: true);
+        ApplyTitleBarTheme(dialog, darkMode: true);
+
+        var content = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(16),
+            ColumnCount = icon == MessageBoxIcon.None ? 1 : 2,
+            RowCount = 1,
+            BackColor = DarkSurface,
+            ForeColor = DarkText
+        };
+        if (icon != MessageBoxIcon.None)
+        {
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
+        }
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        if (icon != MessageBoxIcon.None)
+        {
+            content.Controls.Add(new Label
+            {
+                AutoSize = false,
+                Dock = DockStyle.Fill,
+                Text = GetMessageIconGlyph(icon),
+                TextAlign = ContentAlignment.TopCenter,
+                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 28, FontStyle.Bold),
+                ForeColor = GetMessageIconColor(icon),
+                BackColor = DarkSurface
+            }, 0, 0);
+        }
+
+        var messageLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = text,
+            Font = SystemFonts.MessageBoxFont,
+            BackColor = DarkSurface,
+            ForeColor = DarkText
+        };
+        content.Controls.Add(messageLabel, icon == MessageBoxIcon.None ? 0 : 1, 0);
+
+        var buttonHost = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 56,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8, 8, 12, 12),
+            WrapContents = false,
+            BackColor = DarkPanel,
+            ForeColor = DarkText
+        };
+
+        Button AddButton(string buttonText, DialogResult result)
+        {
+            var button = new Button
+            {
+                Text = buttonText,
+                DialogResult = result,
+                AutoSize = true,
+                MinimumSize = new Size(96, 32),
+                BackColor = DarkInput,
+                ForeColor = DarkText,
+                FlatStyle = FlatStyle.Flat,
+                Margin = new Padding(8, 0, 0, 0)
+            };
+            button.FlatAppearance.BorderColor = DarkBorder;
+            buttonHost.Controls.Add(button);
+            return button;
+        }
+
+        Button acceptButton;
+        Button? cancelButton = null;
+        switch (buttons)
+        {
+            case MessageBoxButtons.YesNo:
+                cancelButton = AddButton("Nej", DialogResult.No);
+                acceptButton = AddButton("Ja", DialogResult.Yes);
+                break;
+            case MessageBoxButtons.OKCancel:
+                cancelButton = AddButton("Annuller", DialogResult.Cancel);
+                acceptButton = AddButton("OK", DialogResult.OK);
+                break;
+            default:
+                acceptButton = AddButton("OK", DialogResult.OK);
+                break;
+        }
+
+        dialog.Controls.Add(content);
+        dialog.Controls.Add(buttonHost);
+        dialog.AcceptButton = acceptButton;
+        dialog.CancelButton = cancelButton ?? acceptButton;
+
+        return owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+    }
+
+    private static string GetMessageIconGlyph(MessageBoxIcon icon)
+    {
+        return icon switch
+        {
+            MessageBoxIcon.Error => "×",
+            MessageBoxIcon.Warning => "!",
+            MessageBoxIcon.Question => "?",
+            _ => "i"
+        };
+    }
+
+    private static Color GetMessageIconColor(MessageBoxIcon icon)
+    {
+        return icon switch
+        {
+            MessageBoxIcon.Error => Color.OrangeRed,
+            MessageBoxIcon.Warning => Color.Gold,
+            MessageBoxIcon.Question => Color.DeepSkyBlue,
+            _ => Color.LightSkyBlue
+        };
+    }
+
     private DialogResult ShowConfirmationDialog(string message, string title, MessageBoxButtons buttons)
     {
         using var dialog = new Form
@@ -20441,13 +20588,13 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (string.IsNullOrWhiteSpace(channel.Url))
         {
-            MessageBox.Show("Kan ikke optage denne kanal.");
+            ShowAppMessage("Kan ikke optage denne kanal.");
             return;
         }
 
         if (endUtc <= DateTime.UtcNow)
         {
-            MessageBox.Show("Udsendelsen er allerede slut.");
+            ShowAppMessage("Udsendelsen er allerede slut.");
             return;
         }
 
@@ -20519,7 +20666,7 @@ public sealed class MainForm : Form, IMessageFilter
                         switchedChannel = true;
                     }
 
-                    MessageBox.Show(
+                    ShowAppMessage(
                         switchedChannel
                             ? $"Der er skiftet til {channel.Name}, fordi optagelsen starter."
                             : $"Optagelsen starter på {channel.Name}.",
@@ -20553,7 +20700,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             catch (Exception ex)
             {
-                BeginInvokeIfReady(() => MessageBox.Show($"Optagelse fejlede.\n\n{ex.Message}"));
+                BeginInvokeIfReady(() => ShowAppMessage($"Optagelse fejlede.\n\n{ex.Message}"));
             }
             finally
             {
@@ -22329,7 +22476,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Stream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Stream kunne ikke genstartes automatisk.\n\n{ex.Message}", "Genstart", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         if (restartStarted)
@@ -25075,7 +25222,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 if (DialogResult == DialogResult.OK && !IncludeChannels && !IncludeMovies && !IncludeSeries)
                 {
-                    MessageBox.Show("Vælg mindst én indholdstype: TV, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowAppMessage("Vælg mindst én indholdstype: TV, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                 }
             };
@@ -25216,14 +25363,14 @@ public sealed class MainForm : Form, IMessageFilter
 
                 if (string.IsNullOrWhiteSpace(SourceName))
                 {
-                    MessageBox.Show("Indtast et navn til TV-Guiden.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowAppMessage("Indtast et navn til TV-Guiden.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(SourceUrl))
                 {
-                    MessageBox.Show("Indsæt ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowAppMessage("Indsæt ét TV-Guide-link.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                 }
             };
@@ -25373,7 +25520,7 @@ public sealed class MainForm : Form, IMessageFilter
             var result = _confirmDelete?.Invoke(
                 $"Vil du slette TV-Guiden '{_sources[index].Source.Name}'?",
                 "Slet TV-Guide")
-                ?? MessageBox.Show(
+                ?? ShowAppMessage(
                     $"Vil du slette TV-Guiden '{_sources[index].Source.Name}'?",
                     "Slet TV-Guide",
                     MessageBoxButtons.YesNo,
