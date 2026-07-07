@@ -7745,7 +7745,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateTabButtonStates()
     {
         var selectedMainTab = _tabs.SelectedTab?.Text;
-        var hideTabRows = _hideTabsShowFavoritesOnly;
+        var hideTabRows = false;
         if (_simpleTabs && !hideTabRows)
         {
             LayoutSimpleTabsNavigationButtons();
@@ -18425,7 +18425,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             LayoutMainNavigationButtons();
         }
-        var showSidebarNav = !_hideTabsShowFavoritesOnly;
+        var showSidebarNav = true;
         _sidebarNav.Visible = showSidebarNav;
         if (_tabHost.RowStyles.Count > 0)
         {
