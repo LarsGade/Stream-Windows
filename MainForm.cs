@@ -403,6 +403,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _fullscreenControlsHideTimer = new();
     private readonly System.Windows.Forms.Timer _fullscreenPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _playbackPointerPollTimer = new();
+    private readonly System.Windows.Forms.Timer _playbackSingleClickTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly System.Windows.Forms.Timer _expiryWarningImageTimer = new();
     private readonly System.Windows.Forms.Timer _expiryPopupTimer = new();
@@ -4113,6 +4114,8 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackPointerPollTimer.Interval = 50;
         _playbackPointerPollTimer.Tick += (_, _) => DetectPlaybackMouseClicks();
         _playbackPointerPollTimer.Start();
+        _playbackSingleClickTimer.Interval = SystemInformation.DoubleClickTime;
+        _playbackSingleClickTimer.Tick += (_, _) => HandlePlaybackSingleClickTimerTick();
 
         _screenImageBox.Dock = DockStyle.Fill;
         _screenImageBox.BackColor = Color.Black;
@@ -15276,15 +15279,23 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlaybackClickPosition = point;
         if (!isDoubleClick)
         {
-            if (_currentPlayingItem is not null)
-            {
-                TogglePlayPause();
-            }
+            _playbackSingleClickTimer.Stop();
+            _playbackSingleClickTimer.Start();
             return;
         }
 
+        _playbackSingleClickTimer.Stop();
         _lastPlaybackClickUtc = DateTime.MinValue;
         ToggleVideoFullscreenSafe();
+    }
+
+    private void HandlePlaybackSingleClickTimerTick()
+    {
+        _playbackSingleClickTimer.Stop();
+        if (_currentPlayingItem is not null)
+        {
+            TogglePlayPause();
+        }
     }
 
     private void DetectFullscreenPointerMovement()
@@ -15388,6 +15399,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        _playbackSingleClickTimer.Stop();
         _lastFullscreenToggleUtc = now;
         ToggleVideoFullscreen();
     }
@@ -15460,6 +15472,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _suppressPlaybackPointerInputUntilUtc = DateTime.UtcNow.AddMilliseconds(350);
         _lastPlaybackClickUtc = DateTime.MinValue;
+        _playbackSingleClickTimer.Stop();
     }
 
     private bool IsPlaybackInputSuppressedByModalWindow()
@@ -23523,6 +23536,8 @@ public sealed class MainForm : Form, IMessageFilter
             _fullscreenPointerPollTimer.Dispose();
             _playbackPointerPollTimer.Stop();
             _playbackPointerPollTimer.Dispose();
+            _playbackSingleClickTimer.Stop();
+            _playbackSingleClickTimer.Dispose();
             _statusResetTimer.Stop();
             _statusResetTimer.Dispose();
             _expiryWarningImageTimer.Stop();
