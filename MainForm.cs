@@ -13234,30 +13234,37 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
             var compactTextBounds = GetListTextBounds(e.Bounds);
-            if (item is not null && IsCurrentlyPlayingFavorite(item))
+            var isCurrentlyPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
+            using var compactTitleFont = isCurrentlyPlaying
+                ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
+                : null;
+            if (isCurrentlyPlaying)
             {
                 const string nowPlayingText = "Afspiller";
+                const int nowPlayingRightInset = 18;
+                using var nowPlayingFont = new Font(compactFont.FontFamily, 10f, FontStyle.Italic);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
                     nowPlayingText,
-                    compactFont,
+                    nowPlayingFont,
                     e.Bounds.Size,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 var labelWidth = Math.Min(compactTextBounds.Width, labelSize.Width + 12);
+                var labelRight = Math.Max(compactTextBounds.Left, compactTextBounds.Right - nowPlayingRightInset);
                 var labelBounds = new Rectangle(
-                    Math.Max(compactTextBounds.Left, compactTextBounds.Right - labelWidth),
+                    Math.Max(compactTextBounds.Left, labelRight - labelWidth),
                     compactTextBounds.Top,
                     labelWidth,
                     compactTextBounds.Height);
                 compactTextBounds = new Rectangle(
                     compactTextBounds.Left,
                     compactTextBounds.Top,
-                    Math.Max(0, compactTextBounds.Width - labelWidth - 8),
+                    Math.Max(0, labelBounds.Left - compactTextBounds.Left - 8),
                     compactTextBounds.Height);
                 TextRenderer.DrawText(
                     e.Graphics,
                     nowPlayingText,
-                    compactFont,
+                    nowPlayingFont,
                     labelBounds,
                     selected ? Color.Gainsboro : Color.Gray,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
@@ -13266,7 +13273,7 @@ public sealed class MainForm : Form, IMessageFilter
             TextRenderer.DrawText(
                 e.Graphics,
                 item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty,
-                compactFont,
+                compactTitleFont ?? compactFont,
                 compactTextBounds,
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
