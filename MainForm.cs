@@ -1038,6 +1038,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RestoreFromNotificationArea()
     {
+        Opacity = 1;
         Show();
         ShowInTaskbar = !_trayOnly;
         if (WindowState == FormWindowState.Minimized)
