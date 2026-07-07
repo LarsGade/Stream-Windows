@@ -4534,9 +4534,10 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosList.EndUpdate();
         }
 
-        SetBackButtonAvailable(_localVideosBackButton, !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+        SetBackButtonAvailable(_localVideosBackButton, !string.Equals(
+            Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(_localVideosFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            StringComparison.OrdinalIgnoreCase);
+            StringComparison.OrdinalIgnoreCase));
     }
 
     private void NavigateLocalVideosBack()
