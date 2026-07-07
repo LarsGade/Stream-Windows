@@ -983,7 +983,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (e.Button == MouseButtons.Left)
             {
-                RestoreFromNotificationArea();
+                ToggleNotificationAreaVisibility();
             }
         };
         UpdateWindowsViewChecks();
@@ -1036,17 +1036,30 @@ public sealed class MainForm : Form, IMessageFilter
         Hide();
     }
 
+    private void ToggleNotificationAreaVisibility()
+    {
+        if (Visible && WindowState != FormWindowState.Minimized)
+        {
+            HideToNotificationArea();
+            SaveState();
+            return;
+        }
+
+        RestoreFromNotificationArea();
+    }
+
     private void RestoreFromNotificationArea()
     {
-        Opacity = 1;
-        Show();
-        ShowInTaskbar = !_trayOnly;
         if (WindowState == FormWindowState.Minimized)
         {
             WindowState = _windowStateBeforeNotificationArea == FormWindowState.Minimized
                 ? FormWindowState.Maximized
                 : _windowStateBeforeNotificationArea;
         }
+
+        ShowInTaskbar = !_trayOnly;
+        Opacity = 1;
+        Show();
         Activate();
         UpdateNotificationIconVisibility();
     }
