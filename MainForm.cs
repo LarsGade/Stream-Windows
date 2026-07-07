@@ -1946,6 +1946,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
         ApplySearchBarResponsiveVisibility();
         ApplySimpleModeUi();
+        ApplyWindowsViewStateOnStartup();
+        ShowMainWindowImmediatelyWhenSplashIsDisabled();
 
         ApplySearchFilter();
         if (_tabs.SelectedTab?.Text != "Favoritter")
@@ -1978,7 +1980,6 @@ public sealed class MainForm : Form, IMessageFilter
             ShowStartupScreenImage();
         }
 
-        ApplyWindowsViewStateOnStartup();
         ShowSearchPlaceholderOnStartup();
 
         await startupSplashTask;
@@ -2001,6 +2002,17 @@ public sealed class MainForm : Form, IMessageFilter
         {
             BeginInvokeIfReady(() => Opacity = 1);
         }
+    }
+
+
+    private void ShowMainWindowImmediatelyWhenSplashIsDisabled()
+    {
+        if (_showStartupSplash || _trayOnly || (_openMinimized && _minimizeCloseToTray))
+        {
+            return;
+        }
+
+        Opacity = 1;
     }
 
     private async Task ShowStartupSplashAsync()
