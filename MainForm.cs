@@ -13206,12 +13206,12 @@ public sealed class MainForm : Form, IMessageFilter
         if (item is not null && HasFavoriteChannelImage(item))
         {
             var imageBounds = new Rectangle(
-                textBounds.Left + FavoriteChannelImageMargin,
+                textBounds.Left,
                 textBounds.Top + Math.Max(0, (textBounds.Height - FavoriteChannelImageSize) / 2),
                 FavoriteChannelImageSize,
                 FavoriteChannelImageSize);
             DrawFavoriteChannelImage(e.Graphics, item, imageBounds);
-            var offset = FavoriteChannelImageSize + (FavoriteChannelImageMargin * 2);
+            var offset = FavoriteChannelImageSize + FavoriteChannelImageMargin;
             textBounds = new Rectangle(textBounds.Left + offset, textBounds.Top, Math.Max(0, textBounds.Width - offset), textBounds.Height);
         }
 
