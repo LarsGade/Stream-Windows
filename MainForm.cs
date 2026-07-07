@@ -13242,7 +13242,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 const string nowPlayingText = "Afspiller";
                 const int nowPlayingRightInset = 18;
-                using var nowPlayingFont = new Font(compactFont.FontFamily, 10f, FontStyle.Italic);
+                using var nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
                     nowPlayingText,
