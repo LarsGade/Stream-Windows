@@ -5785,6 +5785,16 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowSportsEventsSearchDialog()
     {
+        if (_tvGuideSources.Count == 0)
+        {
+            MessageBox.Show(
+                L("Der er ikke tilføjet nogen TV-Guides endnu. Tilføj en TV-Guide under Indstillinger > TV-Guide, før du søger.", "No TV Guides have been added yet. Add a TV Guide under Settings > TV Guide before searching."),
+                L("Søg i TV-Guide", "Search TV Guide"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
         using var dialog = new Form
         {
             Text = L("Søg i TV-Guide", "Search TV Guide"),
@@ -8179,20 +8189,7 @@ public sealed class MainForm : Form, IMessageFilter
             return $"{playlistItem.Name} [{profile.Name}]";
         }
 
-        if (ReferenceEquals(list, _channelsList)
-            && ShouldShowChannelSourceLabels()
-            && FindProfileForItem(playlistItem) is { } channelProfile)
-        {
-            return $"{playlistItem.Name} [{channelProfile.Name}]";
-        }
-
         return playlistItem.Name;
-    }
-
-    private bool ShouldShowChannelSourceLabels()
-    {
-        return GetPlaylistProfiles()
-            .Count(profile => profile.IncludeChannels) > 1;
     }
 
     private bool ShouldShowMovieSeriesSourceLabels()
@@ -17317,7 +17314,10 @@ public sealed class MainForm : Form, IMessageFilter
         var target = new Uri("https://www.tvsporten.dk/");
         try
         {
-            await _sportsBrowser.EnsureCoreWebView2Async();
+            var userDataFolder = GetSportsBrowserUserDataFolder();
+            Directory.CreateDirectory(userDataFolder);
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+            await _sportsBrowser.EnsureCoreWebView2Async(environment);
             if (_sportsBrowser.CoreWebView2 is not null)
             {
                 var current = string.IsNullOrWhiteSpace(_sportsBrowser.Source?.AbsoluteUri) ? null : _sportsBrowser.Source;
@@ -17332,6 +17332,14 @@ public sealed class MainForm : Form, IMessageFilter
             _sportsBrowserPanel.Visible = false;
             MessageBox.Show($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private static string GetSportsBrowserUserDataFolder()
+    {
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Stream",
+            "WebView2");
     }
 
     private void CloseSportsStreamBrowser()
@@ -18705,6 +18713,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Downloader"] = "Downloading",
         ["Ingen streamingtjenester"] = "No streaming services",
         ["Ingen TV-Guide"] = "No TV Guide",
+        ["Der er ikke tilføjet nogen TV-Guides endnu. Tilføj en TV-Guide under Indstillinger > TV-Guide, før du søger."] = "No TV Guides have been added yet. Add a TV Guide under Settings > TV Guide before searching.",
         ["Ingen favoritkanaler fundet."] = "No favorite channels found.",
         ["Ingen TV-Guide fundet for denne kanal."] = "No TV Guide found for this channel.",
         ["Ingen TV-Guide de næste 48 timer for denne kanal"] = "No TV Guide for the next 48 hours for this channel",
