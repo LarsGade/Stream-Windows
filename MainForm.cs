@@ -1041,7 +1041,6 @@ public sealed class MainForm : Form, IMessageFilter
         if (Visible && WindowState != FormWindowState.Minimized)
         {
             HideToNotificationArea();
-            SaveState();
             return;
         }
 
@@ -1059,10 +1058,20 @@ public sealed class MainForm : Form, IMessageFilter
 
         ShowInTaskbar = !_trayOnly;
         Opacity = 1;
-        RefreshNavigationAfterNotificationAreaRestore();
-        Show();
+        _tabHost.SuspendLayout();
+        _sidebarNav.SuspendLayout();
+        try
+        {
+            Show();
+            RefreshNavigationAfterNotificationAreaRestore();
+        }
+        finally
+        {
+            _sidebarNav.ResumeLayout(performLayout: true);
+            _tabHost.ResumeLayout(performLayout: true);
+        }
+
         Activate();
-        RefreshNavigationAfterNotificationAreaRestore();
         BeginInvokeIfReady(RefreshNavigationAfterNotificationAreaRestore);
         UpdateNotificationIconVisibility();
     }
