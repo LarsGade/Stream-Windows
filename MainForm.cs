@@ -5670,7 +5670,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (header.Parent is TableLayoutPanel content && content.RowStyles.Count > 0)
         {
-            content.RowStyles[0].Height = GetListHeaderHeight(header);
+            content.RowStyles[0].Height = header.Visible ? GetListHeaderHeight(header) : 0;
             content.PerformLayout();
         }
     }
