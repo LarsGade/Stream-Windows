@@ -4718,6 +4718,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         label.Text = builder.ToString();
         label.Visible = !string.IsNullOrWhiteSpace(label.Text);
+        UpdateBackHeaderVisibility(label.Parent);
     }
 
     private void NavigateLocalVideosPath(string? path)
@@ -5455,9 +5456,16 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (header is TableLayoutPanel layout)
         {
-            layout.Visible = layout.Controls.Cast<Control>().Any(control => control.Visible);
+            layout.Visible = layout.Controls.Cast<Control>().Any(ShouldShowBackHeaderControl);
         }
     }
+
+    private static bool ShouldShowBackHeaderControl(Control control) => control switch
+    {
+        Button button => button.Enabled,
+        LinkLabel linkLabel => !string.IsNullOrWhiteSpace(linkLabel.Text),
+        _ => control.Visible
+    };
 
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
