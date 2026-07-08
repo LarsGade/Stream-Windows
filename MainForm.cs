@@ -5901,6 +5901,8 @@ public sealed class MainForm : Form, IMessageFilter
             e.Graphics.FillRectangle(backBrush, e.Bounds);
         }
 
+        DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
+
         var item = list.Items[e.Index];
         var isMessageItem = item is NoResultsListItem || item is LocalVideoBrowserItem { IsMessage: true } || item is LocalMediaBrowserItem { IsMessage: true };
         var playlistItem = item as PlaylistItem;
@@ -5915,6 +5917,19 @@ public sealed class MainForm : Form, IMessageFilter
             selected,
             isMessageItem);
         e.DrawFocusRectangle();
+    }
+
+    private void DrawTopSeparatorOnFirstVisibleListItem(Graphics graphics, ListBox list, Rectangle itemBounds)
+    {
+        if (itemBounds.Top > list.ClientRectangle.Top + 2)
+        {
+            return;
+        }
+
+        using var separatorBrush = new SolidBrush(GetListTopSeparatorColor());
+        graphics.FillRectangle(
+            separatorBrush,
+            new Rectangle(0, itemBounds.Top, Math.Max(0, list.ClientSize.Width), 2));
     }
 
     private static Rectangle GetListTextBounds(Rectangle bounds)
