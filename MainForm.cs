@@ -4709,7 +4709,7 @@ public sealed class MainForm : Form, IMessageFilter
         label.Links.Clear();
         if (string.IsNullOrWhiteSpace(rootPath))
         {
-            label.Text = string.Empty;
+            label.Text = GetDefaultBreadcrumbText(label);
             label.Visible = ShouldAlwaysShowFilesystemBreadcrumb(label);
             UpdateBackHeaderVisibility(label.Parent);
             return;
@@ -4751,7 +4751,9 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        label.Text = builder.ToString();
+        label.Text = string.IsNullOrWhiteSpace(builder.ToString()) && ShouldAlwaysShowFilesystemBreadcrumb(label)
+            ? GetDefaultBreadcrumbText(label)
+            : builder.ToString();
         label.Visible = !string.IsNullOrWhiteSpace(label.Text) || ShouldAlwaysShowFilesystemBreadcrumb(label);
         UpdateBackHeaderVisibility(label.Parent);
     }
@@ -4883,7 +4885,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Text = string.Empty;
         button.AutoSize = false;
         button.Dock = DockStyle.Fill;
-        button.Margin = new Padding(0, 4, 0, 4);
+        button.Margin = new Padding(2);
         button.MinimumSize = Size.Empty;
         button.MaximumSize = Size.Empty;
         button.UseVisualStyleBackColor = false;
@@ -5541,10 +5543,12 @@ public sealed class MainForm : Form, IMessageFilter
             Visible = true,
             BackColor = headerBackColor
         };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth + 4));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth + 4));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        homeButton.Margin = new Padding(2);
+        backButton.Margin = new Padding(2);
         header.Controls.Add(homeButton, 0, 0);
         header.Controls.Add(backButton, 1, 0);
         return header;
@@ -5592,7 +5596,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static bool ShouldShowBackHeaderControl(Control control) => control switch
     {
-        Button button => button.Enabled,
+        Button button => button.Visible,
         LinkLabel linkLabel => linkLabel.Visible,
         _ => control.Visible
     };
@@ -5600,9 +5604,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void HideSearchNoResultsNavigation(Button homeButton, Button backButton)
     {
         homeButton.Enabled = false;
-        homeButton.Visible = false;
+        homeButton.Visible = ShouldAlwaysShowBreadcrumbButton(homeButton);
         backButton.Enabled = false;
-        backButton.Visible = false;
+        backButton.Visible = ShouldAlwaysShowBreadcrumbButton(backButton);
 
         if (homeButton.Parent is TableLayoutPanel parent)
         {
@@ -5610,10 +5614,23 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private bool ShouldAlwaysShowBreadcrumbButton(Button button)
+    {
+        return ReferenceEquals(button, _channelsHomeButton)
+            || ReferenceEquals(button, _channelsBackButton)
+            || ReferenceEquals(button, _seriesHomeButton)
+            || ReferenceEquals(button, _seriesBackButton)
+            || ReferenceEquals(button, _localVideosHomeButton)
+            || ReferenceEquals(button, _localVideosBackButton)
+            || ReferenceEquals(button, _localPicturesHomeButton)
+            || ReferenceEquals(button, _localPicturesBackButton);
+    }
+
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
+        var keepVisible = ShouldAlwaysShowBreadcrumbButton(backButton);
         backButton.Enabled = canGoBack;
-        backButton.Visible = canGoBack;
+        backButton.Visible = keepVisible || canGoBack;
 
         if (backButton.Parent is TableLayoutPanel parent)
         {
@@ -5696,7 +5713,7 @@ public sealed class MainForm : Form, IMessageFilter
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         pathLabel.AutoSize = false;
         pathLabel.Dock = DockStyle.Fill;
-        pathLabel.TextAlign = ContentAlignment.MiddleCenter;
+        pathLabel.TextAlign = ContentAlignment.MiddleLeft;
         pathLabel.BackColor = layout.BackColor;
         pathLabel.LinkColor = _darkMode ? Color.LightSkyBlue : Color.RoyalBlue;
         pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
@@ -5704,7 +5721,7 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.Visible = false;
         pathLabel.VisibleChanged += (_, _) => UpdateListHeaderLayout(layout);
         layout.Controls.Add(pathLabel, 2, 1);
-        layout.SetColumnSpan(pathLabel, 4);
+        layout.SetColumnSpan(pathLabel, 5);
     }
 
     private static void ConfigureFullWidthHeaderBackButton(Control header, Button backButton)
@@ -9035,7 +9052,7 @@ public sealed class MainForm : Form, IMessageFilter
         label.Visible = parts.Count > 1 || ShouldAlwaysShowPlaylistBreadcrumb(label);
         if (parts.Count <= 1)
         {
-            label.Text = string.Empty;
+            label.Text = ShouldAlwaysShowPlaylistBreadcrumb(label) ? GetDefaultBreadcrumbText(label) : string.Empty;
             return;
         }
 
@@ -9062,6 +9079,31 @@ public sealed class MainForm : Form, IMessageFilter
     {
         return ReferenceEquals(label, _channelsPathLabel)
             || ReferenceEquals(label, _seriesPathLabel);
+    }
+
+    private string GetDefaultBreadcrumbText(LinkLabel label)
+    {
+        if (ReferenceEquals(label, _channelsPathLabel))
+        {
+            return L("TV", "TV");
+        }
+
+        if (ReferenceEquals(label, _seriesPathLabel))
+        {
+            return L("Serier", "Series");
+        }
+
+        if (ReferenceEquals(label, _localVideosPathLabel))
+        {
+            return L("Lokale videoer", "Local videos");
+        }
+
+        if (ReferenceEquals(label, _localPicturesPathLabel))
+        {
+            return L("Lokale billeder", "Local pictures");
+        }
+
+        return string.Empty;
     }
 
     private void NavigateChannelsPath(string? key)
@@ -9352,7 +9394,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             layout.Visible = layout.Controls.Cast<Control>().Any(control => control switch
             {
-                Button button => button.Visible && button.Enabled,
+                Button button => button.Visible,
                 LinkLabel linkLabel => linkLabel.Visible,
                 Label label => label.Visible,
                 _ => control.Visible
