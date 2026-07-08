@@ -5590,7 +5590,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetBreadcrumbButtonColumnWidth() => Math.Max(1, PlaybackControlButtonMinWidth / 2) + 4;
 
-    private Color GetListHeaderBackColor() => _darkMode ? DarkAccent : SystemColors.Highlight;
+    private Color GetListHeaderBackColor()
+    {
+        var seriesTabBackColor = _seriesTabButton.BackColor;
+        return seriesTabBackColor.IsEmpty || seriesTabBackColor == Color.Transparent
+            ? (_darkMode ? DarkInput : SystemColors.Control)
+            : seriesTabBackColor;
+    }
 
     private void ApplyListHeaderControlBackColors(TableLayoutPanel layout)
     {
