@@ -658,6 +658,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _openMinimized;
     private bool _trayOnly;
     private bool _allowExitFromTray;
+    private bool _closeAfterPlaybackStopInProgress;
+    private bool _playbackStoppedForClose;
     private bool _mediaPlayerShutdownStarted;
     private readonly bool _startedWithWindows;
     private bool _windowsViewStartupApplied;
@@ -24279,6 +24281,13 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (!_playbackStoppedForClose && IsPlaybackActiveForShutdown())
+        {
+            e.Cancel = true;
+            StopPlaybackThenCloseApplication();
+            return;
+        }
+
         _isClosing = true;
         StopMediaPlayerForShutdown();
         Hide();
@@ -24315,6 +24324,55 @@ public sealed class MainForm : Form, IMessageFilter
         base.OnFormClosing(e);
     }
 
+
+    private async void StopPlaybackThenCloseApplication()
+    {
+        if (_closeAfterPlaybackStopInProgress)
+        {
+            return;
+        }
+
+        _closeAfterPlaybackStopInProgress = true;
+        _allowExitFromTray = true;
+        _isClosing = true;
+        UseWaitCursor = true;
+        Enabled = false;
+
+        try
+        {
+            await Task.Yield();
+            StopMediaPlayerForShutdown();
+            _playbackStoppedForClose = true;
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                UseWaitCursor = false;
+            }
+        }
+
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            BeginInvoke((Action)Close);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private bool IsPlaybackActiveForShutdown()
+    {
+        return _currentPlayingItem is not null || IsMediaPlayerPlayingForShutdown();
+    }
 
     private void StopMediaPlayerForShutdown()
     {
