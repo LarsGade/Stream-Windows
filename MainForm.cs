@@ -5435,7 +5435,9 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
         pathLabel.VisitedLinkColor = pathLabel.LinkColor;
         pathLabel.Visible = false;
+        pathLabel.VisibleChanged += (_, _) => UpdateBackHeaderVisibility(layout);
         layout.Controls.Add(pathLabel, 1, 0);
+        UpdateBackHeaderVisibility(layout);
     }
 
     private void StyleLocalVideosBackHeader(Control header, Button backButton)
@@ -5448,14 +5450,30 @@ public sealed class MainForm : Form, IMessageFilter
         backButton.FlatAppearance.MouseDownBackColor = backColor;
     }
 
+
+    private static void UpdateBackHeaderVisibility(Control? header)
+    {
+        if (header is TableLayoutPanel layout)
+        {
+            layout.Visible = layout.Controls.Cast<Control>().Any(control => control.Visible);
+        }
+    }
+
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
         backButton.Enabled = canGoBack;
         backButton.Visible = canGoBack;
 
-        if (backButton.Parent is TableLayoutPanel parent && parent.Controls.Count == 1)
+        if (backButton.Parent is TableLayoutPanel parent)
         {
-            parent.Visible = canGoBack;
+            if (parent.Controls.Count == 1)
+            {
+                parent.Visible = canGoBack;
+            }
+            else
+            {
+                UpdateBackHeaderVisibility(parent);
+            }
         }
     }
 
