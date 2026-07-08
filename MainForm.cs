@@ -5592,10 +5592,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetListHeaderBackColor()
     {
-        var seriesTabBackColor = _seriesTabButton.BackColor;
-        return seriesTabBackColor.IsEmpty || seriesTabBackColor == Color.Transparent
-            ? (_darkMode ? DarkInput : SystemColors.Control)
-            : seriesTabBackColor;
+        // Brug samme tydelige accent-baggrund som den valgte Serier-fane, så linjen adskiller sig fra listen.
+        return _darkMode ? DarkAccent : SystemColors.Highlight;
     }
 
     private void ApplyListHeaderControlBackColors(TableLayoutPanel layout)
