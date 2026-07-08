@@ -2106,7 +2106,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Text = "Udviklet af Lars Gade",
                 TextAlign = ContentAlignment.TopCenter,
                 Font = new Font(Font.FontFamily, 24, FontStyle.Regular),
-                ForeColor = GetFavoritePlayButtonBackColor(),
+                ForeColor = GetListFrameBorderColor(),
                 BackColor = Color.Transparent
             };
 
@@ -19554,7 +19554,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDeveloperCreditTextColor()
     {
-        _developerLabel.ForeColor = Color.Gray;
+        _developerLabel.ForeColor = GetListFrameBorderColor();
     }
 
     private void ChooseStartupSplashImage()
