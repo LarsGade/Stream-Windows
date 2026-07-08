@@ -5807,10 +5807,18 @@ public sealed class MainForm : Form, IMessageFilter
         listOverlaySeparator.BringToFront();
 
         var separator = CreateListTopSeparator();
-        separator.Dock = DockStyle.Top;
-        separator.Height = 2;
+        separator.Dock = DockStyle.None;
+        separator.Height = 4;
+        separator.Width = host.ClientSize.Width;
+        separator.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        separator.Location = Point.Empty;
         host.Controls.Add(separator);
         separator.BringToFront();
+        host.Resize += (_, _) =>
+        {
+            separator.Bounds = new Rectangle(0, 0, host.ClientSize.Width, 4);
+            separator.BringToFront();
+        };
         return host;
     }
 
