@@ -4666,7 +4666,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var current = Path.GetFullPath(currentPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var parts = new List<(string Text, string Path)> { (Path.GetFileName(root), root) };
+        var rootName = Path.GetFileName(root);
+        var parts = new List<(string Text, string Path)> { (string.IsNullOrWhiteSpace(rootName) ? root : rootName, root) };
         var relative = Path.GetRelativePath(root, current);
         if (!string.IsNullOrWhiteSpace(relative) && relative != ".")
         {
@@ -4678,7 +4679,24 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        SetBreadcrumb(label, parts.Select(part => (part.Text, part.Path)).ToList());
+        var builder = new StringBuilder();
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append("  ›  ");
+            }
+
+            var start = builder.Length;
+            builder.Append(parts[i].Text);
+            if (i < parts.Count - 1)
+            {
+                label.Links.Add(start, parts[i].Text.Length, parts[i].Path);
+            }
+        }
+
+        label.Text = builder.ToString();
+        label.Visible = !string.IsNullOrWhiteSpace(label.Text);
     }
 
     private void NavigateLocalVideosPath(string? path)
