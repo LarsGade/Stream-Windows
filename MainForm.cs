@@ -5799,6 +5799,13 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         host.Controls.Add(listControl);
+
+        var listOverlaySeparator = CreateListTopSeparator();
+        listOverlaySeparator.Dock = DockStyle.Top;
+        listOverlaySeparator.Height = 2;
+        listControl.Controls.Add(listOverlaySeparator);
+        listOverlaySeparator.BringToFront();
+
         var separator = CreateListTopSeparator();
         separator.Dock = DockStyle.Top;
         separator.Height = 2;
