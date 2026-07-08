@@ -5596,6 +5596,22 @@ public sealed class MainForm : Form, IMessageFilter
         return _darkMode ? Color.FromArgb(70, 70, 76) : Color.Gainsboro;
     }
 
+    private void AttachPageSwitcherBorder(Control header)
+    {
+        header.Paint += (_, e) =>
+        {
+            var bounds = header.ClientRectangle;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return;
+            }
+
+            bounds.Width -= 1;
+            bounds.Height -= 1;
+            ControlPaint.DrawBorder(e.Graphics, bounds, GetListFrameBorderColor(), ButtonBorderStyle.Solid);
+        };
+    }
+
     private void ApplyListHeaderControlBackColors(TableLayoutPanel layout)
     {
         foreach (Control control in layout.Controls)
@@ -5716,6 +5732,7 @@ public sealed class MainForm : Form, IMessageFilter
         header.Controls.Add(pageLabel, 4, 0);
         header.Controls.Add(nextButton, 5, 0);
         ApplyListHeaderControlBackColors(header);
+        AttachPageSwitcherBorder(header);
         return header;
     }
 
