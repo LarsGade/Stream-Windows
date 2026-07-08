@@ -5592,8 +5592,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetListHeaderBackColor()
     {
-        // Brug samme tydelige accent-baggrund som den valgte Serier-fane, så linjen adskiller sig fra listen.
-        return _darkMode ? DarkAccent : SystemColors.Highlight;
+        // Grå headerbaggrund, så sideskiftlinjen og stilinjen tydeligt adskiller sig fra listevinduet.
+        return _darkMode ? Color.FromArgb(70, 70, 76) : Color.Gainsboro;
     }
 
     private void ApplyListHeaderControlBackColors(TableLayoutPanel layout)
