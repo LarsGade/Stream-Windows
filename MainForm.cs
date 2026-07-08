@@ -5789,6 +5789,20 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
+    private void AddVisibleListTopSeparator(Panel frame)
+    {
+        var separator = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 2,
+            Margin = Padding.Empty,
+            BackColor = GetListTopSeparatorColor(),
+            Enabled = false
+        };
+        frame.Controls.Add(separator);
+        separator.BringToFront();
+    }
+
     private Panel CreateCleanListFrame(Control listControl, Control? header = null)
     {
         listControl.Dock = DockStyle.Fill;
@@ -5818,6 +5832,7 @@ public sealed class MainForm : Form, IMessageFilter
             contentWithoutHeader.Controls.Add(CreateListTopSeparator(), 0, 0);
             contentWithoutHeader.Controls.Add(listControl, 0, 1);
             frame.Controls.Add(contentWithoutHeader);
+            AddVisibleListTopSeparator(frame);
             return frame;
         }
 
@@ -5844,6 +5859,7 @@ public sealed class MainForm : Form, IMessageFilter
         content.Controls.Add(CreateListTopSeparator(), 0, 1);
         content.Controls.Add(listControl, 0, 2);
         frame.Controls.Add(content);
+        AddVisibleListTopSeparator(frame);
         return frame;
     }
 
