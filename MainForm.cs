@@ -597,6 +597,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _isMuted;
     private int _lastNonZeroVolume = VolumePercentMaximum;
     private bool _isClosing;
+    private bool _mediaPlayerShutdownStarted;
     private bool _resettingApp;
     private bool _suppressPlaybackEventsForRestart;
     private bool _isScrubbing;
@@ -24180,14 +24181,53 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void StopMediaPlayerForShutdown()
     {
+        if (_mediaPlayerShutdownStarted)
+        {
+            return;
+        }
+
+        _mediaPlayerShutdownStarted = true;
         _stopRequestedByUser = true;
+        _suppressPlaybackEventsForRestart = true;
         _playbackTimer.Stop();
         _playbackSingleClickTimer.Stop();
+        SuppressLiveAutoRestart();
+        StopVlcPlaybackProcess();
+
         TryPlaybackRestartOperation(() => _mediaPlayer.SetPause(true));
         TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
+        WaitForMediaPlayerToStopForShutdown();
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
+        TryPlaybackRestartOperation(() => _mediaPlayer.Media = null);
+        DetachMediaPlayerFromVideoSurfaces();
         _currentPlayingItem = null;
         _mutedForInstantPause = false;
+    }
+
+    private void WaitForMediaPlayerToStopForShutdown()
+    {
+        var timeout = Stopwatch.StartNew();
+        while (timeout.ElapsedMilliseconds < 1500)
+        {
+            var isPlaying = false;
+            TryPlaybackRestartOperation(() => isPlaying = _mediaPlayer.IsPlaying);
+            if (!isPlaying)
+            {
+                return;
+            }
+
+            Thread.Sleep(50);
+        }
+    }
+
+    private void DetachMediaPlayerFromVideoSurfaces()
+    {
+        TryPlaybackRestartOperation(() => _videoView.MediaPlayer = null);
+
+        if (ReferenceEquals(_fullscreenSurfaceControl, _videoView))
+        {
+            _fullscreenSurfaceControl = null;
+        }
     }
 
     protected override void Dispose(bool disposing)
