@@ -13827,6 +13827,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (isCompactFavoriteNowPlaying)
             {
                 const int nowPlayingGap = 8;
+                const int nowPlayingRightMargin = 8;
                 nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
@@ -13835,16 +13836,9 @@ public sealed class MainForm : Form, IMessageFilter
                     e.Bounds.Size,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 var labelWidth = Math.Min(compactTextBounds.Width, labelSize.Width + 8);
-                var titleSize = TextRenderer.MeasureText(
-                    e.Graphics,
-                    compactTitle,
-                    titleFont,
-                    compactTextBounds.Size,
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                var labelLeft = Math.Min(
-                    compactTextBounds.Right - labelWidth,
-                    compactTextBounds.Left + titleSize.Width + nowPlayingGap);
-                labelLeft = Math.Max(compactTextBounds.Left, labelLeft);
+                var labelLeft = Math.Max(
+                    compactTextBounds.Left,
+                    compactTextBounds.Right - labelWidth - nowPlayingRightMargin);
                 nowPlayingLabelBounds = new Rectangle(
                     labelLeft,
                     compactTextBounds.Top + Math.Max(0, (compactTextBounds.Height - labelSize.Height - 4) / 2),
