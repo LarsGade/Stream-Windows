@@ -5671,7 +5671,7 @@ public sealed class MainForm : Form, IMessageFilter
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 7,
+            ColumnCount = 8,
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
@@ -5686,6 +5686,7 @@ public sealed class MainForm : Form, IMessageFilter
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, breadcrumbButtonColumnWidth * 2));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
@@ -5744,7 +5745,7 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.Visible = false;
         pathLabel.VisibleChanged += (_, _) => UpdateListHeaderLayout(layout);
         layout.Controls.Add(pathLabel, 2, 1);
-        layout.SetColumnSpan(pathLabel, 5);
+        layout.SetColumnSpan(pathLabel, 6);
     }
 
     private static void ConfigureFullWidthHeaderBackButton(Control header, Button backButton)
