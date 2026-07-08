@@ -5778,7 +5778,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetSearchInputBackColor() => _darkMode ? DarkInput : SystemColors.Window;
 
-    private static Color GetListTopSeparatorColor() => Color.White;
+    private Color GetListTopSeparatorColor() => GetListFrameBorderColor();
 
     private Control CreateListTopSeparator()
     {
@@ -5804,13 +5804,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         var listOverlaySeparator = CreateListTopSeparator();
         listOverlaySeparator.Dock = DockStyle.Top;
-        listOverlaySeparator.Height = 2;
+        listOverlaySeparator.Height = 1;
         listControl.Controls.Add(listOverlaySeparator);
         listOverlaySeparator.BringToFront();
 
         var separator = CreateListTopSeparator();
         separator.Dock = DockStyle.None;
-        separator.Height = 4;
+        separator.Height = 1;
         separator.Width = host.ClientSize.Width;
         separator.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         separator.Location = Point.Empty;
@@ -5818,7 +5818,7 @@ public sealed class MainForm : Form, IMessageFilter
         separator.BringToFront();
         host.Resize += (_, _) =>
         {
-            separator.Bounds = new Rectangle(0, 0, host.ClientSize.Width, 4);
+            separator.Bounds = new Rectangle(0, 0, host.ClientSize.Width, 1);
             separator.BringToFront();
         };
         return host;
@@ -5828,12 +5828,12 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var separator = CreateListTopSeparator();
         separator.Dock = DockStyle.None;
-        separator.Height = 4;
+        separator.Height = 1;
         separator.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
         void UpdateBounds()
         {
-            separator.Bounds = new Rectangle(0, Math.Max(0, topProvider()), Math.Max(0, frame.ClientSize.Width), 4);
+            separator.Bounds = new Rectangle(0, Math.Max(0, topProvider()), Math.Max(0, frame.ClientSize.Width), 1);
             separator.BringToFront();
         }
 
@@ -5867,7 +5867,7 @@ public sealed class MainForm : Form, IMessageFilter
                 RowCount = 2,
                 ColumnCount = 1
             };
-            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 4));
+            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
             contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             contentWithoutHeader.Controls.Add(CreateListTopSeparator(), 0, 0);
             contentWithoutHeader.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 1);
@@ -5888,7 +5888,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? GetListHeaderHeight(header) : 0);
         content.RowStyles.Add(headerRow);
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 4));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.VisibleChanged += (_, _) =>
         {
@@ -5965,7 +5965,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var separatorBrush = new SolidBrush(GetListTopSeparatorColor());
         graphics.FillRectangle(
             separatorBrush,
-            new Rectangle(0, itemBounds.Top, Math.Max(0, list.ClientSize.Width), 2));
+            new Rectangle(0, itemBounds.Top, Math.Max(0, list.ClientSize.Width), 1));
     }
 
     private static Rectangle GetListTextBounds(Rectangle bounds)
