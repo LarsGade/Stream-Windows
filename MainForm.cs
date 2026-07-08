@@ -9300,7 +9300,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var showPageSwitcher = totalPages > 1;
-        UpdateSeriesHeaderNavigationPlacement(pageLabel, showPageSwitcher);
+        UpdatePagedHeaderNavigationPlacement(pageLabel.Parent, showPageSwitcher);
         pageLabel.Visible = showPageSwitcher;
         prevButton.Visible = showPageSwitcher;
         nextButton.Visible = showPageSwitcher;
@@ -9311,33 +9311,29 @@ public sealed class MainForm : Form, IMessageFilter
         prevButton.FindForm()?.PerformLayout();
     }
 
-    private void UpdateSeriesHeaderNavigationPlacement(Label pageLabel, bool showPageSwitcher)
+    private void UpdatePagedHeaderNavigationPlacement(Control? header, bool showPageSwitcher)
     {
-        if (!ReferenceEquals(pageLabel, _seriesPageLabel) || _seriesPageLabel.Parent is not TableLayoutPanel header)
+        if (header is not TableLayoutPanel layout || layout.RowCount < 2)
         {
             return;
         }
 
         var navigationRow = showPageSwitcher ? 1 : 0;
-        SetControlRowIfParented(header, _seriesHomeButton, navigationRow);
-        SetControlRowIfParented(header, _seriesBackButton, navigationRow);
-        SetControlRowIfParented(header, _seriesPathLabel, navigationRow);
-
-        if (header.RowStyles.Count >= 2)
+        foreach (Control control in layout.Controls)
         {
-            header.RowStyles[0].Height = showPageSwitcher ? 44 : 48;
-            header.RowStyles[1].Height = showPageSwitcher ? 24 : 0;
+            if (control is LinkLabel || control is Button button && !IsPageNavigationButton(button))
+            {
+                layout.SetRow(control, navigationRow);
+            }
         }
 
-        UpdateListHeaderLayout(header);
-    }
-
-    private static void SetControlRowIfParented(TableLayoutPanel parent, Control control, int row)
-    {
-        if (ReferenceEquals(control.Parent, parent))
+        if (layout.RowStyles.Count >= 2)
         {
-            parent.SetRow(control, row);
+            layout.RowStyles[0].Height = showPageSwitcher ? 44 : 48;
+            layout.RowStyles[1].Height = showPageSwitcher ? 24 : 0;
         }
+
+        UpdateListHeaderLayout(layout);
     }
 
     private string FormatPageLabel(int currentPage, int totalPages)
