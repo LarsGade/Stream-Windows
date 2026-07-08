@@ -4891,7 +4891,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.UseVisualStyleBackColor = false;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
-        var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        var headerBackColor = GetListHeaderBackColor();
         button.BackColor = headerBackColor;
         button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
@@ -4941,7 +4941,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureIconOnlyHeaderButton(Button button)
     {
-        var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        var headerBackColor = GetListHeaderBackColor();
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
         button.UseVisualStyleBackColor = false;
@@ -5532,7 +5532,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Control BuildBackHeader(Button homeButton, Button backButton, bool useListSurfaceBackColor = false)
     {
-        var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        var headerBackColor = GetListHeaderBackColor();
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -5543,14 +5543,16 @@ public sealed class MainForm : Form, IMessageFilter
             Visible = true,
             BackColor = headerBackColor
         };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth + 4));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth + 4));
+        var breadcrumbButtonColumnWidth = GetBreadcrumbButtonColumnWidth();
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, breadcrumbButtonColumnWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, breadcrumbButtonColumnWidth));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         homeButton.Margin = new Padding(2);
         backButton.Margin = new Padding(2);
         header.Controls.Add(homeButton, 0, 0);
         header.Controls.Add(backButton, 1, 0);
+        ApplyListHeaderControlBackColors(header);
         return header;
     }
 
@@ -5586,10 +5588,29 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private static void UpdateBackHeaderVisibility(Control? header)
+    private int GetBreadcrumbButtonColumnWidth() => Math.Max(1, PlaybackControlButtonMinWidth / 2) + 4;
+
+    private Color GetListHeaderBackColor() => _darkMode ? DarkInput : SystemColors.Control;
+
+    private void ApplyListHeaderControlBackColors(TableLayoutPanel layout)
+    {
+        foreach (Control control in layout.Controls)
+        {
+            control.BackColor = layout.BackColor;
+            if (control is Button button)
+            {
+                button.FlatAppearance.BorderColor = layout.BackColor;
+                button.FlatAppearance.MouseOverBackColor = layout.BackColor;
+                button.FlatAppearance.MouseDownBackColor = layout.BackColor;
+            }
+        }
+    }
+
+    private void UpdateBackHeaderVisibility(Control? header)
     {
         if (header is TableLayoutPanel layout)
         {
+            ApplyListHeaderControlBackColors(layout);
             layout.Visible = layout.Controls.Cast<Control>().Any(ShouldShowBackHeaderControl);
         }
     }
@@ -5655,15 +5676,16 @@ public sealed class MainForm : Form, IMessageFilter
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             Visible = true,
-            BackColor = _darkMode ? DarkSurface : SystemColors.Control
+            BackColor = GetListHeaderBackColor()
         };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        var breadcrumbButtonColumnWidth = GetBreadcrumbButtonColumnWidth();
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, breadcrumbButtonColumnWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, breadcrumbButtonColumnWidth));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         ApplyPlaybackButtonImage(prevButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
@@ -5677,9 +5699,10 @@ public sealed class MainForm : Form, IMessageFilter
         pageLabel.BackColor = header.BackColor;
         pageLabel.Text = L("Side 1/1", "Page 1/1");
 
-        header.Controls.Add(prevButton, 2, 0);
-        header.Controls.Add(pageLabel, 3, 0);
-        header.Controls.Add(nextButton, 4, 0);
+        header.Controls.Add(prevButton, 3, 0);
+        header.Controls.Add(pageLabel, 4, 0);
+        header.Controls.Add(nextButton, 5, 0);
+        ApplyListHeaderControlBackColors(header);
         return header;
     }
 
@@ -9388,10 +9411,11 @@ public sealed class MainForm : Form, IMessageFilter
         HidePageHeader(_favoritesPageLabel, _favoritesPrevPageButton, _favoritesNextPageButton);
     }
 
-    private static void UpdatePagedHeaderVisibility(Control? header)
+    private void UpdatePagedHeaderVisibility(Control? header)
     {
         if (header is TableLayoutPanel layout)
         {
+            ApplyListHeaderControlBackColors(layout);
             layout.Visible = layout.Controls.Cast<Control>().Any(control => control switch
             {
                 Button button => button.Visible,
