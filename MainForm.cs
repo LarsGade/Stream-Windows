@@ -5588,35 +5588,10 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private static int GetListHeaderHeight(Control header)
-    {
-        if (header is not TableLayoutPanel layout)
-        {
-            return header.Visible ? 48 : 0;
-        }
-
-        var pageSwitcherVisible = layout.Controls.OfType<Label>().Any(label => label.Visible);
-        var breadcrumbVisible = header.Tag is LinkLabel linkLabel && !string.IsNullOrWhiteSpace(linkLabel.Text);
-        var navigationVisible = layout.Controls.OfType<Button>().Any(button => button.Enabled);
-        if (!pageSwitcherVisible && !breadcrumbVisible && !navigationVisible)
-        {
-            return 0;
-        }
-
-        return (pageSwitcherVisible ? 44 : 0) + (breadcrumbVisible || navigationVisible ? 24 : 0);
-    }
+    private static int GetListHeaderHeight(Control header) => header.Tag is LinkLabel { Visible: true } ? 68 : 48;
 
     private static void UpdateListHeaderLayout(Control header)
     {
-        if (header is TableLayoutPanel layout && layout.RowStyles.Count >= 2)
-        {
-            var pageSwitcherVisible = layout.Controls.OfType<Label>().Any(label => label.Visible);
-            var breadcrumbVisible = header.Tag is LinkLabel linkLabel && !string.IsNullOrWhiteSpace(linkLabel.Text);
-            var navigationVisible = layout.Controls.OfType<Button>().Any(button => button.Enabled);
-            layout.RowStyles[0].Height = pageSwitcherVisible ? 44 : 0;
-            layout.RowStyles[1].Height = breadcrumbVisible || navigationVisible ? 24 : 0;
-        }
-
         if (header.Parent is TableLayoutPanel content && content.RowStyles.Count > 0)
         {
             content.RowStyles[0].Height = GetListHeaderHeight(header);
@@ -9236,7 +9211,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             layout.Visible = layout.Controls.Cast<Control>().Any(control => control switch
             {
-                Button button => button.Enabled,
+                Button button => button.Visible && button.Enabled,
                 LinkLabel linkLabel => !string.IsNullOrWhiteSpace(linkLabel.Text),
                 Label label => label.Visible,
                 _ => control.Visible
