@@ -4883,7 +4883,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Text = string.Empty;
         button.AutoSize = false;
         button.Dock = DockStyle.Fill;
-        button.Margin = new Padding(2);
+        button.Margin = new Padding(0, 4, 0, 4);
         button.MinimumSize = Size.Empty;
         button.MaximumSize = Size.Empty;
         button.UseVisualStyleBackColor = false;
@@ -5528,22 +5528,6 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private void AttachListHeaderBorder(Control header)
-    {
-        header.Paint += (_, e) =>
-        {
-            var bounds = header.ClientRectangle;
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                return;
-            }
-
-            bounds.Width -= 1;
-            bounds.Height -= 1;
-            ControlPaint.DrawBorder(e.Graphics, bounds, GetListFrameBorderColor(), ButtonBorderStyle.Solid);
-        };
-    }
-
     private Control BuildBackHeader(Button homeButton, Button backButton, bool useListSurfaceBackColor = false)
     {
         var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
@@ -5557,15 +5541,12 @@ public sealed class MainForm : Form, IMessageFilter
             Visible = true,
             BackColor = headerBackColor
         };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth + 4));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth + 4));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        homeButton.Margin = new Padding(2);
-        backButton.Margin = new Padding(2);
         header.Controls.Add(homeButton, 0, 0);
         header.Controls.Add(backButton, 1, 0);
-        AttachListHeaderBorder(header);
         return header;
     }
 
@@ -5611,7 +5592,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static bool ShouldShowBackHeaderControl(Control control) => control switch
     {
-        Button button => button.Visible,
+        Button button => button.Enabled,
         LinkLabel linkLabel => linkLabel.Visible,
         _ => control.Visible
     };
@@ -5619,9 +5600,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void HideSearchNoResultsNavigation(Button homeButton, Button backButton)
     {
         homeButton.Enabled = false;
-        homeButton.Visible = ShouldAlwaysShowBreadcrumbButton(homeButton);
+        homeButton.Visible = false;
         backButton.Enabled = false;
-        backButton.Visible = ShouldAlwaysShowBreadcrumbButton(backButton);
+        backButton.Visible = false;
 
         if (homeButton.Parent is TableLayoutPanel parent)
         {
@@ -5629,23 +5610,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private bool ShouldAlwaysShowBreadcrumbButton(Button button)
-    {
-        return ReferenceEquals(button, _channelsHomeButton)
-            || ReferenceEquals(button, _channelsBackButton)
-            || ReferenceEquals(button, _seriesHomeButton)
-            || ReferenceEquals(button, _seriesBackButton)
-            || ReferenceEquals(button, _localVideosHomeButton)
-            || ReferenceEquals(button, _localVideosBackButton)
-            || ReferenceEquals(button, _localPicturesHomeButton)
-            || ReferenceEquals(button, _localPicturesBackButton);
-    }
-
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
-        var keepVisible = ShouldAlwaysShowBreadcrumbButton(backButton);
         backButton.Enabled = canGoBack;
-        backButton.Visible = keepVisible || canGoBack;
+        backButton.Visible = canGoBack;
 
         if (backButton.Parent is TableLayoutPanel parent)
         {
@@ -5695,7 +5663,6 @@ public sealed class MainForm : Form, IMessageFilter
         header.Controls.Add(prevButton, 2, 0);
         header.Controls.Add(pageLabel, 3, 0);
         header.Controls.Add(nextButton, 4, 0);
-        AttachListHeaderBorder(header);
         return header;
     }
 
@@ -5737,7 +5704,7 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.Visible = false;
         pathLabel.VisibleChanged += (_, _) => UpdateListHeaderLayout(layout);
         layout.Controls.Add(pathLabel, 2, 1);
-        layout.SetColumnSpan(pathLabel, 5);
+        layout.SetColumnSpan(pathLabel, 4);
     }
 
     private static void ConfigureFullWidthHeaderBackButton(Control header, Button backButton)
@@ -9385,7 +9352,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             layout.Visible = layout.Controls.Cast<Control>().Any(control => control switch
             {
-                Button button => button.Visible,
+                Button button => button.Visible && button.Enabled,
                 LinkLabel linkLabel => linkLabel.Visible,
                 Label label => label.Visible,
                 _ => control.Visible
