@@ -658,6 +658,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _openMinimized;
     private bool _trayOnly;
     private bool _allowExitFromTray;
+    private bool _mediaPlayerShutdownStarted;
     private readonly bool _startedWithWindows;
     private bool _windowsViewStartupApplied;
     private FormWindowState _windowStateBeforeNotificationArea = FormWindowState.Maximized;
@@ -24288,14 +24289,39 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void StopMediaPlayerForShutdown()
     {
+        if (_mediaPlayerShutdownStarted)
+        {
+            return;
+        }
+
+        _mediaPlayerShutdownStarted = true;
         _stopRequestedByUser = true;
         _playbackTimer.Stop();
         _playbackSingleClickTimer.Stop();
+        SuppressLiveAutoRestart();
+        TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
         TryPlaybackRestartOperation(() => _mediaPlayer.SetPause(true));
         TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
-        TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
+        WaitForMediaPlayerToStopForShutdown();
+        TryPlaybackRestartOperation(() => _videoView.MediaPlayer = null);
         _currentPlayingItem = null;
         _mutedForInstantPause = false;
+    }
+
+    private void WaitForMediaPlayerToStopForShutdown()
+    {
+        var timeout = Stopwatch.StartNew();
+        while (timeout.ElapsedMilliseconds < 750)
+        {
+            var isPlaying = false;
+            TryPlaybackRestartOperation(() => isPlaying = _mediaPlayer.IsPlaying);
+            if (!isPlaying)
+            {
+                return;
+            }
+
+            Thread.Sleep(25);
+        }
     }
 
     protected override void Dispose(bool disposing)
