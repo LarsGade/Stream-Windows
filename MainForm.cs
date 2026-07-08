@@ -5743,7 +5743,7 @@ public sealed class MainForm : Form, IMessageFilter
 
 
     private static int GetListHeaderHeight(Control header) =>
-        header.Tag is LinkLabel { Visible: true } && HasVisiblePageSwitcher(header) ? 68 : 48;
+        header.Tag is LinkLabel { Visible: true } && HasVisiblePageSwitcher(header) ? 71 : 50;
 
     private static bool HasVisiblePageSwitcher(Control header) =>
         header is TableLayoutPanel layout && layout.Controls.Cast<Control>().Any(control => control is Label { Visible: true });
