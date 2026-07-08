@@ -5777,13 +5777,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetSearchInputBackColor() => _darkMode ? DarkInput : SystemColors.Window;
 
+    private Color GetListTopSeparatorColor() => _darkMode ? Color.FromArgb(150, 150, 160) : Color.DimGray;
+
     private Control CreateListTopSeparator()
     {
         return new Panel
         {
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
-            BackColor = GetListFrameBorderColor()
+            BackColor = GetListTopSeparatorColor()
         };
     }
 
@@ -5811,7 +5813,7 @@ public sealed class MainForm : Form, IMessageFilter
                 RowCount = 2,
                 ColumnCount = 1
             };
-            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
+            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 2));
             contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             contentWithoutHeader.Controls.Add(CreateListTopSeparator(), 0, 0);
             contentWithoutHeader.Controls.Add(listControl, 0, 1);
@@ -5831,7 +5833,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? GetListHeaderHeight(header) : 0);
         content.RowStyles.Add(headerRow);
-        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 2));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.VisibleChanged += (_, _) =>
         {
