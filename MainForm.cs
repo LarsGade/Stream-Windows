@@ -4349,8 +4349,8 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
         if (header is TableLayoutPanel channelsHeader)
         {
-            channelsHeader.Controls.Add(_channelsHomeButton, 0, 1);
-            channelsHeader.Controls.Add(_channelsBackButton, 1, 1);
+            channelsHeader.Controls.Add(_channelsHomeButton, 0, 0);
+            channelsHeader.Controls.Add(_channelsBackButton, 1, 0);
             SetBackButtonAvailable(_channelsHomeButton, false);
             SetBackButtonAvailable(_channelsBackButton, false);
         }
@@ -5519,8 +5519,8 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
         if (header is TableLayoutPanel seriesHeader)
         {
-            seriesHeader.Controls.Add(_seriesHomeButton, 0, 1);
-            seriesHeader.Controls.Add(_seriesBackButton, 1, 1);
+            seriesHeader.Controls.Add(_seriesHomeButton, 0, 0);
+            seriesHeader.Controls.Add(_seriesBackButton, 1, 0);
             SetBackButtonAvailable(_seriesHomeButton, false);
             SetBackButtonAvailable(_seriesBackButton, false);
         }
@@ -5737,27 +5737,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void AddBreadcrumbToPagedHeader(Control header, LinkLabel pathLabel)
     {
-        if (header is not TableLayoutPanel layout)
-        {
-            return;
-        }
-
-        header.Tag = pathLabel;
-        layout.RowCount = 2;
-        layout.RowStyles.Clear();
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        pathLabel.AutoSize = false;
-        pathLabel.Dock = DockStyle.Fill;
-        pathLabel.TextAlign = ContentAlignment.MiddleLeft;
-        pathLabel.BackColor = layout.BackColor;
-        pathLabel.LinkColor = _darkMode ? Color.LightSkyBlue : Color.RoyalBlue;
-        pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
-        pathLabel.VisitedLinkColor = pathLabel.LinkColor;
+        // Stilinjen er fjernet; hjem/tilbage vises i stedet på sideskiftlinjen.
+        pathLabel.Links.Clear();
+        pathLabel.Text = string.Empty;
         pathLabel.Visible = false;
-        pathLabel.VisibleChanged += (_, _) => UpdateListHeaderLayout(layout);
-        layout.Controls.Add(pathLabel, 2, 1);
-        layout.SetColumnSpan(pathLabel, 6);
+        header.Tag = null;
     }
 
     private static void ConfigureFullWidthHeaderBackButton(Control header, Button backButton)
@@ -6214,8 +6198,8 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesNextPageButton.Click += (_, _) => ChangePage("Favoritter", 1);
         if (favoritesHeader is TableLayoutPanel favoritesHeaderLayout)
         {
-            favoritesHeaderLayout.Controls.Add(_favoritesSeriesHomeButton, 0, 1);
-            favoritesHeaderLayout.Controls.Add(_favoritesSeriesBackButton, 1, 1);
+            favoritesHeaderLayout.Controls.Add(_favoritesSeriesHomeButton, 0, 0);
+            favoritesHeaderLayout.Controls.Add(_favoritesSeriesBackButton, 1, 0);
             SetBackButtonAvailable(_favoritesSeriesHomeButton, false);
             SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         }
