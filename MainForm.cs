@@ -270,8 +270,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ListBox _channelCategoriesList = new();
     private readonly ListBox _localVideosList = new();
     private readonly Button _localVideosBackButton = new();
+    private readonly LinkLabel _localVideosPathLabel = new();
     private readonly ListBox _localPicturesList = new();
     private readonly Button _localPicturesBackButton = new();
+    private readonly LinkLabel _localPicturesPathLabel = new();
     private readonly SplitContainer _channelsTabSplit = new();
     private readonly SplitContainer _seriesTabSplit2 = new();
     private readonly SplitContainer _seriesTabSplit3 = new();
@@ -330,15 +332,18 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _channelsPrevPageButton = new();
     private readonly Button _channelsNextPageButton = new();
     private readonly Label _channelsPageLabel = new();
+    private readonly LinkLabel _channelsPathLabel = new();
     private readonly Button _moviesPrevPageButton = new();
     private readonly Button _moviesNextPageButton = new();
     private readonly Label _moviesPageLabel = new();
     private readonly Button _seriesPrevPageButton = new();
     private readonly Button _seriesNextPageButton = new();
     private readonly Label _seriesPageLabel = new();
+    private readonly LinkLabel _seriesPathLabel = new();
     private readonly Button _favoritesPrevPageButton = new();
     private readonly Button _favoritesNextPageButton = new();
     private readonly Label _favoritesPageLabel = new();
+    private readonly LinkLabel _favoritesPathLabel = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
@@ -423,6 +428,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<DateTimePicker> _darkDateTimePickers = [];
     private readonly HashSet<ListView> _darkListViews = [];
     private readonly HashSet<ContextMenuStrip> _registeredContextMenus = [];
+    private readonly ToolStripMenuItem _openStreamTrayButton = new("Åbn Stream");
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
     private readonly LibVLC _libVlc;
@@ -971,19 +977,24 @@ public sealed class MainForm : Form, IMessageFilter
         _windowsViewMenu.DropDownItems.Add(_openMinimizedButton);
         _windowsViewMenu.DropDownItems.Add(_trayOnlyButton);
 
+        _openStreamTrayButton.Click += (_, _) => RestoreFromNotificationArea();
         _exitStreamTrayButton.Click += (_, _) =>
         {
             _allowExitFromTray = true;
             Close();
         };
+        _notifyIconMenu.Items.Add(_openStreamTrayButton);
         _notifyIconMenu.Items.Add(_exitStreamTrayButton);
-        _notifyIcon.ContextMenuStrip = _notifyIconMenu;
         _notifyIcon.Text = "Stream";
         _notifyIcon.MouseDown += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
             {
                 ToggleNotificationAreaVisibility();
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                ShowNotificationIconMenuAboveIcon();
             }
         };
         UpdateWindowsViewChecks();
@@ -1034,6 +1045,15 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateNotificationIconVisibility();
         ShowInTaskbar = false;
         Hide();
+    }
+
+
+    private void ShowNotificationIconMenuAboveIcon()
+    {
+        _openStreamTrayButton.Enabled = !Visible || WindowState == FormWindowState.Minimized;
+        var cursor = Cursor.Position;
+        var menuSize = _notifyIconMenu.GetPreferredSize(Size.Empty);
+        _notifyIconMenu.Show(cursor.X - menuSize.Width / 2, Math.Max(0, cursor.Y - menuSize.Height));
     }
 
     private void ToggleNotificationAreaVisibility()
@@ -4298,6 +4318,8 @@ public sealed class MainForm : Form, IMessageFilter
         SetBackButtonAvailable(_channelsBackButton, false);
         _channelsBackButton.Click += (_, _) => NavigateChannelsBack();
         var header = BuildPagedHeader(_channelsPrevPageButton, _channelsNextPageButton, _channelsPageLabel);
+        AddBreadcrumbToPagedHeader(header, _channelsPathLabel);
+        _channelsPathLabel.LinkClicked += (_, e) => NavigateChannelsPath(e.Link?.LinkData as string);
         _channelsPrevPageButton.Click += (_, _) => ChangePage("Kanaler", -1);
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
         if (header is TableLayoutPanel channelsHeader)
@@ -4393,6 +4415,8 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosBackButton.Click += (_, _) => NavigateLocalVideosBack();
 
         var header = BuildBackHeader(_localVideosBackButton, useListSurfaceBackColor: true);
+        AddBreadcrumbToBackHeader(header, _localVideosPathLabel);
+        _localVideosPathLabel.LinkClicked += (_, e) => NavigateLocalVideosPath(e.Link?.LinkData as string);
         StyleLocalVideosBackHeader(header, _localVideosBackButton);
         _localVideosList.Dock = DockStyle.Fill;
         _localVideosList.Font = new Font(Font.FontFamily, 10);
@@ -4625,6 +4649,52 @@ public sealed class MainForm : Form, IMessageFilter
             Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(_localVideosFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase));
+        SetFilesystemBreadcrumb(_localVideosPathLabel, _localVideosFolderPath, directoryPath);
+        ScrollListToTop(_localVideosList);
+    }
+
+
+    private static void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath)
+    {
+        label.Links.Clear();
+        if (string.IsNullOrWhiteSpace(rootPath))
+        {
+            label.Text = string.Empty;
+            label.Visible = false;
+            return;
+        }
+
+        var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = Path.GetFullPath(currentPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parts = new List<(string Text, string Path)> { (Path.GetFileName(root), root) };
+        var relative = Path.GetRelativePath(root, current);
+        if (!string.IsNullOrWhiteSpace(relative) && relative != ".")
+        {
+            var accumulated = root;
+            foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Where(segment => !string.IsNullOrWhiteSpace(segment)))
+            {
+                accumulated = Path.Combine(accumulated, segment);
+                parts.Add((segment, accumulated));
+            }
+        }
+
+        SetBreadcrumb(label, parts.Select(part => (part.Text, part.Path)).ToList());
+    }
+
+    private void NavigateLocalVideosPath(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+        {
+            PopulateLocalVideosList(path);
+        }
+    }
+
+    private void NavigateLocalPicturesPath(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+        {
+            PopulateLocalPicturesList(path);
+        }
     }
 
     private void NavigateLocalVideosBack()
@@ -4764,6 +4834,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localPicturesBackButton.Text = string.Empty;
         _localPicturesBackButton.AutoSize = false;
         _localPicturesBackButton.Size = new Size(44, 36);
+        _localPicturesBackButton.Dock = DockStyle.Fill;
         ApplyPlaybackButtonImage(_localPicturesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_localPicturesBackButton);
         _localPicturesBackButton.Location = new Point(0, 8);
@@ -4772,11 +4843,10 @@ public sealed class MainForm : Form, IMessageFilter
         _localPicturesBackButton.Visible = false;
         _localPicturesBackButton.Click += (_, _) => NavigateLocalPicturesBack();
 
-        var header = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty, Visible = false };
-        _localPicturesBackButton.Dock = DockStyle.Fill;
-        header.Controls.Add(_localPicturesBackButton);
-        header.Visible = _localPicturesBackButton.Visible;
-        _localPicturesBackButton.VisibleChanged += (_, _) => header.Visible = _localPicturesBackButton.Visible;
+        var header = BuildBackHeader(_localPicturesBackButton, useListSurfaceBackColor: true);
+        AddBreadcrumbToBackHeader(header, _localPicturesPathLabel);
+        _localPicturesPathLabel.LinkClicked += (_, e) => NavigateLocalPicturesPath(e.Link?.LinkData as string);
+        StyleLocalVideosBackHeader(header, _localPicturesBackButton);
         _localPicturesList.Dock = DockStyle.Fill;
         _localPicturesList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localPicturesList);
@@ -4933,6 +5003,8 @@ public sealed class MainForm : Form, IMessageFilter
         _localPicturesBackButton.Visible = !string.Equals(Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(_localPicturesFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase);
+        SetFilesystemBreadcrumb(_localPicturesPathLabel, _localPicturesFolderPath, directoryPath);
+        ScrollListToTop(_localPicturesList);
     }
 
     private void NavigateLocalPicturesBack()
@@ -5273,6 +5345,8 @@ public sealed class MainForm : Form, IMessageFilter
         SetBackButtonAvailable(_seriesBackButton, false);
         _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
         var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
+        AddBreadcrumbToPagedHeader(header, _seriesPathLabel);
+        _seriesPathLabel.LinkClicked += (_, e) => NavigateSeriesPath(e.Link?.LinkData as string);
         _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
         if (header is TableLayoutPanel seriesHeader)
@@ -5304,6 +5378,25 @@ public sealed class MainForm : Form, IMessageFilter
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.Controls.Add(backButton, 0, 0);
         return header;
+    }
+
+
+    private void AddBreadcrumbToBackHeader(Control header, LinkLabel pathLabel)
+    {
+        if (header is not TableLayoutPanel layout)
+        {
+            return;
+        }
+
+        pathLabel.AutoSize = false;
+        pathLabel.Dock = DockStyle.Fill;
+        pathLabel.TextAlign = ContentAlignment.MiddleLeft;
+        pathLabel.BackColor = layout.BackColor;
+        pathLabel.LinkColor = _darkMode ? Color.LightSkyBlue : Color.RoyalBlue;
+        pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
+        pathLabel.VisitedLinkColor = pathLabel.LinkColor;
+        pathLabel.Visible = false;
+        layout.Controls.Add(pathLabel, 1, 0);
     }
 
     private void StyleLocalVideosBackHeader(Control header, Button backButton)
@@ -5365,6 +5458,33 @@ public sealed class MainForm : Form, IMessageFilter
         return header;
     }
 
+
+    private static int GetListHeaderHeight(Control header) => header.Tag as string == "breadcrumb-header" ? 68 : 48;
+
+    private void AddBreadcrumbToPagedHeader(Control header, LinkLabel pathLabel)
+    {
+        if (header is not TableLayoutPanel layout)
+        {
+            return;
+        }
+
+        header.Tag = "breadcrumb-header";
+        layout.RowCount = 2;
+        layout.RowStyles.Clear();
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        pathLabel.AutoSize = false;
+        pathLabel.Dock = DockStyle.Fill;
+        pathLabel.TextAlign = ContentAlignment.MiddleCenter;
+        pathLabel.BackColor = layout.BackColor;
+        pathLabel.LinkColor = _darkMode ? Color.LightSkyBlue : Color.RoyalBlue;
+        pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
+        pathLabel.VisitedLinkColor = pathLabel.LinkColor;
+        pathLabel.Visible = false;
+        layout.Controls.Add(pathLabel, 1, 1);
+        layout.SetColumnSpan(pathLabel, 5);
+    }
+
     private static void ConfigureFullWidthHeaderBackButton(Control header, Button backButton)
     {
         void UpdateBounds()
@@ -5424,12 +5544,12 @@ public sealed class MainForm : Form, IMessageFilter
             RowCount = 2,
             ColumnCount = 1
         };
-        var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? 48 : 0);
+        var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? GetListHeaderHeight(header) : 0);
         content.RowStyles.Add(headerRow);
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.VisibleChanged += (_, _) =>
         {
-            headerRow.Height = header.Visible ? 48 : 0;
+            headerRow.Height = header.Visible ? GetListHeaderHeight(header) : 0;
             content.PerformLayout();
         };
         content.Controls.Add(header, 0, 0);
@@ -5791,6 +5911,8 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
         var favoritesHeader = BuildPagedHeader(_favoritesPrevPageButton, _favoritesNextPageButton, _favoritesPageLabel);
+        AddBreadcrumbToPagedHeader(favoritesHeader, _favoritesPathLabel);
+        _favoritesPathLabel.LinkClicked += (_, e) => NavigateFavoriteSeriesPath(e.Link?.LinkData as string);
         _favoritesPrevPageButton.Click += (_, _) => ChangePage("Favoritter", -1);
         _favoritesNextPageButton.Click += (_, _) => ChangePage("Favoritter", 1);
         if (favoritesHeader is TableLayoutPanel favoritesHeaderLayout)
@@ -8311,6 +8433,7 @@ public sealed class MainForm : Form, IMessageFilter
                     .Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
             BindPage(_channelsList, filteredChannels, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+            UpdateChannelsPathLabel();
             SetBackButtonAvailable(_channelsBackButton, _channelBrowserMode != BrowserMode.Root);
             return;
         }
@@ -8329,6 +8452,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .ToList();
             groups = OrderCategoriesForDisplay(groups).ToList();
             BindObjectPage(_channelsList, groups.Cast<object>().ToList(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+            UpdateChannelsPathLabel();
             SetBackButtonAvailable(_channelsBackButton, false);
             return;
         }
@@ -8339,6 +8463,7 @@ public sealed class MainForm : Form, IMessageFilter
                         || string.Equals(x.SourceKey, _activeChannelCategorySourceKey, StringComparison.OrdinalIgnoreCase))))
             .ToList();
         BindPage(_channelsList, items, ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
+        UpdateChannelsPathLabel();
         SetBackButtonAvailable(_channelsBackButton, true);
     }
 
@@ -8469,6 +8594,7 @@ public sealed class MainForm : Form, IMessageFilter
             ? episodes
             : episodes.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
         BindPage(_seriesList, filtered.OrderBy(x => x.Name).ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        UpdateSeriesPathLabel();
         SetBackButtonAvailable(_seriesBackButton, true);
     }
 
@@ -8480,6 +8606,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
                 .ToList();
             BindPage(_seriesList, Filter(visibleSeries, term), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            UpdateSeriesPathLabel();
             SetBackButtonAvailable(_seriesBackButton, _seriesBrowserMode != BrowserMode.Root);
             return;
         }
@@ -8492,6 +8619,7 @@ public sealed class MainForm : Form, IMessageFilter
                 seasons = seasons.Where(x => x.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
             }
             BindObjectPage(_seriesList, seasons.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            UpdateSeriesPathLabel();
             SetBackButtonAvailable(_seriesBackButton, true);
             return;
         }
@@ -8509,6 +8637,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelBrowserMode = BrowserMode.Child;
             _channelsPageIndex = 0;
             RefreshChannelsBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            ScrollListToTop(_channelsList);
             return;
         }
 
@@ -8533,6 +8662,7 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesPageIndex = 0;
             ClearSearchAndApplyFilter();
             await LoadSelectedSeriesSeasonsAsync();
+            ScrollListToTop(_seriesList);
             return;
         }
 
@@ -8542,6 +8672,7 @@ public sealed class MainForm : Form, IMessageFilter
             _activeSeriesSeason = season;
             _seriesPageIndex = 0;
             RefreshSeriesEpisodes();
+            ScrollListToTop(_seriesList);
             return;
         }
 
@@ -8552,6 +8683,147 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+
+
+    private void UpdateChannelsPathLabel()
+    {
+        if (_channelBrowserMode == BrowserMode.Root)
+        {
+            SetBreadcrumb(_channelsPathLabel, []);
+            return;
+        }
+
+        var categoryName = _channelsList.Items.Cast<object>().OfType<PlaylistItem>().FirstOrDefault()?.CategoryName
+            ?? L("Kategori", "Category");
+        SetBreadcrumb(_channelsPathLabel,
+        [
+            (L("Kanaler", "Channels"), "root"),
+            (categoryName, "current")
+        ]);
+    }
+
+    private void UpdateSeriesPathLabel()
+    {
+        if (_seriesBrowserMode == BrowserMode.Root)
+        {
+            SetBreadcrumb(_seriesPathLabel, []);
+            return;
+        }
+
+        var parts = new List<(string Text, string Key)>
+        {
+            (L("Serier", "Series"), "root")
+        };
+        if (_activeSeriesItem is not null)
+        {
+            parts.Add((_activeSeriesItem.Name, "series"));
+        }
+        if (!string.IsNullOrWhiteSpace(_activeSeriesSeason))
+        {
+            parts.Add((FormatFavoriteSeasonName(_activeSeriesSeason), "season"));
+        }
+
+        SetBreadcrumb(_seriesPathLabel, parts);
+    }
+
+    private void UpdateFavoritesSeriesPathLabel()
+    {
+        if (ActiveFavoritesTab != "Serier" || _favoriteSeriesNavigationLevel == 0)
+        {
+            SetBreadcrumb(_favoritesPathLabel, []);
+            return;
+        }
+
+        var parts = new List<(string Text, string Key)>
+        {
+            (L("Favoritter", "Favorites"), "root")
+        };
+        if (_activeFavoriteSeriesItem is not null)
+        {
+            parts.Add((_activeFavoriteSeriesItem.Name, "series"));
+        }
+        if (!string.IsNullOrWhiteSpace(_activeFavoriteSeriesSeason))
+        {
+            parts.Add((FormatFavoriteSeasonName(_activeFavoriteSeriesSeason), "season"));
+        }
+
+        SetBreadcrumb(_favoritesPathLabel, parts);
+    }
+
+    private static void SetBreadcrumb(LinkLabel label, IReadOnlyList<(string Text, string Key)> parts)
+    {
+        label.Links.Clear();
+        label.Visible = parts.Count > 1;
+        if (parts.Count <= 1)
+        {
+            label.Text = string.Empty;
+            return;
+        }
+
+        var builder = new StringBuilder();
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append("  ›  ");
+            }
+
+            var start = builder.Length;
+            builder.Append(parts[i].Text);
+            if (i < parts.Count - 1)
+            {
+                label.Links.Add(start, parts[i].Text.Length, parts[i].Key);
+            }
+        }
+
+        label.Text = builder.ToString();
+    }
+
+    private void NavigateChannelsPath(string? key)
+    {
+        if (key == "root")
+        {
+            ResetChannelsToRoot();
+        }
+    }
+
+    private void NavigateSeriesPath(string? key)
+    {
+        if (key == "root")
+        {
+            ResetSeriesToRoot();
+        }
+        else if (key == "series" && _activeSeriesItem is not null)
+        {
+            _activeSeriesSeason = null;
+            _seriesPageIndex = 0;
+            RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+        }
+    }
+
+    private void NavigateFavoriteSeriesPath(string? key)
+    {
+        if (key == "root")
+        {
+            NavigateFavoriteSeriesBackToRoot();
+        }
+        else if (key == "series" && _favoriteSeriesNavigationLevel == 2)
+        {
+            _activeFavoriteSeriesSeason = null;
+            _favoriteSeriesNavigationLevel = 1;
+            _favoritesPageIndex = 0;
+            RefreshFavoriteSeriesNavigationList();
+        }
+    }
+
+    private void NavigateFavoriteSeriesBackToRoot()
+    {
+        ResetFavoriteSeriesNavigation();
+        var scopedFavorites = GetScopedFavorites().ToList();
+        UpdateFavoritesSimpleListItemHeight(scopedFavorites);
+        UpdateFavoritesSimpleContextMenuState();
+        BindList(_favoritesSimpleList, scopedFavorites);
+    }
 
     private void NavigateChannelsBack()
     {
@@ -8700,6 +8972,31 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ApplySearchFilter();
+        ScrollCurrentPageListToTop(tab);
+    }
+
+    private void ScrollCurrentPageListToTop(string tab)
+    {
+        var list = tab switch
+        {
+            "Kanaler" => _channelsList,
+            "Film" => _moviesList,
+            "Serier" => _seriesList,
+            "Favoritter" => _favoritesSimpleList,
+            _ => null
+        };
+
+        ScrollListToTop(list);
+    }
+
+    private static void ScrollListToTop(ListBox? list)
+    {
+        if (list is null || list.Items.Count == 0)
+        {
+            return;
+        }
+
+        list.TopIndex = 0;
     }
 
     private void BindPage(ListBox list, IReadOnlyList<PlaylistItem> items, ref int pageIndex, Label pageLabel, Button prevButton, Button nextButton)
@@ -9086,6 +9383,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void RefreshFavoriteSeriesNavigationList()
     {
         SetBackButtonAvailable(_favoritesSeriesBackButton, ActiveFavoritesTab == "Serier" && _favoriteSeriesNavigationLevel > 0);
+        UpdateFavoritesSeriesPathLabel();
         UpdateFavoritesListHeaderVisibility();
         UpdateFavoritesSimpleContextMenuState();
         if (_favoriteSeriesNavigationLevel == 1)
@@ -9145,6 +9443,7 @@ public sealed class MainForm : Form, IMessageFilter
         _activeFavoriteSeriesSeason = null;
         _favoriteSeriesEpisodesBySeason.Clear();
         SetBackButtonAvailable(_favoritesSeriesBackButton, false);
+        UpdateFavoritesSeriesPathLabel();
         UpdateFavoritesSimpleContextMenuState();
     }
 
@@ -19277,6 +19576,7 @@ public sealed class MainForm : Form, IMessageFilter
         _minimizeCloseToTrayButton.Text = L("Minimer/Luk til meddelelsesområde", "Minimize/close to notification area");
         _openMinimizedButton.Text = L("Åbn minimeret", "Open minimized");
         _trayOnlyButton.Text = L("Vis kun i meddelelsesområdet", "Show only in notification area");
+        _openStreamTrayButton.Text = L("Åbn Stream", "Open Stream");
         _exitStreamTrayButton.Text = L("Luk Stream", "Exit Stream");
         _languageDanishButton.Text = "Dansk";
         _languageEnglishButton.Text = "English";
