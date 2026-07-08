@@ -4665,12 +4665,12 @@ public sealed class MainForm : Form, IMessageFilter
             Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(_localVideosFolderPath ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase));
-        SetFilesystemBreadcrumb(_localVideosPathLabel, _localVideosFolderPath, directoryPath);
+        SetFilesystemBreadcrumb(_localVideosPathLabel, _localVideosFolderPath, directoryPath, includeRoot: false);
         ScrollListToTop(_localVideosList);
     }
 
 
-    private static void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath)
+    private static void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath, bool includeRoot = true)
     {
         label.Links.Clear();
         if (string.IsNullOrWhiteSpace(rootPath))
@@ -4683,7 +4683,12 @@ public sealed class MainForm : Form, IMessageFilter
         var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var current = Path.GetFullPath(currentPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var rootName = Path.GetFileName(root);
-        var parts = new List<(string Text, string Path)> { (string.IsNullOrWhiteSpace(rootName) ? root : rootName, root) };
+        var parts = new List<(string Text, string Path)>();
+        if (includeRoot)
+        {
+            parts.Add((string.IsNullOrWhiteSpace(rootName) ? root : rootName, root));
+        }
+
         var relative = Path.GetRelativePath(root, current);
         if (!string.IsNullOrWhiteSpace(relative) && relative != ".")
         {
@@ -5493,7 +5498,16 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private static int GetListHeaderHeight(Control header) => header.Tag as string == "breadcrumb-header" ? 68 : 48;
+    private static int GetListHeaderHeight(Control header) => header.Tag is LinkLabel { Visible: true } ? 68 : 48;
+
+    private static void UpdateListHeaderLayout(Control header)
+    {
+        if (header.Parent is TableLayoutPanel content && content.RowStyles.Count > 0)
+        {
+            content.RowStyles[0].Height = GetListHeaderHeight(header);
+            content.PerformLayout();
+        }
+    }
 
     private void AddBreadcrumbToPagedHeader(Control header, LinkLabel pathLabel)
     {
@@ -5502,7 +5516,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        header.Tag = "breadcrumb-header";
+        header.Tag = pathLabel;
         layout.RowCount = 2;
         layout.RowStyles.Clear();
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -5515,6 +5529,7 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
         pathLabel.VisitedLinkColor = pathLabel.LinkColor;
         pathLabel.Visible = false;
+        pathLabel.VisibleChanged += (_, _) => UpdateListHeaderLayout(layout);
         layout.Controls.Add(pathLabel, 1, 1);
         layout.SetColumnSpan(pathLabel, 5);
     }
