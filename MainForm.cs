@@ -5553,6 +5553,7 @@ public sealed class MainForm : Form, IMessageFilter
         header.Controls.Add(homeButton, 0, 0);
         header.Controls.Add(backButton, 1, 0);
         ApplyListHeaderControlBackColors(header);
+        AttachPageSwitcherBorder(header);
         return header;
     }
 
@@ -5616,7 +5617,11 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (Control control in layout.Controls)
         {
-            control.BackColor = layout.BackColor;
+            if (control is not Label)
+            {
+                control.BackColor = layout.BackColor;
+            }
+
             control.ForeColor = Color.White;
             if (control is LinkLabel linkLabel)
             {
@@ -5725,7 +5730,7 @@ public sealed class MainForm : Form, IMessageFilter
         pageLabel.Dock = DockStyle.Fill;
         pageLabel.TextAlign = ContentAlignment.MiddleCenter;
         pageLabel.Padding = Padding.Empty;
-        pageLabel.BackColor = header.BackColor;
+        pageLabel.BackColor = Color.Transparent;
         pageLabel.Text = L("Side 1/1", "Page 1/1");
 
         header.Controls.Add(prevButton, 3, 0);
