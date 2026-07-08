@@ -5777,7 +5777,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetSearchInputBackColor() => _darkMode ? DarkInput : SystemColors.Window;
 
-    private Color GetListTopSeparatorColor() => _darkMode ? Color.FromArgb(210, 210, 220) : Color.DimGray;
+    private static Color GetListTopSeparatorColor() => Color.White;
 
     private Control CreateListTopSeparator()
     {
