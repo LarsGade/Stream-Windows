@@ -5553,7 +5553,6 @@ public sealed class MainForm : Form, IMessageFilter
         header.Controls.Add(homeButton, 0, 0);
         header.Controls.Add(backButton, 1, 0);
         ApplyListHeaderControlBackColors(header);
-        AttachPageSwitcherBorder(header);
         return header;
     }
 
@@ -5595,22 +5594,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         // Grå headerbaggrund, så sideskiftlinjen og stilinjen tydeligt adskiller sig fra listevinduet.
         return _darkMode ? Color.FromArgb(70, 70, 76) : Color.Gainsboro;
-    }
-
-    private void AttachPageSwitcherBorder(Control header)
-    {
-        header.Paint += (_, e) =>
-        {
-            var bounds = header.ClientRectangle;
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                return;
-            }
-
-            bounds.Width -= 1;
-            bounds.Height -= 1;
-            ControlPaint.DrawBorder(e.Graphics, bounds, GetListFrameBorderColor(), ButtonBorderStyle.Solid);
-        };
     }
 
     private void ApplyListHeaderControlBackColors(TableLayoutPanel layout)
@@ -5737,7 +5720,6 @@ public sealed class MainForm : Form, IMessageFilter
         header.Controls.Add(pageLabel, 4, 0);
         header.Controls.Add(nextButton, 5, 0);
         ApplyListHeaderControlBackColors(header);
-        AttachPageSwitcherBorder(header);
         return header;
     }
 
@@ -5795,6 +5777,16 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetSearchInputBackColor() => _darkMode ? DarkInput : SystemColors.Window;
 
+    private Control CreateListTopSeparator()
+    {
+        return new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            BackColor = GetListFrameBorderColor()
+        };
+    }
+
     private Panel CreateCleanListFrame(Control listControl, Control? header = null)
     {
         listControl.Dock = DockStyle.Fill;
@@ -5811,7 +5803,19 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (header is null)
         {
-            frame.Controls.Add(listControl);
+            var contentWithoutHeader = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
+                RowCount = 2,
+                ColumnCount = 1
+            };
+            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
+            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            contentWithoutHeader.Controls.Add(CreateListTopSeparator(), 0, 0);
+            contentWithoutHeader.Controls.Add(listControl, 0, 1);
+            frame.Controls.Add(contentWithoutHeader);
             return frame;
         }
 
@@ -5822,11 +5826,12 @@ public sealed class MainForm : Form, IMessageFilter
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
-            RowCount = 2,
+            RowCount = 3,
             ColumnCount = 1
         };
         var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? GetListHeaderHeight(header) : 0);
         content.RowStyles.Add(headerRow);
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 1));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.VisibleChanged += (_, _) =>
         {
@@ -5834,7 +5839,8 @@ public sealed class MainForm : Form, IMessageFilter
             content.PerformLayout();
         };
         content.Controls.Add(header, 0, 0);
-        content.Controls.Add(listControl, 0, 1);
+        content.Controls.Add(CreateListTopSeparator(), 0, 1);
+        content.Controls.Add(listControl, 0, 2);
         frame.Controls.Add(content);
         return frame;
     }
