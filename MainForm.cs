@@ -722,7 +722,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int MainTabSlotWidth = 144;
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "Afspil";
-    private const string NowPlayingListText = "afspiller";
+    private const string NowPlayingListText = "Afspiller";
     private const string PauseIconText = "Pause";
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
@@ -5845,9 +5845,9 @@ public sealed class MainForm : Form, IMessageFilter
         if (isNowPlaying && nowPlayingFont is not null && nextX < bounds.Right)
         {
             var labelX = Math.Min(bounds.Right - nowPlayingSize.Width - (hasSourceLabel ? sourceSize.Width + 4 : 0), nextX + 8);
-            var labelBounds = new Rectangle(Math.Max(bounds.Left, labelX), bounds.Y, Math.Max(0, bounds.Right - labelX), bounds.Height);
-            TextRenderer.DrawText(graphics, NowPlayingListText, nowPlayingFont, labelBounds, sourceColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-            nextX = labelBounds.Left + nowPlayingSize.Width + 4;
+            var labelBounds = new Rectangle(Math.Max(bounds.Left, labelX), bounds.Y + Math.Max(0, (bounds.Height - nowPlayingSize.Height - 4) / 2), nowPlayingSize.Width + 8, nowPlayingSize.Height + 4);
+            DrawNowPlayingBadge(graphics, NowPlayingListText, nowPlayingFont, labelBounds, sourceColor);
+            nextX = labelBounds.Right + 4;
         }
 
         if (hasSourceLabel && sourceFont is not null && nextX < bounds.Right)
@@ -5856,6 +5856,23 @@ public sealed class MainForm : Form, IMessageFilter
             var sourceBounds = new Rectangle(sourceX, bounds.Y, Math.Max(0, bounds.Right - sourceX), bounds.Height);
             TextRenderer.DrawText(graphics, sourceLabel, sourceFont, sourceBounds, sourceColor, flags | TextFormatFlags.EndEllipsis);
         }
+    }
+
+    private static void DrawNowPlayingBadge(Graphics graphics, string text, Font font, Rectangle bounds, Color color)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        TextRenderer.DrawText(
+            graphics,
+            text,
+            font,
+            bounds,
+            color,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        ControlPaint.DrawBorder(graphics, bounds, color, ButtonBorderStyle.Solid);
     }
 
     private static bool TrySplitTrailingBracketLabel(string text, out string title, out string sourceLabel)
@@ -13844,9 +13861,9 @@ public sealed class MainForm : Form, IMessageFilter
                 labelLeft = Math.Max(compactTextBounds.Left, labelLeft);
                 nowPlayingLabelBounds = new Rectangle(
                     labelLeft,
-                    compactTextBounds.Top,
+                    compactTextBounds.Top + Math.Max(0, (compactTextBounds.Height - labelSize.Height - 4) / 2),
                     labelWidth,
-                    compactTextBounds.Height);
+                    labelSize.Height + 4);
                 compactTextBounds = new Rectangle(
                     compactTextBounds.Left,
                     compactTextBounds.Top,
@@ -13866,13 +13883,12 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 try
                 {
-                    TextRenderer.DrawText(
+                    DrawNowPlayingBadge(
                         e.Graphics,
                         NowPlayingListText,
                         nowPlayingFont,
                         labelBounds,
-                        selected ? Color.Gainsboro : Color.Gray,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                        selected ? Color.Gainsboro : Color.Gray);
                 }
                 finally
                 {
@@ -13990,14 +14006,13 @@ public sealed class MainForm : Form, IMessageFilter
         if (isNowPlaying && nowPlayingFont is not null)
         {
             var labelX = Math.Min(bounds.Right - nowPlayingSize.Width, bounds.Left + nameWidth + 8);
-            var labelBounds = new Rectangle(Math.Max(bounds.Left, labelX), bounds.Top, Math.Max(0, bounds.Right - labelX), bounds.Height);
-            TextRenderer.DrawText(
+            var labelBounds = new Rectangle(Math.Max(bounds.Left, labelX), bounds.Top + Math.Max(0, (bounds.Height - nowPlayingSize.Height - 4) / 2), nowPlayingSize.Width + 8, nowPlayingSize.Height + 4);
+            DrawNowPlayingBadge(
                 graphics,
                 NowPlayingListText,
                 nowPlayingFont,
                 labelBounds,
-                Color.Gray,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                Color.Gray);
         }
 
         var programInfo = GetCachedFavoriteProgramInfo(item);
