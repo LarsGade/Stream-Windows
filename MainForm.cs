@@ -4704,13 +4704,14 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private static void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath, bool includeRoot = true)
+    private void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath, bool includeRoot = true)
     {
         label.Links.Clear();
         if (string.IsNullOrWhiteSpace(rootPath))
         {
             label.Text = string.Empty;
-            label.Visible = false;
+            label.Visible = ShouldAlwaysShowFilesystemBreadcrumb(label);
+            UpdateBackHeaderVisibility(label.Parent);
             return;
         }
 
@@ -4751,8 +4752,14 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         label.Text = builder.ToString();
-        label.Visible = !string.IsNullOrWhiteSpace(label.Text);
+        label.Visible = !string.IsNullOrWhiteSpace(label.Text) || ShouldAlwaysShowFilesystemBreadcrumb(label);
         UpdateBackHeaderVisibility(label.Parent);
+    }
+
+    private bool ShouldAlwaysShowFilesystemBreadcrumb(LinkLabel label)
+    {
+        return ReferenceEquals(label, _localVideosPathLabel)
+            || ReferenceEquals(label, _localPicturesPathLabel);
     }
 
     private void NavigateLocalVideosPath(string? path)
@@ -5586,7 +5593,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static bool ShouldShowBackHeaderControl(Control control) => control switch
     {
         Button button => button.Enabled,
-        LinkLabel linkLabel => !string.IsNullOrWhiteSpace(linkLabel.Text),
+        LinkLabel linkLabel => linkLabel.Visible,
         _ => control.Visible
     };
 
@@ -9022,10 +9029,10 @@ public sealed class MainForm : Form, IMessageFilter
         SetBreadcrumb(_favoritesPathLabel, parts);
     }
 
-    private static void SetBreadcrumb(LinkLabel label, IReadOnlyList<(string Text, string Key)> parts)
+    private void SetBreadcrumb(LinkLabel label, IReadOnlyList<(string Text, string Key)> parts)
     {
         label.Links.Clear();
-        label.Visible = parts.Count > 1;
+        label.Visible = parts.Count > 1 || ShouldAlwaysShowPlaylistBreadcrumb(label);
         if (parts.Count <= 1)
         {
             label.Text = string.Empty;
@@ -9049,6 +9056,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         label.Text = builder.ToString();
+    }
+
+    private bool ShouldAlwaysShowPlaylistBreadcrumb(LinkLabel label)
+    {
+        return ReferenceEquals(label, _channelsPathLabel)
+            || ReferenceEquals(label, _seriesPathLabel);
     }
 
     private void NavigateChannelsPath(string? key)
@@ -9340,12 +9353,19 @@ public sealed class MainForm : Form, IMessageFilter
             layout.Visible = layout.Controls.Cast<Control>().Any(control => control switch
             {
                 Button button => button.Visible && button.Enabled,
-                LinkLabel linkLabel => !string.IsNullOrWhiteSpace(linkLabel.Text),
+                LinkLabel linkLabel => linkLabel.Visible,
                 Label label => label.Visible,
                 _ => control.Visible
             });
             UpdateListHeaderLayout(layout);
         }
+    }
+
+    private bool ShouldAlwaysShowPageSwitcher(Label pageLabel)
+    {
+        return ReferenceEquals(pageLabel, _channelsPageLabel)
+            || ReferenceEquals(pageLabel, _moviesPageLabel)
+            || ReferenceEquals(pageLabel, _seriesPageLabel);
     }
 
     private void UpdatePageHeader(int pageIndex, int totalPages, Label pageLabel, Button prevButton, Button nextButton)
@@ -9355,7 +9375,7 @@ public sealed class MainForm : Form, IMessageFilter
             header.Visible = true;
         }
 
-        var showPageSwitcher = totalPages > 1;
+        var showPageSwitcher = totalPages > 1 || ShouldAlwaysShowPageSwitcher(pageLabel);
         UpdatePagedHeaderNavigationPlacement(pageLabel.Parent, showPageSwitcher);
         pageLabel.Visible = showPageSwitcher;
         prevButton.Visible = showPageSwitcher;
