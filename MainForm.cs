@@ -5777,7 +5777,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetSearchInputBackColor() => _darkMode ? DarkInput : SystemColors.Window;
 
-    private Color GetListTopSeparatorColor() => _darkMode ? Color.FromArgb(150, 150, 160) : Color.DimGray;
+    private Color GetListTopSeparatorColor() => _darkMode ? Color.FromArgb(230, 35, 45) : Color.Red;
 
     private Control CreateListTopSeparator()
     {
@@ -14028,6 +14028,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
         }
+
+        DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, _favoritesSimpleList, e.Bounds);
 
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
