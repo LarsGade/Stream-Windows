@@ -5822,6 +5822,25 @@ public sealed class MainForm : Form, IMessageFilter
         return host;
     }
 
+    private Action AddFrameTopSeparator(Panel frame, Func<int> topProvider)
+    {
+        var separator = CreateListTopSeparator();
+        separator.Dock = DockStyle.None;
+        separator.Height = 4;
+        separator.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+
+        void UpdateBounds()
+        {
+            separator.Bounds = new Rectangle(0, Math.Max(0, topProvider()), Math.Max(0, frame.ClientSize.Width), 4);
+            separator.BringToFront();
+        }
+
+        frame.Controls.Add(separator);
+        frame.Resize += (_, _) => UpdateBounds();
+        UpdateBounds();
+        return UpdateBounds;
+    }
+
     private Panel CreateCleanListFrame(Control listControl, Control? header = null)
     {
         listControl.Dock = DockStyle.Fill;
@@ -5851,6 +5870,7 @@ public sealed class MainForm : Form, IMessageFilter
             contentWithoutHeader.Controls.Add(CreateListTopSeparator(), 0, 0);
             contentWithoutHeader.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 1);
             frame.Controls.Add(contentWithoutHeader);
+            _ = AddFrameTopSeparator(frame, () => 0);
             return frame;
         }
 
@@ -5877,6 +5897,8 @@ public sealed class MainForm : Form, IMessageFilter
         content.Controls.Add(CreateListTopSeparator(), 0, 1);
         content.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 2);
         frame.Controls.Add(content);
+        var updateFrameSeparator = AddFrameTopSeparator(frame, () => header.Visible ? (int)headerRow.Height : 0);
+        header.VisibleChanged += (_, _) => updateFrameSeparator();
         return frame;
     }
 
