@@ -2867,7 +2867,7 @@ public sealed class MainForm : Form, IMessageFilter
             _favoriteSeriesSubTabButton.Visible = showFavoritesSubTabs;
             if (showFavoritesSubTabs)
             {
-                _favoriteSeriesSubTabButton.Text = "Serie";
+                _favoriteSeriesSubTabButton.Text = "Serier";
                 _favoritesSubTabsRow.Controls.Add(_favoriteChannelsSubTabButton, 0, 0);
                 _favoritesSubTabsRow.Controls.Add(_favoriteMoviesSubTabButton, 1, 0);
                 _favoritesSubTabsRow.Controls.Add(_favoriteSeriesSubTabButton, 2, 0);
