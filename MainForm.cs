@@ -5493,15 +5493,7 @@ public sealed class MainForm : Form, IMessageFilter
         SetBackButtonAvailable(_seriesBackButton, false);
         _seriesBackButton.Click += (_, _) => NavigateSeriesBack();
         var header = BuildPagedHeader(_seriesPrevPageButton, _seriesNextPageButton, _seriesPageLabel);
-        if (header is TableLayoutPanel seriesPagedHeader)
-        {
-            ConfigureSeriesPagedHeaderLayout(seriesPagedHeader);
-        }
         AddBreadcrumbToPagedHeader(header, _seriesPathLabel);
-        if (header is TableLayoutPanel seriesBreadcrumbHeader)
-        {
-            seriesBreadcrumbHeader.SetColumnSpan(_seriesPathLabel, 5);
-        }
         _seriesPathLabel.LinkClicked += (_, e) => NavigateSeriesPath(e.Link?.LinkData as string);
         _seriesPrevPageButton.Click += (_, _) => ChangePage("Serier", -1);
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
@@ -5589,9 +5581,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
-        var isHomeButton = IsHeaderHomeButton(backButton);
-        backButton.Enabled = isHomeButton || canGoBack;
-        backButton.Visible = isHomeButton || canGoBack;
+        var keepHomeButtonVisible = IsHeaderHomeButton(backButton) && !ReferenceEquals(backButton, _localVideosHomeButton);
+        backButton.Enabled = keepHomeButtonVisible || canGoBack;
+        backButton.Visible = keepHomeButtonVisible || canGoBack;
 
         if (backButton.Parent is TableLayoutPanel parent)
         {
@@ -5644,27 +5636,6 @@ public sealed class MainForm : Form, IMessageFilter
         return header;
     }
 
-
-    private static void ConfigureSeriesPagedHeaderLayout(TableLayoutPanel header)
-    {
-        header.ColumnStyles.Clear();
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PlaybackControlButtonMinWidth));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-
-        foreach (Control control in header.Controls)
-        {
-            var column = header.GetColumn(control);
-            if (column is >= 2 and <= 4)
-            {
-                header.SetColumn(control, column + 1);
-            }
-        }
-    }
 
     private static int GetListHeaderHeight(Control header) =>
         header.Tag is LinkLabel { Visible: true } && HasVisiblePageSwitcher(header) ? 68 : 48;
