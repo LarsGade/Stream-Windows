@@ -77,7 +77,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const string NextPictureButtonImageFileName = "frem.png";
     private const string PreviousPictureButtonImageFileName = "tilbage.png";
     private const string BackButtonImageFileName = "back.png";
-    private const string HomeButtonImageFileName = "home.png";
+    private const string HomeButtonImageFileName = "home-png";
+    private const string LegacyHomeButtonImageFileName = "home.png";
     private const string SidebarChannelsImageFileName = "TV.png";
     private const string SidebarChannelsSelectedImageFileName = "tvvalgt.pngt";
     private const string SidebarMoviesImageFileName = "film.png";
@@ -4336,6 +4337,7 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsBackButton.AutoSize = false;
         _channelsBackButton.Size = new Size(44, 36);
         _channelsBackButton.Dock = DockStyle.Fill;
+        ApplyHeaderHomeButtonImage(_channelsHomeButton);
         ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_channelsBackButton);
         _channelsBackButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -4437,6 +4439,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosBackButton.Text = string.Empty;
         _localVideosBackButton.AutoSize = false;
         _localVideosBackButton.Dock = DockStyle.Fill;
+        ApplyHeaderHomeButtonImage(_localVideosHomeButton);
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_localVideosBackButton);
         SetBackButtonAvailable(_localVideosBackButton, false);
@@ -4883,14 +4886,15 @@ public sealed class MainForm : Form, IMessageFilter
         button.Text = string.Empty;
         button.AutoSize = false;
         button.Dock = DockStyle.Fill;
-        ApplyPlaybackButtonImage(button, HomeButtonImageFileName, L("Hjem", "Home"));
+        ApplyHeaderHomeButtonImage(button);
         ConfigureHeaderNavigationButton(button);
+        ConfigureIconOnlyHeaderButton(button);
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.Click += (_, _) => clickAction();
     }
 
     private bool IsPagedHeaderButton(Button button) =>
-        ReferenceEquals(button, _channelsHomeButton)
+        IsHeaderHomeButton(button)
         || ReferenceEquals(button, _channelsBackButton)
         || ReferenceEquals(button, _seriesHomeButton)
         || ReferenceEquals(button, _seriesBackButton)
@@ -4907,6 +4911,48 @@ public sealed class MainForm : Form, IMessageFilter
         || ReferenceEquals(button, _seriesNextPageButton)
         || ReferenceEquals(button, _favoritesPrevPageButton)
         || ReferenceEquals(button, _favoritesNextPageButton);
+
+    private bool IsHeaderHomeButton(Button button) =>
+        ReferenceEquals(button, _channelsHomeButton)
+        || ReferenceEquals(button, _seriesHomeButton)
+        || ReferenceEquals(button, _localVideosHomeButton)
+        || ReferenceEquals(button, _localPicturesHomeButton)
+        || ReferenceEquals(button, _favoritesSeriesHomeButton);
+
+    private void ConfigureIconOnlyHeaderButton(Button button)
+    {
+        var headerBackColor = _darkMode ? DarkSurface : SystemColors.Control;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.UseVisualStyleBackColor = false;
+        button.BackColor = headerBackColor;
+        button.FlatAppearance.BorderColor = headerBackColor;
+        button.FlatAppearance.MouseOverBackColor = headerBackColor;
+        button.FlatAppearance.MouseDownBackColor = headerBackColor;
+    }
+
+    private void ApplyHeaderHomeButtonImage(Button button)
+    {
+        var accessibleText = L("Hjem", "Home");
+        if (_simpleMode)
+        {
+            button.Text = string.Empty;
+        }
+
+        var image = GetCenteredButtonImage(HomeButtonImageFileName, PlaybackIconButtonSize, allowInSimpleMode: true)
+            ?? GetCenteredButtonImage(LegacyHomeButtonImageFileName, PlaybackIconButtonSize, allowInSimpleMode: true);
+        button.Image = image;
+        button.AccessibleName = accessibleText;
+        button.Text = image is null ? accessibleText : string.Empty;
+        button.ImageAlign = ContentAlignment.MiddleCenter;
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.TextImageRelation = TextImageRelation.Overlay;
+        button.AutoEllipsis = false;
+        button.Padding = Padding.Empty;
+        button.MinimumSize = PlaybackIconButtonSize;
+        button.Size = PlaybackIconButtonSize;
+        button.MaximumSize = PlaybackIconButtonSize;
+    }
 
     private bool IsPageNavigationButton(Button button) =>
         ReferenceEquals(button, _channelsPrevPageButton)
@@ -4930,6 +4976,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localPicturesBackButton.AutoSize = false;
         _localPicturesBackButton.Size = new Size(44, 36);
         _localPicturesBackButton.Dock = DockStyle.Fill;
+        ApplyHeaderHomeButtonImage(_localPicturesHomeButton);
         ApplyPlaybackButtonImage(_localPicturesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureIconOnlyBackButton(_localPicturesBackButton);
         _localPicturesBackButton.Location = new Point(0, 8);
@@ -5439,6 +5486,7 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesBackButton.AutoSize = false;
         _seriesBackButton.Size = new Size(44, 36);
         _seriesBackButton.Dock = DockStyle.Fill;
+        ApplyHeaderHomeButtonImage(_seriesHomeButton);
         ApplyPlaybackButtonImage(_seriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_seriesBackButton);
         _seriesBackButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -5533,8 +5581,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
-        backButton.Enabled = canGoBack;
-        backButton.Visible = canGoBack;
+        var isHomeButton = IsHeaderHomeButton(backButton);
+        backButton.Enabled = isHomeButton || canGoBack;
+        backButton.Visible = isHomeButton || canGoBack;
 
         if (backButton.Parent is TableLayoutPanel parent)
         {
@@ -6045,6 +6094,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSeriesBackButton.Width = 44;
         _favoritesSeriesBackButton.Dock = DockStyle.Fill;
         _favoritesSeriesBackButton.Height = 36;
+        ApplyHeaderHomeButtonImage(_favoritesSeriesHomeButton);
         ApplyPlaybackButtonImage(_favoritesSeriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_favoritesSeriesBackButton);
         _favoritesSeriesBackButton.Visible = true;
@@ -19788,10 +19838,15 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateVlcButtonState();
         UpdateRecordingFolderMenuText();
         _cancelDownloadButton.Text = L("Annuller", "Cancel");
+        ApplyHeaderHomeButtonImage(_channelsHomeButton);
         ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyHeaderHomeButtonImage(_localVideosHomeButton);
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyHeaderHomeButtonImage(_localPicturesHomeButton);
         ApplyPlaybackButtonImage(_localPicturesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyHeaderHomeButtonImage(_seriesHomeButton);
         ApplyPlaybackButtonImage(_seriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyHeaderHomeButtonImage(_favoritesSeriesHomeButton);
         ApplyPlaybackButtonImage(_favoritesSeriesBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ApplyPlaybackButtonImage(_epgBackButton, PreviousPictureButtonImageFileName, L("Tilbage", "Back"));
         ApplyPlaybackButtonImage(_epgForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));

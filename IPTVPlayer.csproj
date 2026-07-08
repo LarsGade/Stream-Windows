@@ -52,6 +52,8 @@
     <Content Include="frem.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('frem.png')" />
     <Content Include="tilbage.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('tilbage.png')" />
     <Content Include="back.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('back.png')" />
+    <Content Include="home-png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('home-png')" />
+    <Content Include="home.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('home.png')" />
     <Content Include="TV.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('TV.png')" />
     <Content Include="film.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('film.png')" />
     <Content Include="serier.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('serier.png')" />
