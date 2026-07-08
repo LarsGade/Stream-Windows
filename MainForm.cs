@@ -9805,7 +9805,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
             }
-            BeginInvokeIfReady(ApplyVolumeState);
+            BeginInvokeIfReady(() => ApplyVolumeState());
             _currentPlayingItem = playable;
             _currentPlaybackFromFavorites = _pendingFavoritePlayback || IsFavorite(playable);
             _pendingFavoritePlayback = false;
