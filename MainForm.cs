@@ -722,6 +722,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int MainTabSlotWidth = 144;
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "Afspil";
+    private const string NowPlayingListText = "afspiller";
     private const string PauseIconText = "Pause";
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
@@ -5785,15 +5786,16 @@ public sealed class MainForm : Form, IMessageFilter
 
         var item = list.Items[e.Index];
         var playlistItem = item as PlaylistItem;
-        var isPlayingChannel = IsCurrentlyPlayingChannel(playlistItem);
-        using var font = isPlayingChannel ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
+        var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem);
+        using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         DrawPlaylistListDisplayText(
             e.Graphics,
             list,
             GetPlaylistListDisplayText(list, item),
             font ?? e.Font ?? list.Font,
             GetPlaylistListTextBounds(list, e.Bounds),
-            selected);
+            selected,
+            isPlayingItem);
         e.DrawFocusRectangle();
     }
 
@@ -5811,39 +5813,49 @@ public sealed class MainForm : Form, IMessageFilter
         return GetListTextBounds(bounds);
     }
 
-    private void DrawPlaylistListDisplayText(Graphics graphics, ListBox list, string text, Font mainFont, Rectangle bounds, bool selected)
+    private void DrawPlaylistListDisplayText(Graphics graphics, ListBox list, string text, Font mainFont, Rectangle bounds, bool selected, bool isNowPlaying)
     {
         var mainColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
-        if (!TrySplitTrailingBracketLabel(text, out var title, out var sourceLabel))
-        {
-            TextRenderer.DrawText(
-                graphics,
-                text,
-                mainFont,
-                bounds,
-                mainColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
-            return;
-        }
-
-        using var sourceFont = new Font(mainFont.FontFamily, 9f, FontStyle.Regular);
         var sourceColor = selected ? Color.Gainsboro : Color.Gray;
         var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
-        var sourceSize = TextRenderer.MeasureText(graphics, sourceLabel, sourceFont, bounds.Size, flags);
-        var availableTitleWidth = Math.Max(0, bounds.Width - sourceSize.Width - 4);
+        var hasSourceLabel = TrySplitTrailingBracketLabel(text, out var title, out var sourceLabel);
+        var displayTitle = hasSourceLabel ? title : text;
+        using var sourceFont = hasSourceLabel ? new Font(mainFont.FontFamily, 9f, FontStyle.Regular) : null;
+        using var nowPlayingFont = isNowPlaying ? new Font(mainFont.FontFamily, 8f, FontStyle.Regular) : null;
+        var sourceSize = hasSourceLabel && sourceFont is not null
+            ? TextRenderer.MeasureText(graphics, sourceLabel, sourceFont, bounds.Size, flags)
+            : Size.Empty;
+        var nowPlayingSize = isNowPlaying && nowPlayingFont is not null
+            ? TextRenderer.MeasureText(graphics, NowPlayingListText, nowPlayingFont, bounds.Size, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding)
+            : Size.Empty;
+        var reservedWidth = (hasSourceLabel ? sourceSize.Width + 4 : 0)
+            + (isNowPlaying ? nowPlayingSize.Width + 12 : 0);
+        var availableTitleWidth = Math.Max(0, bounds.Width - reservedWidth);
         var titleBounds = new Rectangle(bounds.X, bounds.Y, availableTitleWidth, bounds.Height);
         TextRenderer.DrawText(
             graphics,
-            title,
+            displayTitle,
             mainFont,
             titleBounds,
             mainColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-        var titleSize = TextRenderer.MeasureText(graphics, title, mainFont, titleBounds.Size, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
-        var sourceX = Math.Min(bounds.Right - sourceSize.Width, bounds.X + Math.Min(titleSize.Width, availableTitleWidth) + 4);
-        var sourceBounds = new Rectangle(sourceX, bounds.Y, Math.Max(0, bounds.Right - sourceX), bounds.Height);
-        TextRenderer.DrawText(graphics, sourceLabel, sourceFont, sourceBounds, sourceColor, flags | TextFormatFlags.EndEllipsis);
+        var titleSize = TextRenderer.MeasureText(graphics, displayTitle, mainFont, titleBounds.Size, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        var nextX = bounds.X + Math.Min(titleSize.Width, availableTitleWidth);
+        if (isNowPlaying && nowPlayingFont is not null && nextX < bounds.Right)
+        {
+            var labelX = Math.Min(bounds.Right - nowPlayingSize.Width - (hasSourceLabel ? sourceSize.Width + 4 : 0), nextX + 8);
+            var labelBounds = new Rectangle(Math.Max(bounds.Left, labelX), bounds.Y, Math.Max(0, bounds.Right - labelX), bounds.Height);
+            TextRenderer.DrawText(graphics, NowPlayingListText, nowPlayingFont, labelBounds, sourceColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            nextX = labelBounds.Left + nowPlayingSize.Width + 4;
+        }
+
+        if (hasSourceLabel && sourceFont is not null && nextX < bounds.Right)
+        {
+            var sourceX = Math.Min(bounds.Right - sourceSize.Width, nextX);
+            var sourceBounds = new Rectangle(sourceX, bounds.Y, Math.Max(0, bounds.Right - sourceX), bounds.Height);
+            TextRenderer.DrawText(graphics, sourceLabel, sourceFont, sourceBounds, sourceColor, flags | TextFormatFlags.EndEllipsis);
+        }
     }
 
     private static bool TrySplitTrailingBracketLabel(string text, out string title, out string sourceLabel)
@@ -13811,12 +13823,11 @@ public sealed class MainForm : Form, IMessageFilter
             Font? nowPlayingFont = null;
             if (isCompactFavoriteNowPlaying)
             {
-                const string nowPlayingText = "afspiller";
                 const int nowPlayingGap = 8;
                 nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
-                    nowPlayingText,
+                    NowPlayingListText,
                     nowPlayingFont,
                     e.Bounds.Size,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
@@ -13857,7 +13868,7 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     TextRenderer.DrawText(
                         e.Graphics,
-                        "afspiller",
+                        NowPlayingListText,
                         nowPlayingFont,
                         labelBounds,
                         selected ? Color.Gainsboro : Color.Gray,
@@ -13959,8 +13970,14 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var nameFont = baseFont;
+        var isNowPlaying = IsCurrentlyPlayingListItem(item);
+        using var nowPlayingFont = isNowPlaying ? new Font(nameFont.FontFamily, 8f, FontStyle.Regular) : null;
+        var nowPlayingSize = nowPlayingFont is not null
+            ? TextRenderer.MeasureText(graphics, NowPlayingListText, nowPlayingFont, bounds.Size, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding)
+            : Size.Empty;
         var nameSize = TextRenderer.MeasureText(item.Name, nameFont);
-        var nameWidth = Math.Min(nameSize.Width, bounds.Width);
+        var nowPlayingReservedWidth = isNowPlaying ? nowPlayingSize.Width + 12 : 0;
+        var nameWidth = Math.Min(nameSize.Width, Math.Max(0, bounds.Width - nowPlayingReservedWidth));
         var nameBounds = new Rectangle(bounds.Left, bounds.Top, nameWidth, bounds.Height);
         TextRenderer.DrawText(
             graphics,
@@ -13970,13 +13987,26 @@ public sealed class MainForm : Form, IMessageFilter
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
+        if (isNowPlaying && nowPlayingFont is not null)
+        {
+            var labelX = Math.Min(bounds.Right - nowPlayingSize.Width, bounds.Left + nameWidth + 8);
+            var labelBounds = new Rectangle(Math.Max(bounds.Left, labelX), bounds.Top, Math.Max(0, bounds.Right - labelX), bounds.Height);
+            TextRenderer.DrawText(
+                graphics,
+                NowPlayingListText,
+                nowPlayingFont,
+                labelBounds,
+                Color.Gray,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        }
+
         var programInfo = GetCachedFavoriteProgramInfo(item);
         if (programInfo.IsEmpty)
         {
             return;
         }
 
-        var programX = bounds.Left + nameWidth;
+        var programX = bounds.Left + nameWidth + nowPlayingReservedWidth;
         if (programX >= bounds.Right)
         {
             return;
@@ -14388,6 +14418,13 @@ public sealed class MainForm : Form, IMessageFilter
     private bool IsWatchedEpisode(PlaylistItem item)
     {
         return item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie && _watchedEpisodeKeys.Contains(GetEpisodeWatchKey(item));
+    }
+
+    private bool IsCurrentlyPlayingListItem(PlaylistItem? item)
+    {
+        return item is not null
+            && _currentPlayingItem is not null
+            && IsSamePlaylistItem(item, _currentPlayingItem);
     }
 
     private bool IsCurrentlyPlayingChannel(PlaylistItem? item)
