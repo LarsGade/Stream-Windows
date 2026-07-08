@@ -424,6 +424,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<Control> _playbackHoverParents = new();
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
+    private DateTime _notifyIconMenuLastShownUtc = DateTime.MinValue;
     private readonly HashSet<ComboBox> _darkComboBoxes = [];
     private readonly HashSet<DateTimePicker> _darkDateTimePickers = [];
     private readonly HashSet<ListView> _darkListViews = [];
@@ -986,13 +987,23 @@ public sealed class MainForm : Form, IMessageFilter
         _notifyIconMenu.Items.Add(_openStreamTrayButton);
         _notifyIconMenu.Items.Add(_exitStreamTrayButton);
         _notifyIcon.Text = "Stream";
-        _notifyIcon.MouseDown += (_, e) =>
+        _notifyIcon.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
             {
                 ToggleNotificationAreaVisibility();
             }
-            else if (e.Button == MouseButtons.Right)
+        };
+        _notifyIcon.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right)
+            {
+                ShowNotificationIconMenuAboveIcon();
+            }
+        };
+        _notifyIcon.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right)
             {
                 ShowNotificationIconMenuAboveIcon();
             }
@@ -1050,10 +1061,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowNotificationIconMenuAboveIcon()
     {
+        var now = DateTime.UtcNow;
+        if ((now - _notifyIconMenuLastShownUtc).TotalMilliseconds < 200)
+        {
+            return;
+        }
+
+        _notifyIconMenuLastShownUtc = now;
         _openStreamTrayButton.Enabled = !Visible || WindowState == FormWindowState.Minimized;
-        var cursor = Cursor.Position;
-        var menuSize = _notifyIconMenu.GetPreferredSize(Size.Empty);
-        _notifyIconMenu.Show(cursor.X - menuSize.Width / 2, Math.Max(0, cursor.Y - menuSize.Height));
+        _notifyIconMenu.Show(Cursor.Position, ToolStripDropDownDirection.AboveLeft);
     }
 
     private void ToggleNotificationAreaVisibility()
@@ -4324,7 +4340,7 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsNextPageButton.Click += (_, _) => ChangePage("Kanaler", 1);
         if (header is TableLayoutPanel channelsHeader)
         {
-            channelsHeader.Controls.Add(_channelsBackButton, 0, 0);
+            channelsHeader.Controls.Add(_channelsBackButton, 0, 1);
             SetBackButtonAvailable(_channelsBackButton, false);
         }
         root.Controls.Add(CreateCleanListFrame(_channelsList, header), 0, 0);
@@ -5369,7 +5385,7 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesNextPageButton.Click += (_, _) => ChangePage("Serier", 1);
         if (header is TableLayoutPanel seriesHeader)
         {
-            seriesHeader.Controls.Add(_seriesBackButton, 0, 0);
+            seriesHeader.Controls.Add(_seriesBackButton, 0, 1);
             SetBackButtonAvailable(_seriesBackButton, false);
         }
         root.Controls.Add(CreateCleanListFrame(_seriesList, header), 0, 0);
@@ -5935,7 +5951,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesNextPageButton.Click += (_, _) => ChangePage("Favoritter", 1);
         if (favoritesHeader is TableLayoutPanel favoritesHeaderLayout)
         {
-            favoritesHeaderLayout.Controls.Add(_favoritesSeriesBackButton, 0, 0);
+            favoritesHeaderLayout.Controls.Add(_favoritesSeriesBackButton, 0, 1);
             SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         }
         _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader));
