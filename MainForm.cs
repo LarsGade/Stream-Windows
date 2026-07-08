@@ -25674,7 +25674,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public static LocalVideoBrowserItem CreateMessage(string path, string displayName) => new(path, displayName, IsDirectory: false, IsMessage: true);
 
-        public override string ToString() => IsMessage ? DisplayName : IsDirectory ? $"📁 {DisplayName}" : $"📄 {DisplayName}";
+        public override string ToString() => IsMessage ? DisplayName : IsDirectory ? $"📁 {DisplayName}" : $"🎬 {DisplayName}";
     }
 
     private sealed record LocalMediaBrowserItem(string Path, string DisplayName, bool IsDirectory, bool IsMessage = false)
