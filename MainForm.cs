@@ -711,6 +711,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions JsonStateWriteOptions = new() { WriteIndented = false };
     private const string CleanListFrameTag = "clean-list-frame";
+    private const string ListTopSeparatorTag = "list-top-separator";
     private const int FavoritePlayButtonWidth = 69;
     private const int FavoriteNowPlayingButtonWidth = 92;
     private const int FavoriteRestartButtonWidth = 132;
@@ -5785,7 +5786,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
-            BackColor = GetListTopSeparatorColor()
+            BackColor = GetListTopSeparatorColor(),
+            Tag = ListTopSeparatorTag
         };
     }
 
@@ -23438,6 +23440,10 @@ public sealed class MainForm : Form, IMessageFilter
                 tabPage.BackColor = simplePanel;
                 tabPage.ForeColor = simpleFore;
                 break;
+            case Panel panel when Equals(panel.Tag, ListTopSeparatorTag):
+                panel.BackColor = GetListTopSeparatorColor();
+                panel.ForeColor = simpleFore;
+                break;
             case Panel panel when Equals(panel.Tag, CleanListFrameTag):
                 panel.BackColor = DarkBorder;
                 panel.ForeColor = simpleFore;
@@ -24423,6 +24429,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 c.BackColor = _simpleMode ? DarkInput : useDark ? DarkInput : Color.White;
                 c.ForeColor = fore;
+            }
+            else if (c is Panel separatorPanel && Equals(separatorPanel.Tag, ListTopSeparatorTag))
+            {
+                separatorPanel.BackColor = GetListTopSeparatorColor();
+                separatorPanel.ForeColor = fore;
             }
             else if (c is Panel framePanel && Equals(framePanel.Tag, CleanListFrameTag))
             {
