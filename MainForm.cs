@@ -5637,7 +5637,11 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private static int GetListHeaderHeight(Control header) => header.Tag is LinkLabel { Visible: true } ? 68 : 48;
+    private static int GetListHeaderHeight(Control header) =>
+        header.Tag is LinkLabel { Visible: true } && HasVisiblePageSwitcher(header) ? 68 : 48;
+
+    private static bool HasVisiblePageSwitcher(Control header) =>
+        header is TableLayoutPanel layout && layout.Controls.Cast<Control>().Any(control => control is Label { Visible: true });
 
     private static void UpdateListHeaderLayout(Control header)
     {
@@ -9278,6 +9282,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var showPageSwitcher = totalPages > 1;
+        UpdateSeriesHeaderNavigationPlacement(pageLabel, showPageSwitcher);
         pageLabel.Visible = showPageSwitcher;
         prevButton.Visible = showPageSwitcher;
         nextButton.Visible = showPageSwitcher;
@@ -9286,6 +9291,35 @@ public sealed class MainForm : Form, IMessageFilter
         nextButton.Enabled = showPageSwitcher && pageIndex < totalPages - 1;
         UpdatePagedHeaderVisibility(pageLabel.Parent);
         prevButton.FindForm()?.PerformLayout();
+    }
+
+    private void UpdateSeriesHeaderNavigationPlacement(Label pageLabel, bool showPageSwitcher)
+    {
+        if (!ReferenceEquals(pageLabel, _seriesPageLabel) || _seriesPageLabel.Parent is not TableLayoutPanel header)
+        {
+            return;
+        }
+
+        var navigationRow = showPageSwitcher ? 1 : 0;
+        SetControlRowIfParented(header, _seriesHomeButton, navigationRow);
+        SetControlRowIfParented(header, _seriesBackButton, navigationRow);
+        SetControlRowIfParented(header, _seriesPathLabel, navigationRow);
+
+        if (header.RowStyles.Count >= 2)
+        {
+            header.RowStyles[0].Height = showPageSwitcher ? 44 : 48;
+            header.RowStyles[1].Height = showPageSwitcher ? 24 : 0;
+        }
+
+        UpdateListHeaderLayout(header);
+    }
+
+    private static void SetControlRowIfParented(TableLayoutPanel parent, Control control, int row)
+    {
+        if (ReferenceEquals(control.Parent, parent))
+        {
+            parent.SetRow(control, row);
+        }
     }
 
     private string FormatPageLabel(int currentPage, int totalPages)
