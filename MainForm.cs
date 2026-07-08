@@ -4640,7 +4640,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             foreach (var file in files.Where(IsLocalVideoFile))
             {
-                yield return new LocalVideoBrowserItem(file, Path.GetFileName(file), IsDirectory: false);
+                yield return new LocalVideoBrowserItem(file, Path.GetFileNameWithoutExtension(file), IsDirectory: false);
             }
         }
     }
@@ -4677,7 +4677,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             foreach (var file in Directory.EnumerateFiles(directoryPath).Where(IsLocalVideoFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
             {
-                _localVideosList.Items.Add(new LocalVideoBrowserItem(file, Path.GetFileName(file), IsDirectory: false));
+                _localVideosList.Items.Add(new LocalVideoBrowserItem(file, Path.GetFileNameWithoutExtension(file), IsDirectory: false));
             }
         }
         catch (UnauthorizedAccessException)
@@ -5605,9 +5605,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetBackButtonAvailable(Button backButton, bool canGoBack)
     {
-        var keepHomeButtonVisible = IsHeaderHomeButton(backButton) && !ReferenceEquals(backButton, _localVideosHomeButton);
-        backButton.Enabled = keepHomeButtonVisible || canGoBack;
-        backButton.Visible = keepHomeButtonVisible || canGoBack;
+        backButton.Enabled = canGoBack;
+        backButton.Visible = canGoBack;
 
         if (backButton.Parent is TableLayoutPanel parent)
         {
