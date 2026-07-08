@@ -5777,7 +5777,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetSearchInputBackColor() => _darkMode ? DarkInput : SystemColors.Window;
 
-    private Color GetListTopSeparatorColor() => GetListFrameBorderColor();
+    private Color GetListTopSeparatorColor() => _darkMode ? Color.FromArgb(210, 210, 220) : Color.DimGray;
 
     private Control CreateListTopSeparator()
     {
@@ -5835,11 +5835,13 @@ public sealed class MainForm : Form, IMessageFilter
                 Dock = DockStyle.Fill,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
-                RowCount = 1,
+                RowCount = 2,
                 ColumnCount = 1
             };
+            contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 4));
             contentWithoutHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            contentWithoutHeader.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 0);
+            contentWithoutHeader.Controls.Add(CreateListTopSeparator(), 0, 0);
+            contentWithoutHeader.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 1);
             frame.Controls.Add(contentWithoutHeader);
             return frame;
         }
@@ -5851,11 +5853,12 @@ public sealed class MainForm : Form, IMessageFilter
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
-            RowCount = 2,
+            RowCount = 3,
             ColumnCount = 1
         };
         var headerRow = new RowStyle(SizeType.Absolute, header.Visible ? GetListHeaderHeight(header) : 0);
         content.RowStyles.Add(headerRow);
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 4));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         header.VisibleChanged += (_, _) =>
         {
@@ -5863,7 +5866,8 @@ public sealed class MainForm : Form, IMessageFilter
             content.PerformLayout();
         };
         content.Controls.Add(header, 0, 0);
-        content.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 1);
+        content.Controls.Add(CreateListTopSeparator(), 0, 1);
+        content.Controls.Add(CreateListHostWithTopSeparator(listControl), 0, 2);
         frame.Controls.Add(content);
         return frame;
     }
