@@ -4191,49 +4191,10 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadProgressRow.Controls.Add(_downloadProgressLabel, 2, 0);
         _downloadProgressRow.Controls.Add(_cancelDownloadButton, 3, 0);
 
-        _mediaPlayer.Playing += (_, _) => BeginInvokeIfReady(async () =>
-        {
-            if (IsPlaybackCallbackSuppressed())
-            {
-                return;
-            }
-
-            _playbackTimer.Start();
-            await RefreshPlayerTracksAsync();
-            if (IsPlaybackCallbackSuppressed())
-            {
-                return;
-            }
-
-            UpdateRecordingUi();
-            UpdatePlaybackControlVisibility();
-            RestorePlaybackStatus();
-            UpdatePlayPauseButtonText();
-        });
-        _mediaPlayer.Paused += (_, _) => BeginInvokeIfReady(() =>
-        {
-            if (IsPlaybackCallbackSuppressed())
-            {
-                return;
-            }
-
-            UpdatePlayPauseButtonText();
-            EnsurePlaybackControlsVisible();
-        });
-        _mediaPlayer.Stopped += (_, _) => BeginInvokeIfReady(HandleUnexpectedPlaybackStopOrEnd);
-        _mediaPlayer.EndReached += (_, _) => BeginInvokeIfReady(() =>
-        {
-            if (IsPlaybackCallbackSuppressed())
-            {
-                return;
-            }
-
-            MarkCurrentEpisodeWatched();
-            if (!TryAutoPlayNextFavoriteEpisode())
-            {
-                HandleUnexpectedPlaybackStopOrEnd();
-            }
-        });
+        _mediaPlayer.Playing += HandleMediaPlayerPlaying;
+        _mediaPlayer.Paused += HandleMediaPlayerPaused;
+        _mediaPlayer.Stopped += HandleMediaPlayerStopped;
+        _mediaPlayer.EndReached += HandleMediaPlayerEndReached;
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
         _fullscreenControlsHideTimer.Interval = FullscreenControlsAutoHideMilliseconds;
@@ -9778,6 +9739,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task PlayItemAsync(PlaylistItem playable)
     {
+        if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
         if (GetActiveRecordingCount() > 0
             && _currentPlayingItem is not null
             && !string.Equals(_currentPlayingItem.Url, playable.Url, StringComparison.OrdinalIgnoreCase))
@@ -9818,10 +9784,20 @@ public sealed class MainForm : Form, IMessageFilter
             HideStartupScreenImage();
             HideLocalPictureViewer();
             PrepareVideoSurfaceForImmediatePlayback();
+            if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
             var started = _mediaPlayer.Play(media);
             if (!started)
             {
                 await Task.Delay(180);
+                if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
+                {
+                    return;
+                }
+
                 started = _mediaPlayer.Play(media);
             }
 
@@ -9829,7 +9805,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
             }
-            BeginInvoke(() => ApplyVolumeState());
+            BeginInvokeIfReady(ApplyVolumeState);
             _currentPlayingItem = playable;
             _currentPlaybackFromFavorites = _pendingFavoritePlayback || IsFavorite(playable);
             _pendingFavoritePlayback = false;
@@ -23279,6 +23255,65 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _seeLiveButton;
     }
 
+    private void HandleMediaPlayerPlaying(object? sender, EventArgs e)
+    {
+        BeginInvokeIfReady(async () =>
+        {
+            if (IsPlaybackCallbackSuppressed())
+            {
+                return;
+            }
+
+            _playbackTimer.Start();
+            await RefreshPlayerTracksAsync();
+            if (IsPlaybackCallbackSuppressed())
+            {
+                return;
+            }
+
+            UpdateRecordingUi();
+            UpdatePlaybackControlVisibility();
+            RestorePlaybackStatus();
+            UpdatePlayPauseButtonText();
+        });
+    }
+
+    private void HandleMediaPlayerPaused(object? sender, EventArgs e)
+    {
+        BeginInvokeIfReady(() =>
+        {
+            if (IsPlaybackCallbackSuppressed())
+            {
+                return;
+            }
+
+            UpdatePlayPauseButtonText();
+            EnsurePlaybackControlsVisible();
+        });
+    }
+
+    private void HandleMediaPlayerStopped(object? sender, EventArgs e)
+    {
+        BeginInvokeIfReady(HandleUnexpectedPlaybackStopOrEnd);
+    }
+
+    private void HandleMediaPlayerEndReached(object? sender, EventArgs e)
+    {
+        BeginInvokeIfReady(() =>
+        {
+            if (IsPlaybackCallbackSuppressed())
+            {
+                return;
+            }
+
+            MarkCurrentEpisodeWatched();
+            if (!TryAutoPlayNextFavoriteEpisode())
+            {
+                HandleUnexpectedPlaybackStopOrEnd();
+            }
+        });
+    }
+
     private async Task ClearAppCacheAndRestartAsync()
     {
         _clearCacheButton.Enabled = false;
@@ -24293,6 +24328,9 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackTimer.Stop();
         _playbackSingleClickTimer.Stop();
         SuppressLiveAutoRestart();
+        UnsubscribeMediaPlayerPlaybackEvents();
+        TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
+
         var wasPlaying = IsMediaPlayerPlayingForShutdown();
         using var playbackStopped = new ManualResetEventSlim(!wasPlaying);
         EventHandler<EventArgs> stoppedHandler = (_, _) => playbackStopped.Set();
@@ -24308,10 +24346,18 @@ public sealed class MainForm : Form, IMessageFilter
             TryPlaybackRestartOperation(() => _mediaPlayer.Stopped -= stoppedHandler);
         }
 
-        TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
         TryPlaybackRestartOperation(() => _videoView.MediaPlayer = null);
+        TryPlaybackRestartOperation(() => _mediaPlayer.Media = null);
         _currentPlayingItem = null;
         _mutedForInstantPause = false;
+    }
+
+    private void UnsubscribeMediaPlayerPlaybackEvents()
+    {
+        TryPlaybackRestartOperation(() => _mediaPlayer.Playing -= HandleMediaPlayerPlaying);
+        TryPlaybackRestartOperation(() => _mediaPlayer.Paused -= HandleMediaPlayerPaused);
+        TryPlaybackRestartOperation(() => _mediaPlayer.Stopped -= HandleMediaPlayerStopped);
+        TryPlaybackRestartOperation(() => _mediaPlayer.EndReached -= HandleMediaPlayerEndReached);
     }
 
     private bool IsMediaPlayerPlayingForShutdown()
