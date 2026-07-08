@@ -24293,28 +24293,48 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackTimer.Stop();
         _playbackSingleClickTimer.Stop();
         SuppressLiveAutoRestart();
+        var wasPlaying = IsMediaPlayerPlayingForShutdown();
+        using var playbackStopped = new ManualResetEventSlim(!wasPlaying);
+        EventHandler<EventArgs> stoppedHandler = (_, _) => playbackStopped.Set();
+        TryPlaybackRestartOperation(() => _mediaPlayer.Stopped += stoppedHandler);
+        try
+        {
+            TryPlaybackRestartOperation(() => _mediaPlayer.SetPause(true));
+            TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
+            WaitForMediaPlayerToStopForShutdown(playbackStopped);
+        }
+        finally
+        {
+            TryPlaybackRestartOperation(() => _mediaPlayer.Stopped -= stoppedHandler);
+        }
+
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
-        TryPlaybackRestartOperation(() => _mediaPlayer.SetPause(true));
-        TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
-        WaitForMediaPlayerToStopForShutdown();
         TryPlaybackRestartOperation(() => _videoView.MediaPlayer = null);
         _currentPlayingItem = null;
         _mutedForInstantPause = false;
     }
 
-    private void WaitForMediaPlayerToStopForShutdown()
+    private bool IsMediaPlayerPlayingForShutdown()
+    {
+        var isPlaying = false;
+        TryPlaybackRestartOperation(() => isPlaying = _mediaPlayer.IsPlaying);
+        return isPlaying;
+    }
+
+    private void WaitForMediaPlayerToStopForShutdown(ManualResetEventSlim playbackStopped)
     {
         var timeout = Stopwatch.StartNew();
-        while (timeout.ElapsedMilliseconds < 750)
+        while (timeout.ElapsedMilliseconds < 2000)
         {
-            var isPlaying = false;
-            TryPlaybackRestartOperation(() => isPlaying = _mediaPlayer.IsPlaying);
-            if (!isPlaying)
+            if (playbackStopped.Wait(50))
             {
                 return;
             }
 
-            Thread.Sleep(25);
+            if (timeout.ElapsedMilliseconds >= 500 && !IsMediaPlayerPlayingForShutdown())
+            {
+                return;
+            }
         }
     }
 
