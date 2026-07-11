@@ -538,7 +538,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _favoriteSeriesSubTabButton = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
     private readonly TableLayoutPanel _favoriteChannelListSelectorRow = new();
-    private readonly Button[] _favoriteChannelListSelectorButtons = { new(), new(), new() };
+    private readonly Button[] _favoriteChannelListSelectorButtons = { new(), new() };
     private const int SidebarNavWidth = 96;
     private const int SidebarNavButtonHeight = 72;
     private const float SidebarIconScale = 1.8f;
@@ -3599,7 +3599,8 @@ public sealed class MainForm : Form, IMessageFilter
             var listIndex = i + 1;
             _favoriteChannelListSelectorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / _favoriteChannelListSelectorButtons.Length));
             var button = _favoriteChannelListSelectorButtons[i];
-            ConfigureTabButton(button, listIndex.ToString(CultureInfo.InvariantCulture), () => SelectChannelFavoriteList(listIndex), emphasize: true);
+            ConfigureTabButton(button, listIndex.ToString(CultureInfo.InvariantCulture), () => SelectChannelFavoriteList(listIndex));
+            button.Cursor = Cursors.Hand;
             button.AccessibleName = $"Favoritliste {listIndex}";
             _favoriteChannelListSelectorRow.Controls.Add(button, i, 0);
         }
@@ -3613,7 +3614,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoriteChannelListSelectorRow.Visible = visible;
         if (_favoriteChannelListSelectorRow.Parent is TableLayoutPanel parent && parent.RowStyles.Count > 1)
         {
-            parent.RowStyles[1].Height = visible ? 42 : 0;
+            parent.RowStyles[1].Height = visible ? 38 : 0;
             parent.PerformLayout();
         }
 
@@ -6410,7 +6411,7 @@ public sealed class MainForm : Form, IMessageFilter
             ColumnCount = 1
         };
         favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         favoritesSimpleLayout.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader), 0, 0);
         favoritesSimpleLayout.Controls.Add(_favoriteChannelListSelectorRow, 0, 1);
         _favoritesSimpleHost.Controls.Add(favoritesSimpleLayout);
