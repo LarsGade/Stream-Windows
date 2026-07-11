@@ -14111,10 +14111,10 @@ public sealed class MainForm : Form, IMessageFilter
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var compactNowPlaying = _compactFavoritesView && item is not null && IsCurrentlyPlayingFavorite(item);
-        var backColor = compactNowPlaying
-            ? (_darkMode ? DarkInput : SystemColors.Control)
-            : selected
-                ? GetFavoriteSelectionBackColor()
+        var backColor = selected
+            ? GetFavoriteSelectionBackColor()
+            : compactNowPlaying
+                ? (_darkMode ? DarkInput : SystemColors.Control)
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -14139,7 +14139,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (isCompactFavoriteNowPlaying)
             {
                 const int nowPlayingGap = 8;
-                const int nowPlayingRightMargin = 8;
+                const int nowPlayingRightMargin = 0;
                 nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
