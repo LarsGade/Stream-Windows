@@ -14112,7 +14112,7 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var compactNowPlaying = _compactFavoritesView && item is not null && IsCurrentlyPlayingFavorite(item);
         var backColor = compactNowPlaying
-            ? (_darkMode ? DarkAccent : SystemColors.Highlight)
+            ? (_darkMode ? DarkInput : SystemColors.Control)
             : selected
                 ? GetFavoriteSelectionBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
@@ -14123,7 +14123,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, _favoritesSimpleList, e.Bounds);
 
-        var foreColor = selected || compactNowPlaying ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
+        var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         if (_compactFavoritesView)
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
