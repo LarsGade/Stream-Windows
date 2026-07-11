@@ -1004,11 +1004,17 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (e.Button == MouseButtons.Left)
             {
-                ToggleNotificationAreaVisibility();
+                RestoreFromNotificationArea();
             }
         };
         _notifyIcon.MouseDown += (_, e) =>
         {
+            if (e.Button == MouseButtons.Left)
+            {
+                RestoreFromNotificationArea();
+                return;
+            }
+
             if (e.Button == MouseButtons.Right)
             {
                 ShowNotificationIconMenuAboveIcon();
@@ -1083,11 +1089,6 @@ public sealed class MainForm : Form, IMessageFilter
         _notifyIconMenuLastShownUtc = now;
         _openStreamTrayButton.Enabled = !Visible || WindowState == FormWindowState.Minimized;
         _notifyIconMenu.Show(Cursor.Position, ToolStripDropDownDirection.AboveLeft);
-    }
-
-    private void ToggleNotificationAreaVisibility()
-    {
-        RestoreFromNotificationArea();
     }
 
     private void RestoreFromNotificationArea()
