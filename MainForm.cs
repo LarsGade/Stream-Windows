@@ -1022,6 +1022,12 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _notifyIcon.MouseUp += (_, e) =>
         {
+            if (e.Button == MouseButtons.Left)
+            {
+                RestoreFromNotificationArea();
+                return;
+            }
+
             if (e.Button == MouseButtons.Right)
             {
                 ShowNotificationIconMenuAboveIcon();
@@ -1093,13 +1099,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RestoreFromNotificationArea()
     {
-        if (WindowState == FormWindowState.Minimized)
-        {
-            WindowState = _windowStateBeforeNotificationArea == FormWindowState.Minimized
-                ? FormWindowState.Maximized
-                : _windowStateBeforeNotificationArea;
-        }
-
         ShowInTaskbar = !_trayOnly;
         Opacity = 1;
         _tabHost.SuspendLayout();
@@ -1107,7 +1106,10 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             Show();
+            WindowState = FormWindowState.Maximized;
             RefreshNavigationAfterNotificationAreaRestore();
+            Activate();
+            SetForegroundWindow(Handle);
         }
         finally
         {
@@ -1120,6 +1122,7 @@ public sealed class MainForm : Form, IMessageFilter
             RefreshNavigationAfterNotificationAreaRestore();
             if (Visible && !_isClosing && !IsDisposed)
             {
+                WindowState = FormWindowState.Maximized;
                 Activate();
                 SetForegroundWindow(Handle);
             }
