@@ -537,6 +537,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _favoriteMoviesSubTabButton = new();
     private readonly Button _favoriteSeriesSubTabButton = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
+    private readonly TableLayoutPanel _favoriteChannelListSelectorRow = new();
+    private readonly Button[] _favoriteChannelListSelectorButtons = { new(), new(), new() };
     private const int SidebarNavWidth = 96;
     private const int SidebarNavButtonHeight = 72;
     private const float SidebarIconScale = 1.8f;
@@ -1087,12 +1089,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ToggleNotificationAreaVisibility()
     {
-        if (Visible && WindowState != FormWindowState.Minimized)
-        {
-            HideToNotificationArea();
-            return;
-        }
-
         RestoreFromNotificationArea();
     }
 
@@ -1106,7 +1102,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ShowInTaskbar = !_trayOnly;
-        Opacity = 0;
+        Opacity = 1;
         _tabHost.SuspendLayout();
         _sidebarNav.SuspendLayout();
         try
@@ -1125,8 +1121,8 @@ public sealed class MainForm : Form, IMessageFilter
             RefreshNavigationAfterNotificationAreaRestore();
             if (Visible && !_isClosing && !IsDisposed)
             {
-                Opacity = 1;
                 Activate();
+                SetForegroundWindow(Handle);
             }
         });
         UpdateNotificationIconVisibility();
@@ -3580,8 +3576,51 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSubTab = "Kanaler";
         _favoritesPageIndex = 0;
         ShowFavoriteSidebarTab("Kanaler");
+        UpdateFavoriteChannelListSelectorState();
         _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
         SaveState();
+    }
+
+    private void ConfigureFavoriteChannelListSelector()
+    {
+        _favoriteChannelListSelectorRow.Dock = DockStyle.Fill;
+        _favoriteChannelListSelectorRow.Margin = Padding.Empty;
+        _favoriteChannelListSelectorRow.Padding = Padding.Empty;
+        _favoriteChannelListSelectorRow.RowCount = 1;
+        _favoriteChannelListSelectorRow.ColumnCount = _favoriteChannelListSelectorButtons.Length;
+        _favoriteChannelListSelectorRow.ColumnStyles.Clear();
+        _favoriteChannelListSelectorRow.RowStyles.Clear();
+        _favoriteChannelListSelectorRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _favoriteChannelListSelectorRow.Controls.Clear();
+        _favoriteChannelListSelectorRow.BackColor = GetListHeaderBackColor();
+
+        for (var i = 0; i < _favoriteChannelListSelectorButtons.Length; i++)
+        {
+            var listIndex = i + 1;
+            _favoriteChannelListSelectorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / _favoriteChannelListSelectorButtons.Length));
+            var button = _favoriteChannelListSelectorButtons[i];
+            ConfigureTabButton(button, listIndex.ToString(CultureInfo.InvariantCulture), () => SelectChannelFavoriteList(listIndex), emphasize: true);
+            button.AccessibleName = $"Favoritliste {listIndex}";
+            _favoriteChannelListSelectorRow.Controls.Add(button, i, 0);
+        }
+
+        UpdateFavoriteChannelListSelectorState();
+    }
+
+    private void UpdateFavoriteChannelListSelectorState()
+    {
+        var visible = _tabs.SelectedTab?.Text == "Favoritter" && _favoritesSubTab == "Kanaler";
+        _favoriteChannelListSelectorRow.Visible = visible;
+        if (_favoriteChannelListSelectorRow.Parent is TableLayoutPanel parent && parent.RowStyles.Count > 1)
+        {
+            parent.RowStyles[1].Height = visible ? 42 : 0;
+            parent.PerformLayout();
+        }
+
+        for (var i = 0; i < _favoriteChannelListSelectorButtons.Length; i++)
+        {
+            StyleTabButton(_favoriteChannelListSelectorButtons[i], _activeChannelFavoriteList == i + 1, useFavoriteAccent: true);
+        }
     }
 
     private void BuildChannelFavoriteListMenu(ToolStripMenuItem parent, Action<int> action)
@@ -4055,7 +4094,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
         };
-        _volumeSlider.Scroll += (_, _) => ApplyVolumeSliderChange(unmuteWhenVolumeAboveZero: true);
         _volumeSlider.ValueChanged += (_, _) => ApplyVolumeSliderChange(unmuteWhenVolumeAboveZero: true);
         _volumeSlider.PreviewKeyDown += (_, e) => e.IsInputKey = false;
         _volumeSlider.KeyDown += (_, e) =>
@@ -6288,6 +6326,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesEpgHost.Controls.Clear();
         _favoritesEpgHost.Controls.Add(root);
 
+        ConfigureFavoriteChannelListSelector();
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
@@ -6362,7 +6401,19 @@ public sealed class MainForm : Form, IMessageFilter
             SetBackButtonAvailable(_favoritesSeriesHomeButton, false);
             SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         }
-        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader));
+        var favoritesSimpleLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            RowCount = 2,
+            ColumnCount = 1
+        };
+        favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        favoritesSimpleLayout.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader), 0, 0);
+        favoritesSimpleLayout.Controls.Add(_favoriteChannelListSelectorRow, 0, 1);
+        _favoritesSimpleHost.Controls.Add(favoritesSimpleLayout);
 
         page.Controls.Add(_favoritesSimpleHost);
         page.Controls.Add(_favoritesEpgHost);
@@ -8381,6 +8432,7 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
+        UpdateFavoriteChannelListSelectorState();
         if (_simpleMode)
         {
             HideAllPageHeaders();
@@ -8588,6 +8640,7 @@ public sealed class MainForm : Form, IMessageFilter
         var showSimpleFavorites = !useEpgFavoritesView;
         _favoritesEpgHost.Visible = useEpgFavoritesView;
         _favoritesSimpleHost.Visible = showSimpleFavorites;
+        UpdateFavoriteChannelListSelectorState();
         if (showSimpleFavorites)
         {
             UpdateFavoritesSimpleListWidth();
