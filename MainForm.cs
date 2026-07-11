@@ -537,8 +537,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _favoriteMoviesSubTabButton = new();
     private readonly Button _favoriteSeriesSubTabButton = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
-    private readonly TableLayoutPanel _favoriteChannelListSelectorRow = new();
-    private readonly Button[] _favoriteChannelListSelectorButtons = { new(), new() };
     private const int SidebarNavWidth = 96;
     private const int SidebarNavButtonHeight = 72;
     private const float SidebarIconScale = 1.8f;
@@ -3556,7 +3554,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ShowFavoriteChannelListContextMenu(Control owner, Point location)
     {
         _favoriteChannelListContextMenu.Items.Clear();
-        for (var listIndex = 1; listIndex <= 3; listIndex++)
+        for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
             var item = new ToolStripMenuItem($"Favoritliste {listIndex}")
@@ -3572,62 +3570,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SelectChannelFavoriteList(int listIndex)
     {
-        _activeChannelFavoriteList = Math.Clamp(listIndex, 1, 3);
+        _activeChannelFavoriteList = Math.Clamp(listIndex, 1, 2);
         _favoritesSubTab = "Kanaler";
         _favoritesPageIndex = 0;
         ShowFavoriteSidebarTab("Kanaler");
-        UpdateFavoriteChannelListSelectorState();
         _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
         SaveState();
-    }
-
-    private void ConfigureFavoriteChannelListSelector()
-    {
-        _favoriteChannelListSelectorRow.Dock = DockStyle.Fill;
-        _favoriteChannelListSelectorRow.Margin = Padding.Empty;
-        _favoriteChannelListSelectorRow.Padding = Padding.Empty;
-        _favoriteChannelListSelectorRow.RowCount = 1;
-        _favoriteChannelListSelectorRow.ColumnCount = _favoriteChannelListSelectorButtons.Length;
-        _favoriteChannelListSelectorRow.ColumnStyles.Clear();
-        _favoriteChannelListSelectorRow.RowStyles.Clear();
-        _favoriteChannelListSelectorRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _favoriteChannelListSelectorRow.Controls.Clear();
-        _favoriteChannelListSelectorRow.BackColor = GetListHeaderBackColor();
-
-        for (var i = 0; i < _favoriteChannelListSelectorButtons.Length; i++)
-        {
-            var listIndex = i + 1;
-            _favoriteChannelListSelectorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / _favoriteChannelListSelectorButtons.Length));
-            var button = _favoriteChannelListSelectorButtons[i];
-            ConfigureTabButton(button, listIndex.ToString(CultureInfo.InvariantCulture), () => SelectChannelFavoriteList(listIndex));
-            button.Cursor = Cursors.Hand;
-            button.AccessibleName = $"Favoritliste {listIndex}";
-            _favoriteChannelListSelectorRow.Controls.Add(button, i, 0);
-        }
-
-        UpdateFavoriteChannelListSelectorState();
-    }
-
-    private void UpdateFavoriteChannelListSelectorState()
-    {
-        var visible = _tabs.SelectedTab?.Text == "Favoritter" && _favoritesSubTab == "Kanaler";
-        _favoriteChannelListSelectorRow.Visible = visible;
-        if (_favoriteChannelListSelectorRow.Parent is TableLayoutPanel parent && parent.RowStyles.Count > 1)
-        {
-            parent.RowStyles[1].Height = visible ? 38 : 0;
-            parent.PerformLayout();
-        }
-
-        for (var i = 0; i < _favoriteChannelListSelectorButtons.Length; i++)
-        {
-            StyleTabButton(_favoriteChannelListSelectorButtons[i], _activeChannelFavoriteList == i + 1, useFavoriteAccent: true);
-        }
     }
 
     private void BuildChannelFavoriteListMenu(ToolStripMenuItem parent, Action<int> action)
     {
         parent.DropDownItems.Clear();
-        for (var listIndex = 1; listIndex <= 3; listIndex++)
+        for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
             parent.DropDownItems.Add($"Favoritliste {listIndex}", null, (_, _) => action(captured));
@@ -6327,7 +6281,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesEpgHost.Controls.Clear();
         _favoritesEpgHost.Controls.Add(root);
 
-        ConfigureFavoriteChannelListSelector();
         _favoritesSimpleHost.Dock = DockStyle.Fill;
         _favoritesSimpleList.Dock = DockStyle.Fill;
         _favoritesSimpleList.Font = new Font(Font.FontFamily, 10);
@@ -6402,19 +6355,7 @@ public sealed class MainForm : Form, IMessageFilter
             SetBackButtonAvailable(_favoritesSeriesHomeButton, false);
             SetBackButtonAvailable(_favoritesSeriesBackButton, false);
         }
-        var favoritesSimpleLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty,
-            RowCount = 2,
-            ColumnCount = 1
-        };
-        favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        favoritesSimpleLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        favoritesSimpleLayout.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader), 0, 0);
-        favoritesSimpleLayout.Controls.Add(_favoriteChannelListSelectorRow, 0, 1);
-        _favoritesSimpleHost.Controls.Add(favoritesSimpleLayout);
+        _favoritesSimpleHost.Controls.Add(CreateCleanListFrame(_favoritesSimpleList, favoritesHeader));
 
         page.Controls.Add(_favoritesSimpleHost);
         page.Controls.Add(_favoritesEpgHost);
@@ -8433,7 +8374,6 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Film", useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Serier", useFavoriteAccent: true);
-        UpdateFavoriteChannelListSelectorState();
         if (_simpleMode)
         {
             HideAllPageHeaders();
@@ -8641,7 +8581,6 @@ public sealed class MainForm : Form, IMessageFilter
         var showSimpleFavorites = !useEpgFavoritesView;
         _favoritesEpgHost.Visible = useEpgFavoritesView;
         _favoritesSimpleHost.Visible = showSimpleFavorites;
-        UpdateFavoriteChannelListSelectorState();
         if (showSimpleFavorites)
         {
             UpdateFavoritesSimpleListWidth();
@@ -10431,7 +10370,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Name = GetFavoriteDisplayName(selected, originalName),
             OriginalName = originalName,
-            FavoriteListIndex = IsChannelFavorite(selected) ? Math.Clamp(listIndex, 1, 3) : 1
+            FavoriteListIndex = IsChannelFavorite(selected) ? Math.Clamp(listIndex, 1, 2) : 1
         };
     }
 
@@ -14169,10 +14108,14 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var backColor = selected
-            ? GetFavoriteSelectionBackColor()
-            : (_darkMode ? DarkSurface : SystemColors.Control);
+        var compactNowPlaying = _compactFavoritesView && item is not null && IsCurrentlyPlayingFavorite(item);
+        var backColor = compactNowPlaying
+            ? (_darkMode ? DarkAccent : SystemColors.Highlight)
+            : selected
+                ? GetFavoriteSelectionBackColor()
+                : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
@@ -14180,14 +14123,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, _favoritesSimpleList, e.Bounds);
 
-        var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
-        var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
+        var foreColor = selected || compactNowPlaying ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         if (_compactFavoritesView)
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
             var compactTextBounds = GetListTextBounds(e.Bounds);
             var compactTitle = item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty;
-            var isCompactFavoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
+            var isCompactFavoriteNowPlaying = compactNowPlaying;
             using var compactTitleFont = isCompactFavoriteNowPlaying
                 ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
                 : null;
@@ -23233,7 +23175,7 @@ public sealed class MainForm : Form, IMessageFilter
             _hideChannelLogosButton.Checked = _hideChannelLogos;
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
-            _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 3);
+            _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
             _simpleTabs = true;
             _simpleTabsButton.Checked = true;
             _sidebarHidden = state.SidebarHidden;
