@@ -359,6 +359,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _playbackLayoutRefreshTimer = new();
     private readonly ToolTip _epgProgramToolTip = new();
     private bool _frontSearchPlaceholderHiddenByClick;
+    private DateTime _lastFrontSearchClickUtc = DateTime.MinValue;
+    private Point _lastFrontSearchClickPosition = Point.Empty;
+    private int _frontSearchConsecutiveLeftClicks;
 
     private readonly Panel _videoHost = new FlickerFreePanel();
     private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
@@ -1926,20 +1929,39 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (e.Button != MouseButtons.Left)
         {
+            _frontSearchConsecutiveLeftClicks = 0;
             return;
         }
 
-        if (e.Clicks >= 3)
+        var clickCount = GetFrontSearchConsecutiveClickCount(e.Location);
+        if (e.Clicks >= 3 || clickCount >= 3)
         {
+            _frontSearchConsecutiveLeftClicks = 0;
             _frontSearchBox.BeginInvoke((MethodInvoker)_frontSearchBox.SelectAll);
             return;
         }
 
-        if (e.Clicks == 2)
+        if (e.Clicks == 2 || clickCount == 2)
         {
             var position = e.Location;
             _frontSearchBox.BeginInvoke((MethodInvoker)(() => SelectSearchWordAt(position)));
         }
+    }
+
+    private int GetFrontSearchConsecutiveClickCount(Point position)
+    {
+        var now = DateTime.UtcNow;
+        var doubleClickSize = SystemInformation.DoubleClickSize;
+        var isRepeatedClick = (now - _lastFrontSearchClickUtc).TotalMilliseconds <= SystemInformation.DoubleClickTime
+            && Math.Abs(position.X - _lastFrontSearchClickPosition.X) <= doubleClickSize.Width
+            && Math.Abs(position.Y - _lastFrontSearchClickPosition.Y) <= doubleClickSize.Height;
+
+        _frontSearchConsecutiveLeftClicks = isRepeatedClick
+            ? _frontSearchConsecutiveLeftClicks + 1
+            : 1;
+        _lastFrontSearchClickUtc = now;
+        _lastFrontSearchClickPosition = position;
+        return _frontSearchConsecutiveLeftClicks;
     }
 
     private void SelectSearchWordAt(Point position)
