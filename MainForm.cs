@@ -1437,13 +1437,7 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchBox.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         _frontSearchBox.PlaceholderText = string.Empty;
         _frontSearchBox.Cursor = Cursors.IBeam;
-        _frontSearchBox.MouseDown += (_, _) =>
-        {
-            _frontSearchPlaceholderHiddenByClick = true;
-            UpdateClearSearchIconVisibility();
-            _frontSearchBox.Focus();
-        };
-        _frontSearchBox.MouseDoubleClick += (_, _) => _frontSearchBox.BeginInvoke((MethodInvoker)_frontSearchBox.SelectAll);
+        _frontSearchBox.MouseDown += HandleFrontSearchBoxMouseDown;
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.Font = new Font(_frontSearchBox.Font.FontFamily, _frontSearchBox.Font.Size, _frontSearchBox.Font.Style);
@@ -1922,6 +1916,64 @@ public sealed class MainForm : Form, IMessageFilter
 
         UpdateClearSearchIconVisibility();
         ApplySearchFilter();
+    }
+
+    private void HandleFrontSearchBoxMouseDown(object? sender, MouseEventArgs e)
+    {
+        _frontSearchPlaceholderHiddenByClick = true;
+        UpdateClearSearchIconVisibility();
+        _frontSearchBox.Focus();
+
+        if (e.Button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        if (e.Clicks >= 3)
+        {
+            _frontSearchBox.BeginInvoke((MethodInvoker)_frontSearchBox.SelectAll);
+            return;
+        }
+
+        if (e.Clicks == 2)
+        {
+            var position = e.Location;
+            _frontSearchBox.BeginInvoke((MethodInvoker)(() => SelectSearchWordAt(position)));
+        }
+    }
+
+    private void SelectSearchWordAt(Point position)
+    {
+        var text = _frontSearchBox.Text;
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        var index = Math.Clamp(_frontSearchBox.GetCharIndexFromPosition(position), 0, text.Length - 1);
+        if (char.IsWhiteSpace(text[index]) && index > 0 && (index == text.Length - 1 || char.IsWhiteSpace(text[Math.Min(text.Length - 1, index + 1)])))
+        {
+            index--;
+        }
+
+        if (char.IsWhiteSpace(text[index]))
+        {
+            return;
+        }
+
+        var start = index;
+        while (start > 0 && !char.IsWhiteSpace(text[start - 1]))
+        {
+            start--;
+        }
+
+        var end = index;
+        while (end + 1 < text.Length && !char.IsWhiteSpace(text[end + 1]))
+        {
+            end++;
+        }
+
+        _frontSearchBox.Select(start, end - start + 1);
     }
 
     private void ClearSearchForTabChange()
@@ -2626,7 +2678,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
         _favoritesTransferMenu.DropDownItems.Add(_compactFavoritesViewButton);
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
-        _favoritesTransferMenu.DropDownItems.Add(_autoPlayNextEpisodeButton);
         _favoritesTransferMenu.DropDownItems.Add(_resetWatchedEpisodesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
@@ -2640,6 +2691,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
+        _settingsMenu.DropDownItems.Add(_autoPlayNextEpisodeButton);
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
@@ -14835,6 +14887,67 @@ public sealed class MainForm : Form, IMessageFilter
         return true;
     }
 
+    private bool TryAutoPlayNextEpisode()
+    {
+        return TryAutoPlayNextFavoriteEpisode() || TryAutoPlayNextSeriesEpisode();
+    }
+
+    private bool TryAutoPlayNextSeriesEpisode()
+    {
+        if (!_autoPlayNextEpisode || _currentPlayingItem?.ItemType != PlaylistItemType.Series || _seriesEpisodesBySeason.Count == 0)
+        {
+            return false;
+        }
+
+        var episodes = GetOrderedSeriesEpisodes();
+        var index = episodes.FindIndex(item => IsSamePlaylistItem(item, _currentPlayingItem));
+        if (index < 0 || index + 1 >= episodes.Count)
+        {
+            return false;
+        }
+
+        var nextEpisode = episodes[index + 1];
+        SelectSeriesEpisodeInList(nextEpisode);
+        _ = PlayItemAsync(nextEpisode);
+        return true;
+    }
+
+    private void SelectSeriesEpisodeInList(PlaylistItem episode)
+    {
+        foreach (var pair in _seriesEpisodesBySeason
+            .OrderBy(pair => GetSeasonSortKey(pair.Key))
+            .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!pair.Value.Any(item => IsSamePlaylistItem(item, episode)))
+            {
+                continue;
+            }
+
+            if (_seriesTabPage is not null)
+            {
+                _tabs.SelectedTab = _seriesTabPage;
+            }
+
+            _seriesBrowserMode = BrowserMode.Child;
+            _activeSeriesSeason = pair.Key;
+            _seriesPageIndex = GetPageIndexForItem(pair.Value.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList(), episode);
+            RefreshSeriesEpisodes();
+            SelectMatchingListItem(_seriesList, episode);
+            return;
+        }
+    }
+
+    private List<PlaylistItem> GetOrderedSeriesEpisodes()
+    {
+        return _seriesEpisodesBySeason
+            .OrderBy(pair => GetSeasonSortKey(pair.Key))
+            .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(pair => pair.Value
+                .OrderBy(GetEpisodeSortKey)
+                .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+    }
+
     private void SelectFavoriteSeriesEpisodeInList(PlaylistItem episode)
     {
         foreach (var pair in _favoriteSeriesEpisodesBySeason
@@ -23880,7 +23993,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             MarkCurrentEpisodeWatched();
-            if (!TryAutoPlayNextFavoriteEpisode())
+            if (!TryAutoPlayNextEpisode())
             {
                 HandleUnexpectedPlaybackStopOrEnd();
             }
