@@ -8,6 +8,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Under **Indstillinger** findes: streamingtjenesteopsætning, **TV-Guide** (Tilføj/Redigér/Opdatér), **Opdatér streamingtjeneste**, valg af startfane, Dark mode og Skjul/vis sidebjælke
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
 - Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
+- Mulighed for at åbne Twitch i appen og logge ind via den indbyggede WebView2-browser, så man kan se fulgte streams uden at forlade appen
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
 - Funktionslinje under afspilleren med:
   - pause/play

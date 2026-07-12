@@ -164,6 +164,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _refreshEpgMenu = new("TV-Guide");
     private readonly ToolStripMenuItem _sportsEventsButton = new("Søg i TV-Guide");
     private readonly ToolStripMenuItem _findSportsStreamButton = new("Find sport-stream");
+    private readonly ToolStripMenuItem _twitchButton = new("Twitch");
     private readonly ToolStripMenuItem _addEpgSourceButton = new("Tilføj TV-Guide");
     private readonly ToolStripMenuItem _editEpgSourceButton = new("Redigér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
@@ -2434,6 +2435,7 @@ public sealed class MainForm : Form, IMessageFilter
         _importExportSettingsMenu.DropDownItems.Add(_exportSettingsButton);
         _sportsEventsButton.Click += (_, _) => ShowSportsEventsSearchDialog();
         _findSportsStreamButton.Click += async (_, _) => await ShowSportsStreamBrowserAsync();
+        _twitchButton.Click += async (_, _) => await ShowTwitchBrowserAsync();
         ApplyRefreshMenuTextColor();
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
@@ -2688,6 +2690,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_importExportSettingsMenu);
         _settingsMenu.DropDownItems.Add(_sportsEventsButton);
         _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
+        _settingsMenu.DropDownItems.Add(_twitchButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
         _settingsMenu.DropDownItems.Add(_recordingMenu);
@@ -19117,6 +19120,39 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private async Task ShowTwitchBrowserAsync()
+    {
+        _sportsBrowserPanel.Visible = true;
+        _sportsBrowserPanel.BringToFront();
+        _sportsBrowserCloseButton.BringToFront();
+        _videoSurfacePanel.BringToFront();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        EnsurePlaybackControlsVisible();
+
+        var target = new Uri("https://www.twitch.tv/directory/following");
+        try
+        {
+            var userDataFolder = GetSportsBrowserUserDataFolder();
+            Directory.CreateDirectory(userDataFolder);
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+            await _sportsBrowser.EnsureCoreWebView2Async(environment);
+            if (_sportsBrowser.CoreWebView2 is not null)
+            {
+                var current = string.IsNullOrWhiteSpace(_sportsBrowser.Source?.AbsoluteUri) ? null : _sportsBrowser.Source;
+                if (current is null || !IsAllowedTwitchUri(current))
+                {
+                    _sportsBrowser.CoreWebView2.Navigate(target.AbsoluteUri);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _sportsBrowserPanel.Visible = false;
+            ShowAppMessage($"Twitch kunne ikke åbnes.\n\n{ex.Message}", "Twitch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private static string GetSportsBrowserUserDataFolder()
     {
         return Path.Combine(
@@ -19146,7 +19182,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void HandleSportsBrowserNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !IsAllowedSportsStreamUri(uri))
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)
+            || (!IsAllowedSportsStreamUri(uri) && !IsAllowedTwitchUri(uri)))
         {
             e.Cancel = true;
         }
@@ -19155,7 +19192,8 @@ public sealed class MainForm : Form, IMessageFilter
     private void HandleSportsBrowserNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && IsAllowedSportsStreamUri(uri))
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)
+            && (IsAllowedSportsStreamUri(uri) || IsAllowedTwitchUri(uri)))
         {
             _sportsBrowser.CoreWebView2?.Navigate(uri.AbsoluteUri);
         }
@@ -19166,6 +19204,13 @@ public sealed class MainForm : Form, IMessageFilter
         return uri.Scheme is "https" or "http"
             && (string.Equals(uri.Host, "tvsporten.dk", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(uri.Host, "www.tvsporten.dk", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsAllowedTwitchUri(Uri uri)
+    {
+        return uri.Scheme is "https" or "http"
+            && (string.Equals(uri.Host, "twitch.tv", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".twitch.tv", StringComparison.OrdinalIgnoreCase));
     }
 
     private bool ShouldShowIdleScreenImage()
@@ -20729,6 +20774,7 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarSportStreamButton.AccessibleName = L("Find sport-stream", "Find sports stream");
         _sidebarTvGuideSearchButton.AccessibleName = L("Søg i TV-Guide", "Search TV Guide");
         _sidebarTvGuideButton.AccessibleName = "TV-Guide";
+        _twitchButton.Text = "Twitch";
         _seeLiveButton.Text = "LIVE";
         _fullscreenButton.Text = _fullscreenForm is not null
             ? L("Luk fuld skærm", "Exit fullscreen")
