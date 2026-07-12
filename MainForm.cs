@@ -4204,7 +4204,15 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Text = "Tilføj en streamingtjeneste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
         _statusLabel.SelectionChanged += (_, _) => ClearStatusLabelSelection();
-        _statusLabel.MouseDown += (_, _) => BeginInvokeIfReady(ClearStatusLabelSelection);
+        _statusLabel.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && IsNowPlayingStatusText())
+            {
+                FocusCurrentPlayingListItem();
+            }
+
+            BeginInvokeIfReady(ClearStatusLabelSelection);
+        };
 
         _downloadProgressBar.Dock = DockStyle.Fill;
         _downloadProgressBar.Style = ProgressBarStyle.Continuous;
@@ -5935,6 +5943,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetListSelectionBackColor() => _darkMode ? DarkAccent : SystemColors.Highlight;
 
+    private Color GetNowPlayingListBackColor() => _darkMode ? DarkInput : SystemColors.Control;
+
     private void DrawPlaylistListItem(object? sender, DrawItemEventArgs e)
     {
         if (sender is not ListBox list || e.Index < 0 || e.Index >= list.Items.Count)
@@ -5942,20 +5952,23 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var item = list.Items[e.Index];
+        var isMessageItem = item is NoResultsListItem || item is LocalVideoBrowserItem { IsMessage: true } || item is LocalMediaBrowserItem { IsMessage: true };
+        var playlistItem = item as PlaylistItem;
+        var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
+            || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var backColor = selected ? GetListSelectionBackColor() : list.BackColor;
+        var backColor = selected
+            ? GetListSelectionBackColor()
+            : isPlayingItem
+                ? GetNowPlayingListBackColor()
+                : list.BackColor;
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
         }
 
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
-
-        var item = list.Items[e.Index];
-        var isMessageItem = item is NoResultsListItem || item is LocalVideoBrowserItem { IsMessage: true } || item is LocalMediaBrowserItem { IsMessage: true };
-        var playlistItem = item as PlaylistItem;
-        var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
-            || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         using var nowPlayingFont = isPlayingItem ? new Font((e.Font ?? list.Font).FontFamily, 8f, FontStyle.Regular) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
@@ -8857,6 +8870,7 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, string.Empty)];
                     row.Tag = item;
+                    ApplyFavoritesGridRowNowPlayingStyle(row);
                 }
             }
             finally
@@ -12908,6 +12922,7 @@ public sealed class MainForm : Form, IMessageFilter
 
                     var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
                     row.Tag = item;
+                    ApplyFavoritesGridRowNowPlayingStyle(row);
                 }
             }
             finally
@@ -13824,9 +13839,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var selected = IsSameFavoriteTimelineItem(favorite, _selectedFavoriteTimelineItem);
+        var isNowPlaying = IsCurrentlyPlayingChannel(favorite);
         var backColor = selected
             ? GetFavoriteSelectionBackColor()
-            : (_darkMode ? DarkSurface : SystemColors.Control);
+            : isNowPlaying
+                ? GetNowPlayingListBackColor()
+                : (_darkMode ? DarkSurface : SystemColors.Control);
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         control.BackColor = backColor;
         control.ForeColor = foreColor;
@@ -13848,7 +13866,7 @@ public sealed class MainForm : Form, IMessageFilter
             child.ForeColor = foreColor;
             if (child is Label label)
             {
-                label.Font = IsCurrentlyPlayingChannel(favorite)
+                label.Font = isNowPlaying
                     ? new Font(label.Font, FontStyle.Bold)
                     : new Font(label.Font, FontStyle.Regular);
             }
@@ -14114,11 +14132,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         var item = _favoritesSimpleList.Items[e.Index] as PlaylistItem;
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var compactNowPlaying = _compactFavoritesView && item is not null && IsCurrentlyPlayingFavorite(item);
+        var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
+        var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
         var backColor = selected
             ? GetFavoriteSelectionBackColor()
-            : compactNowPlaying
-                ? (_darkMode ? DarkInput : SystemColors.Control)
+            : favoriteNowPlaying
+                ? GetNowPlayingListBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -14735,6 +14754,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (!_favoritesGrid.IsDisposed)
         {
+            foreach (DataGridViewRow row in _favoritesGrid.Rows)
+            {
+                ApplyFavoritesGridRowNowPlayingStyle(row);
+            }
+
             _favoritesGrid.Invalidate();
         }
 
@@ -14742,6 +14766,15 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _epgTimelineScroll.Invalidate();
         }
+    }
+
+    private void ApplyFavoritesGridRowNowPlayingStyle(DataGridViewRow row)
+    {
+        var isNowPlaying = row.Tag is PlaylistItem item && IsCurrentlyPlayingFavorite(item);
+        row.DefaultCellStyle.BackColor = isNowPlaying
+            ? GetNowPlayingListBackColor()
+            : (_darkMode ? DarkSurface : SystemColors.Control);
+        row.DefaultCellStyle.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
     }
 
     private bool IsCurrentlyPlayingListItem(PlaylistItem? item)
@@ -22600,6 +22633,142 @@ public sealed class MainForm : Form, IMessageFilter
         _statusResetTimer.Tick -= HandleStatusResetTimerTick;
         _statusResetTimer.Tick += HandleStatusResetTimerTick;
         _statusResetTimer.Start();
+    }
+
+    private bool IsNowPlayingStatusText()
+    {
+        var text = _statusLabel.Text ?? string.Empty;
+        return text.StartsWith("Afspiller nu:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("Now playing:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("Afspiller:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void FocusCurrentPlayingListItem()
+    {
+        if (_currentPlayingItem is null)
+        {
+            return;
+        }
+
+        var item = _currentPlayingItem;
+        ClearSearchForTabChange();
+
+        if (_currentPlaybackFromFavorites || item.ItemType == PlaylistItemType.Favorite || _favorites.Any(favorite => IsSamePlaylistItem(favorite, item)))
+        {
+            FocusCurrentFavoriteListItem(item);
+            return;
+        }
+
+        switch (item.ItemType)
+        {
+            case PlaylistItemType.Live:
+                FocusCurrentChannelListItem(item);
+                break;
+            case PlaylistItemType.Movie:
+                FocusCurrentMovieListItem(item);
+                break;
+            case PlaylistItemType.Series:
+                FocusCurrentSeriesListItem(item);
+                break;
+        }
+    }
+
+    private void FocusCurrentFavoriteListItem(PlaylistItem item)
+    {
+        var favorite = _favorites.FirstOrDefault(favorite => IsSamePlaylistItem(favorite, item)) ?? item;
+        var tabName = favorite.ItemType switch
+        {
+            PlaylistItemType.Movie => "Film",
+            PlaylistItemType.Series => "Serier",
+            _ => "Kanaler"
+        };
+
+        if (IsChannelFavorite(favorite))
+        {
+            _activeChannelFavoriteList = Math.Clamp(favorite.FavoriteListIndex, 1, 2);
+        }
+
+        ResetFavoriteSeriesNavigation();
+        ShowFavoriteSidebarTab(tabName);
+        _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+        BeginInvokeIfReady(() => SelectMatchingListItem(_favoritesSimpleList, favorite));
+    }
+
+    private void FocusCurrentChannelListItem(PlaylistItem item)
+    {
+        if (_channelsTabPage is null)
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _channelsTabPage;
+        _channelBrowserMode = BrowserMode.Child;
+        _activeChannelCategoryId = item.CategoryId;
+        _activeChannelCategorySourceKey = item.SourceKey;
+        var available = OrderPlaylistItemsForDisplay(_allChannels
+                .Where(x => (x.CategoryId ?? string.Empty) == (item.CategoryId ?? string.Empty)
+                    && (string.IsNullOrWhiteSpace(item.SourceKey)
+                        || string.Equals(x.SourceKey, item.SourceKey, StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+        _channelsPageIndex = GetPageIndexForItem(available, item);
+        RefreshChannelsBrowser(string.Empty);
+        SelectMatchingListItem(_channelsList, item);
+    }
+
+    private void FocusCurrentMovieListItem(PlaylistItem item)
+    {
+        if (_moviesTabPage is null)
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _moviesTabPage;
+        var visibleMovies = _allMovies
+            .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenMovieCategories, ExtractMovieCategory))
+            .ToList();
+        _moviesPageIndex = GetPageIndexForItem(visibleMovies, item);
+        RefreshMoviesBrowser(string.Empty);
+        SelectMatchingListItem(_moviesList, item);
+    }
+
+    private void FocusCurrentSeriesListItem(PlaylistItem item)
+    {
+        if (_seriesTabPage is null)
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _seriesTabPage;
+        _seriesBrowserMode = BrowserMode.Root;
+        _activeSeriesItem = null;
+        _activeSeriesSeason = null;
+        var visibleSeries = _allSeries
+            .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
+            .ToList();
+        _seriesPageIndex = GetPageIndexForItem(visibleSeries, item);
+        RefreshSeriesBrowser(string.Empty);
+        SelectMatchingListItem(_seriesList, item);
+    }
+
+    private int GetPageIndexForItem(IReadOnlyList<PlaylistItem> items, PlaylistItem target)
+    {
+        var index = items.ToList().FindIndex(item => IsSamePlaylistItem(item, target));
+        return index < 0 || _simpleMode ? 0 : index / PageSize;
+    }
+
+    private static void SelectMatchingListItem(ListBox list, PlaylistItem target)
+    {
+        for (var i = 0; i < list.Items.Count; i++)
+        {
+            if (list.Items[i] is PlaylistItem item && IsSamePlaylistItem(item, target))
+            {
+                list.SelectedIndex = i;
+                list.TopIndex = Math.Max(0, i - 2);
+                list.Focus();
+                return;
+            }
+        }
     }
 
     private void SetStatusLabelPlainText(string text)
