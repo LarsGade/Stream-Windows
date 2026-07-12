@@ -1443,6 +1443,7 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateClearSearchIconVisibility();
             _frontSearchBox.Focus();
         };
+        _frontSearchBox.MouseDoubleClick += (_, _) => _frontSearchBox.BeginInvoke((MethodInvoker)_frontSearchBox.SelectAll);
 
         _frontSearchPlaceholderLabel.AutoSize = false;
         _frontSearchPlaceholderLabel.Font = new Font(_frontSearchBox.Font.FontFamily, _frontSearchBox.Font.Size, _frontSearchBox.Font.Style);
