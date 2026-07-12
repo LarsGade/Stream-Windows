@@ -584,6 +584,7 @@ public sealed class MainForm : Form, IMessageFilter
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private bool _defaultTracksAppliedForCurrentMedia;
+    private bool _suppressTrackSwitchPauseUi;
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 8;
@@ -675,10 +676,15 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _pendingStartupPlaylistRefresh;
     private bool _pendingStartupEpgRefresh;
     private string _defaultChannelSubtitle = "Ingen";
+    private string _defaultChannelSubtitleSecondary = "Ingen";
     private string _defaultMovieSubtitle = "Dansk";
+    private string _defaultMovieSubtitleSecondary = "Engelsk";
     private string _defaultSeriesSubtitle = "Dansk";
+    private string _defaultSeriesSubtitleSecondary = "Engelsk";
     private string _defaultMovieAudio = "Dansk";
+    private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
+    private string _defaultSeriesAudioSecondary = "Engelsk";
     private int _favoritesSimpleDragIndex = -1;
     private int _favoritesSimpleDragInsertIndex = -1;
     private int _favoritesSimplePlayButtonHoverIndex = -1;
@@ -17043,13 +17049,43 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildDefaultTrackMenus()
     {
         _subtitleDefaultsMenu.DropDownItems.Clear();
-        AddSubtitleDefaultSubMenu(_subtitleDefaultsMenu, "Kanaler", value => _defaultChannelSubtitle = value, () => _defaultChannelSubtitle);
-        AddSubtitleDefaultSubMenu(_subtitleDefaultsMenu, "Film", value => _defaultMovieSubtitle = value, () => _defaultMovieSubtitle);
-        AddSubtitleDefaultSubMenu(_subtitleDefaultsMenu, "Serier", value => _defaultSeriesSubtitle = value, () => _defaultSeriesSubtitle);
+        AddSubtitleDefaultSubMenu(
+            _subtitleDefaultsMenu,
+            "Kanaler",
+            value => _defaultChannelSubtitle = value,
+            () => _defaultChannelSubtitle,
+            value => _defaultChannelSubtitleSecondary = value,
+            () => _defaultChannelSubtitleSecondary);
+        AddSubtitleDefaultSubMenu(
+            _subtitleDefaultsMenu,
+            "Film",
+            value => _defaultMovieSubtitle = value,
+            () => _defaultMovieSubtitle,
+            value => _defaultMovieSubtitleSecondary = value,
+            () => _defaultMovieSubtitleSecondary);
+        AddSubtitleDefaultSubMenu(
+            _subtitleDefaultsMenu,
+            "Serier",
+            value => _defaultSeriesSubtitle = value,
+            () => _defaultSeriesSubtitle,
+            value => _defaultSeriesSubtitleSecondary = value,
+            () => _defaultSeriesSubtitleSecondary);
 
         _audioDefaultsMenu.DropDownItems.Clear();
-        AddAudioDefaultSubMenu(_audioDefaultsMenu, "Film", value => _defaultMovieAudio = value, () => _defaultMovieAudio);
-        AddAudioDefaultSubMenu(_audioDefaultsMenu, "Serier", value => _defaultSeriesAudio = value, () => _defaultSeriesAudio);
+        AddAudioDefaultSubMenu(
+            _audioDefaultsMenu,
+            "Film",
+            value => _defaultMovieAudio = value,
+            () => _defaultMovieAudio,
+            value => _defaultMovieAudioSecondary = value,
+            () => _defaultMovieAudioSecondary);
+        AddAudioDefaultSubMenu(
+            _audioDefaultsMenu,
+            "Serier",
+            value => _defaultSeriesAudio = value,
+            () => _defaultSeriesAudio,
+            value => _defaultSeriesAudioSecondary = value,
+            () => _defaultSeriesAudioSecondary);
         ApplyDefaultTrackMenuTheme();
     }
 
@@ -17081,30 +17117,72 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void AddSubtitleDefaultSubMenu(ToolStripMenuItem parent, string title, Action<string> setValue, Func<string> getValue)
+    private void AddSubtitleDefaultSubMenu(
+        ToolStripMenuItem parent,
+        string title,
+        Action<string> setPrimaryValue,
+        Func<string> getPrimaryValue,
+        Action<string> setSecondaryValue,
+        Func<string> getSecondaryValue)
+    {
+        AddDefaultTrackPrioritySubMenu(
+            parent,
+            title,
+            ["Dansk", "Engelsk", "Ingen"],
+            value => value == "Ingen" ? "Ingen undertekster" : value,
+            setPrimaryValue,
+            getPrimaryValue,
+            setSecondaryValue,
+            getSecondaryValue);
+    }
+
+    private void AddAudioDefaultSubMenu(
+        ToolStripMenuItem parent,
+        string title,
+        Action<string> setPrimaryValue,
+        Func<string> getPrimaryValue,
+        Action<string> setSecondaryValue,
+        Func<string> getSecondaryValue)
+    {
+        AddDefaultTrackPrioritySubMenu(
+            parent,
+            title,
+            ["Dansk", "Engelsk", "Ingen"],
+            value => value == "Ingen" ? "Ingen fallback" : value,
+            setPrimaryValue,
+            getPrimaryValue,
+            setSecondaryValue,
+            getSecondaryValue);
+    }
+
+    private void AddDefaultTrackPrioritySubMenu(
+        ToolStripMenuItem parent,
+        string title,
+        IReadOnlyList<string> values,
+        Func<string, string> formatValue,
+        Action<string> setPrimaryValue,
+        Func<string> getPrimaryValue,
+        Action<string> setSecondaryValue,
+        Func<string> getSecondaryValue)
     {
         var menu = new ToolStripMenuItem(title);
-        foreach (var value in new[] { "Dansk", "Engelsk", "Ingen" })
-        {
-            var item = new ToolStripMenuItem(value == "Ingen" ? "Ingen undertekster" : value) { CheckOnClick = true };
-            item.Click += (_, _) =>
-            {
-                setValue(value);
-                SaveState();
-                BuildDefaultTrackMenus();
-            };
-            item.Checked = string.Equals(getValue(), value, StringComparison.OrdinalIgnoreCase);
-            menu.DropDownItems.Add(item);
-        }
+        AddDefaultTrackPriorityMenu(menu, "1. prioritet", values, formatValue, setPrimaryValue, getPrimaryValue);
+        AddDefaultTrackPriorityMenu(menu, "2. prioritet", values, formatValue, setSecondaryValue, getSecondaryValue);
         parent.DropDownItems.Add(menu);
     }
 
-    private void AddAudioDefaultSubMenu(ToolStripMenuItem parent, string title, Action<string> setValue, Func<string> getValue)
+    private void AddDefaultTrackPriorityMenu(
+        ToolStripMenuItem parent,
+        string title,
+        IReadOnlyList<string> values,
+        Func<string, string> formatValue,
+        Action<string> setValue,
+        Func<string> getValue)
     {
         var menu = new ToolStripMenuItem(title);
-        foreach (var value in new[] { "Dansk", "Engelsk" })
+        foreach (var value in values)
         {
-            var item = new ToolStripMenuItem(value == "Ingen" ? "Ingen undertekster" : value) { CheckOnClick = true };
+            var item = new ToolStripMenuItem(formatValue(value)) { CheckOnClick = true };
             item.Click += (_, _) =>
             {
                 setValue(value);
@@ -17124,41 +17202,56 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var subtitlePreference = _currentPlayingItem.ItemType switch
+        var (primarySubtitlePreference, secondarySubtitlePreference) = _currentPlayingItem.ItemType switch
         {
-            PlaylistItemType.Live or PlaylistItemType.Favorite => _defaultChannelSubtitle,
-            PlaylistItemType.Movie => _defaultMovieSubtitle,
-            PlaylistItemType.Series => _defaultSeriesSubtitle,
-            _ => "Ingen"
+            PlaylistItemType.Live or PlaylistItemType.Favorite => (_defaultChannelSubtitle, _defaultChannelSubtitleSecondary),
+            PlaylistItemType.Movie => (_defaultMovieSubtitle, _defaultMovieSubtitleSecondary),
+            PlaylistItemType.Series => (_defaultSeriesSubtitle, _defaultSeriesSubtitleSecondary),
+            _ => ("Ingen", "Ingen")
         };
-        ApplySubtitlePreference(subtitlePreference);
+        ApplySubtitlePreference(primarySubtitlePreference, secondarySubtitlePreference);
 
         if (_currentPlayingItem.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series)
         {
-            ApplyAudioPreference(_currentPlayingItem.ItemType == PlaylistItemType.Movie ? _defaultMovieAudio : _defaultSeriesAudio);
+            var (primaryAudioPreference, secondaryAudioPreference) = _currentPlayingItem.ItemType == PlaylistItemType.Movie
+                ? (_defaultMovieAudio, _defaultMovieAudioSecondary)
+                : (_defaultSeriesAudio, _defaultSeriesAudioSecondary);
+            ApplyAudioPreference(primaryAudioPreference, secondaryAudioPreference);
         }
     }
 
-    private void ApplySubtitlePreference(string preference)
+    private void ApplySubtitlePreference(string primaryPreference, string secondaryPreference)
     {
-        if (string.Equals(preference, "Ingen", StringComparison.OrdinalIgnoreCase))
-        {
-            _mediaPlayer.SetSpu(-1);
-            return;
-        }
-
-        var track = FindLanguageTrack(_subtitleTracks, preference);
+        var track = FindPreferredLanguageTrack(_subtitleTracks, primaryPreference, secondaryPreference);
         _mediaPlayer.SetSpu(track?.Id ?? -1);
     }
 
-    private void ApplyAudioPreference(string preference)
+    private void ApplyAudioPreference(string primaryPreference, string secondaryPreference)
     {
-        var preferred = FindLanguageTrack(_audioTracks, preference)
-            ?? (string.Equals(preference, "Dansk", StringComparison.OrdinalIgnoreCase) ? FindLanguageTrack(_audioTracks, "Engelsk") : null);
+        var preferred = FindPreferredLanguageTrack(_audioTracks, primaryPreference, secondaryPreference);
         if (preferred is not null)
         {
             _mediaPlayer.SetAudioTrack(preferred.Id);
         }
+    }
+
+    private static TrackOption? FindPreferredLanguageTrack(IEnumerable<TrackOption> tracks, params string[] preferences)
+    {
+        foreach (var preference in preferences)
+        {
+            if (string.Equals(preference, "Ingen", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var track = FindLanguageTrack(tracks, preference);
+            if (track is not null)
+            {
+                return track;
+            }
+        }
+
+        return null;
     }
 
     private static TrackOption? FindLanguageTrack(IEnumerable<TrackOption> tracks, string language)
@@ -17236,28 +17329,44 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var itemAtSelection = _currentPlayingItem;
         var shouldKeepPlaying = _mediaPlayer.IsPlaying && itemAtSelection is not null;
+        _suppressTrackSwitchPauseUi = shouldKeepPlaying;
 
-        setTrack();
-
-        if (!shouldKeepPlaying)
+        try
         {
-            return;
-        }
+            setTrack();
+            if (shouldKeepPlaying)
+            {
+                RestoreAudioBeforeResume();
+                _mediaPlayer.SetPause(false);
+            }
 
-        await Task.Delay(150);
-        if (_isClosing
-            || IsDisposed
-            || _appShutdownCancellation.IsCancellationRequested
-            || !ReferenceEquals(itemAtSelection, _currentPlayingItem)
-            || _mediaPlayer.IsPlaying)
+            if (!shouldKeepPlaying)
+            {
+                return;
+            }
+
+            await Task.Delay(150);
+            if (_isClosing
+                || IsDisposed
+                || _appShutdownCancellation.IsCancellationRequested
+                || !ReferenceEquals(itemAtSelection, _currentPlayingItem))
+            {
+                return;
+            }
+
+            if (!_mediaPlayer.IsPlaying)
+            {
+                RestoreAudioBeforeResume();
+                _mediaPlayer.SetPause(false);
+            }
+
+            _playbackTimer.Start();
+            UpdatePlayPauseButtonText();
+        }
+        finally
         {
-            return;
+            _suppressTrackSwitchPauseUi = false;
         }
-
-        RestoreAudioBeforeResume();
-        _mediaPlayer.SetPause(false);
-        _playbackTimer.Start();
-        UpdatePlayPauseButtonText();
     }
 
     private void LoadExternalSubtitleFile()
@@ -23647,10 +23756,15 @@ public sealed class MainForm : Form, IMessageFilter
             _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
             _autoPlayNextEpisodeButton.Checked = _autoPlayNextEpisode;
             _defaultChannelSubtitle = state.DefaultChannelSubtitle ?? "Ingen";
+            _defaultChannelSubtitleSecondary = state.DefaultChannelSubtitleSecondary ?? "Ingen";
             _defaultMovieSubtitle = state.DefaultMovieSubtitle ?? "Dansk";
+            _defaultMovieSubtitleSecondary = state.DefaultMovieSubtitleSecondary ?? "Engelsk";
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
+            _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
+            _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
             _defaultSeriesAudio = state.DefaultSeriesAudio ?? "Dansk";
+            _defaultSeriesAudioSecondary = state.DefaultSeriesAudioSecondary ?? "Engelsk";
             BuildDefaultTrackMenus();
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
@@ -24196,7 +24310,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         BeginInvokeIfReady(() =>
         {
-            if (IsPlaybackCallbackSuppressed())
+            if (IsPlaybackCallbackSuppressed() || _suppressTrackSwitchPauseUi)
             {
                 return;
             }
@@ -24588,10 +24702,15 @@ public sealed class MainForm : Form, IMessageFilter
                 CompactFavoritesView = _compactFavoritesView,
                 AutoPlayNextEpisode = _autoPlayNextEpisode,
                 DefaultChannelSubtitle = _defaultChannelSubtitle,
+                DefaultChannelSubtitleSecondary = _defaultChannelSubtitleSecondary,
                 DefaultMovieSubtitle = _defaultMovieSubtitle,
+                DefaultMovieSubtitleSecondary = _defaultMovieSubtitleSecondary,
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
+                DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
                 DefaultMovieAudio = _defaultMovieAudio,
+                DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
                 DefaultSeriesAudio = _defaultSeriesAudio,
+                DefaultSeriesAudioSecondary = _defaultSeriesAudioSecondary,
                 Language = _appLanguage == AppLanguage.English ? "English" : "Dansk",
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
@@ -26552,10 +26671,15 @@ public sealed class MainForm : Form, IMessageFilter
         public bool CompactFavoritesView { get; set; }
         public bool? AutoPlayNextEpisode { get; set; }
         public string? DefaultChannelSubtitle { get; set; }
+        public string? DefaultChannelSubtitleSecondary { get; set; }
         public string? DefaultMovieSubtitle { get; set; }
+        public string? DefaultMovieSubtitleSecondary { get; set; }
         public string? DefaultSeriesSubtitle { get; set; }
+        public string? DefaultSeriesSubtitleSecondary { get; set; }
         public string? DefaultMovieAudio { get; set; }
+        public string? DefaultMovieAudioSecondary { get; set; }
         public string? DefaultSeriesAudio { get; set; }
+        public string? DefaultSeriesAudioSecondary { get; set; }
         public string? Language { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
