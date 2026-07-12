@@ -583,6 +583,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string? _appTimeZoneLocation;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
+    private bool _defaultTracksAppliedForCurrentMedia;
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 8;
@@ -10201,6 +10202,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             SuppressLiveAutoRestart();
             using var media = CreatePlaybackMedia(playable.Url, playable.Name);
+            _defaultTracksAppliedForCurrentMedia = false;
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -17176,7 +17178,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         _subtitleTracks = [new TrackOption(-1, "Ingen"), .. subtitleTracks.Select(track => new TrackOption(track.Id, track.Name))];
         _audioTracks = [.. audioTracks.Select(track => new TrackOption(track.Id, track.Name))];
-        ApplyDefaultTracksForCurrentItem();
+        if (!_defaultTracksAppliedForCurrentMedia)
+        {
+            ApplyDefaultTracksForCurrentItem();
+            _defaultTracksAppliedForCurrentMedia = true;
+        }
         UpdatePlaybackControlVisibility();
     }
 
@@ -17201,7 +17207,7 @@ public sealed class MainForm : Form, IMessageFilter
             foreach (var track in _subtitleTracks)
             {
                 var item = new ToolStripMenuItem(track.Name);
-                item.Click += (_, _) => _mediaPlayer.SetSpu(track.Id);
+                item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id);
                 if (track.Id == currentSpu)
                 {
                     item.Checked = true;
@@ -17214,6 +17220,45 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+
+
+    private async Task SetSubtitleTrackFromUserAsync(int trackId)
+    {
+        await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetSpu(trackId));
+    }
+
+    private async Task SetAudioTrackFromUserAsync(int trackId)
+    {
+        await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetAudioTrack(trackId));
+    }
+
+    private async Task SetPlaybackTrackFromUserAsync(Action setTrack)
+    {
+        var itemAtSelection = _currentPlayingItem;
+        var shouldKeepPlaying = _mediaPlayer.IsPlaying && itemAtSelection is not null;
+
+        setTrack();
+
+        if (!shouldKeepPlaying)
+        {
+            return;
+        }
+
+        await Task.Delay(150);
+        if (_isClosing
+            || IsDisposed
+            || _appShutdownCancellation.IsCancellationRequested
+            || !ReferenceEquals(itemAtSelection, _currentPlayingItem)
+            || _mediaPlayer.IsPlaying)
+        {
+            return;
+        }
+
+        RestoreAudioBeforeResume();
+        _mediaPlayer.SetPause(false);
+        _playbackTimer.Start();
+        UpdatePlayPauseButtonText();
+    }
 
     private void LoadExternalSubtitleFile()
     {
@@ -17254,7 +17299,7 @@ public sealed class MainForm : Form, IMessageFilter
             foreach (var track in _audioTracks)
             {
                 var item = new ToolStripMenuItem(track.Name);
-                item.Click += (_, _) => _mediaPlayer.SetAudioTrack(track.Id);
+                item.Click += async (_, _) => await SetAudioTrackFromUserAsync(track.Id);
                 if (track.Id == currentAudioTrack)
                 {
                     item.Checked = true;
