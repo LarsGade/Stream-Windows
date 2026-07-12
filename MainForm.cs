@@ -17355,7 +17355,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task KeepPlaybackRunningAfterTrackSwitchAsync(PlaylistItem itemAtSelection, int resumeToken)
     {
-        for (var attempt = 0; attempt < 12; attempt++)
+        for (var attempt = 0; attempt < 24; attempt++)
         {
             if (_isClosing
                 || IsDisposed
@@ -17371,12 +17371,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackTimer.Start();
             UpdatePlayPauseButtonText();
 
-            if (_mediaPlayer.IsPlaying && attempt >= 2)
-            {
-                return;
-            }
-
-            await Task.Delay(125);
+            await Task.Delay(250);
         }
     }
 
@@ -24322,8 +24317,14 @@ public sealed class MainForm : Form, IMessageFilter
     {
         BeginInvokeIfReady(() =>
         {
-            if (IsPlaybackCallbackSuppressed() || _suppressTrackSwitchPauseUi)
+            if (IsPlaybackCallbackSuppressed())
             {
+                return;
+            }
+
+            if (_suppressTrackSwitchPauseUi && _currentPlayingItem is not null)
+            {
+                _ = KeepPlaybackRunningAfterTrackSwitchAsync(_currentPlayingItem, _trackSwitchResumeToken);
                 return;
             }
 
