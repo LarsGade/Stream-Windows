@@ -16328,10 +16328,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _nextEpisodeCountdownLabel.AutoSize = true;
         _nextEpisodeCountdownLabel.Visible = false;
-        _nextEpisodeCountdownLabel.Padding = new Padding(12, 8, 12, 8);
+        _nextEpisodeCountdownLabel.Padding = new Padding(24, 16, 24, 16);
         _nextEpisodeCountdownLabel.BackColor = Color.FromArgb(210, 0, 0, 0);
         _nextEpisodeCountdownLabel.ForeColor = Color.White;
-        _nextEpisodeCountdownLabel.Font = new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Bold);
+        _nextEpisodeCountdownLabel.Font = new Font(Font.FontFamily, Font.Size * 2.2f, FontStyle.Bold);
         _nextEpisodeCountdownLabel.TextAlign = ContentAlignment.MiddleCenter;
         _nextEpisodeCountdownLabel.Cursor = Cursors.Default;
     }
