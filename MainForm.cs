@@ -585,6 +585,7 @@ public sealed class MainForm : Form, IMessageFilter
     private List<TrackOption> _audioTracks = [];
     private bool _defaultTracksAppliedForCurrentMedia;
     private bool _suppressTrackSwitchPauseUi;
+    private int _trackSwitchResumeToken;
     private int _epgNowLineX = -1;
     private DateTime _epgTimelineStartUtc;
     private int _epgPixelsPerMinute = 8;
@@ -17297,10 +17298,11 @@ public sealed class MainForm : Form, IMessageFilter
         else
         {
             var currentSpu = _mediaPlayer.Spu;
+            var keepPlayingAfterSelection = _currentPlayingItem is not null && _mediaPlayer.IsPlaying;
             foreach (var track in _subtitleTracks)
             {
                 var item = new ToolStripMenuItem(track.Name);
-                item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id);
+                item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
                 if (track.Id == currentSpu)
                 {
                     item.Checked = true;
@@ -17315,57 +17317,66 @@ public sealed class MainForm : Form, IMessageFilter
 
 
 
-    private async Task SetSubtitleTrackFromUserAsync(int trackId)
+    private async Task SetSubtitleTrackFromUserAsync(int trackId, bool keepPlayingAfterSelection)
     {
-        await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetSpu(trackId));
+        await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetSpu(trackId), keepPlayingAfterSelection);
     }
 
-    private async Task SetAudioTrackFromUserAsync(int trackId)
+    private async Task SetAudioTrackFromUserAsync(int trackId, bool keepPlayingAfterSelection)
     {
-        await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetAudioTrack(trackId));
+        await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetAudioTrack(trackId), keepPlayingAfterSelection);
     }
 
-    private async Task SetPlaybackTrackFromUserAsync(Action setTrack)
+    private async Task SetPlaybackTrackFromUserAsync(Action setTrack, bool keepPlayingAfterSelection)
     {
         var itemAtSelection = _currentPlayingItem;
-        var shouldKeepPlaying = _mediaPlayer.IsPlaying && itemAtSelection is not null;
+        var shouldKeepPlaying = keepPlayingAfterSelection && itemAtSelection is not null;
+        var resumeToken = ++_trackSwitchResumeToken;
         _suppressTrackSwitchPauseUi = shouldKeepPlaying;
 
         try
         {
             setTrack();
-            if (shouldKeepPlaying)
-            {
-                RestoreAudioBeforeResume();
-                _mediaPlayer.SetPause(false);
-            }
-
             if (!shouldKeepPlaying)
             {
                 return;
             }
 
-            await Task.Delay(150);
+            await KeepPlaybackRunningAfterTrackSwitchAsync(itemAtSelection, resumeToken);
+        }
+        finally
+        {
+            if (resumeToken == _trackSwitchResumeToken)
+            {
+                _suppressTrackSwitchPauseUi = false;
+            }
+        }
+    }
+
+    private async Task KeepPlaybackRunningAfterTrackSwitchAsync(PlaylistItem itemAtSelection, int resumeToken)
+    {
+        for (var attempt = 0; attempt < 12; attempt++)
+        {
             if (_isClosing
                 || IsDisposed
                 || _appShutdownCancellation.IsCancellationRequested
+                || resumeToken != _trackSwitchResumeToken
                 || !ReferenceEquals(itemAtSelection, _currentPlayingItem))
             {
                 return;
             }
 
-            if (!_mediaPlayer.IsPlaying)
-            {
-                RestoreAudioBeforeResume();
-                _mediaPlayer.SetPause(false);
-            }
-
+            RestoreAudioBeforeResume();
+            _mediaPlayer.SetPause(false);
             _playbackTimer.Start();
             UpdatePlayPauseButtonText();
-        }
-        finally
-        {
-            _suppressTrackSwitchPauseUi = false;
+
+            if (_mediaPlayer.IsPlaying && attempt >= 2)
+            {
+                return;
+            }
+
+            await Task.Delay(125);
         }
     }
 
@@ -17405,10 +17416,11 @@ public sealed class MainForm : Form, IMessageFilter
         else
         {
             var currentAudioTrack = _mediaPlayer.AudioTrack;
+            var keepPlayingAfterSelection = _currentPlayingItem is not null && _mediaPlayer.IsPlaying;
             foreach (var track in _audioTracks)
             {
                 var item = new ToolStripMenuItem(track.Name);
-                item.Click += async (_, _) => await SetAudioTrackFromUserAsync(track.Id);
+                item.Click += async (_, _) => await SetAudioTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
                 if (track.Id == currentAudioTrack)
                 {
                     item.Checked = true;
