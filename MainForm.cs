@@ -422,6 +422,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly System.Windows.Forms.Timer _expiryWarningImageTimer = new();
     private readonly System.Windows.Forms.Timer _expiryPopupTimer = new();
+    private readonly Label _nextEpisodeCountdownLabel = new();
     private readonly Panel _expiryPopupPanel = new();
     private readonly Label _expiryPopupLabel = new();
     private readonly Button _expiryPopupCloseButton = new();
@@ -657,6 +658,8 @@ public sealed class MainForm : Form, IMessageFilter
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
     private bool _autoPlayNextEpisode = true;
+    private CancellationTokenSource? _nextEpisodeCountdownCancellation;
+    private bool _nextEpisodeCountdownInProgress;
     private bool _openWithWindows;
     private bool _minimizeCloseToTray;
     private bool _openMinimized;
@@ -4024,6 +4027,8 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Resize += (_, _) => SchedulePlaybackControlLayoutRefresh();
         _progressRow.VisibleChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
         _videoHost.Resize += (_, _) => UpdateNormalVideoSurfaceBounds();
+        _videoHost.Resize += (_, _) => PositionNextEpisodeCountdownLabel();
+        _videoSurfacePanel.Resize += (_, _) => PositionNextEpisodeCountdownLabel();
         _playerControls.SizeChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
         _playerControls.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
         _downloadProgressRow.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
@@ -4258,6 +4263,7 @@ public sealed class MainForm : Form, IMessageFilter
         _videoView.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
         _videoSurfacePanel.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
         _videoHost.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+        ConfigureNextEpisodeCountdownLabel();
 
         _statusLabel.Dock = DockStyle.Bottom;
         _statusLabel.Height = 30;
@@ -4396,10 +4402,12 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
         _videoHost.Controls.Add(_videoSurfacePanel);
+        _videoHost.Controls.Add(_nextEpisodeCountdownLabel);
         _videoHost.Controls.Add(_playerControls);
         _videoHost.Controls.Add(_downloadProgressRow);
         _videoHost.Controls.Add(_statusLabel);
         _videoSurfacePanel.SendToBack();
+        _nextEpisodeCountdownLabel.BringToFront();
         _playerControls.BringToFront();
         _downloadProgressRow.BringToFront();
         _statusLabel.BringToFront();
@@ -10166,6 +10174,8 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        CancelNextEpisodeCountdown();
+
         if (GetActiveRecordingCount() > 0
             && _currentPlayingItem is not null
             && !string.Equals(_currentPlayingItem.Url, playable.Url, StringComparison.OrdinalIgnoreCase))
@@ -14905,7 +14915,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var nextEpisode = CreateFavoriteFromSelection(episodes[index + 1]);
         SelectFavoriteSeriesEpisodeInList(nextEpisode);
-        _ = PlayFavoriteAsync(nextEpisode);
+        StartNextEpisodeCountdown(nextEpisode, playFromFavorites: true);
         return true;
     }
 
@@ -14930,8 +14940,75 @@ public sealed class MainForm : Form, IMessageFilter
 
         var nextEpisode = episodes[index + 1];
         SelectSeriesEpisodeInList(nextEpisode);
-        _ = PlayItemAsync(nextEpisode);
+        StartNextEpisodeCountdown(nextEpisode, playFromFavorites: false);
         return true;
+    }
+
+    private void StartNextEpisodeCountdown(PlaylistItem nextEpisode, bool playFromFavorites)
+    {
+        CancelNextEpisodeCountdown();
+        _nextEpisodeCountdownCancellation = new CancellationTokenSource();
+        _nextEpisodeCountdownInProgress = true;
+        _ = RunNextEpisodeCountdownAsync(nextEpisode, playFromFavorites, _nextEpisodeCountdownCancellation);
+    }
+
+    private async Task RunNextEpisodeCountdownAsync(PlaylistItem nextEpisode, bool playFromFavorites, CancellationTokenSource cancellationSource)
+    {
+        try
+        {
+            for (var secondsRemaining = 5; secondsRemaining >= 0; secondsRemaining--)
+            {
+                cancellationSource.Token.ThrowIfCancellationRequested();
+                ShowNextEpisodeCountdownMessage(secondsRemaining);
+                if (secondsRemaining > 0)
+                {
+                    await Task.Delay(1000, cancellationSource.Token);
+                }
+            }
+
+            HideNextEpisodeCountdownMessage();
+            if (ReferenceEquals(_nextEpisodeCountdownCancellation, cancellationSource))
+            {
+                _nextEpisodeCountdownCancellation = null;
+            }
+
+            _nextEpisodeCountdownInProgress = false;
+            if (playFromFavorites)
+            {
+                await PlayFavoriteAsync(nextEpisode);
+            }
+            else
+            {
+                await PlayItemAsync(nextEpisode);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            HideNextEpisodeCountdownMessage();
+        }
+        finally
+        {
+            if (ReferenceEquals(_nextEpisodeCountdownCancellation, cancellationSource))
+            {
+                _nextEpisodeCountdownCancellation = null;
+            }
+
+            _nextEpisodeCountdownInProgress = false;
+            cancellationSource.Dispose();
+        }
+    }
+
+    private void CancelNextEpisodeCountdown()
+    {
+        var cancellationSource = _nextEpisodeCountdownCancellation;
+        _nextEpisodeCountdownCancellation = null;
+        _nextEpisodeCountdownInProgress = false;
+        if (cancellationSource is not null)
+        {
+            cancellationSource.Cancel();
+        }
+
+        HideNextEpisodeCountdownMessage();
     }
 
     private void SelectSeriesEpisodeInList(PlaylistItem episode)
@@ -16247,6 +16324,69 @@ public sealed class MainForm : Form, IMessageFilter
             : $"{ts.Minutes:00}:{ts.Seconds:00}";
     }
 
+    private void ConfigureNextEpisodeCountdownLabel()
+    {
+        _nextEpisodeCountdownLabel.AutoSize = true;
+        _nextEpisodeCountdownLabel.Visible = false;
+        _nextEpisodeCountdownLabel.Padding = new Padding(12, 8, 12, 8);
+        _nextEpisodeCountdownLabel.BackColor = Color.FromArgb(210, 0, 0, 0);
+        _nextEpisodeCountdownLabel.ForeColor = Color.White;
+        _nextEpisodeCountdownLabel.Font = new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Bold);
+        _nextEpisodeCountdownLabel.TextAlign = ContentAlignment.MiddleCenter;
+        _nextEpisodeCountdownLabel.Cursor = Cursors.Default;
+    }
+
+    private void ShowNextEpisodeCountdownMessage(int secondsRemaining)
+    {
+        EnsureNextEpisodeCountdownLabelParent();
+        var secondText = secondsRemaining == 1 ? "sekund" : "sekunder";
+        _nextEpisodeCountdownLabel.Text = $"Næste episode afspiller om {secondsRemaining} {secondText}";
+        _nextEpisodeCountdownLabel.Visible = true;
+        PositionNextEpisodeCountdownLabel();
+        _nextEpisodeCountdownLabel.BringToFront();
+    }
+
+    private void HideNextEpisodeCountdownMessage()
+    {
+        _nextEpisodeCountdownLabel.Visible = false;
+    }
+
+    private void EnsureNextEpisodeCountdownLabelParent()
+    {
+        var targetParent = (Control?)_fullscreenForm ?? _videoHost;
+        if (ReferenceEquals(_nextEpisodeCountdownLabel.Parent, targetParent))
+        {
+            return;
+        }
+
+        _nextEpisodeCountdownLabel.Parent?.Controls.Remove(_nextEpisodeCountdownLabel);
+        targetParent.Controls.Add(_nextEpisodeCountdownLabel);
+    }
+
+    private void PositionNextEpisodeCountdownLabel()
+    {
+        if (!_nextEpisodeCountdownLabel.Visible || _nextEpisodeCountdownLabel.Parent is null)
+        {
+            return;
+        }
+
+        var parent = _nextEpisodeCountdownLabel.Parent;
+        var margin = 16;
+        var labelSize = _nextEpisodeCountdownLabel.PreferredSize;
+        _nextEpisodeCountdownLabel.Size = labelSize;
+        var x = parent.ClientSize.Width - labelSize.Width - margin;
+        var y = margin;
+        if (ReferenceEquals(parent, _videoHost) && _videoSurfacePanel.Parent is not null)
+        {
+            x = _videoSurfacePanel.Right - labelSize.Width - margin;
+            y = _videoSurfacePanel.Top + margin;
+        }
+
+        _nextEpisodeCountdownLabel.Location = new Point(
+            Math.Max(margin, x),
+            Math.Max(margin, y));
+    }
+
     private void UpdateNormalVideoSurfaceBounds()
     {
         if (_fullscreenForm is not null || !ReferenceEquals(_videoSurfacePanel.Parent, _videoHost))
@@ -16269,6 +16409,7 @@ public sealed class MainForm : Form, IMessageFilter
             _videoSurfacePanel.SendToBack();
         }
 
+        PositionNextEpisodeCountdownLabel();
         PositionHeaderImageButtons();
         if (_tvGuideButton.Parent is not null && _playbackButtonsContainer.IsHandleCreated)
         {
@@ -16338,6 +16479,12 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateTvGuideButtonVisibility();
         RegisterFullscreenActivityHandlers(fullscreenForm);
         fullscreenForm.Controls.Add(surfaceControl);
+        if (_nextEpisodeCountdownLabel.Visible)
+        {
+            fullscreenForm.Controls.Add(_nextEpisodeCountdownLabel);
+            _nextEpisodeCountdownLabel.BringToFront();
+            PositionNextEpisodeCountdownLabel();
+        }
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
@@ -16377,12 +16524,19 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         fullscreenForm?.Controls.Remove(_playerControls);
+        fullscreenForm?.Controls.Remove(_nextEpisodeCountdownLabel);
         fullscreenForm?.Controls.Remove(surfaceControl);
         RestoreControlToOriginalParent(surfaceControl, _videoOriginalParent, _videoOriginalChildIndex);
+        if (!ReferenceEquals(_nextEpisodeCountdownLabel.Parent, _videoHost))
+        {
+            _videoHost.Controls.Add(_nextEpisodeCountdownLabel);
+        }
         RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Visible = true;
+        PositionNextEpisodeCountdownLabel();
+        _nextEpisodeCountdownLabel.BringToFront();
         _playerControls.BringToFront();
         UpdateTvGuideButtonVisibility();
         UpdateNormalVideoSurfaceBounds();
@@ -17164,6 +17318,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _playbackTimer.Stop();
+        if (_nextEpisodeCountdownInProgress)
+        {
+            return;
+        }
+
         if (_stopRequestedByUser)
         {
             _stopRequestedByUser = false;
@@ -17264,6 +17423,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void StopPlaybackLikeStopButton(bool saveState)
     {
+        CancelNextEpisodeCountdown();
+
         if (_currentPlayingItem is not null)
         {
             _lastPlayableItem = _currentPlayingItem;
