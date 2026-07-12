@@ -987,7 +987,6 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         _windowsViewMenu.DropDownItems.Add(_openWithWindowsButton);
-        _windowsViewMenu.DropDownItems.Add(_minimizeCloseToTrayButton);
         _windowsViewMenu.DropDownItems.Add(_openMinimizedButton);
         _windowsViewMenu.DropDownItems.Add(_trayOnlyButton);
 
