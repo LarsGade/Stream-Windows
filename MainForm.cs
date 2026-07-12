@@ -2374,13 +2374,13 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
         UpdateBufferSizeChecks();
         _toggleSidebarButton.CheckOnClick = true;
-        _toggleSidebarButton.Checked = !_sidebarNavExpanded;
+        _toggleSidebarButton.Checked = _sidebarHidden;
         _toggleSidebarButton.CheckedChanged += (_, _) =>
         {
-            _sidebarNavExpanded = !_toggleSidebarButton.Checked;
+            _sidebarHidden = _toggleSidebarButton.Checked;
             if (!_isLoadingState)
             {
-                ApplySidebarNavState();
+                ApplySidebarHiddenState();
                 SaveState();
             }
         };
@@ -2634,6 +2634,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
+        _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
@@ -19493,9 +19494,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySidebarHiddenState()
     {
-        var hideListPane = WindowState != FormWindowState.Maximized;
+        var hideListPane = _sidebarHidden || WindowState != FormWindowState.Maximized;
         _layout.Panel2Collapsed = false;
         _layout.Panel1Collapsed = hideListPane;
+        _toggleSidebarButton.Checked = _sidebarHidden;
     }
 
     private void ApplySidebarNavState()
@@ -19514,7 +19516,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : 0;
         }
 
-        _toggleSidebarButton.Checked = false;
+        _toggleSidebarButton.Checked = _sidebarHidden;
         _tabHost.PerformLayout();
         ApplySearchBarResponsiveVisibility();
     }
@@ -23450,7 +23452,7 @@ public sealed class MainForm : Form, IMessageFilter
                 SetFilesystemBreadcrumb(_localVideosPathLabel, _localVideosFolderPath, _localVideosFolderPath ?? string.Empty, includeRoot: false);
             }
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
-            _toggleSidebarButton.Checked = !_sidebarNavExpanded;
+            _toggleSidebarButton.Checked = _sidebarHidden;
             _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
             _expiryNotificationButton.Checked = _showExpiryNotifications;
             ApplyTabVisibility();
