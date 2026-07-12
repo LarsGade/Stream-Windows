@@ -1106,10 +1106,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Show();
             WindowState = FormWindowState.Maximized;
-            RefreshNavigationAfterNotificationAreaRestore();
             Activate();
             SetForegroundWindow(Handle);
-            ClearNotificationRestoreFocusCues();
         }
         finally
         {
@@ -1119,28 +1117,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         BeginInvokeIfReady(() =>
         {
-            RefreshNavigationAfterNotificationAreaRestore();
             if (Visible && !_isClosing && !IsDisposed)
             {
                 WindowState = FormWindowState.Maximized;
                 Activate();
                 SetForegroundWindow(Handle);
-                ClearNotificationRestoreFocusCues();
             }
         });
         UpdateNotificationIconVisibility();
-    }
-
-    private void ClearNotificationRestoreFocusCues()
-    {
-        ActiveControl = null;
-        if (_statusLabel.IsHandleCreated && _statusLabel.CanFocus)
-        {
-            _statusLabel.Focus();
-            _statusLabel.SelectionStart = 0;
-            _statusLabel.SelectionLength = 0;
-            HideCaret(_statusLabel.Handle);
-        }
     }
 
     private void RefreshNavigationAfterNotificationAreaRestore()
