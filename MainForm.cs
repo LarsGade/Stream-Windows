@@ -775,6 +775,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchClearButtonColumnWidth = 0;
     private const int SearchClearButtonRightAlignmentInset = 0;
     private const int SearchBoxHeight = 32;
+    private const int ListFrameBorderThickness = 1;
     private const int SearchControlsTopMargin = 16;
     private const float SearchTextFontScale = 1.1f;
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
@@ -1332,7 +1333,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRestoreWindowImageButtonVisibility()
     {
-        var showRestore = WindowState == FormWindowState.Maximized;
+        var showRestore = WindowState == FormWindowState.Maximized && _frontSearchBoxHost.Visible;
         _toggleSidebarImageButton.Visible = showRestore;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
@@ -1488,8 +1489,8 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            using var pen = new Pen(GetListFrameBorderColor());
-            var bounds = new Rectangle(0, 0, Math.Max(0, _frontSearchBoxHost.ClientSize.Width - 1), Math.Max(0, _frontSearchBoxHost.ClientSize.Height - 1));
+            using var pen = new Pen(GetListFrameBorderColor(), ListFrameBorderThickness);
+            var bounds = new Rectangle(0, 0, Math.Max(0, _frontSearchBoxHost.ClientSize.Width - ListFrameBorderThickness), Math.Max(0, _frontSearchBoxHost.ClientSize.Height - ListFrameBorderThickness));
             e.Graphics.DrawRectangle(pen, bounds);
         };
         _frontSearchBoxHost.Click += (_, _) =>
@@ -2889,7 +2890,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _tabHost.Dock = DockStyle.Fill;
         _tabHost.Margin = Padding.Empty;
-        _tabHost.Padding = new Padding(1);
+        _tabHost.Padding = new Padding(ListFrameBorderThickness);
         _tabHost.Paint += (_, e) => DrawTabHostFrame(e.Graphics);
         _tabHost.ColumnCount = 1;
         _tabHost.RowCount = 2;
@@ -2913,11 +2914,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void DrawTabHostFrame(Graphics graphics)
     {
-        var borderColor = _darkMode ? DarkBorder : Color.Silver;
-        using var borderPen = new Pen(borderColor);
-        var width = Math.Max(1, _tabHost.ClientSize.Width);
-        var height = Math.Max(1, _tabHost.ClientSize.Height);
-        graphics.DrawRectangle(borderPen, 0, 0, width - 1, height - 1);
+        using var borderPen = new Pen(GetListFrameBorderColor(), ListFrameBorderThickness);
+        var width = Math.Max(ListFrameBorderThickness, _tabHost.ClientSize.Width);
+        var height = Math.Max(ListFrameBorderThickness, _tabHost.ClientSize.Height);
+        graphics.DrawRectangle(borderPen, 0, 0, width - ListFrameBorderThickness, height - ListFrameBorderThickness);
     }
 
     private void BuildSidebarNav()
