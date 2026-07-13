@@ -1841,8 +1841,8 @@ public sealed class MainForm : Form, IMessageFilter
         var imageFileName = _sidebarHidden ? ShowSidebarImageFileName : HideSidebarImageFileName;
         _toggleSidebarImageButton.Image = GetWhiteSidebarIcon(
             imageFileName,
-            GetButtonImage(imageFileName, allowInSimpleMode: true),
-            1f);
+            GetButtonImage(imageFileName, 1.45f, allowInSimpleMode: true),
+            1.45f);
         _toggleSidebarImageButton.AccessibleName = _sidebarHidden
             ? L("Vis sidebjælke", "Show sidebar")
             : L("Skjul sidebjælke", "Hide sidebar");
@@ -1850,24 +1850,27 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PositionHeaderImageButtons()
     {
-        var targetLeft = 12;
-        if (_appLogoHost.IsHandleCreated && _videoSurfacePanel.IsHandleCreated)
+        var targetLeft = _sidebarHidden ? 0 : 12;
+        if (!_sidebarHidden)
         {
-            var videoLeftInHeader = _videoSurfacePanel.PointToScreen(Point.Empty);
-            targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
-        }
-        else if (_appLogoHost.IsHandleCreated && _layout.Panel2.IsHandleCreated)
-        {
-            var videoLeftInHeader = _layout.Panel2.PointToScreen(Point.Empty);
-            targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
-        }
-        else if (_searchBar is not null && _appLogoHost.IsHandleCreated && _searchBar.IsHandleCreated)
-        {
-            var videoLeftInHeader = _searchBar.PointToScreen(new Point(GetFixedListPanelWidth(), 0));
-            targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
+            if (_appLogoHost.IsHandleCreated && _videoSurfacePanel.IsHandleCreated)
+            {
+                var videoLeftInHeader = _videoSurfacePanel.PointToScreen(Point.Empty);
+                targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
+            }
+            else if (_appLogoHost.IsHandleCreated && _layout.Panel2.IsHandleCreated)
+            {
+                var videoLeftInHeader = _layout.Panel2.PointToScreen(Point.Empty);
+                targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
+            }
+            else if (_searchBar is not null && _appLogoHost.IsHandleCreated && _searchBar.IsHandleCreated)
+            {
+                var videoLeftInHeader = _searchBar.PointToScreen(new Point(GetFixedListPanelWidth(), 0));
+                targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
+            }
         }
 
-        var iconTop = 16;
+        var iconTop = _sidebarHidden ? 0 : 16;
         var iconGap = 4;
         _toggleSidebarImageButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, iconTop);
         _restoreWindowImageButton.Location = new Point(_toggleSidebarImageButton.Right + iconGap, iconTop);
@@ -8740,7 +8743,7 @@ public sealed class MainForm : Form, IMessageFilter
                     : null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderSize = 1;
+                button.FlatAppearance.BorderSize = 0;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
                 button.ImageAlign = ContentAlignment.MiddleCenter;
@@ -20354,7 +20357,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyHeaderMenuButtonImage()
     {
-        var showMenu = WindowState == FormWindowState.Maximized;
+        var showMenu = WindowState == FormWindowState.Maximized && !_sidebarHidden;
         if (_simpleMode)
         {
             var menuImage = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
@@ -20375,6 +20378,7 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
         _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
         _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
+        _headerMenuButton.Visible = !_sidebarHidden || WindowState != FormWindowState.Maximized;
     }
 
     private void ApplySearchBarResponsiveVisibility()
@@ -20389,14 +20393,17 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Width = _simpleMode
             ? HeaderMenuIconButtonSize
             : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
-        var menuColumnWidth = _simpleMode && showSearchControls
-            ? SearchMenuColumnWidth
-            : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+        var menuColumnWidth = _sidebarHidden
+            ? 0
+            : _simpleMode && showSearchControls
+                ? SearchMenuColumnWidth
+                : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
             ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
             : new Padding(GetHeaderMenuButtonLeftMargin(PlaybackIconButtonSize.Height), 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
+        _headerMenuButton.Visible = !_sidebarHidden || WindowState != FormWindowState.Maximized;
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
         if (_simpleMode)
