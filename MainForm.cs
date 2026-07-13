@@ -547,6 +547,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SidebarNavWidth = 96;
     private const int SidebarNavButtonHeight = 36;
     private const float SidebarIconScale = 1.8f;
+    private const float FavoriteTabIconScale = SidebarIconScale * 0.5f;
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
@@ -2869,7 +2870,7 @@ public sealed class MainForm : Form, IMessageFilter
         EnableDoubleBuffering(_sidebarNav);
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
-        _sidebarNav.Padding = Padding.Empty;
+        _sidebarNav.Padding = new Padding(0, 0, 1, 0);
 
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
@@ -3248,7 +3249,9 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Image = GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
+        button.Image = string.Equals(imageFileName, SidebarFavoriteTabImageFileName, StringComparison.OrdinalIgnoreCase)
+            ? GetWhiteSidebarIcon(imageFileName, GetButtonImage(imageFileName, FavoriteTabIconScale, allowInSimpleMode: true), FavoriteTabIconScale)
+            : GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         button.Cursor = Cursors.Hand;
         button.Tag = imageFileName;
         button.Click += (_, _) => onClick();
@@ -3269,7 +3272,9 @@ public sealed class MainForm : Form, IMessageFilter
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.TextImageRelation = TextImageRelation.Overlay;
-        button.Image = GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
+        button.Image = string.Equals(imageFileName, SidebarFavoriteTabImageFileName, StringComparison.OrdinalIgnoreCase)
+            ? GetWhiteSidebarIcon(imageFileName, GetButtonImage(imageFileName, FavoriteTabIconScale, allowInSimpleMode: true), FavoriteTabIconScale)
+            : GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
         button.Click += (_, _) => onClick();
@@ -8738,6 +8743,14 @@ public sealed class MainForm : Form, IMessageFilter
             return button.Image;
         }
 
+        if (ReferenceEquals(button, _favoritesTabButton))
+        {
+            return GetWhiteSidebarIcon(
+                imageFileName,
+                GetButtonImage(imageFileName, FavoriteTabIconScale, allowInSimpleMode: true),
+                FavoriteTabIconScale);
+        }
+
         if (!selected)
         {
             return GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale, allowInSimpleMode: true);
@@ -8757,12 +8770,22 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetLightBlueSidebarIcon(string cacheKey, Image? sourceImage)
     {
+        return GetTintedSidebarIcon(cacheKey, sourceImage, Color.FromArgb(99, 204, 255), SidebarIconScale, "sidebar-selected");
+    }
+
+    private Image? GetWhiteSidebarIcon(string cacheKey, Image? sourceImage, float scale)
+    {
+        return GetTintedSidebarIcon(cacheKey, sourceImage, Color.White, scale, "sidebar-white");
+    }
+
+    private Image? GetTintedSidebarIcon(string cacheKey, Image? sourceImage, Color color, float scale, string cachePrefix)
+    {
         if (sourceImage is null)
         {
             return null;
         }
 
-        var tintedCacheKey = $"sidebar-selected:{cacheKey}:{SidebarIconScale:0.##}";
+        var tintedCacheKey = $"{cachePrefix}:{cacheKey}:{scale:0.##}:{color.ToArgb()}";
         if (_buttonImages.TryGetValue(tintedCacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -8776,7 +8799,7 @@ public sealed class MainForm : Form, IMessageFilter
                 for (var x = 0; x < source.Width; x++)
                 {
                     var pixel = source.GetPixel(x, y);
-                    tinted.SetPixel(x, y, Color.FromArgb(pixel.A, 99, 204, 255));
+                    tinted.SetPixel(x, y, Color.FromArgb(pixel.A, color));
                 }
             }
         }
@@ -18618,7 +18641,7 @@ public sealed class MainForm : Form, IMessageFilter
                 center.Y + (float)Math.Sin(angle) * radius);
         }
 
-        using var fillBrush = new SolidBrush(Color.Gold);
+        using var fillBrush = new SolidBrush(Color.White);
         using var outlinePen = new Pen(Color.White, Math.Max(1.2f, imageSize / 18f));
         graphics.FillPolygon(fillBrush, points);
         graphics.DrawPolygon(outlinePen, points);
