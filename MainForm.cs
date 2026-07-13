@@ -2907,7 +2907,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }, () => ShowFavoriteSidebarTab("Kanaler"), includeFavorites: false);
 
-        ConfigureSidebarTabButton(_favoritesTabButton, "Favoritter", "fav.png", () =>
+        ConfigureSidebarTabButton(_favoritesTabButton, "Favoritter", "Fav.png", () =>
         {
             if (_simpleMode || _simpleTabs)
             {
@@ -3006,7 +3006,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / _sidebarNav.ColumnCount));
             }
 
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
+            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = "Film";
@@ -3055,7 +3055,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 4));
             }
 
-            var tabRowHeight = GetSimpleModeTabRowHeight();
+            var tabRowHeight = SidebarNavButtonHeight;
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
             _sidebarNav.Controls.Clear();
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
@@ -3237,7 +3237,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
-        button.Image = GetButtonImage(imageFileName, SidebarIconScale);
+        button.Image = GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         button.Cursor = Cursors.Hand;
         button.Tag = imageFileName;
         button.Click += (_, _) => onClick();
@@ -3258,7 +3258,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.TextImageRelation = TextImageRelation.Overlay;
-        button.Image = GetButtonImage(imageFileName, SidebarIconScale);
+        button.Image = GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
         button.Click += (_, _) => onClick();
@@ -3292,7 +3292,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyListScopeMenuTheme(menu);
         if (includeFavorites)
         {
-            menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage("fav.png"), (_, _) => showFavorites()));
+            menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage("Fav.png"), (_, _) => showFavorites()));
         }
         menu.Items.Add(new ToolStripMenuItem(L("Hele listen", "Full list"), GetListScopeMenuImage("list.png"), (_, _) => showAll()));
         foreach (ToolStripItem item in menu.Items)
@@ -8709,7 +8709,7 @@ public sealed class MainForm : Form, IMessageFilter
     private Image? GetSidebarButtonImage(Button button, bool selected)
     {
         var imageFileName = button == _favoritesTabButton
-            ? "fav.png"
+            ? "Fav.png"
             : button == _channelsTabButton
                 ? (selected ? SidebarChannelsSelectedImageFileName : SidebarChannelsImageFileName)
                 : button == _moviesTabButton
@@ -8727,18 +8727,18 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (!selected)
         {
-            return GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale);
+            return GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale, allowInSimpleMode: true);
         }
 
-        var selectedImage = GetButtonImage(imageFileName, SidebarIconScale);
+        var selectedImage = GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         var selectedKey = imageFileName;
         if (selectedImage is null)
         {
             selectedKey = GetSidebarAlternateSelectedImageFileName(button);
-            selectedImage = GetButtonImage(selectedKey, SidebarIconScale);
+            selectedImage = GetButtonImage(selectedKey, SidebarIconScale, allowInSimpleMode: true);
         }
 
-        selectedImage ??= GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale);
+        selectedImage ??= GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale, allowInSimpleMode: true);
         return GetLightBlueSidebarIcon(selectedKey, selectedImage);
     }
 
@@ -8773,7 +8773,7 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
     private string GetSidebarAlternateSelectedImageFileName(Button button) => button == _favoritesTabButton
-        ? "fav.png"
+        ? "Fav.png"
         : button == _channelsTabButton
         ? "tvvalgt.png"
         : button == _seriesTabButton
@@ -8783,7 +8783,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : string.Empty;
 
     private string GetSidebarFallbackImageFileName(Button button) => button == _favoritesTabButton
-        ? "fav.png"
+        ? "Fav.png"
         : button == _channelsTabButton
         ? SidebarChannelsImageFileName
         : button == _moviesTabButton
@@ -20140,19 +20140,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetNavigationRowHeight()
     {
-        if (_simpleTabs)
-        {
-            var rowCount = _tabs.SelectedTab?.Text == "Favoritter" ? 3 : 2;
-            return GetSimpleModeTabRowHeight() * rowCount;
-        }
-
-        return _simpleMode ? GetSimpleModeTabRowHeight() * 2 : SidebarNavButtonHeight;
+        return SidebarNavButtonHeight;
     }
 
     private bool IsSimpleModeNavigationLayoutReady()
     {
-        return _sidebarNav.RowCount == 2
-            && _sidebarNav.ColumnCount == 3
+        return _sidebarNav.RowCount == 1
+            && _sidebarNav.ColumnCount == 4
             && _sidebarNav.Controls.Contains(_channelsTabButton)
             && _sidebarNav.Controls.Contains(_moviesTabButton)
             && _sidebarNav.Controls.Contains(_seriesTabButton)
