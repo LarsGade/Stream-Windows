@@ -599,6 +599,8 @@ public sealed class MainForm : Form, IMessageFilter
     private FormWindowState _lastWindowState = FormWindowState.Maximized;
     private DateTime _suppressPlaybackPointerInputUntilUtc = DateTime.MinValue;
     private bool _playbackWindowHasShortcutFocus;
+    private Size _lastMaximizedPlaybackWindowClientSize = Size.Empty;
+    private bool _applyingPlaybackWindowClientSize;
     private bool _livePlaybackBehindLiveEdge;
     private bool _mutedForInstantPause;
     private DateTime _suppressLiveAutoRestartUntilUtc;
@@ -797,7 +799,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startedWithWindows = startedWithWindows;
         Text = "Stream";
         ShowIcon = true;
-        FormBorderStyle = FormBorderStyle.Sizable;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = true;
         MinimizeBox = true;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -805,7 +807,7 @@ public sealed class MainForm : Form, IMessageFilter
         Height = 900;
         WindowState = FormWindowState.Maximized;
         Opacity = 0;
-        MinimumSize = new Size(1280, 620);
+        MinimumSize = Size.Empty;
         Application.AddMessageFilter(this);
         RegisterAppContextMenus();
 
@@ -861,6 +863,7 @@ public sealed class MainForm : Form, IMessageFilter
         LocationChanged += (_, _) => PositionDownloadProgressDialog();
         Resize += (_, _) =>
         {
+            RememberMaximizedPlaybackWindowClientSize();
             UpdateRestoreWindowImageButtonVisibility();
             UpdateTvGuideButtonVisibility();
         };
@@ -870,6 +873,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 MinimizeDownloadProgressDialogToArrow();
                 return;
+            }
+
+            if (WindowState == FormWindowState.Normal)
+            {
+                EnsureNormalWindowMatchesPlaybackWindowSize();
             }
 
             PositionDownloadProgressDialog();
@@ -1326,6 +1334,62 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private void RestoreMainWindowToPlaybackWindowSize()
+    {
+        RememberMaximizedPlaybackWindowClientSize();
+        WindowState = FormWindowState.Normal;
+        ApplyNormalWindowPlaybackClientSize(GetTargetPlaybackWindowClientSize());
+        PositionDownloadProgressDialog();
+        UpdateRestoreWindowImageButtonVisibility();
+    }
+
+    private void RememberMaximizedPlaybackWindowClientSize()
+    {
+        if (WindowState == FormWindowState.Maximized && _layout.Panel2.ClientSize is { Width: > 0, Height: > 0 } playbackSize)
+        {
+            _lastMaximizedPlaybackWindowClientSize = playbackSize;
+        }
+    }
+
+    private void EnsureNormalWindowMatchesPlaybackWindowSize()
+    {
+        if (_applyingPlaybackWindowClientSize)
+        {
+            return;
+        }
+
+        var targetClientSize = GetTargetPlaybackWindowClientSize();
+        if (ClientSize == targetClientSize)
+        {
+            return;
+        }
+
+        ApplyNormalWindowPlaybackClientSize(targetClientSize);
+    }
+
+    private Size GetTargetPlaybackWindowClientSize()
+    {
+        var playbackSize = _lastMaximizedPlaybackWindowClientSize.IsEmpty
+            ? _layout.Panel2.ClientSize
+            : _lastMaximizedPlaybackWindowClientSize;
+        return new Size(
+            Math.Max(1, playbackSize.Width),
+            Math.Max(1, playbackSize.Height));
+    }
+
+    private void ApplyNormalWindowPlaybackClientSize(Size targetClientSize)
+    {
+        _applyingPlaybackWindowClientSize = true;
+        try
+        {
+            ClientSize = targetClientSize;
+        }
+        finally
+        {
+            _applyingPlaybackWindowClientSize = false;
+        }
+    }
+
     private Control BuildFooter()
     {
         _footerPanel.Dock = DockStyle.Fill;
@@ -1571,7 +1635,7 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowImageButton.Location = new Point(12, 16);
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
         _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
-        _restoreWindowImageButton.Click += (_, _) => WindowState = FormWindowState.Normal;
+        _restoreWindowImageButton.Click += (_, _) => RestoreMainWindowToPlaybackWindowSize();
         _restoreWindowButton.Text = "Minimer";
         _restoreWindowButton.AccessibleName = "Minimer";
         _restoreWindowButton.AutoSize = false;
@@ -4290,11 +4354,16 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Text = "Tilføj en streamingtjeneste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
         _statusLabel.SelectionChanged += (_, _) => ClearStatusLabelSelection();
-        _statusLabel.MouseDown += (_, e) =>
+        _statusLabel.MouseMove += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left && IsNowPlayingStatusText())
+            _statusLabel.Cursor = IsStatusTitlePoint(e.Location) ? Cursors.Hand : Cursors.Default;
+        };
+        _statusLabel.MouseLeave += (_, _) => _statusLabel.Cursor = Cursors.Default;
+        _statusLabel.MouseDown += async (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && IsStatusTitlePoint(e.Location))
             {
-                FocusCurrentPlayingListItem();
+                await FocusCurrentPlayingListItemAsync();
             }
 
             BeginInvokeIfReady(ClearStatusLabelSelection);
@@ -14965,7 +15034,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         try
         {
-            for (var secondsRemaining = 5; secondsRemaining >= 0; secondsRemaining--)
+            for (var secondsRemaining = 5; secondsRemaining >= 1; secondsRemaining--)
             {
                 cancellationSource.Token.ThrowIfCancellationRequested();
                 ShowNextEpisodeCountdownMessage(secondsRemaining);
@@ -16348,8 +16417,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ShowNextEpisodeCountdownMessage(int secondsRemaining)
     {
         EnsureNextEpisodeCountdownLabelParent();
-        var secondText = secondsRemaining == 1 ? "sekund" : "sekunder";
-        _nextEpisodeCountdownLabel.Text = $"Næste episode afspiller om {secondsRemaining} {secondText}";
+        _nextEpisodeCountdownLabel.Text = $"Næste episode starter om {secondsRemaining}";
         _nextEpisodeCountdownLabel.Visible = true;
         PositionNextEpisodeCountdownLabel();
         _nextEpisodeCountdownLabel.BringToFront();
@@ -23100,7 +23168,26 @@ public sealed class MainForm : Form, IMessageFilter
             || text.StartsWith("Afspiller:", StringComparison.OrdinalIgnoreCase);
     }
 
-    private void FocusCurrentPlayingListItem()
+
+    private bool IsStatusTitlePoint(Point location)
+    {
+        if (!IsNowPlayingStatusText() || _currentPlayingItem is null)
+        {
+            return false;
+        }
+
+        var prefix = L("Afspiller nu: ", "Now playing: ");
+        var text = _statusLabel.Text ?? string.Empty;
+        if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || text.Length <= prefix.Length)
+        {
+            return false;
+        }
+
+        var charIndex = _statusLabel.GetCharIndexFromPosition(location);
+        return charIndex >= prefix.Length && charIndex < text.Length;
+    }
+
+    private async Task FocusCurrentPlayingListItemAsync()
     {
         if (_currentPlayingItem is null)
         {
@@ -23110,9 +23197,15 @@ public sealed class MainForm : Form, IMessageFilter
         var item = _currentPlayingItem;
         ClearSearchForTabChange();
 
+        if (string.Equals(item.SourceKey, "local-videos", StringComparison.OrdinalIgnoreCase))
+        {
+            FocusCurrentLocalVideoListItem(item);
+            return;
+        }
+
         if (_currentPlaybackFromFavorites || item.ItemType == PlaylistItemType.Favorite || _favorites.Any(favorite => IsSamePlaylistItem(favorite, item)))
         {
-            FocusCurrentFavoriteListItem(item);
+            await FocusCurrentFavoriteListItemAsync(item);
             return;
         }
 
@@ -23130,7 +23223,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void FocusCurrentFavoriteListItem(PlaylistItem item)
+    private async Task FocusCurrentFavoriteListItemAsync(PlaylistItem item)
     {
         var favorite = _favorites.FirstOrDefault(favorite => IsSamePlaylistItem(favorite, item)) ?? item;
         var tabName = favorite.ItemType switch
@@ -23145,10 +23238,35 @@ public sealed class MainForm : Form, IMessageFilter
             _activeChannelFavoriteList = Math.Clamp(favorite.FavoriteListIndex, 1, 2);
         }
 
-        ResetFavoriteSeriesNavigation();
         ShowFavoriteSidebarTab(tabName);
-        _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+        if (item.ItemType == PlaylistItemType.Series && TryFocusFavoriteSeriesEpisode(item))
+        {
+            await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+            return;
+        }
+
+        ResetFavoriteSeriesNavigation();
+        await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
         BeginInvokeIfReady(() => SelectMatchingListItem(_favoritesSimpleList, favorite));
+    }
+
+
+    private bool TryFocusFavoriteSeriesEpisode(PlaylistItem episode)
+    {
+        if (_favoriteSeriesEpisodesBySeason.Count == 0 && _activeFavoriteSeriesItem is null)
+        {
+            return false;
+        }
+
+        if (_favoriteSeriesEpisodesBySeason.Count == 0 && _activeFavoriteSeriesItem is not null)
+        {
+            // The currently playing episode came from an opened favorite series; keep that navigation context.
+            RefreshFavoriteSeriesNavigationList();
+        }
+
+        SelectFavoriteSeriesEpisodeInList(episode);
+        return _favoriteSeriesNavigationLevel == 2
+            && _favoritesSimpleList.Items.Cast<object>().OfType<PlaylistItem>().Any(item => IsSamePlaylistItem(item, episode));
     }
 
     private void FocusCurrentChannelListItem(PlaylistItem item)
@@ -23196,6 +23314,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _tabs.SelectedTab = _seriesTabPage;
+        if (_seriesEpisodesBySeason.Count > 0 && _seriesEpisodesBySeason.Values.Any(episodes => episodes.Any(episode => IsSamePlaylistItem(episode, item))))
+        {
+            SelectSeriesEpisodeInList(item);
+            return;
+        }
+
         _seriesBrowserMode = BrowserMode.Root;
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
@@ -23205,6 +23329,43 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesPageIndex = GetPageIndexForItem(visibleSeries, item);
         RefreshSeriesBrowser(string.Empty);
         SelectMatchingListItem(_seriesList, item);
+    }
+
+
+    private void FocusCurrentLocalVideoListItem(PlaylistItem item)
+    {
+        if (_localVideosTabPage is null || string.IsNullOrWhiteSpace(item.Url))
+        {
+            return;
+        }
+
+        if (!Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) || !uri.IsFile)
+        {
+            return;
+        }
+
+        var filePath = uri.LocalPath;
+        var folderPath = Path.GetDirectoryName(filePath);
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _localVideosTabPage;
+        PopulateLocalVideosList(folderPath);
+        for (var i = 0; i < _localVideosList.Items.Count; i++)
+        {
+            if (_localVideosList.Items[i] is LocalVideoBrowserItem localItem
+                && !localItem.IsDirectory
+                && !localItem.IsMessage
+                && string.Equals(localItem.Path, filePath, StringComparison.OrdinalIgnoreCase))
+            {
+                _localVideosList.SelectedIndex = i;
+                _localVideosList.TopIndex = Math.Max(0, i - 2);
+                _localVideosList.Focus();
+                return;
+            }
+        }
     }
 
     private int GetPageIndexForItem(IReadOnlyList<PlaylistItem> items, PlaylistItem target)
