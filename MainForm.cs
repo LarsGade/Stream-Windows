@@ -2907,7 +2907,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }, () => ShowFavoriteSidebarTab("Kanaler"), includeFavorites: false);
 
-        ConfigureTabButton(_favoritesTabButton, "Favoritter", () =>
+        ConfigureSidebarTabButton(_favoritesTabButton, "Favoritter", "fav.png", () =>
         {
             if (_simpleMode || _simpleTabs)
             {
@@ -2919,7 +2919,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _tabs.SelectedTab = _favoritesTabPage;
             }
-        }, emphasize: true);
+        }, useFavoriteAccent: true);
 
         ConfigureSidebarTabButton(_favoriteChannelsSubTabButton, "TV (Favoritter)", SidebarFavoriteChannelsImageFileName, () => ShowFavoriteSidebarTab("Kanaler"), useFavoriteAccent: true);
         _favoriteChannelsSubTabButton.MouseUp += FavoriteChannelsSubTabButtonMouseUp;
@@ -2950,7 +2950,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var columnCount = _localVideosEnabled ? 4 : 3;
+        var columnCount = _localVideosEnabled ? 5 : 4;
         _sidebarNav.SuspendLayout();
         try
         {
@@ -2973,13 +2973,15 @@ public sealed class MainForm : Form, IMessageFilter
             _favoriteChannelsSubTabButton.Text = string.Empty;
             _favoriteMoviesSubTabButton.Text = string.Empty;
             _favoriteSeriesSubTabButton.Text = string.Empty;
-            _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
-            _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
-            _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _favoritesTabButton.Visible = true;
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
+            _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
+            _sidebarNav.Controls.Add(_moviesTabButton, 2, 0);
+            _sidebarNav.Controls.Add(_seriesTabButton, 3, 0);
             _localVideosTabButton.Visible = _localVideosEnabled;
             if (_localVideosEnabled)
             {
-                _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+                _sidebarNav.Controls.Add(_localVideosTabButton, 4, 0);
             }
         }
         finally
@@ -2991,12 +2993,12 @@ public sealed class MainForm : Form, IMessageFilter
     private void LayoutSimpleTabsNavigationButtons()
     {
         var showFavoritesSubTabs = _tabs.SelectedTab?.Text == "Favoritter";
-        var topColumnCount = _localVideosEnabled ? 4 : 3;
+        var topColumnCount = _localVideosEnabled ? 5 : 4;
         _sidebarNav.SuspendLayout();
         try
         {
             _sidebarNav.ColumnCount = Math.Max(topColumnCount, 3);
-            _sidebarNav.RowCount = showFavoritesSubTabs ? 3 : 2;
+            _sidebarNav.RowCount = 1;
             _sidebarNav.ColumnStyles.Clear();
             _sidebarNav.RowStyles.Clear();
             for (var i = 0; i < _sidebarNav.ColumnCount; i++)
@@ -3005,11 +3007,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
-            if (showFavoritesSubTabs)
-            {
-                _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, GetSimpleModeTabRowHeight()));
-            }
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = "Film";
@@ -3018,22 +3015,20 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.ImageAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.TextImageRelation = TextImageRelation.Overlay;
-            _favoritesTabButton.Text = "Favoritter";
+            _favoritesTabButton.Text = string.Empty;
             _favoriteChannelsSubTabButton.Text = "TV";
             _favoriteMoviesSubTabButton.Text = "Film";
             _favoriteSeriesSubTabButton.Text = "Serier";
-            _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
-            _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
-            _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _favoritesTabButton.Visible = true;
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
+            _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
+            _sidebarNav.Controls.Add(_moviesTabButton, 2, 0);
+            _sidebarNav.Controls.Add(_seriesTabButton, 3, 0);
             _localVideosTabButton.Visible = _localVideosEnabled;
             if (_localVideosEnabled)
             {
-                _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+                _sidebarNav.Controls.Add(_localVideosTabButton, 4, 0);
             }
-
-            _favoritesTabButton.Visible = true;
-            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
-            _sidebarNav.SetColumnSpan(_favoritesTabButton, _sidebarNav.ColumnCount);
             ConfigureTabButtonRow(_favoritesSubTabsRow, 1);
             _favoritesSubTabsRow.Visible = false;
             _favoriteChannelsSubTabButton.Visible = false;
@@ -3051,24 +3046,22 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.SuspendLayout();
         try
         {
-            _sidebarNav.ColumnCount = 3;
-            _sidebarNav.RowCount = 2;
+            _sidebarNav.ColumnCount = 4;
+            _sidebarNav.RowCount = 1;
             _sidebarNav.ColumnStyles.Clear();
             _sidebarNav.RowStyles.Clear();
-            for (var i = 0; i < 3; i++)
+            for (var i = 0; i < 4; i++)
             {
-                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 4));
             }
 
             var tabRowHeight = GetSimpleModeTabRowHeight();
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
-            _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
             _sidebarNav.Controls.Clear();
-            _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
-            _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
-            _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
-            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 1);
-            _sidebarNav.SetColumnSpan(_favoritesTabButton, 3);
+            _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
+            _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
+            _sidebarNav.Controls.Add(_moviesTabButton, 2, 0);
+            _sidebarNav.Controls.Add(_seriesTabButton, 3, 0);
             _localVideosTabButton.Visible = false;
             _favoritesTabButton.Visible = true;
         }
@@ -8706,7 +8699,7 @@ public sealed class MainForm : Form, IMessageFilter
             return Math.Max(1, (_favoritesSubTabsRow.Width > 0 ? _favoritesSubTabsRow.Width : GetFixedListPanelWidth()) / 3);
         }
 
-        var columnCount = _localVideosEnabled ? 4 : 3;
+        var columnCount = _localVideosEnabled ? 5 : 4;
         var navigationWidth = _sidebarNav.Width > 0
             ? _sidebarNav.Width
             : Math.Max(1, GetFixedListPanelWidth() - GetListPaneLeftMargin());
@@ -8715,15 +8708,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetSidebarButtonImage(Button button, bool selected)
     {
-        var imageFileName = button == _channelsTabButton
-            ? (selected ? SidebarChannelsSelectedImageFileName : SidebarChannelsImageFileName)
-            : button == _moviesTabButton
-                ? (selected ? SidebarMoviesSelectedImageFileName : SidebarMoviesImageFileName)
-                : button == _seriesTabButton
-                    ? (selected ? SidebarSeriesSelectedImageFileName : SidebarSeriesImageFileName)
-                    : button == _localVideosTabButton
-                        ? (selected ? SidebarLocalVideosSelectedImageFileName : SidebarLocalVideosImageFileName)
-                        : null;
+        var imageFileName = button == _favoritesTabButton
+            ? "fav.png"
+            : button == _channelsTabButton
+                ? (selected ? SidebarChannelsSelectedImageFileName : SidebarChannelsImageFileName)
+                : button == _moviesTabButton
+                    ? (selected ? SidebarMoviesSelectedImageFileName : SidebarMoviesImageFileName)
+                    : button == _seriesTabButton
+                        ? (selected ? SidebarSeriesSelectedImageFileName : SidebarSeriesImageFileName)
+                        : button == _localVideosTabButton
+                            ? (selected ? SidebarLocalVideosSelectedImageFileName : SidebarLocalVideosImageFileName)
+                            : null;
 
         if (string.IsNullOrWhiteSpace(imageFileName))
         {
@@ -8777,7 +8772,9 @@ public sealed class MainForm : Form, IMessageFilter
         return tinted;
     }
 
-    private string GetSidebarAlternateSelectedImageFileName(Button button) => button == _channelsTabButton
+    private string GetSidebarAlternateSelectedImageFileName(Button button) => button == _favoritesTabButton
+        ? "fav.png"
+        : button == _channelsTabButton
         ? "tvvalgt.png"
         : button == _seriesTabButton
             ? "seriervalgt.png"
@@ -8785,7 +8782,9 @@ public sealed class MainForm : Form, IMessageFilter
                 ? "lokalvalgt.png"
                 : string.Empty;
 
-    private string GetSidebarFallbackImageFileName(Button button) => button == _channelsTabButton
+    private string GetSidebarFallbackImageFileName(Button button) => button == _favoritesTabButton
+        ? "fav.png"
+        : button == _channelsTabButton
         ? SidebarChannelsImageFileName
         : button == _moviesTabButton
             ? SidebarMoviesImageFileName
