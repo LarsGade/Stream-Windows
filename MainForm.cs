@@ -8642,7 +8642,9 @@ public sealed class MainForm : Form, IMessageFilter
                     || ReferenceEquals(button, _localVideosTabButton)
                     || ReferenceEquals(button, _favoritesTabButton);
                 button.Font = new Font(Font.FontFamily, GetSimpleTabFontSize(button, boldMainTab), boldMainTab ? FontStyle.Bold : FontStyle.Regular);
-                button.Image = null;
+                button.Image = ReferenceEquals(button, _favoritesTabButton)
+                    ? GetSidebarButtonImage(button, selected)
+                    : null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderSize = 1;
