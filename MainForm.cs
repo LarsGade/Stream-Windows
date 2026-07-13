@@ -67,6 +67,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const string MaximizeMenuImageFileName = "maksimer.png";
     private const string MenuButtonImageFileName = "menu.png";
     private const string RestoreWindowImageFileName = "minimer.png";
+    private const string HideSidebarImageFileName = "hide.png";
+    private const string ShowSidebarImageFileName = "show.png";
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
     private const string SportStreamButtonImageFileName = "sport.png";
@@ -320,6 +322,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new FlickerFreeLabel();
     private readonly Label _dateLabel = new FlickerFreeLabel();
+    private readonly PictureBox _toggleSidebarImageButton = new();
     private readonly PictureBox _restoreWindowImageButton = new();
     private readonly Button _restoreWindowButton = new();
     private readonly Panel _appLogoHost = new();
@@ -1330,10 +1333,12 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateRestoreWindowImageButtonVisibility()
     {
         var showRestore = WindowState == FormWindowState.Maximized;
+        _toggleSidebarImageButton.Visible = showRestore;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
         if (showRestore)
         {
+            _toggleSidebarImageButton.BringToFront();
             _restoreWindowImageButton.BringToFront();
         }
     }
@@ -1630,6 +1635,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clockPanel.Controls.Add(_dateLabel, 0, 1);
         _appLogoHost.Controls.Add(_clockPanel);
         ConfigureDownloadMinimizedButton();
+        ConfigureToggleSidebarImageButton();
         _restoreWindowImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
         _restoreWindowImageButton.Cursor = Cursors.Hand;
         _restoreWindowImageButton.Size = new Size(28, 28);
@@ -1650,10 +1656,12 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowButton.Location = new Point(12, 14);
         _restoreWindowButton.Visible = false;
         _restoreWindowButton.Click += (_, _) => WindowState = _simpleMode ? FormWindowState.Normal : FormWindowState.Minimized;
+        _appLogoHost.Controls.Add(_toggleSidebarImageButton);
         _appLogoHost.Controls.Add(_restoreWindowImageButton);
         _appLogoHost.Controls.Add(_restoreWindowButton);
         _appLogoHost.Controls.Add(_downloadMinimizedButton);
         _appLogoHost.Controls.Add(_activeRecordingsStatusPanel);
+        _toggleSidebarImageButton.BringToFront();
         _restoreWindowImageButton.BringToFront();
         _restoreWindowButton.BringToFront();
         _downloadMinimizedButton.BringToFront();
@@ -1802,6 +1810,37 @@ public sealed class MainForm : Form, IMessageFilter
         return $"{date.ToString("MMM", CultureInfo.InvariantCulture)}. {date.Day}{suffix} {date.Year}";
     }
 
+    private void ConfigureToggleSidebarImageButton()
+    {
+        _toggleSidebarImageButton.SizeMode = PictureBoxSizeMode.CenterImage;
+        _toggleSidebarImageButton.Cursor = Cursors.Hand;
+        _toggleSidebarImageButton.Size = new Size(28, 28);
+        _toggleSidebarImageButton.Dock = DockStyle.None;
+        _toggleSidebarImageButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _toggleSidebarImageButton.Margin = Padding.Empty;
+        _toggleSidebarImageButton.BackColor = Color.Transparent;
+        _toggleSidebarImageButton.Location = new Point(12, 16);
+        _toggleSidebarImageButton.Click += (_, _) => ToggleSidebarFromHeaderButton();
+        UpdateToggleSidebarImageButton();
+    }
+
+    private void ToggleSidebarFromHeaderButton()
+    {
+        _sidebarHidden = !_sidebarHidden;
+        ApplySidebarHiddenState();
+        UpdateToggleSidebarImageButton();
+        SaveState();
+    }
+
+    private void UpdateToggleSidebarImageButton()
+    {
+        var imageFileName = _sidebarHidden ? ShowSidebarImageFileName : HideSidebarImageFileName;
+        _toggleSidebarImageButton.Image = GetButtonImage(imageFileName, allowInSimpleMode: true);
+        _toggleSidebarImageButton.AccessibleName = _sidebarHidden
+            ? L("Vis sidebjælke", "Show sidebar")
+            : L("Skjul sidebjælke", "Hide sidebar");
+    }
+
     private void PositionHeaderImageButtons()
     {
         var targetLeft = 12;
@@ -1821,8 +1860,11 @@ public sealed class MainForm : Form, IMessageFilter
             targetLeft = Math.Max(0, _appLogoHost.PointToClient(videoLeftInHeader).X);
         }
 
-        _restoreWindowImageButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, 16);
-        _restoreWindowButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, _simpleMode ? 16 : 14);
+        var iconTop = 16;
+        var iconGap = 4;
+        _toggleSidebarImageButton.Location = new Point(targetLeft + RestoreWindowIconLeftAlignmentOffset, iconTop);
+        _restoreWindowImageButton.Location = new Point(_toggleSidebarImageButton.Right + iconGap, iconTop);
+        _restoreWindowButton.Location = new Point(_restoreWindowImageButton.Left, _simpleMode ? 16 : 14);
     }
 
     private void PositionAppLogo()
@@ -2844,8 +2886,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _tabHost.Dock = DockStyle.Fill;
         _tabHost.Margin = Padding.Empty;
-        _tabHost.Padding = new Padding(0, 0, 1, 0);
-        _tabHost.Paint += (_, e) => DrawTabHostRightBorder(e.Graphics);
+        _tabHost.Padding = new Padding(1);
+        _tabHost.Paint += (_, e) => DrawTabHostFrame(e.Graphics);
         _tabHost.ColumnCount = 1;
         _tabHost.RowCount = 2;
         _tabHost.ColumnStyles.Clear();
@@ -2866,13 +2908,13 @@ public sealed class MainForm : Form, IMessageFilter
         return 0;
     }
 
-    private void DrawTabHostRightBorder(Graphics graphics)
+    private void DrawTabHostFrame(Graphics graphics)
     {
         var borderColor = _darkMode ? DarkBorder : Color.Silver;
         using var borderPen = new Pen(borderColor);
-        var x = Math.Max(0, _tabHost.ClientSize.Width - 1);
-        var bottom = Math.Max(0, _tabHost.ClientSize.Height - 1);
-        graphics.DrawLine(borderPen, x, 0, x, bottom);
+        var width = Math.Max(1, _tabHost.ClientSize.Width);
+        var height = Math.Max(1, _tabHost.ClientSize.Height);
+        graphics.DrawRectangle(borderPen, 0, 0, width - 1, height - 1);
     }
 
     private void BuildSidebarNav()
@@ -2880,8 +2922,7 @@ public sealed class MainForm : Form, IMessageFilter
         EnableDoubleBuffering(_sidebarNav);
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
-        _sidebarNav.Padding = new Padding(0, 0, 1, 0);
-        _sidebarNav.Paint += (_, e) => DrawSidebarNavigationRightBorder(e.Graphics);
+        _sidebarNav.Padding = Padding.Empty;
 
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
@@ -2947,15 +2988,6 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarUtilityButton(_sidebarTvGuideButton, SidebarUtilityTvGuideId);
 
         LayoutMainNavigationButtons();
-    }
-
-    private void DrawSidebarNavigationRightBorder(Graphics graphics)
-    {
-        var borderColor = _darkMode ? DarkBorder : Color.Silver;
-        using var borderPen = new Pen(borderColor);
-        var x = Math.Max(0, _sidebarNav.ClientSize.Width - 1);
-        var bottom = Math.Max(0, _sidebarNav.ClientSize.Height - 1);
-        graphics.DrawLine(borderPen, x, 0, x, bottom);
     }
 
     private void LayoutMainNavigationButtons()
@@ -20207,6 +20239,7 @@ public sealed class MainForm : Form, IMessageFilter
         _layout.Panel2Collapsed = false;
         _layout.Panel1Collapsed = hideListPane;
         _toggleSidebarButton.Checked = _sidebarHidden;
+        UpdateToggleSidebarImageButton();
     }
 
     private void ApplySidebarNavState()
