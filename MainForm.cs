@@ -3044,26 +3044,36 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutSimpleModeNavigationButtons()
     {
+        var columnCount = _localVideosEnabled ? 5 : 4;
         _sidebarNav.SuspendLayout();
         try
         {
-            _sidebarNav.ColumnCount = 4;
+            _sidebarNav.ColumnCount = columnCount;
             _sidebarNav.RowCount = 1;
             _sidebarNav.ColumnStyles.Clear();
             _sidebarNav.RowStyles.Clear();
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < columnCount; i++)
             {
-                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 4));
+                _sidebarNav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columnCount));
             }
 
             var tabRowHeight = SidebarNavButtonHeight;
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
             _sidebarNav.Controls.Clear();
+            _channelsTabButton.Text = "TV";
+            _moviesTabButton.Text = "Film";
+            _seriesTabButton.Text = "Serier";
+            _localVideosTabButton.Text = "Harddisk";
+            _favoritesTabButton.Text = string.Empty;
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
             _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 2, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 3, 0);
-            _localVideosTabButton.Visible = false;
+            _localVideosTabButton.Visible = _localVideosEnabled;
+            if (_localVideosEnabled)
+            {
+                _sidebarNav.Controls.Add(_localVideosTabButton, 4, 0);
+            }
             _favoritesTabButton.Visible = true;
         }
         finally
@@ -20184,12 +20194,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsSimpleModeNavigationLayoutReady()
     {
+        var expectedColumnCount = _localVideosEnabled ? 5 : 4;
         return _sidebarNav.RowCount == 1
-            && _sidebarNav.ColumnCount == 4
+            && _sidebarNav.ColumnCount == expectedColumnCount
             && _sidebarNav.Controls.Contains(_channelsTabButton)
             && _sidebarNav.Controls.Contains(_moviesTabButton)
             && _sidebarNav.Controls.Contains(_seriesTabButton)
-            && _sidebarNav.Controls.Contains(_favoritesTabButton);
+            && _sidebarNav.Controls.Contains(_favoritesTabButton)
+            && (!_localVideosEnabled || _sidebarNav.Controls.Contains(_localVideosTabButton));
     }
 
     private void ApplyHeaderMenuButtonImage()
