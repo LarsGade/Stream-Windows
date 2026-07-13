@@ -547,7 +547,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SidebarNavWidth = 96;
     private const int SidebarNavButtonHeight = 36;
     private const float SidebarIconScale = 1.8f;
-    private const float FavoriteTabIconScale = SidebarIconScale * 0.5f;
+    private const float FavoriteTabIconScale = SidebarIconScale * 0.49f;
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
@@ -2871,6 +2871,7 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
         _sidebarNav.Padding = new Padding(0, 0, 1, 0);
+        _sidebarNav.Paint += (_, e) => DrawSidebarNavigationRightBorder(e.Graphics);
 
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
@@ -2936,6 +2937,15 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarUtilityButton(_sidebarTvGuideButton, SidebarUtilityTvGuideId);
 
         LayoutMainNavigationButtons();
+    }
+
+    private void DrawSidebarNavigationRightBorder(Graphics graphics)
+    {
+        var borderColor = _darkMode ? DarkBorder : Color.Silver;
+        using var borderPen = new Pen(borderColor);
+        var x = Math.Max(0, _sidebarNav.ClientSize.Width - 1);
+        var bottom = Math.Max(0, _sidebarNav.ClientSize.Height - 1);
+        graphics.DrawLine(borderPen, x, 0, x, bottom);
     }
 
     private void LayoutMainNavigationButtons()
