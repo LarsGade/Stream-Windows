@@ -2844,7 +2844,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _tabHost.Dock = DockStyle.Fill;
         _tabHost.Margin = Padding.Empty;
-        _tabHost.Padding = Padding.Empty;
+        _tabHost.Padding = new Padding(0, 0, 1, 0);
+        _tabHost.Paint += (_, e) => DrawTabHostRightBorder(e.Graphics);
         _tabHost.ColumnCount = 1;
         _tabHost.RowCount = 2;
         _tabHost.ColumnStyles.Clear();
@@ -2863,6 +2864,15 @@ public sealed class MainForm : Form, IMessageFilter
     private int GetListPaneLeftMargin()
     {
         return 0;
+    }
+
+    private void DrawTabHostRightBorder(Graphics graphics)
+    {
+        var borderColor = _darkMode ? DarkBorder : Color.Silver;
+        using var borderPen = new Pen(borderColor);
+        var x = Math.Max(0, _tabHost.ClientSize.Width - 1);
+        var bottom = Math.Max(0, _tabHost.ClientSize.Height - 1);
+        graphics.DrawLine(borderPen, x, 0, x, bottom);
     }
 
     private void BuildSidebarNav()
