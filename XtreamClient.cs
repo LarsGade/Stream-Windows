@@ -201,38 +201,26 @@ public static class XtreamClient
         {
             using var document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("episodes", out var episodesElement)
-                || episodesElement.ValueKind != JsonValueKind.Object)
+                || !document.RootElement.TryGetProperty("episodes", out var episodesElement))
             {
                 return new SeriesInfoResponse { Episodes = [] };
             }
 
             var episodes = new Dictionary<string, List<SeriesEpisode>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var seasonProperty in episodesElement.EnumerateObject())
+            if (episodesElement.ValueKind == JsonValueKind.Array)
             {
-                if (seasonProperty.Value.ValueKind != JsonValueKind.Array)
+                episodes["1"] = ParseSeriesEpisodeCollection(episodesElement);
+            }
+            else if (episodesElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var seasonProperty in episodesElement.EnumerateObject())
                 {
-                    continue;
-                }
-
-                var seasonEpisodes = new List<SeriesEpisode>();
-                foreach (var episodeElement in seasonProperty.Value.EnumerateArray())
-                {
-                    if (episodeElement.ValueKind != JsonValueKind.Object)
+                    var seasonEpisodes = ParseSeriesEpisodeCollection(seasonProperty.Value);
+                    if (seasonEpisodes.Count > 0)
                     {
-                        continue;
+                        episodes[seasonProperty.Name] = seasonEpisodes;
                     }
-
-                    var episode = new SeriesEpisode
-                    {
-                        Id = GetIntProperty(episodeElement, "id"),
-                        Title = GetStringProperty(episodeElement, "title"),
-                        ContainerExtension = GetStringProperty(episodeElement, "container_extension")
-                    };
-                    seasonEpisodes.Add(episode);
                 }
-
-                episodes[seasonProperty.Name] = seasonEpisodes;
             }
 
             return new SeriesInfoResponse { Episodes = episodes };
@@ -241,6 +229,34 @@ public static class XtreamClient
         {
             return new SeriesInfoResponse { Episodes = [] };
         }
+    }
+
+    private static List<SeriesEpisode> ParseSeriesEpisodeCollection(JsonElement collectionElement)
+    {
+        var episodes = new List<SeriesEpisode>();
+        IEnumerable<JsonElement> episodeElements = collectionElement.ValueKind switch
+        {
+            JsonValueKind.Array => collectionElement.EnumerateArray(),
+            JsonValueKind.Object => collectionElement.EnumerateObject().Select(property => property.Value),
+            _ => Enumerable.Empty<JsonElement>()
+        };
+
+        foreach (var episodeElement in episodeElements)
+        {
+            if (episodeElement.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            episodes.Add(new SeriesEpisode
+            {
+                Id = GetIntProperty(episodeElement, "id"),
+                Title = GetStringProperty(episodeElement, "title"),
+                ContainerExtension = GetStringProperty(episodeElement, "container_extension")
+            });
+        }
+
+        return episodes;
     }
 
     private static int GetIntProperty(JsonElement element, string propertyName)

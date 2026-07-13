@@ -10105,13 +10105,18 @@ public sealed class MainForm : Form, IMessageFilter
         if (!_seriesSeasonsCache.TryGetValue(cacheKey, out var seasons))
         {
             var resolvedSeasons = await XtreamClient.ResolveSeriesSeasonsAsync(profile.ServerUrl, profile.Username, profile.Password, favoriteSeries);
-            seasons = resolvedSeasons.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.OrdinalIgnoreCase);
+            seasons = resolvedSeasons.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Select(episode => episode with { SourceKey = favoriteSeries.SourceKey }).ToList(),
+                StringComparer.OrdinalIgnoreCase);
             _seriesSeasonsCache[cacheKey] = seasons;
         }
 
         foreach (var pair in seasons.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
-            _favoriteSeriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+            _favoriteSeriesEpisodesBySeason[pair.Key] = pair.Value
+                .Select(episode => episode with { SourceKey = favoriteSeries.SourceKey })
+                .ToList();
         }
 
         RefreshFavoriteSeriesNavigationList();
@@ -23271,7 +23276,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ShowFavoriteSidebarTab(tabName);
-        if (item.ItemType == PlaylistItemType.Series && TryFocusFavoriteSeriesEpisode(item))
+        if (item.ItemType == PlaylistItemType.Series
+            && (TryFocusFavoriteSeriesEpisode(item) || await TryOpenFavoriteSeriesContainingEpisodeAsync(item)))
         {
             await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
             return;
@@ -23282,6 +23288,24 @@ public sealed class MainForm : Form, IMessageFilter
         BeginInvokeIfReady(() => SelectMatchingListItem(_favoritesSimpleList, favorite));
     }
 
+
+    private async Task<bool> TryOpenFavoriteSeriesContainingEpisodeAsync(PlaylistItem episode)
+    {
+        var seriesFavorites = _favorites
+            .Where(favorite => favorite.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(favorite.Url))
+            .ToList();
+
+        foreach (var favoriteSeries in seriesFavorites)
+        {
+            await OpenFavoriteSeriesSeasonsAsync(favoriteSeries);
+            if (TryFocusFavoriteSeriesEpisode(episode))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private bool TryFocusFavoriteSeriesEpisode(PlaylistItem episode)
     {
