@@ -1333,13 +1333,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRestoreWindowImageButtonVisibility()
     {
-        var showRestore = WindowState == FormWindowState.Maximized && _frontSearchBoxHost.Visible;
-        _toggleSidebarImageButton.Visible = showRestore;
+        var showSidebarToggle = WindowState == FormWindowState.Maximized;
+        var showRestore = showSidebarToggle && !_sidebarHidden && _frontSearchBoxHost.Visible;
+        _toggleSidebarImageButton.Visible = showSidebarToggle;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
-        if (showRestore)
+        if (showSidebarToggle)
         {
             _toggleSidebarImageButton.BringToFront();
+        }
+
+        if (showRestore)
+        {
             _restoreWindowImageButton.BringToFront();
         }
     }
@@ -1489,9 +1494,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            using var pen = new Pen(GetListFrameBorderColor(), ListFrameBorderThickness);
-            var bounds = new Rectangle(0, 0, Math.Max(0, _frontSearchBoxHost.ClientSize.Width - ListFrameBorderThickness), Math.Max(0, _frontSearchBoxHost.ClientSize.Height - ListFrameBorderThickness));
-            e.Graphics.DrawRectangle(pen, bounds);
+            DrawListFrameBorder(e.Graphics, _frontSearchBoxHost.ClientSize);
         };
         _frontSearchBoxHost.Click += (_, _) =>
         {
@@ -2914,10 +2917,28 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void DrawTabHostFrame(Graphics graphics)
     {
-        using var borderPen = new Pen(GetListFrameBorderColor(), ListFrameBorderThickness);
-        var width = Math.Max(ListFrameBorderThickness, _tabHost.ClientSize.Width);
-        var height = Math.Max(ListFrameBorderThickness, _tabHost.ClientSize.Height);
-        graphics.DrawRectangle(borderPen, 0, 0, width - ListFrameBorderThickness, height - ListFrameBorderThickness);
+        DrawListFrameBorder(graphics, _tabHost.ClientSize);
+    }
+
+    private void DrawListFrameBorder(Graphics graphics, Size clientSize)
+    {
+        var thickness = ListFrameBorderThickness;
+        var color = GetListFrameBorderColor();
+        ControlPaint.DrawBorder(
+            graphics,
+            new Rectangle(Point.Empty, clientSize),
+            color,
+            thickness,
+            ButtonBorderStyle.Solid,
+            color,
+            thickness,
+            ButtonBorderStyle.Solid,
+            color,
+            thickness,
+            ButtonBorderStyle.Solid,
+            color,
+            thickness,
+            ButtonBorderStyle.Solid);
     }
 
     private void BuildSidebarNav()
@@ -20290,6 +20311,7 @@ public sealed class MainForm : Form, IMessageFilter
         _layout.Panel1Collapsed = hideListPane;
         _toggleSidebarButton.Checked = _sidebarHidden;
         UpdateToggleSidebarImageButton();
+        ApplySearchBarResponsiveVisibility();
     }
 
     private void ApplySidebarNavState()
@@ -20357,7 +20379,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySearchBarResponsiveVisibility()
     {
-        var showSearchControls = WindowState == FormWindowState.Maximized;
+        var showSearchControls = WindowState == FormWindowState.Maximized && !_sidebarHidden;
         _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
