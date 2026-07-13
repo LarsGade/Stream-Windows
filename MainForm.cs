@@ -209,6 +209,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
+    private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
     private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
@@ -514,6 +515,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _showCurrentProgramInFavorites = true;
     private bool _compactFavoritesView;
     private bool _hideChannelLogos;
+    private bool _hideStreamingServiceNames;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -2613,6 +2615,22 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
         };
+        _hideStreamingServiceNamesButton.CheckOnClick = true;
+        _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
+        _hideStreamingServiceNamesButton.CheckedChanged += (_, _) =>
+        {
+            _hideStreamingServiceNames = _hideStreamingServiceNamesButton.Checked;
+            InvalidateListWidthCache(_moviesList);
+            InvalidateListWidthCache(_seriesList);
+            UpdateListHorizontalExtent(_moviesList);
+            UpdateListHorizontalExtent(_seriesList);
+            _moviesList.Invalidate();
+            _seriesList.Invalidate();
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _showLogoScreenButton.CheckOnClick = true;
         _showLogoScreenButton.Checked = _showLogoScreen;
         _showLogoScreenButton.CheckedChanged += (_, _) =>
@@ -2778,6 +2796,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
+        _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
@@ -6093,6 +6112,7 @@ public sealed class MainForm : Form, IMessageFilter
         var playlistItem = item as PlaylistItem;
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
+        var isInProgressMovieOrSeries = IsInProgressMovieOrSeriesListItem(list, playlistItem);
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var backColor = selected
             ? GetListSelectionBackColor()
@@ -6106,7 +6126,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
         var showWatchedIndicator = ShouldShowWatchedIndicatorInPlaylistList(list, playlistItem);
-        using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
+        using var font = (isPlayingItem || isInProgressMovieOrSeries) ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         using var nowPlayingFont = isPlayingItem ? new Font((e.Font ?? list.Font).FontFamily, 8f, FontStyle.Regular) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
         Rectangle? nowPlayingBadgeBounds = null;
@@ -6209,6 +6229,13 @@ public sealed class MainForm : Form, IMessageFilter
         return item is not null
             && (ReferenceEquals(list, _moviesList) || ReferenceEquals(list, _seriesList))
             && IsWatchedEpisode(item);
+    }
+
+    private bool IsInProgressMovieOrSeriesListItem(ListBox list, PlaylistItem? item)
+    {
+        return item is not null
+            && (ReferenceEquals(list, _moviesList) || ReferenceEquals(list, _seriesList))
+            && HasPartialEpisodeProgress(item);
     }
 
     private static void DrawWatchedEyeIndicator(Graphics graphics, Font font, Rectangle bounds, bool selected)
@@ -6538,6 +6565,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSeriesBackButton.Cursor = Cursors.Hand;
         _favoritesSeriesBackButton.Click += (_, _) => NavigateFavoriteSeriesBack();
         var favoritesHeader = BuildPagedHeader(_favoritesPrevPageButton, _favoritesNextPageButton, _favoritesPageLabel);
+        favoritesHeader.Visible = false;
         AddBreadcrumbToPagedHeader(favoritesHeader, _favoritesPathLabel);
         _favoritesPathLabel.LinkClicked += (_, e) => NavigateFavoriteSeriesPath(e.Link?.LinkData as string);
         _favoritesPrevPageButton.Click += (_, _) => ChangePage("Favoritter", -1);
@@ -9150,8 +9178,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowMovieSeriesSourceLabels()
     {
-        return GetPlaylistProfiles()
-            .Count(profile => profile.IncludeMovies || profile.IncludeSeries) > 1;
+        return !_hideStreamingServiceNames
+            && GetPlaylistProfiles()
+                .Count(profile => profile.IncludeMovies || profile.IncludeSeries) > 1;
     }
 
     private string? GetSourceLabelForSourceKey(string? sourceKey)
@@ -20814,6 +20843,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
         _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
+        _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
@@ -24053,6 +24083,8 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressLocalVideosToggle = false;
             _hideChannelLogos = state.HideChannelLogos;
             _hideChannelLogosButton.Checked = _hideChannelLogos;
+            _hideStreamingServiceNames = state.HideStreamingServiceNames;
+            _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
             _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
@@ -24985,6 +25017,7 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalPicturesEnabled = false,
                 LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
+                HideStreamingServiceNames = _hideStreamingServiceNames,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
@@ -26951,6 +26984,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool LocalPicturesEnabled { get; set; }
         public string? LocalPicturesFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
+        public bool HideStreamingServiceNames { get; set; }
         public bool SidebarHidden { get; set; }
         public List<string>? SidebarUtilityButtonOrder { get; set; }
         public List<string>? HiddenSidebarUtilityButtons { get; set; }
