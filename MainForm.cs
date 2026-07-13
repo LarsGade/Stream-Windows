@@ -87,6 +87,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarSeriesSelectedImageFileName = "Seriervalgt.png";
     private const string SidebarLocalVideosImageFileName = "lokal.png";
     private const string SidebarLocalVideosSelectedImageFileName = "lokavalgt.png";
+    private const string SidebarFavoriteTabImageFileName = "fav.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -544,7 +545,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _favoriteSeriesSubTabButton = new();
     private readonly TableLayoutPanel _favoritesEpgHost = new();
     private const int SidebarNavWidth = 96;
-    private const int SidebarNavButtonHeight = 72;
+    private const int SidebarNavButtonHeight = 36;
     private const float SidebarIconScale = 1.8f;
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
@@ -2907,7 +2908,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }, () => ShowFavoriteSidebarTab("Kanaler"), includeFavorites: false);
 
-        ConfigureSidebarTabButton(_favoritesTabButton, "Favoritter", "Fav.png", () =>
+        ConfigureSidebarTabButton(_favoritesTabButton, "Favoritter", SidebarFavoriteTabImageFileName, () =>
         {
             if (_simpleMode || _simpleTabs)
             {
@@ -3292,7 +3293,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyListScopeMenuTheme(menu);
         if (includeFavorites)
         {
-            menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage("Fav.png"), (_, _) => showFavorites()));
+            menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage(SidebarFavoriteTabImageFileName), (_, _) => showFavorites()));
         }
         menu.Items.Add(new ToolStripMenuItem(L("Hele listen", "Full list"), GetListScopeMenuImage("list.png"), (_, _) => showAll()));
         foreach (ToolStripItem item in menu.Items)
@@ -8709,7 +8710,7 @@ public sealed class MainForm : Form, IMessageFilter
     private Image? GetSidebarButtonImage(Button button, bool selected)
     {
         var imageFileName = button == _favoritesTabButton
-            ? "Fav.png"
+            ? SidebarFavoriteTabImageFileName
             : button == _channelsTabButton
                 ? (selected ? SidebarChannelsSelectedImageFileName : SidebarChannelsImageFileName)
                 : button == _moviesTabButton
@@ -8773,7 +8774,7 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
     private string GetSidebarAlternateSelectedImageFileName(Button button) => button == _favoritesTabButton
-        ? "Fav.png"
+        ? SidebarFavoriteTabImageFileName
         : button == _channelsTabButton
         ? "tvvalgt.png"
         : button == _seriesTabButton
@@ -8783,7 +8784,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : string.Empty;
 
     private string GetSidebarFallbackImageFileName(Button button) => button == _favoritesTabButton
-        ? "Fav.png"
+        ? SidebarFavoriteTabImageFileName
         : button == _channelsTabButton
         ? SidebarChannelsImageFileName
         : button == _moviesTabButton
@@ -18483,6 +18484,13 @@ public sealed class MainForm : Form, IMessageFilter
                 return generated;
             }
 
+            if (string.Equals(fileName, SidebarFavoriteTabImageFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                var generated = CreateFavoriteTabButtonImage(scale);
+                _buttonImages[cacheKey] = generated;
+                return generated;
+            }
+
             return null;
         }
 
@@ -18574,6 +18582,35 @@ public sealed class MainForm : Form, IMessageFilter
         {
             temporaryBitmap?.Dispose();
         }
+    }
+
+    private Image CreateFavoriteTabButtonImage(float scale)
+    {
+        var baseImageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+        var imageSize = Math.Max(1, (int)Math.Round(baseImageSize * scale));
+        var image = new Bitmap(imageSize, imageSize);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+
+        var center = new PointF(imageSize / 2f, imageSize / 2f);
+        var outerRadius = imageSize * 0.46f;
+        var innerRadius = imageSize * 0.21f;
+        var points = new PointF[10];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var angle = (-90 + (i * 36)) * Math.PI / 180.0;
+            var radius = i % 2 == 0 ? outerRadius : innerRadius;
+            points[i] = new PointF(
+                center.X + (float)Math.Cos(angle) * radius,
+                center.Y + (float)Math.Sin(angle) * radius);
+        }
+
+        using var fillBrush = new SolidBrush(Color.Gold);
+        using var outlinePen = new Pen(Color.White, Math.Max(1.2f, imageSize / 18f));
+        graphics.FillPolygon(fillBrush, points);
+        graphics.DrawPolygon(outlinePen, points);
+        return image;
     }
 
     private Image CreatePlusButtonImage(float scale)
