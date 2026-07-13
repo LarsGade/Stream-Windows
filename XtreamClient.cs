@@ -80,7 +80,7 @@ public static class XtreamClient
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var info = JsonSerializer.Deserialize<SeriesInfoResponse>(json, JsonOptions);
+        var info = DeserializeSeriesInfoResponse(json);
         if (info?.Episodes is null || info.Episodes.Count == 0)
         {
             return null;
@@ -121,7 +121,7 @@ public static class XtreamClient
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var info = JsonSerializer.Deserialize<SeriesInfoResponse>(json, JsonOptions);
+        var info = DeserializeSeriesInfoResponse(json);
         if (info?.Episodes is null || info.Episodes.Count == 0)
         {
             return [];
@@ -163,7 +163,7 @@ public static class XtreamClient
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var info = JsonSerializer.Deserialize<SeriesInfoResponse>(json, JsonOptions);
+        var info = DeserializeSeriesInfoResponse(json);
         if (info?.Episodes is null || info.Episodes.Count == 0)
         {
             return new Dictionary<string, IReadOnlyList<PlaylistItem>>();
@@ -193,6 +193,86 @@ public static class XtreamClient
         }
 
         return result;
+    }
+
+    private static SeriesInfoResponse? DeserializeSeriesInfoResponse(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("episodes", out var episodesElement)
+                || episodesElement.ValueKind != JsonValueKind.Object)
+            {
+                return new SeriesInfoResponse { Episodes = [] };
+            }
+
+            var episodes = new Dictionary<string, List<SeriesEpisode>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var seasonProperty in episodesElement.EnumerateObject())
+            {
+                if (seasonProperty.Value.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                var seasonEpisodes = new List<SeriesEpisode>();
+                foreach (var episodeElement in seasonProperty.Value.EnumerateArray())
+                {
+                    if (episodeElement.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    var episode = new SeriesEpisode
+                    {
+                        Id = GetIntProperty(episodeElement, "id"),
+                        Title = GetStringProperty(episodeElement, "title"),
+                        ContainerExtension = GetStringProperty(episodeElement, "container_extension")
+                    };
+                    seasonEpisodes.Add(episode);
+                }
+
+                episodes[seasonProperty.Name] = seasonEpisodes;
+            }
+
+            return new SeriesInfoResponse { Episodes = episodes };
+        }
+        catch (JsonException)
+        {
+            return new SeriesInfoResponse { Episodes = [] };
+        }
+    }
+
+    private static int GetIntProperty(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var property))
+        {
+            return 0;
+        }
+
+        return property.ValueKind switch
+        {
+            JsonValueKind.Number when property.TryGetInt32(out var value) => value,
+            JsonValueKind.String when int.TryParse(property.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) => value,
+            _ => 0
+        };
+    }
+
+    private static string? GetStringProperty(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var property))
+        {
+            return null;
+        }
+
+        return property.ValueKind switch
+        {
+            JsonValueKind.String => property.GetString(),
+            JsonValueKind.Number => property.GetRawText(),
+            JsonValueKind.True => bool.TrueString,
+            JsonValueKind.False => bool.FalseString,
+            _ => null
+        };
     }
 
     private static string FormatEpisodeTitle(string code, string? episodeTitle)
