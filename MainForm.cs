@@ -14329,7 +14329,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (isCompactFavoriteNowPlaying)
             {
                 const int nowPlayingGap = 8;
-                const int nowPlayingRightMargin = 0;
+                const int nowPlayingRightMargin = FavoritePlayButtonHorizontalMargin;
                 nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
                 var labelSize = TextRenderer.MeasureText(
                     e.Graphics,
