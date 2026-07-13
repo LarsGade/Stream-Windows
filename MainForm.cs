@@ -1835,7 +1835,10 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateToggleSidebarImageButton()
     {
         var imageFileName = _sidebarHidden ? ShowSidebarImageFileName : HideSidebarImageFileName;
-        _toggleSidebarImageButton.Image = GetButtonImage(imageFileName, allowInSimpleMode: true);
+        _toggleSidebarImageButton.Image = GetWhiteSidebarIcon(
+            imageFileName,
+            GetButtonImage(imageFileName, allowInSimpleMode: true),
+            1f);
         _toggleSidebarImageButton.AccessibleName = _sidebarHidden
             ? L("Vis sidebjælke", "Show sidebar")
             : L("Skjul sidebjælke", "Hide sidebar");
@@ -8670,7 +8673,9 @@ public sealed class MainForm : Form, IMessageFilter
         var isSimpleNavigationButton = isSidebarButton || isSimpleTabsSubTabButton;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = isSimpleNavigationButton ? 0 : 1;
-        button.Margin = Padding.Empty;
+        button.Margin = isSidebarButton && ReferenceEquals(button, _localVideosTabButton) && _localVideosEnabled
+            ? new Padding(0, 0, 1, 0)
+            : Padding.Empty;
         button.Padding = Padding.Empty;
         button.AutoSize = false;
         button.UseCompatibleTextRendering = false;
@@ -18578,6 +18583,16 @@ public sealed class MainForm : Form, IMessageFilter
                 return generated;
             }
 
+            if (string.Equals(fileName, HideSidebarImageFileName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fileName, ShowSidebarImageFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                var generated = CreateSidebarVisibilityToggleImage(
+                    scale,
+                    string.Equals(fileName, ShowSidebarImageFileName, StringComparison.OrdinalIgnoreCase));
+                _buttonImages[cacheKey] = generated;
+                return generated;
+            }
+
             return null;
         }
 
@@ -18697,6 +18712,41 @@ public sealed class MainForm : Form, IMessageFilter
         using var outlinePen = new Pen(Color.White, Math.Max(1.2f, imageSize / 18f));
         graphics.FillPolygon(fillBrush, points);
         graphics.DrawPolygon(outlinePen, points);
+        return image;
+    }
+
+    private Image CreateSidebarVisibilityToggleImage(float scale, bool showSidebar)
+    {
+        var baseImageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+        var imageSize = Math.Max(1, (int)Math.Round(baseImageSize * scale));
+        var image = new Bitmap(imageSize, imageSize);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+
+        var stroke = Math.Max(2f, imageSize / 12f);
+        using var pen = new Pen(Color.White, stroke)
+        {
+            StartCap = System.Drawing.Drawing2D.LineCap.Round,
+            EndCap = System.Drawing.Drawing2D.LineCap.Round,
+            LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+        };
+
+        var frameInset = Math.Max(3f, stroke);
+        var panelWidth = imageSize * 0.42f;
+        var panelLeft = showSidebar ? frameInset : imageSize - frameInset - panelWidth;
+        var panelRect = new RectangleF(panelLeft, frameInset, panelWidth, imageSize - (frameInset * 2));
+        graphics.DrawRectangle(pen, panelRect.X, panelRect.Y, panelRect.Width, panelRect.Height);
+
+        var arrowY = imageSize / 2f;
+        var arrowStartX = showSidebar ? imageSize - frameInset : frameInset;
+        var arrowEndX = showSidebar ? imageSize * 0.55f : imageSize * 0.45f;
+        graphics.DrawLine(pen, arrowStartX, arrowY, arrowEndX, arrowY);
+
+        var arrowDirection = showSidebar ? 1f : -1f;
+        var headLength = imageSize * 0.18f;
+        graphics.DrawLine(pen, arrowEndX, arrowY, arrowEndX + (arrowDirection * headLength), arrowY - headLength);
+        graphics.DrawLine(pen, arrowEndX, arrowY, arrowEndX + (arrowDirection * headLength), arrowY + headLength);
         return image;
     }
 
