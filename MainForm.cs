@@ -5003,7 +5003,9 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _ = PlayItemAsync(new PlaylistItem(selected.DisplayName, new Uri(selected.Path).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-videos"));
+        var localVideo = new PlaylistItem(selected.DisplayName, new Uri(selected.Path).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-videos");
+        PrepareResumeChoiceForPlayback(localVideo);
+        _ = PlayItemAsync(localVideo);
     }
 
     private static bool IsLocalVideoFile(string filePath)
@@ -10195,13 +10197,13 @@ public sealed class MainForm : Form, IMessageFilter
         return _favoritesSimpleList.SelectedItem is PlaylistItem;
     }
 
-    private async Task PlayFavoriteAsync(PlaylistItem favorite)
+    private async Task PlayFavoriteAsync(PlaylistItem favorite, bool promptForResume = true)
     {
         SelectFavoriteTimelineItem(favorite);
         _pendingFavoritePlayback = true;
         try
         {
-            await PlaySelectionAsync(favorite);
+            await PlaySelectionAsync(favorite, promptForResume);
         }
         finally
         {
@@ -10209,7 +10211,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task PlaySelectionAsync(PlaylistItem selected)
+    private async Task PlaySelectionAsync(PlaylistItem selected, bool promptForResume = true)
     {
         var profile = FindProfileForItem(selected);
         if (profile is null && selected.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selected.Url))
@@ -10232,6 +10234,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 return;
             }
+        }
+
+        if (promptForResume)
+        {
+            PrepareResumeChoiceForPlayback(playable);
         }
 
         try
@@ -15205,7 +15212,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void TrackCurrentEpisodeProgress(long time, long length)
     {
-        if (!_currentPlaybackFromFavorites || _currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
+        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
         {
             return;
         }
@@ -15245,7 +15252,32 @@ public sealed class MainForm : Form, IMessageFilter
             _pendingResumePositionMs = resumePosition;
         }
 
-        await PlayFavoriteAsync(episode);
+        await PlayFavoriteAsync(episode, promptForResume: false);
+    }
+
+    private void PrepareResumeChoiceForPlayback(PlaylistItem item)
+    {
+        if (!HasPartialEpisodeProgress(item))
+        {
+            return;
+        }
+
+        var result = ShowDarkTwoOptionDialog(
+            "Fortsæt afspilning",
+            "Vil du fortsætte, hvor du slap, eller vil du starte forfra?",
+            "Fortsæt",
+            "Start forfra");
+        var key = GetEpisodeWatchKey(item);
+        if (result == DialogResult.OK && _episodePlaybackPositions.TryGetValue(key, out var position) && position > 0)
+        {
+            _pendingResumeItem = item;
+            _pendingResumePositionMs = position;
+            return;
+        }
+
+        _episodePlaybackPositions.Remove(key);
+        SaveState();
+        _favoritesSimpleList.Invalidate();
     }
 
     private void ApplyPendingResumePosition(long length)
