@@ -69,6 +69,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string RestoreWindowImageFileName = "minimer.png";
     private const string HideSidebarImageFileName = "hide.png";
     private const string ShowSidebarImageFileName = "show.png";
+    private const string WatchedEyeImageFileName = "Eye.png";
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
     private const string SportStreamButtonImageFileName = "sport.png";
@@ -6467,10 +6468,17 @@ public sealed class MainForm : Form, IMessageFilter
                 && string.Equals(recording.Channel.Url, item.Url, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static void DrawWatchedEyeIndicator(Graphics graphics, Rectangle bounds, bool selected)
+    private void DrawWatchedEyeIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
+            return;
+        }
+
+        var eyeImage = GetButtonImage(WatchedEyeImageFileName, WatchedEyeScale, allowInSimpleMode: true);
+        if (eyeImage is not null)
+        {
+            DrawCenteredImage(graphics, eyeImage, bounds);
             return;
         }
 
