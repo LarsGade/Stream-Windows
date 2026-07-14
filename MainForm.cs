@@ -18291,12 +18291,20 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenu.ClientSize = preferredSize;
         _playbackHoverMenuLabel.Location = Point.Empty;
         _playbackHoverMenuLabel.Size = preferredSize;
-        var screenLocation = control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height - 8));
+        var screenLocation = ShouldShowHoverMenuRightOfIcon(control)
+            ? control.PointToScreen(new Point(control.Width + 8, Math.Max(0, (control.Height - preferredSize.Height) / 2)))
+            : control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height - 8));
         _playbackHoverMenu.Location = screenLocation;
         if (!_playbackHoverMenu.Visible)
         {
             _playbackHoverMenu.Show(this);
         }
+    }
+
+    private bool ShouldShowHoverMenuRightOfIcon(Control control)
+    {
+        return (ReferenceEquals(control, _toggleSidebarImageButton) && _sidebarHidden)
+            || (ReferenceEquals(control, _headerMenuButton) && WindowState != FormWindowState.Maximized);
     }
 
     private void HidePlaybackHoverMenu()
