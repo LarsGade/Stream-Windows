@@ -6317,7 +6317,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
         var showWatchedIndicator = ShouldShowWatchedIndicatorInPlaylistList(list, playlistItem);
-        using var font = (isPlayingItem || isInProgressMovieOrSeries) ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
+        var showInProgressIndicator = !showWatchedIndicator && isInProgressMovieOrSeries;
+        using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         using var nowPlayingFont = isPlayingItem ? new Font((e.Font ?? list.Font).FontFamily, 8f, FontStyle.Regular) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
         Rectangle? nowPlayingBadgeBounds = null;
@@ -6348,16 +6349,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         Rectangle? watchedIndicatorBounds = null;
-        if (showWatchedIndicator)
+        if (showWatchedIndicator || showInProgressIndicator)
         {
-            const int eyeWidth = 28;
-            const int eyeGap = 4;
-            var eyeLeft = Math.Max(textBounds.Left, textBounds.Right - eyeWidth);
-            watchedIndicatorBounds = new Rectangle(eyeLeft, textBounds.Top, eyeWidth, textBounds.Height);
+            const int indicatorWidth = 28;
+            const int indicatorGap = 4;
+            var indicatorLeft = Math.Max(textBounds.Left, textBounds.Right - indicatorWidth);
+            watchedIndicatorBounds = new Rectangle(indicatorLeft, textBounds.Top, indicatorWidth, textBounds.Height);
             textBounds = new Rectangle(
                 textBounds.Left,
                 textBounds.Top,
-                Math.Max(0, eyeLeft - textBounds.Left - eyeGap),
+                Math.Max(0, indicatorLeft - textBounds.Left - indicatorGap),
                 textBounds.Height);
         }
 
@@ -6370,9 +6371,16 @@ public sealed class MainForm : Form, IMessageFilter
             selected,
             isMessageItem);
 
-        if (watchedIndicatorBounds is Rectangle eyeBounds)
+        if (watchedIndicatorBounds is Rectangle indicatorBounds)
         {
-            DrawWatchedEyeIndicator(e.Graphics, e.Font ?? list.Font, eyeBounds, selected);
+            if (showWatchedIndicator)
+            {
+                DrawWatchedEyeIndicator(e.Graphics, e.Font ?? list.Font, indicatorBounds, selected);
+            }
+            else
+            {
+                DrawInProgressDotIndicator(e.Graphics, indicatorBounds, selected);
+            }
         }
 
         if (nowPlayingBadgeBounds is Rectangle badgeBounds && nowPlayingFont is not null)
@@ -6436,13 +6444,43 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        TextRenderer.DrawText(
-            graphics,
-            "👁",
-            font,
-            bounds,
-            selected ? Color.Khaki : Color.Gold,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        var color = selected ? Color.LightGreen : Color.LimeGreen;
+        var eyeWidth = Math.Max(10, Math.Min(bounds.Width - 6, (int)Math.Round(font.GetHeight(graphics) * 1.15)));
+        var eyeHeight = Math.Max(6, eyeWidth / 2);
+        var eyeBounds = new Rectangle(
+            bounds.Left + Math.Max(0, (bounds.Width - eyeWidth) / 2),
+            bounds.Top + Math.Max(0, (bounds.Height - eyeHeight) / 2),
+            eyeWidth,
+            eyeHeight);
+        using var pen = new Pen(color, 1.6f);
+        using var brush = new SolidBrush(color);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.DrawEllipse(pen, eyeBounds);
+        var pupilSize = Math.Max(3, eyeHeight / 2);
+        graphics.FillEllipse(
+            brush,
+            eyeBounds.Left + Math.Max(0, (eyeBounds.Width - pupilSize) / 2),
+            eyeBounds.Top + Math.Max(0, (eyeBounds.Height - pupilSize) / 2),
+            pupilSize,
+            pupilSize);
+    }
+
+    private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var dotSize = Math.Max(6, Math.Min(10, Math.Min(bounds.Width, bounds.Height) / 2));
+        var dotBounds = new Rectangle(
+            bounds.Left + Math.Max(0, (bounds.Width - dotSize) / 2),
+            bounds.Top + Math.Max(0, (bounds.Height - dotSize) / 2),
+            dotSize,
+            dotSize);
+        using var brush = new SolidBrush(selected ? Color.Khaki : Color.Gold);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.FillEllipse(brush, dotBounds);
     }
 
     private void DrawPlaylistListDisplayText(Graphics graphics, ListBox list, string text, Font mainFont, Rectangle bounds, bool selected, bool muted = false)
@@ -14671,13 +14709,22 @@ public sealed class MainForm : Form, IMessageFilter
 
         var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
         var showWatchedIndicator = item is not null && IsWatchedEpisode(item);
-        var emphasizeProgress = item is not null && (showWatchedIndicator || HasPartialEpisodeProgress(item) || isCurrentlyPlaying);
-        if (showWatchedIndicator)
+        var showInProgressIndicator = item is not null && !showWatchedIndicator && HasPartialEpisodeProgress(item);
+        var emphasizeProgress = isCurrentlyPlaying;
+        if (showWatchedIndicator || showInProgressIndicator)
         {
-            const int eyeWidth = 28;
-            var eyeBounds = new Rectangle(Math.Max(textBounds.Left, textBounds.Right - eyeWidth), textBounds.Top, eyeWidth, textBounds.Height);
-            DrawWatchedEyeIndicator(e.Graphics, e.Font ?? _favoritesSimpleList.Font, eyeBounds, selected);
-            textBounds = new Rectangle(textBounds.Left, textBounds.Top, Math.Max(0, textBounds.Width - eyeWidth), textBounds.Height);
+            const int indicatorWidth = 28;
+            var indicatorBounds = new Rectangle(Math.Max(textBounds.Left, textBounds.Right - indicatorWidth), textBounds.Top, indicatorWidth, textBounds.Height);
+            if (showWatchedIndicator)
+            {
+                DrawWatchedEyeIndicator(e.Graphics, e.Font ?? _favoritesSimpleList.Font, indicatorBounds, selected);
+            }
+            else
+            {
+                DrawInProgressDotIndicator(e.Graphics, indicatorBounds, selected);
+            }
+
+            textBounds = new Rectangle(textBounds.Left, textBounds.Top, Math.Max(0, textBounds.Width - indicatorWidth), textBounds.Height);
         }
 
         var itemFont = GetFavoritesSimpleItemFont(e.Font ?? _favoritesSimpleList.Font, emphasizeProgress);
