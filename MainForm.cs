@@ -791,6 +791,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchBoxLeftInset = 12;
     private const int PlayIconVerticalOffset = 0;
     private const int FavoritePlayIconVerticalOffset = 0;
+    private const float WatchedDotScale = 1.1f;
 
     private enum BrowserMode
     {
@@ -6507,7 +6508,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawWatchedDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        DrawDotIndicator(graphics, bounds, selected ? Color.LightGreen : Color.LimeGreen, scale: 1.1f);
+        DrawDotIndicator(graphics, bounds, selected ? Color.LightGreen : Color.LimeGreen, scale: WatchedDotScale);
     }
 
     private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
@@ -14377,7 +14378,7 @@ public sealed class MainForm : Form, IMessageFilter
         var backColor = selected
             ? GetFavoriteSelectionBackColor()
             : isNowPlaying
-                ? GetNowPlayingListBackColor()
+                ? GetFavoriteNowPlayingBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         control.BackColor = backColor;
@@ -14407,7 +14408,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Color GetFavoriteSelectionBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
+    private Color GetFavoriteSelectionBackColor() => GetNowPlayingListBackColor();
+
+    private Color GetFavoriteNowPlayingBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
 
     private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkInput : SystemColors.ControlLight;
 
@@ -14671,7 +14674,7 @@ public sealed class MainForm : Form, IMessageFilter
         var backColor = selected
             ? GetFavoriteSelectionBackColor()
             : favoriteNowPlaying
-                ? GetNowPlayingListBackColor()
+                ? GetFavoriteNowPlayingBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -15337,7 +15340,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var isNowPlaying = row.Tag is PlaylistItem item && IsCurrentlyPlayingFavorite(item);
         row.DefaultCellStyle.BackColor = isNowPlaying
-            ? GetNowPlayingListBackColor()
+            ? GetFavoriteNowPlayingBackColor()
             : (_darkMode ? DarkSurface : SystemColors.Control);
         row.DefaultCellStyle.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
     }
