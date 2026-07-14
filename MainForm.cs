@@ -1839,10 +1839,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateToggleSidebarImageButton()
     {
         var imageFileName = _sidebarHidden ? ShowSidebarImageFileName : HideSidebarImageFileName;
-        _toggleSidebarImageButton.Image = GetWhiteSidebarIcon(
-            imageFileName,
-            GetButtonImage(imageFileName, 1.45f, allowInSimpleMode: true),
-            1.45f);
+        _toggleSidebarImageButton.Image = GetButtonImage(imageFileName, 1.45f, allowInSimpleMode: true);
         _toggleSidebarImageButton.AccessibleName = _sidebarHidden
             ? L("Vis sidebjælke", "Show sidebar")
             : L("Skjul sidebjælke", "Hide sidebar");
@@ -8743,7 +8740,7 @@ public sealed class MainForm : Form, IMessageFilter
                     : null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderSize = 0;
+                button.FlatAppearance.BorderSize = 1;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
                 button.ImageAlign = ContentAlignment.MiddleCenter;
