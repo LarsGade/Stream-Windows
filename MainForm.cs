@@ -2915,6 +2915,17 @@ public sealed class MainForm : Form, IMessageFilter
         return 0;
     }
 
+    private void ApplySidebarNavFrameInset()
+    {
+        var desiredPadding = _localVideosEnabled
+            ? new Padding(0, 0, ListFrameBorderThickness, 0)
+            : Padding.Empty;
+        if (_sidebarNav.Padding != desiredPadding)
+        {
+            _sidebarNav.Padding = desiredPadding;
+        }
+    }
+
     private void DrawTabHostFrame(Graphics graphics)
     {
         DrawListFrameBorder(graphics, _tabHost.ClientSize);
@@ -2946,7 +2957,7 @@ public sealed class MainForm : Form, IMessageFilter
         EnableDoubleBuffering(_sidebarNav);
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
-        _sidebarNav.Padding = Padding.Empty;
+        ApplySidebarNavFrameInset();
 
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
@@ -3016,6 +3027,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutMainNavigationButtons()
     {
+        ApplySidebarNavFrameInset();
+
         if (_simpleMode)
         {
             LayoutSimpleModeNavigationButtons();
@@ -8694,9 +8707,7 @@ public sealed class MainForm : Form, IMessageFilter
         var isSimpleNavigationButton = isSidebarButton || isSimpleTabsSubTabButton;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = isSimpleNavigationButton ? 0 : 1;
-        button.Margin = isSidebarButton && ReferenceEquals(button, _localVideosTabButton) && _localVideosEnabled
-            ? new Padding(0, 0, 1, 0)
-            : Padding.Empty;
+        button.Margin = Padding.Empty;
         button.Padding = Padding.Empty;
         button.AutoSize = false;
         button.UseCompatibleTextRendering = false;
