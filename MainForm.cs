@@ -790,6 +790,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchBoxLeftInset = 12;
     private const int PlayIconVerticalOffset = 0;
     private const int FavoritePlayIconVerticalOffset = 0;
+    private const int SimpleModeTextButtonHorizontalPadding = 24;
+    private const int HarddiskTabTextHorizontalPadding = SimpleModeTextButtonHorizontalPadding / 2;
     private const float WatchedEyeScale = 1.1f;
 
     private enum BrowserMode
@@ -8951,7 +8953,10 @@ public sealed class MainForm : Form, IMessageFilter
         for (var size = preferredSize; size >= minimumSize; size -= 0.25f)
         {
             using var testFont = new Font(Font.FontFamily, size, style);
-            if (TextRenderer.MeasureText(button.Text, testFont).Width + 12 <= availableWidth)
+            var horizontalPadding = ReferenceEquals(button, _localVideosTabButton)
+                ? HarddiskTabTextHorizontalPadding
+                : SimpleModeTextButtonHorizontalPadding;
+            if (TextRenderer.MeasureText(button.Text, testFont).Width + horizontalPadding <= availableWidth)
             {
                 return size;
             }
@@ -24917,12 +24922,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsSimpleModePlaybackButton(Button button) => GetSimpleModePlaybackButtons().Contains(button);
 
-    private static void ApplySimpleModeTextButtonSize(Button button)
+    private void ApplySimpleModeTextButtonSize(Button button)
     {
         button.ForeColor = Color.White;
         button.AutoEllipsis = false;
         var measured = TextRenderer.MeasureText(button.Text, button.Font);
-        var preferredWidth = Math.Max(button.MinimumSize.Width, measured.Width + button.Padding.Horizontal + 24);
+        var horizontalPadding = ReferenceEquals(button, _localVideosTabButton)
+            ? HarddiskTabTextHorizontalPadding
+            : SimpleModeTextButtonHorizontalPadding;
+        var preferredWidth = Math.Max(button.MinimumSize.Width, measured.Width + button.Padding.Horizontal + horizontalPadding);
         button.MinimumSize = new Size(preferredWidth, Math.Max(button.MinimumSize.Height, 32));
         button.MaximumSize = Size.Empty;
         button.Width = Math.Max(button.Width, preferredWidth);
