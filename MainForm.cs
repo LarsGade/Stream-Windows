@@ -770,7 +770,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int HeaderMenuIconButtonSize = 28;
     private const int RestoreWindowIconLeftAlignmentOffset = 0;
     private const int SearchIconSize = 28;
-    private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth;
+    private const int SearchExpandButtonLeftMargin = 10;
+    private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth + SearchExpandButtonLeftMargin;
     private const int SearchLabelColumnWidth = 0;
     private const int SearchClearButtonColumnWidth = 0;
     private const int SearchClearButtonRightAlignmentInset = 0;
@@ -20409,7 +20410,7 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
             ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
-            : new Padding(GetHeaderMenuButtonLeftMargin(PlaybackIconButtonSize.Height), 10, 0, 0);
+            : new Padding(SearchExpandButtonLeftMargin, 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
         _headerMenuButton.Visible = !_sidebarHidden || WindowState != FormWindowState.Maximized;
         PositionHeaderImageButtons();
