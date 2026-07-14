@@ -2995,12 +2995,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetHarddiskTabRightBorderThickness()
     {
-        return Math.Max(4, ListFrameBorderThickness * 4);
+        return ListFrameBorderThickness;
     }
 
     private static int GetHarddiskTabButtonBorderThickness()
     {
-        return Math.Max(2, ListFrameBorderThickness * 2);
+        return ListFrameBorderThickness;
     }
 
     private void DrawSidebarNavRightFrameEdge(Graphics graphics)
