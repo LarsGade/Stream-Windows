@@ -2981,6 +2981,11 @@ public sealed class MainForm : Form, IMessageFilter
         return Math.Max(4, ListFrameBorderThickness * 4);
     }
 
+    private static int GetHarddiskTabButtonBorderThickness()
+    {
+        return Math.Max(2, ListFrameBorderThickness * 2);
+    }
+
     private void DrawSidebarNavRightFrameEdge(Graphics graphics)
     {
         if (!_localVideosEnabled || _sidebarNav.ClientSize.Width <= 0 || _sidebarNav.ClientSize.Height <= 0)
@@ -8839,7 +8844,9 @@ public sealed class MainForm : Form, IMessageFilter
                     : null;
                 button.AutoEllipsis = false;
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderSize = 1;
+                button.FlatAppearance.BorderSize = ReferenceEquals(button, _localVideosTabButton) && _localVideosEnabled
+                    ? GetHarddiskTabButtonBorderThickness()
+                    : 1;
                 button.TextImageRelation = TextImageRelation.Overlay;
                 button.TextAlign = ContentAlignment.MiddleCenter;
                 button.ImageAlign = ContentAlignment.MiddleCenter;
