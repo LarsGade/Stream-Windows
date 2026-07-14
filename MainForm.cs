@@ -791,7 +791,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchBoxLeftInset = 12;
     private const int PlayIconVerticalOffset = 0;
     private const int FavoritePlayIconVerticalOffset = 0;
-    private const float WatchedDotScale = 2f;
+    private const float WatchedEyeScale = 1.1f;
 
     private enum BrowserMode
     {
@@ -6425,7 +6425,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (showWatchedIndicator)
             {
-                DrawWatchedDotIndicator(e.Graphics, indicatorBounds, selected);
+                DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
             }
             else if (showInProgressIndicator)
             {
@@ -6444,7 +6444,7 @@ public sealed class MainForm : Form, IMessageFilter
                 NowPlayingListText,
                 nowPlayingFont,
                 badgeBounds,
-                selected ? Color.Gainsboro : Color.Gray);
+                Color.Gray);
         }
 
         e.DrawFocusRectangle();
@@ -6506,14 +6506,65 @@ public sealed class MainForm : Form, IMessageFilter
                 && string.Equals(recording.Channel.Url, item.Url, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static void DrawWatchedDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
+    private static void DrawWatchedEyeIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        DrawDotIndicator(graphics, bounds, selected ? Color.LightGreen : Color.LimeGreen, scale: WatchedDotScale);
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var color = Color.LimeGreen;
+        var eyeWidth = Math.Min(bounds.Width - 4, (int)Math.Round(18 * WatchedEyeScale));
+        var eyeHeight = Math.Min(bounds.Height - 4, Math.Max(7, (int)Math.Round(eyeWidth * 0.45f)));
+        if (eyeWidth <= 0 || eyeHeight <= 0)
+        {
+            return;
+        }
+
+        var eyeLeft = bounds.Left + Math.Max(0, (bounds.Width - eyeWidth) / 2);
+        var eyeTop = bounds.Top + Math.Max(0, (bounds.Height - eyeHeight) / 2);
+        var eyeBounds = new Rectangle(eyeLeft, eyeTop, eyeWidth, eyeHeight);
+        var centerY = eyeBounds.Top + (eyeBounds.Height / 2f);
+        using var path = new GraphicsPath();
+        path.StartFigure();
+        path.AddBezier(
+            eyeBounds.Left,
+            centerY,
+            eyeBounds.Left + (eyeBounds.Width * 0.25f),
+            eyeBounds.Top,
+            eyeBounds.Right - (eyeBounds.Width * 0.25f),
+            eyeBounds.Top,
+            eyeBounds.Right,
+            centerY);
+        path.AddBezier(
+            eyeBounds.Right,
+            centerY,
+            eyeBounds.Right - (eyeBounds.Width * 0.25f),
+            eyeBounds.Bottom,
+            eyeBounds.Left + (eyeBounds.Width * 0.25f),
+            eyeBounds.Bottom,
+            eyeBounds.Left,
+            centerY);
+        path.CloseFigure();
+
+        var previousSmoothingMode = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = new Pen(color, 2f);
+        graphics.DrawPath(pen, path);
+        var pupilSize = Math.Max(3, Math.Min(eyeBounds.Width, eyeBounds.Height) / 2);
+        var pupilBounds = new Rectangle(
+            eyeBounds.Left + Math.Max(0, (eyeBounds.Width - pupilSize) / 2),
+            eyeBounds.Top + Math.Max(0, (eyeBounds.Height - pupilSize) / 2),
+            pupilSize,
+            pupilSize);
+        using var brush = new SolidBrush(color);
+        graphics.FillEllipse(brush, pupilBounds);
+        graphics.SmoothingMode = previousSmoothingMode;
     }
 
     private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        DrawDotIndicator(graphics, bounds, selected ? Color.Khaki : Color.Gold);
+        DrawDotIndicator(graphics, bounds, Color.Gold);
     }
 
     private static void DrawRecordingDotIndicator(Graphics graphics, Rectangle bounds)
@@ -14748,7 +14799,7 @@ public sealed class MainForm : Form, IMessageFilter
                         NowPlayingListText,
                         nowPlayingFont,
                         labelBounds,
-                        selected ? Color.Gainsboro : Color.Gray);
+                        Color.Gray);
                 }
                 finally
                 {
@@ -14792,7 +14843,7 @@ public sealed class MainForm : Form, IMessageFilter
             var indicatorBounds = new Rectangle(Math.Max(textBounds.Left, textBounds.Right - indicatorWidth), textBounds.Top, indicatorWidth, textBounds.Height);
             if (showWatchedIndicator)
             {
-                DrawWatchedDotIndicator(e.Graphics, indicatorBounds, selected);
+                DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
             }
             else if (showInProgressIndicator)
             {
