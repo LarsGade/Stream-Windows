@@ -12343,10 +12343,13 @@ public sealed class MainForm : Form, IMessageFilter
             Padding = new Padding(8),
             WrapContents = false
         };
-        var closeButton = new Button { Text = "Luk", Width = 90, Height = 28, Margin = new Padding(3, 6, 3, 3) };
-        var playButton = new Button { Text = "Afspil", Width = PlaybackIconButtonSize.Width, Height = PlaybackIconButtonSize.Height, Margin = new Padding(3, 0, 3, 0) };
+        var dialogButtonMargin = new Padding(3, 6, 3, 3);
+        var dialogButtonHeight = 28;
+        var closeButton = new Button { Text = "Luk", Width = 90, Height = dialogButtonHeight, Margin = dialogButtonMargin };
+        var playButton = new Button { Text = "Afspil", Width = PlaybackIconButtonSize.Width, Height = dialogButtonHeight, Margin = dialogButtonMargin };
         ConfigureTvGuidePlayButton(playButton);
-        playButton.Margin = new Padding(3, 0, 3, 0);
+        playButton.Height = dialogButtonHeight;
+        playButton.Margin = dialogButtonMargin;
         closeButton.Click += (_, _) => dialog.Close();
         playButton.Click += async (_, _) =>
         {
