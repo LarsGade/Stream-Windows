@@ -14426,10 +14426,10 @@ public sealed class MainForm : Form, IMessageFilter
 
         var selected = IsSameFavoriteTimelineItem(favorite, _selectedFavoriteTimelineItem);
         var isNowPlaying = IsCurrentlyPlayingChannel(favorite);
-        var backColor = selected
-            ? GetFavoriteSelectionBackColor()
-            : isNowPlaying
-                ? GetFavoriteNowPlayingBackColor()
+        var backColor = isNowPlaying
+            ? GetFavoriteNowPlayingBackColor()
+            : selected
+                ? GetFavoriteSelectionBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         control.BackColor = backColor;
@@ -14722,10 +14722,10 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
         var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
-        var backColor = selected
-            ? GetFavoriteSelectionBackColor()
-            : favoriteNowPlaying
-                ? GetFavoriteNowPlayingBackColor()
+        var backColor = favoriteNowPlaying
+            ? GetFavoriteNowPlayingBackColor()
+            : selected
+                ? GetFavoriteSelectionBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -15393,6 +15393,9 @@ public sealed class MainForm : Form, IMessageFilter
         row.DefaultCellStyle.BackColor = isNowPlaying
             ? GetFavoriteNowPlayingBackColor()
             : (_darkMode ? DarkSurface : SystemColors.Control);
+        row.DefaultCellStyle.SelectionBackColor = isNowPlaying
+            ? GetFavoriteNowPlayingBackColor()
+            : GetFavoriteSelectionBackColor();
         row.DefaultCellStyle.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
     }
 
