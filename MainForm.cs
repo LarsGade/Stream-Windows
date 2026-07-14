@@ -5241,7 +5241,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var localVideo = new PlaylistItem(selected.DisplayName, new Uri(selected.Path).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-videos");
-        PrepareResumeChoiceForPlayback(localVideo);
+        if (!PrepareResumeChoiceForPlayback(localVideo))
+        {
+            return;
+        }
+
         _ = PlayItemAsync(localVideo);
     }
 
@@ -10571,9 +10575,9 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        if (promptForResume)
+        if (promptForResume && !PrepareResumeChoiceForPlayback(playable))
         {
-            PrepareResumeChoiceForPlayback(playable);
+            return;
         }
 
         try
@@ -15585,11 +15589,11 @@ public sealed class MainForm : Form, IMessageFilter
         await PlayFavoriteAsync(episode, promptForResume: false);
     }
 
-    private void PrepareResumeChoiceForPlayback(PlaylistItem item)
+    private bool PrepareResumeChoiceForPlayback(PlaylistItem item)
     {
         if (!HasPartialEpisodeProgress(item))
         {
-            return;
+            return true;
         }
 
         var result = ShowDarkTwoOptionDialog(
@@ -15597,17 +15601,23 @@ public sealed class MainForm : Form, IMessageFilter
             "Vil du fortsætte, hvor du slap, eller vil du starte forfra?",
             "Fortsæt",
             "Start forfra");
+        if (result == DialogResult.Cancel)
+        {
+            return false;
+        }
+
         var key = GetEpisodeWatchKey(item);
         if (result == DialogResult.OK && _episodePlaybackPositions.TryGetValue(key, out var position) && position > 0)
         {
             _pendingResumeItem = item;
             _pendingResumePositionMs = position;
-            return;
+            return true;
         }
 
         _episodePlaybackPositions.Remove(key);
         SaveState();
         _favoritesSimpleList.Invalidate();
+        return true;
     }
 
     private void ApplyPendingResumePosition(long length)
@@ -23453,7 +23463,7 @@ public sealed class MainForm : Form, IMessageFilter
             WrapContents = false
         };
         var primaryButton = new Button { Text = primaryText, Width = 130, Height = 32, DialogResult = DialogResult.OK };
-        var secondaryButton = new Button { Text = secondaryText, Width = 150, Height = 32, DialogResult = DialogResult.Cancel, Visible = showSecondaryButton };
+        var secondaryButton = new Button { Text = secondaryText, Width = 150, Height = 32, DialogResult = DialogResult.No, Visible = showSecondaryButton };
 
         buttons.Controls.Add(primaryButton);
         if (showSecondaryButton)
@@ -23464,7 +23474,7 @@ public sealed class MainForm : Form, IMessageFilter
         dialog.Controls.Add(messageLabel);
         dialog.Controls.Add(buttons);
         dialog.AcceptButton = primaryButton;
-        dialog.CancelButton = showSecondaryButton ? secondaryButton : primaryButton;
+        dialog.CancelButton = showSecondaryButton ? null : primaryButton;
         ApplyDialogTheme(dialog);
         return ShowInMainWindowDialog(dialog);
     }
