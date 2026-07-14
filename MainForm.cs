@@ -6507,7 +6507,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawWatchedDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        DrawDotIndicator(graphics, bounds, selected ? Color.LightGreen : Color.LimeGreen);
+        DrawDotIndicator(graphics, bounds, selected ? Color.LightGreen : Color.LimeGreen, scale: 1.1f);
     }
 
     private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
@@ -6520,14 +6520,15 @@ public sealed class MainForm : Form, IMessageFilter
         DrawDotIndicator(graphics, bounds, Color.Red);
     }
 
-    private static void DrawDotIndicator(Graphics graphics, Rectangle bounds, Color color)
+    private static void DrawDotIndicator(Graphics graphics, Rectangle bounds, Color color, float scale = 1f)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             return;
         }
 
-        var dotSize = Math.Max(6, Math.Min(10, Math.Min(bounds.Width, bounds.Height) / 2));
+        var baseDotSize = Math.Max(6, Math.Min(10, Math.Min(bounds.Width, bounds.Height) / 2));
+        var dotSize = Math.Min(Math.Min(bounds.Width, bounds.Height), Math.Max(1, (int)Math.Round(baseDotSize * scale)));
         var dotBounds = new Rectangle(
             bounds.Left + Math.Max(0, (bounds.Width - dotSize) / 2),
             bounds.Top + Math.Max(0, (bounds.Height - dotSize) / 2),
@@ -15640,7 +15641,7 @@ public sealed class MainForm : Form, IMessageFilter
         _episodePlaybackPositions[key] = time;
 
         var ratio = (double)time / length;
-        var changedWatchedState = ratio >= 0.95 && _watchedEpisodeKeys.Add(key);
+        var changedWatchedState = ratio >= 0.98 && _watchedEpisodeKeys.Add(key);
         if (!hadProgress || changedWatchedState)
         {
             InvalidatePlaybackListHighlights();
