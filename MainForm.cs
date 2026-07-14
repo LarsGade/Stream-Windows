@@ -538,6 +538,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _sidebarTvGuideButton = new();
     private readonly Button _sidebarAddButton = new();
     private readonly ContextMenuStrip _sidebarAddMenu = new();
+    private ContextMenuStrip? _restoreWindowHeaderContextMenu;
+    private ContextMenuStrip? _maximizeHeaderContextMenu;
+    private ContextMenuStrip? _toggleSidebarHeaderContextMenu;
     private readonly List<string> _sidebarUtilityButtonOrder = [SidebarUtilitySportId, SidebarUtilitySearchId, SidebarUtilityTvGuideId];
     private readonly HashSet<string> _hiddenSidebarUtilityButtons = [];
     private string? _draggedSidebarUtilityButtonId;
@@ -1651,6 +1654,7 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
         _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
         _restoreWindowImageButton.Click += (_, _) => RestoreMainWindowToPlaybackWindowSize();
+        ConfigureHeaderButtonContextMenus();
         _restoreWindowButton.Text = "Minimer";
         _restoreWindowButton.AccessibleName = "Minimer";
         _restoreWindowButton.AutoSize = false;
@@ -1813,6 +1817,47 @@ public sealed class MainForm : Form, IMessageFilter
             };
 
         return $"{date.ToString("MMM", CultureInfo.InvariantCulture)}. {date.Day}{suffix} {date.Year}";
+    }
+
+
+    private void ConfigureHeaderButtonContextMenus()
+    {
+        _restoreWindowHeaderContextMenu ??= CreateHeaderActionContextMenu(
+            () => L("Gendan", "Restore"),
+            RestoreMainWindowToPlaybackWindowSize);
+        _maximizeHeaderContextMenu ??= CreateHeaderActionContextMenu(
+            () => WindowState == FormWindowState.Maximized ? L("Indstillinger", "Settings") : L("Maksimer", "Maximize"),
+            () =>
+            {
+                if (WindowState == FormWindowState.Maximized)
+                {
+                    _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
+                    return;
+                }
+
+                MaximizeFromHeaderButton();
+            });
+        _toggleSidebarHeaderContextMenu ??= CreateHeaderActionContextMenu(
+            () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"),
+            ToggleSidebarFromHeaderButton);
+
+        _restoreWindowImageButton.ContextMenuStrip = _restoreWindowHeaderContextMenu;
+        _headerMenuButton.ContextMenuStrip = _maximizeHeaderContextMenu;
+        _toggleSidebarImageButton.ContextMenuStrip = _toggleSidebarHeaderContextMenu;
+    }
+
+    private ContextMenuStrip CreateHeaderActionContextMenu(Func<string> textProvider, Action action)
+    {
+        var menu = CreateContextMenuStrip();
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            var item = new ToolStripMenuItem(textProvider());
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+            ApplyContextMenuTheme(menu);
+        };
+        return menu;
     }
 
     private void ConfigureToggleSidebarImageButton()
@@ -2941,6 +2986,24 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawLine(pen, x, 0, x, _sidebarNav.ClientSize.Height);
     }
 
+
+    private void DrawLocalVideosTabRightBorder(Graphics graphics)
+    {
+        if (!_localVideosEnabled || !_localVideosTabButton.Visible || _localVideosTabButton.ClientSize.Width <= 0 || _localVideosTabButton.ClientSize.Height <= 0)
+        {
+            return;
+        }
+
+        var thickness = Math.Max(1, ListFrameBorderThickness * 2);
+        using var brush = new SolidBrush(GetListFrameBorderColor());
+        graphics.FillRectangle(
+            brush,
+            Math.Max(0, _localVideosTabButton.ClientSize.Width - thickness),
+            0,
+            thickness,
+            _localVideosTabButton.ClientSize.Height);
+    }
+
     private void DrawTabHostFrame(Graphics graphics)
     {
         DrawListFrameBorder(graphics, _tabHost.ClientSize);
@@ -2986,6 +3049,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ResetLocalVideosToRoot();
             }
         });
+        _localVideosTabButton.Paint += (_, e) => DrawLocalVideosTabRightBorder(e.Graphics);
         _localVideosTabButton.Visible = _localVideosEnabled;
         AttachSidebarListScopeMenu(_channelsTabButton, "Kanaler", () =>
         {
