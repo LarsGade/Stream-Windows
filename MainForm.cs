@@ -2984,7 +2984,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySidebarNavFrameInset()
     {
-        var desiredPadding = Padding.Empty;
+        var desiredPadding = _localVideosEnabled
+            ? new Padding(0, 0, ListFrameBorderThickness, 0)
+            : Padding.Empty;
         if (_sidebarNav.Padding != desiredPadding)
         {
             _sidebarNav.Padding = desiredPadding;
