@@ -2975,6 +2975,12 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+
+    private static int GetHarddiskTabRightBorderThickness()
+    {
+        return Math.Max(2, ListFrameBorderThickness * 3);
+    }
+
     private void DrawSidebarNavRightFrameEdge(Graphics graphics)
     {
         if (!_localVideosEnabled || _sidebarNav.ClientSize.Width <= 0 || _sidebarNav.ClientSize.Height <= 0)
@@ -2982,7 +2988,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var thickness = Math.Max(1, ListFrameBorderThickness * 2);
+        var thickness = GetHarddiskTabRightBorderThickness();
         using var pen = new Pen(GetListFrameBorderColor(), thickness);
         var x = _sidebarNav.ClientSize.Width - (thickness / 2f);
         graphics.DrawLine(pen, x, 0, x, _sidebarNav.ClientSize.Height);
@@ -2996,7 +3002,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var thickness = Math.Max(1, ListFrameBorderThickness * 2);
+        var thickness = GetHarddiskTabRightBorderThickness();
         using var brush = new SolidBrush(GetListFrameBorderColor());
         graphics.FillRectangle(
             brush,
@@ -25822,7 +25828,8 @@ public sealed class MainForm : Form, IMessageFilter
             && ((m.WParam.ToInt32() & 0xFFF0) == ScRestore)
             && WindowState == FormWindowState.Maximized)
         {
-            RememberMaximizedPlaybackWindowClientSize();
+            RestoreMainWindowToPlaybackWindowSize();
+            return;
         }
 
         base.WndProc(ref m);
