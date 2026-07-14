@@ -541,6 +541,7 @@ public sealed class MainForm : Form, IMessageFilter
     private ContextMenuStrip? _restoreWindowHeaderContextMenu;
     private ContextMenuStrip? _maximizeHeaderContextMenu;
     private ContextMenuStrip? _toggleSidebarHeaderContextMenu;
+    private bool _headerHoverMenusAttached;
     private readonly List<string> _sidebarUtilityButtonOrder = [SidebarUtilitySportId, SidebarUtilitySearchId, SidebarUtilityTvGuideId];
     private readonly HashSet<string> _hiddenSidebarUtilityButtons = [];
     private string? _draggedSidebarUtilityButtonId;
@@ -18138,6 +18139,21 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_castButton, () => L("Cast", "Cast"));
         AttachPlaybackHoverMenu(_recordButton, () => IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record"));
         AttachPlaybackHoverMenu(_vlcButton, () => _vlcButton.AccessibleName ?? _vlcButton.Text);
+        ConfigureHeaderButtonHoverMenus();
+    }
+
+    private void ConfigureHeaderButtonHoverMenus()
+    {
+        if (_headerHoverMenusAttached)
+        {
+            return;
+        }
+
+        _headerHoverMenusAttached = true;
+        AttachPlaybackHoverMenu(_restoreWindowImageButton, () => L("Gendan", "Restore"));
+        AttachPlaybackHoverMenu(_restoreWindowButton, () => L("Gendan", "Restore"));
+        AttachPlaybackHoverMenu(_headerMenuButton, () => WindowState == FormWindowState.Maximized ? L("Indstillinger", "Settings") : L("Maksimer", "Maximize"));
+        AttachPlaybackHoverMenu(_toggleSidebarImageButton, () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"));
     }
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
