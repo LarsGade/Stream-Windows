@@ -741,7 +741,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
     private const int FavoritePlayButtonWidth = 69;
-    private const int FavoriteNowPlayingButtonWidth = 92;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoriteChannelImageSize = 38;
@@ -755,7 +754,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const int MainTabSlotWidth = 144;
     private const int MainTabSlotCount = 4;
     private const string PlayIconText = "Afspil";
-    private const string NowPlayingListText = "Afspiller";
     private const string PauseIconText = "Pause";
     private const int VolumePercentMinimum = 0;
     private const int VolumePercentMaximum = 100;
@@ -6369,34 +6367,7 @@ public sealed class MainForm : Form, IMessageFilter
         var showInProgressIndicator = !showWatchedIndicator && isInProgressMovieOrSeries;
         var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
-        using var nowPlayingFont = isPlayingItem ? new Font((e.Font ?? list.Font).FontFamily, 8f, FontStyle.Regular) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
-        Rectangle? nowPlayingBadgeBounds = null;
-        if (isPlayingItem && nowPlayingFont is not null)
-        {
-            const int nowPlayingGap = 8;
-            const int nowPlayingRightMargin = 8;
-            var labelSize = TextRenderer.MeasureText(
-                e.Graphics,
-                NowPlayingListText,
-                nowPlayingFont,
-                e.Bounds.Size,
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-            var labelWidth = Math.Min(textBounds.Width, labelSize.Width + 8);
-            var labelLeft = Math.Max(
-                textBounds.Left,
-                textBounds.Right - labelWidth - nowPlayingRightMargin);
-            nowPlayingBadgeBounds = new Rectangle(
-                labelLeft,
-                textBounds.Top + Math.Max(0, (textBounds.Height - labelSize.Height - 4) / 2),
-                labelWidth,
-                labelSize.Height + 4);
-            textBounds = new Rectangle(
-                textBounds.Left,
-                textBounds.Top,
-                Math.Max(0, labelLeft - textBounds.Left - nowPlayingGap),
-                textBounds.Height);
-        }
 
         Rectangle? watchedIndicatorBounds = null;
         if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
@@ -6435,16 +6406,6 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
             }
-        }
-
-        if (nowPlayingBadgeBounds is Rectangle badgeBounds && nowPlayingFont is not null)
-        {
-            DrawNowPlayingBadge(
-                e.Graphics,
-                NowPlayingListText,
-                nowPlayingFont,
-                badgeBounds,
-                Color.Gray);
         }
 
         e.DrawFocusRectangle();
@@ -6513,53 +6474,14 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var color = Color.LimeGreen;
-        var eyeWidth = Math.Min(bounds.Width - 4, (int)Math.Round(18 * WatchedEyeScale));
-        var eyeHeight = Math.Min(bounds.Height - 4, Math.Max(7, (int)Math.Round(eyeWidth * 0.45f)));
-        if (eyeWidth <= 0 || eyeHeight <= 0)
-        {
-            return;
-        }
-
-        var eyeLeft = bounds.Left + Math.Max(0, (bounds.Width - eyeWidth) / 2);
-        var eyeTop = bounds.Top + Math.Max(0, (bounds.Height - eyeHeight) / 2);
-        var eyeBounds = new Rectangle(eyeLeft, eyeTop, eyeWidth, eyeHeight);
-        var centerY = eyeBounds.Top + (eyeBounds.Height / 2f);
-        using var path = new GraphicsPath();
-        path.StartFigure();
-        path.AddBezier(
-            eyeBounds.Left,
-            centerY,
-            eyeBounds.Left + (eyeBounds.Width * 0.25f),
-            eyeBounds.Top,
-            eyeBounds.Right - (eyeBounds.Width * 0.25f),
-            eyeBounds.Top,
-            eyeBounds.Right,
-            centerY);
-        path.AddBezier(
-            eyeBounds.Right,
-            centerY,
-            eyeBounds.Right - (eyeBounds.Width * 0.25f),
-            eyeBounds.Bottom,
-            eyeBounds.Left + (eyeBounds.Width * 0.25f),
-            eyeBounds.Bottom,
-            eyeBounds.Left,
-            centerY);
-        path.CloseFigure();
-
-        var previousSmoothingMode = graphics.SmoothingMode;
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var pen = new Pen(color, 2f);
-        graphics.DrawPath(pen, path);
-        var pupilSize = Math.Max(3, Math.Min(eyeBounds.Width, eyeBounds.Height) / 2);
-        var pupilBounds = new Rectangle(
-            eyeBounds.Left + Math.Max(0, (eyeBounds.Width - pupilSize) / 2),
-            eyeBounds.Top + Math.Max(0, (eyeBounds.Height - pupilSize) / 2),
-            pupilSize,
-            pupilSize);
-        using var brush = new SolidBrush(color);
-        graphics.FillEllipse(brush, pupilBounds);
-        graphics.SmoothingMode = previousSmoothingMode;
+        using var eyeFont = new Font("Segoe MDL2 Assets", Math.Max(9f, bounds.Height * 0.72f * WatchedEyeScale), FontStyle.Regular, GraphicsUnit.Point);
+        TextRenderer.DrawText(
+            graphics,
+            "\uE890",
+            eyeFont,
+            bounds,
+            Color.LimeGreen,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
     }
 
     private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
@@ -6624,23 +6546,6 @@ public sealed class MainForm : Form, IMessageFilter
         var sourceX = Math.Min(bounds.Right - sourceSize.Width, bounds.X + Math.Min(titleSize.Width, availableTitleWidth) + 4);
         var sourceBounds = new Rectangle(sourceX, bounds.Y, Math.Max(0, bounds.Right - sourceX), bounds.Height);
         TextRenderer.DrawText(graphics, sourceLabel, sourceFont, sourceBounds, sourceColor, flags | TextFormatFlags.EndEllipsis);
-    }
-
-    private static void DrawNowPlayingBadge(Graphics graphics, string text, Font font, Rectangle bounds, Color color)
-    {
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        TextRenderer.DrawText(
-            graphics,
-            text,
-            font,
-            bounds,
-            color,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-        ControlPaint.DrawBorder(graphics, bounds, color, ButtonBorderStyle.Solid);
     }
 
     private static bool TrySplitTrailingBracketLabel(string text, out string title, out string sourceLabel)
@@ -14745,35 +14650,6 @@ public sealed class MainForm : Form, IMessageFilter
                 ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
                 : null;
             var titleFont = compactTitleFont ?? compactFont;
-            Rectangle? nowPlayingLabelBounds = null;
-            Font? nowPlayingFont = null;
-            if (isCompactFavoriteNowPlaying)
-            {
-                const int nowPlayingGap = 8;
-                const int nowPlayingRightMargin = FavoritePlayButtonHorizontalMargin;
-                nowPlayingFont = new Font(compactFont.FontFamily, 8f, FontStyle.Regular);
-                var labelSize = TextRenderer.MeasureText(
-                    e.Graphics,
-                    NowPlayingListText,
-                    nowPlayingFont,
-                    e.Bounds.Size,
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                var labelWidth = Math.Min(compactTextBounds.Width, labelSize.Width + 8);
-                var labelLeft = Math.Max(
-                    compactTextBounds.Left,
-                    compactTextBounds.Right - labelWidth - nowPlayingRightMargin);
-                nowPlayingLabelBounds = new Rectangle(
-                    labelLeft,
-                    compactTextBounds.Top + Math.Max(0, (compactTextBounds.Height - labelSize.Height - 4) / 2),
-                    labelWidth,
-                    labelSize.Height + 4);
-                compactTextBounds = new Rectangle(
-                    compactTextBounds.Left,
-                    compactTextBounds.Top,
-                    Math.Max(0, labelLeft - compactTextBounds.Left - nowPlayingGap),
-                    compactTextBounds.Height);
-            }
-
             if (item is not null && IsChannelRecording(item))
             {
                 const int recordingIndicatorWidth = 28;
@@ -14790,22 +14666,6 @@ public sealed class MainForm : Form, IMessageFilter
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-            if (nowPlayingLabelBounds is Rectangle labelBounds && nowPlayingFont is not null)
-            {
-                try
-                {
-                    DrawNowPlayingBadge(
-                        e.Graphics,
-                        NowPlayingListText,
-                        nowPlayingFont,
-                        labelBounds,
-                        Color.Gray);
-                }
-                finally
-                {
-                    nowPlayingFont.Dispose();
-                }
-            }
             e.DrawFocusRectangle();
             return;
         }
@@ -15072,16 +14932,6 @@ public sealed class MainForm : Form, IMessageFilter
             buttonHeight);
     }
 
-    private Rectangle GetFavoriteNowPlayingButtonBounds(Rectangle itemBounds)
-    {
-        var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
-        return new Rectangle(
-            itemBounds.Right - FavoriteNowPlayingButtonWidth - FavoritePlayButtonHorizontalMargin,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
-            FavoriteNowPlayingButtonWidth,
-            buttonHeight);
-    }
-
     private Font CreateFavoritePlayButtonFont()
     {
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
@@ -15184,7 +15034,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return IsFavoriteSeriesEpisodeRow(item)
-            || (!_simpleMode && (selected || IsCurrentlyPlayingFavorite(item)));
+            || (!_simpleMode && selected);
     }
 
     private bool IsFavoriteSeriesEpisodeRow(PlaylistItem? item)
@@ -15196,11 +15046,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
     {
-        if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
-        {
-            return FavoriteNowPlayingButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
-        }
-
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
         {
             return FavoritePlayButtonWidth + FavoriteRestartButtonWidth + (FavoritePlayButtonHorizontalMargin * 3);
@@ -15237,7 +15082,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (IsCurrentlyPlayingFavorite(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoriteNowPlayingButtonBounds(bounds), "Afspiller", isNowPlaying: true);
             return;
         }
 
