@@ -532,7 +532,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _moviesTabButton = new();
     private readonly Button _seriesTabButton = new();
     private readonly Button _localVideosTabButton = new();
-    private readonly Panel _localVideosTabRightBorderPanel = new();
     private readonly Button _localPicturesTabButton = new();
     private readonly Button _favoritesTabButton = new();
     private readonly Button _sidebarSportStreamButton = new();
@@ -2986,9 +2985,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySidebarNavFrameInset()
     {
-        var desiredPadding = _localVideosEnabled
-            ? new Padding(0, 0, ListFrameBorderThickness, 0)
-            : Padding.Empty;
+        var desiredPadding = Padding.Empty;
         if (_sidebarNav.Padding != desiredPadding)
         {
             _sidebarNav.Padding = desiredPadding;
@@ -2997,74 +2994,9 @@ public sealed class MainForm : Form, IMessageFilter
 
 
 
-    private static int GetHarddiskTabRightBorderThickness()
-    {
-        return ListFrameBorderThickness;
-    }
-
     private static int GetHarddiskTabButtonBorderThickness()
     {
         return ListFrameBorderThickness;
-    }
-
-    private void DrawSidebarNavRightFrameEdge(Graphics graphics)
-    {
-        if (!_localVideosEnabled || _sidebarNav.ClientSize.Width <= 0 || _sidebarNav.ClientSize.Height <= 0)
-        {
-            return;
-        }
-
-        var thickness = GetHarddiskTabRightBorderThickness();
-        using var pen = new Pen(GetListFrameBorderColor(), thickness);
-        var x = _sidebarNav.ClientSize.Width - (thickness / 2f);
-        graphics.DrawLine(pen, x, 0, x, _sidebarNav.ClientSize.Height);
-    }
-
-
-    private void DrawLocalVideosTabRightBorder(Graphics graphics)
-    {
-        if (!_localVideosEnabled || !_localVideosTabButton.Visible || _localVideosTabButton.ClientSize.Width <= 0 || _localVideosTabButton.ClientSize.Height <= 0)
-        {
-            return;
-        }
-
-        var thickness = GetHarddiskTabRightBorderThickness();
-        using var brush = new SolidBrush(GetListFrameBorderColor());
-        graphics.FillRectangle(
-            brush,
-            Math.Max(0, _localVideosTabButton.ClientSize.Width - thickness),
-            0,
-            thickness,
-            _localVideosTabButton.ClientSize.Height);
-    }
-
-    private void ConfigureLocalVideosTabRightBorderOverlay()
-    {
-        _localVideosTabRightBorderPanel.Enabled = false;
-        _localVideosTabRightBorderPanel.Margin = Padding.Empty;
-        _localVideosTabRightBorderPanel.Padding = Padding.Empty;
-        if (!ReferenceEquals(_localVideosTabRightBorderPanel.Parent, _localVideosTabButton))
-        {
-            _localVideosTabButton.Controls.Add(_localVideosTabRightBorderPanel);
-        }
-
-        UpdateLocalVideosTabRightBorderOverlay();
-    }
-
-    private void UpdateLocalVideosTabRightBorderOverlay()
-    {
-        var thickness = GetHarddiskTabRightBorderThickness();
-        _localVideosTabRightBorderPanel.BackColor = GetListFrameBorderColor();
-        _localVideosTabRightBorderPanel.Visible = _localVideosEnabled && _localVideosTabButton.Visible;
-        _localVideosTabRightBorderPanel.Bounds = new Rectangle(
-            Math.Max(0, _localVideosTabButton.ClientSize.Width - thickness),
-            0,
-            thickness,
-            _localVideosTabButton.ClientSize.Height);
-        if (_localVideosTabRightBorderPanel.Parent is not null)
-        {
-            _localVideosTabRightBorderPanel.BringToFront();
-        }
     }
 
     private void DrawTabHostFrame(Graphics graphics)
@@ -3099,8 +3031,6 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
         ApplySidebarNavFrameInset();
-        _sidebarNav.Paint += (_, e) => DrawSidebarNavRightFrameEdge(e.Graphics);
-
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
@@ -3112,10 +3042,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ResetLocalVideosToRoot();
             }
         });
-        _localVideosTabButton.Paint += (_, e) => DrawLocalVideosTabRightBorder(e.Graphics);
-        _localVideosTabButton.Resize += (_, _) => UpdateLocalVideosTabRightBorderOverlay();
         _localVideosTabButton.Visible = _localVideosEnabled;
-        ConfigureLocalVideosTabRightBorderOverlay();
         AttachSidebarListScopeMenu(_channelsTabButton, "Kanaler", () =>
         {
             if (_channelsTabPage is not null)
@@ -8850,7 +8777,6 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
         StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
         StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
-        UpdateLocalVideosTabRightBorderOverlay();
         StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, false, useFavoriteAccent: true);
