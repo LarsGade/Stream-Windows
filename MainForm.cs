@@ -780,6 +780,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchClearButtonRightAlignmentInset = 0;
     private const int SearchBoxHeight = 32;
     private const int ListFrameBorderThickness = 1;
+    private const int WmSysCommand = 0x0112;
+    private const int ScRestore = 0xF120;
     private const int SearchControlsTopMargin = 16;
     private const float SearchTextFontScale = 1.1f;
     private const int HeaderMenuSidebarAlignmentNudgeLeft = 20;
@@ -25813,6 +25815,19 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackLayoutRefreshTimer.Start();
     }
 
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmSysCommand
+            && ((m.WParam.ToInt32() & 0xFFF0) == ScRestore)
+            && WindowState == FormWindowState.Maximized)
+        {
+            RememberMaximizedPlaybackWindowClientSize();
+        }
+
+        base.WndProc(ref m);
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -25824,6 +25839,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_lastWindowState == FormWindowState.Maximized && WindowState == FormWindowState.Normal)
         {
+            ApplyNormalWindowPlaybackClientSize(GetTargetPlaybackWindowClientSize());
             CenterRestoredWindow();
         }
 
