@@ -781,6 +781,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchBoxHeight = 32;
     private const int ListFrameBorderThickness = 1;
     private const int WmSysCommand = 0x0112;
+    private const int ScMaximize = 0xF030;
     private const int ScRestore = 0xF120;
     private const int SearchControlsTopMargin = 16;
     private const float SearchTextFontScale = 1.1f;
@@ -1880,8 +1881,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _sidebarHidden = !_sidebarHidden;
         ApplySidebarHiddenState();
-        UpdateToggleSidebarImageButton();
-        SaveState();
+        ScheduleStateSave();
     }
 
     private void UpdateToggleSidebarImageButton()
@@ -2978,7 +2978,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetHarddiskTabRightBorderThickness()
     {
-        return Math.Max(2, ListFrameBorderThickness * 3);
+        return Math.Max(4, ListFrameBorderThickness * 4);
     }
 
     private void DrawSidebarNavRightFrameEdge(Graphics graphics)
@@ -20408,6 +20408,11 @@ public sealed class MainForm : Form, IMessageFilter
         var hideListPane = _sidebarHidden || WindowState != FormWindowState.Maximized;
         _layout.Panel2Collapsed = false;
         _layout.Panel1Collapsed = hideListPane;
+        if (MaximizeBox == _sidebarHidden)
+        {
+            MaximizeBox = !_sidebarHidden;
+        }
+
         _toggleSidebarButton.Checked = _sidebarHidden;
         UpdateToggleSidebarImageButton();
         ApplySearchBarResponsiveVisibility();
@@ -25824,12 +25829,19 @@ public sealed class MainForm : Form, IMessageFilter
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WmSysCommand
-            && ((m.WParam.ToInt32() & 0xFFF0) == ScRestore)
-            && WindowState == FormWindowState.Maximized)
+        if (m.Msg == WmSysCommand)
         {
-            RestoreMainWindowToPlaybackWindowSize();
-            return;
+            var command = m.WParam.ToInt32() & 0xFFF0;
+            if (_sidebarHidden && (command == ScRestore || command == ScMaximize))
+            {
+                return;
+            }
+
+            if (command == ScRestore && WindowState == FormWindowState.Maximized)
+            {
+                RestoreMainWindowToPlaybackWindowSize();
+                return;
+            }
         }
 
         base.WndProc(ref m);
