@@ -6394,7 +6394,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (showWatchedIndicator)
             {
-                DrawWatchedEyeIndicator(e.Graphics, e.Font ?? list.Font, indicatorBounds, selected);
+                DrawWatchedDotIndicator(e.Graphics, indicatorBounds, selected);
             }
             else if (showInProgressIndicator)
             {
@@ -6475,32 +6475,9 @@ public sealed class MainForm : Form, IMessageFilter
                 && string.Equals(recording.Channel.Url, item.Url, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static void DrawWatchedEyeIndicator(Graphics graphics, Font font, Rectangle bounds, bool selected)
+    private static void DrawWatchedDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        var color = selected ? Color.LightGreen : Color.LimeGreen;
-        var eyeWidth = Math.Max(10, Math.Min(bounds.Width - 6, (int)Math.Round(font.GetHeight(graphics) * 1.15)));
-        var eyeHeight = Math.Max(6, eyeWidth / 2);
-        var eyeBounds = new Rectangle(
-            bounds.Left + Math.Max(0, (bounds.Width - eyeWidth) / 2),
-            bounds.Top + Math.Max(0, (bounds.Height - eyeHeight) / 2),
-            eyeWidth,
-            eyeHeight);
-        using var pen = new Pen(color, 1.6f);
-        using var brush = new SolidBrush(color);
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.DrawEllipse(pen, eyeBounds);
-        var pupilSize = Math.Max(3, eyeHeight / 2);
-        graphics.FillEllipse(
-            brush,
-            eyeBounds.Left + Math.Max(0, (eyeBounds.Width - pupilSize) / 2),
-            eyeBounds.Top + Math.Max(0, (eyeBounds.Height - pupilSize) / 2),
-            pupilSize,
-            pupilSize);
+        DrawDotIndicator(graphics, bounds, selected ? Color.LightGreen : Color.LimeGreen);
     }
 
     private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
@@ -14777,7 +14754,7 @@ public sealed class MainForm : Form, IMessageFilter
             var indicatorBounds = new Rectangle(Math.Max(textBounds.Left, textBounds.Right - indicatorWidth), textBounds.Top, indicatorWidth, textBounds.Height);
             if (showWatchedIndicator)
             {
-                DrawWatchedEyeIndicator(e.Graphics, e.Font ?? _favoritesSimpleList.Font, indicatorBounds, selected);
+                DrawWatchedDotIndicator(e.Graphics, indicatorBounds, selected);
             }
             else if (showInProgressIndicator)
             {
@@ -15629,7 +15606,7 @@ public sealed class MainForm : Form, IMessageFilter
         _episodePlaybackPositions[key] = time;
 
         var ratio = (double)time / length;
-        var changedWatchedState = ratio >= 0.90 && _watchedEpisodeKeys.Add(key);
+        var changedWatchedState = ratio >= 0.95 && _watchedEpisodeKeys.Add(key);
         if (!hadProgress || changedWatchedState)
         {
             InvalidatePlaybackListHighlights();
