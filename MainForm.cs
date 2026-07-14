@@ -2927,6 +2927,20 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+
+    private void DrawSidebarNavRightFrameEdge(Graphics graphics)
+    {
+        if (!_localVideosEnabled || _sidebarNav.ClientSize.Width <= 0 || _sidebarNav.ClientSize.Height <= 0)
+        {
+            return;
+        }
+
+        var thickness = Math.Max(1, ListFrameBorderThickness * 2);
+        using var pen = new Pen(GetListFrameBorderColor(), thickness);
+        var x = _sidebarNav.ClientSize.Width - (thickness / 2f);
+        graphics.DrawLine(pen, x, 0, x, _sidebarNav.ClientSize.Height);
+    }
+
     private void DrawTabHostFrame(Graphics graphics)
     {
         DrawListFrameBorder(graphics, _tabHost.ClientSize);
@@ -2959,6 +2973,7 @@ public sealed class MainForm : Form, IMessageFilter
         _sidebarNav.Dock = DockStyle.Fill;
         _sidebarNav.Margin = Padding.Empty;
         ApplySidebarNavFrameInset();
+        _sidebarNav.Paint += (_, e) => DrawSidebarNavRightFrameEdge(e.Graphics);
 
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
