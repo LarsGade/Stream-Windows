@@ -3953,7 +3953,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string GetFavoriteListMenuText(int listIndex, bool selected)
     {
-        return selected ? $"Favoritliste {listIndex} ✓" : $"Favoritliste {listIndex}";
+        return selected ? $"Favoritliste {listIndex}   " : $"Favoritliste {listIndex}";
     }
 
     private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
@@ -28228,6 +28228,22 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderMenuItemBackground(e);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            base.OnRenderItemText(e);
+            if (e.Item.Tag is not int listIndex || listIndex != _selectedListIndex)
+            {
+                return;
+            }
+
+            var checkBounds = new Rectangle(
+                Math.Max(e.TextRectangle.Left, e.TextRectangle.Right - 18),
+                e.TextRectangle.Top + Math.Max(0, (e.TextRectangle.Height - 16) / 2),
+                16,
+                16);
+            ControlPaint.DrawMenuGlyph(e.Graphics, checkBounds, MenuGlyph.Checkmark, e.TextColor, Color.Transparent);
         }
 
     }
