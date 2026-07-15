@@ -15005,7 +15005,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (showActionButtons)
         {
-            DrawFavoritesSimpleActionButtons(e.Graphics, e.Bounds, item);
+            DrawFavoritesSimpleActionButtons(e.Graphics, e.Bounds, item, e.Index);
         }
 
         if (_favoritesSimpleDragInsertIndex == e.Index || (_favoritesSimpleDragInsertIndex == _favoritesSimpleList.Items.Count && e.Index == _favoritesSimpleList.Items.Count - 1))
@@ -15333,7 +15333,7 @@ public sealed class MainForm : Form, IMessageFilter
             buttonHeight);
     }
 
-    private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item)
+    private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item, int index)
     {
         if (item is null)
         {
@@ -15354,7 +15354,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ShouldShowFavoritesSimplePlayButton(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText);
+            DrawFavoriteActionButton(
+                graphics,
+                GetFavoritePlayButtonBounds(bounds),
+                PlayIconText,
+                isHovered: _favoritesSimplePlayButtonHoverIndex == index);
         }
     }
 
@@ -16101,7 +16105,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void FavoritesSimpleListMouseLeave(object? sender, EventArgs e)
     {
+        var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = -1;
+        RedrawFavoritePlayButton(previousHoverIndex, isHovered: false);
         _favoritesSimpleList.Cursor = Cursors.Default;
         HidePlaylistItemTooltip(_favoritesSimpleList);
     }
@@ -16115,8 +16121,40 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = hoverIndex;
         _favoritesSimpleList.Cursor = hoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
+        RedrawFavoritePlayButton(previousHoverIndex, isHovered: false);
+        RedrawFavoritePlayButton(hoverIndex, isHovered: true);
+    }
+
+    private void RedrawFavoritePlayButton(int index, bool isHovered)
+    {
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count)
+        {
+            return;
+        }
+
+        if (!_favoritesSimpleList.IsHandleCreated || _favoritesSimpleList.Items[index] is not PlaylistItem item)
+        {
+            return;
+        }
+
+        if (!ShouldShowFavoritesSimplePlayButton(item)
+            || IsCurrentlyPlayingFavorite(item)
+            || (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item)))
+        {
+            return;
+        }
+
+        var itemBounds = _favoritesSimpleList.GetItemRectangle(index);
+        if (itemBounds.Width <= 0 || itemBounds.Height <= 0)
+        {
+            return;
+        }
+
+        using var graphics = _favoritesSimpleList.CreateGraphics();
+        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
