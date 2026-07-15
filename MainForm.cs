@@ -24019,8 +24019,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateEpisodesButtonVisibility()
     {
         var showEpisodes = !IsLocalPictureModeActive();
+        var canOpenEpisodes = showEpisodes && _currentPlayingItem?.ItemType == PlaylistItemType.Series;
         _episodesButton.Visible = showEpisodes;
-        _episodesButton.Enabled = showEpisodes;
+        _episodesButton.Enabled = canOpenEpisodes;
     }
 
     private async Task ShowEpisodesMenuAsync()
