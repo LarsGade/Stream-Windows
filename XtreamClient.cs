@@ -46,43 +46,22 @@ public static class XtreamClient
         string serverUrl,
         string username,
         string password,
-        bool includeLiveChannels = true,
-        bool includeMovies = true,
-        bool includeSeries = true,
         CancellationToken cancellationToken = default)
     {
         var baseUrl = serverUrl.Trim().TrimEnd('/');
 
-        var liveCategoriesTask = includeLiveChannels
-            ? LoadCategoryMapAsync(baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken)
-            : Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        var movieCategoriesTask = includeMovies
-            ? LoadCategoryMapAsync(baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken)
-            : Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        var seriesCategoriesTask = includeSeries
-            ? LoadCategoryMapAsync(baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken)
-            : Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        var liveStreamsTask = includeLiveChannels
-            ? LoadJsonListAsync<LiveDto>(baseUrl, username, password, "get_live_streams", cancellationToken)
-            : Task.FromResult(new List<LiveDto>());
-        var movieStreamsTask = includeMovies
-            ? LoadJsonListAsync<MovieDto>(baseUrl, username, password, "get_vod_streams", cancellationToken)
-            : Task.FromResult(new List<MovieDto>());
-        var seriesStreamsTask = includeSeries
-            ? LoadJsonListAsync<SeriesDto>(baseUrl, username, password, "get_series", cancellationToken)
-            : Task.FromResult(new List<SeriesDto>());
+        var liveCategoriesTask = LoadCategoryMapAsync(baseUrl, username, password, "get_live_categories", "category_id", "category_name", cancellationToken);
+        var movieCategoriesTask = LoadCategoryMapAsync(baseUrl, username, password, "get_vod_categories", "category_id", "category_name", cancellationToken);
+        var seriesCategoriesTask = LoadCategoryMapAsync(baseUrl, username, password, "get_series_categories", "category_id", "category_name", cancellationToken);
+        var liveStreamsTask = LoadJsonListAsync<LiveDto>(baseUrl, username, password, "get_live_streams", cancellationToken);
+        var movieStreamsTask = LoadJsonListAsync<MovieDto>(baseUrl, username, password, "get_vod_streams", cancellationToken);
+        var seriesStreamsTask = LoadJsonListAsync<SeriesDto>(baseUrl, username, password, "get_series", cancellationToken);
 
         await Task.WhenAll(liveCategoriesTask, movieCategoriesTask, seriesCategoriesTask, liveStreamsTask, movieStreamsTask, seriesStreamsTask);
 
-        IReadOnlyList<PlaylistItem> live = includeLiveChannels
-            ? BuildLive(baseUrl, username, password, liveStreamsTask.Result, liveCategoriesTask.Result)
-            : Array.Empty<PlaylistItem>();
-        IReadOnlyList<PlaylistItem> movies = includeMovies
-            ? BuildMovies(baseUrl, username, password, movieStreamsTask.Result, movieCategoriesTask.Result)
-            : Array.Empty<PlaylistItem>();
-        IReadOnlyList<PlaylistItem> series = includeSeries
-            ? BuildSeries(seriesStreamsTask.Result, seriesCategoriesTask.Result)
-            : Array.Empty<PlaylistItem>();
+        var live = BuildLive(baseUrl, username, password, liveStreamsTask.Result, liveCategoriesTask.Result);
+        var movies = BuildMovies(baseUrl, username, password, movieStreamsTask.Result, movieCategoriesTask.Result);
+        var series = BuildSeries(seriesStreamsTask.Result, seriesCategoriesTask.Result);
 
         return new XtreamCatalog(live, movies, series);
     }

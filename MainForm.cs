@@ -8304,14 +8304,7 @@ public sealed class MainForm : Form, IMessageFilter
         token.ThrowIfCancellationRequested();
         if (profile.SourceType == PlaylistSourceType.Xtream)
         {
-            var catalog = await XtreamClient.LoadCatalogAsync(
-                profile.ServerUrl,
-                profile.Username,
-                profile.Password,
-                profile.IncludeChannels,
-                profile.IncludeMovies,
-                profile.IncludeSeries,
-                token);
+            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password, token);
             return FilterCatalogForProfile(new M3uCatalog(catalog.LiveChannels, catalog.Movies, catalog.Series), profile);
         }
 
