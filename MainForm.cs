@@ -754,6 +754,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly TimeSpan TvGuideLoadTimeout = TimeSpan.FromMinutes(3);
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
+    private const string CurrentEpisodeMenuItemTag = "current-episode-menu-item";
     private const int FavoritePlayButtonWidth = 69;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
@@ -4258,6 +4259,25 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
+    private async void PlaylistListMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || sender is not ListBox list)
+        {
+            return;
+        }
+
+        var index = list.IndexFromPoint(e.Location);
+        if (!IsPlaylistListPlayButtonHit(list, e.Location, index))
+        {
+            return;
+        }
+
+        if (list.Items[index] is PlaylistItem item)
+        {
+            await PlayItemAsync(item);
+        }
+    }
+
     private void PlaylistListMouseMove(object? sender, MouseEventArgs e)
     {
         if (sender is not ListBox list)
@@ -4268,9 +4288,12 @@ public sealed class MainForm : Form, IMessageFilter
         var index = list.IndexFromPoint(e.Location);
         if (index < 0 || index >= list.Items.Count)
         {
+            list.Cursor = Cursors.Default;
             HidePlaylistItemTooltip(list);
             return;
         }
+
+        list.Cursor = IsPlaylistListPlayButtonHit(list, e.Location, index) ? Cursors.Hand : Cursors.Default;
 
         if (_hoveredListIndexes.TryGetValue(list, out var hoveredIndex) && hoveredIndex == index)
         {
@@ -4325,6 +4348,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         HidePlaylistItemTooltip(list);
+        list.Cursor = Cursors.Default;
     }
 
     private void HidePlaylistItemTooltip(ListBox list)
@@ -6407,6 +6431,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.DrawItem += DrawPlaylistListItem;
+            list.MouseDown += PlaylistListMouseDown;
         }
     }
 
@@ -6444,6 +6469,16 @@ public sealed class MainForm : Form, IMessageFilter
         var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
+        Rectangle? playButtonBounds = null;
+        if (ShouldShowPlaylistListPlayButton(list, playlistItem, selected))
+        {
+            playButtonBounds = GetFavoritePlayButtonBounds(e.Bounds);
+            textBounds = new Rectangle(
+                textBounds.Left,
+                textBounds.Top,
+                Math.Max(0, playButtonBounds.Value.Left - textBounds.Left - FavoritePlayButtonHorizontalMargin),
+                textBounds.Height);
+        }
 
         Rectangle? watchedIndicatorBounds = null;
         if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
@@ -6482,6 +6517,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
             }
+        }
+
+        if (playButtonBounds is Rectangle buttonBounds)
+        {
+            DrawFavoriteActionButton(e.Graphics, buttonBounds, PlayIconText);
         }
     }
 
@@ -6531,6 +6571,26 @@ public sealed class MainForm : Form, IMessageFilter
         return item is not null
             && ReferenceEquals(list, _channelsList)
             && IsChannelRecording(item);
+    }
+
+    private bool ShouldShowPlaylistListPlayButton(ListBox list, PlaylistItem? item, bool selected)
+    {
+        return selected
+            && item is not null
+            && !ReferenceEquals(list, _favoritesSimpleList)
+            && !IsCurrentlyPlayingListItem(item);
+    }
+
+    private bool IsPlaylistListPlayButtonHit(ListBox list, Point location, int index)
+    {
+        if (index < 0 || index >= list.Items.Count || index != list.SelectedIndex)
+        {
+            return false;
+        }
+
+        return list.Items[index] is PlaylistItem item
+            && ShouldShowPlaylistListPlayButton(list, item, selected: true)
+            && GetFavoritePlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
     }
 
     private bool IsChannelRecording(PlaylistItem item)
@@ -24088,9 +24148,14 @@ public sealed class MainForm : Form, IMessageFilter
                 .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var capturedEpisode = episode;
+                var isCurrentEpisode = IsSamePlaylistItem(episode, _currentPlayingItem);
                 var episodeItem = new ToolStripMenuItem(episode.Name, GetEpisodeMenuIndicatorImage(episode))
                 {
-                    Checked = IsSamePlaylistItem(episode, _currentPlayingItem)
+                    Checked = false,
+                    Tag = isCurrentEpisode ? CurrentEpisodeMenuItemTag : null,
+                    Font = isCurrentEpisode
+                        ? new Font(_episodesContextMenu.Font.FontFamily, _episodesContextMenu.Font.Size, FontStyle.Bold)
+                        : _episodesContextMenu.Font
                 };
                 episodeItem.Click += async (_, _) => await PlayEpisodeFromEpisodesMenuAsync(capturedEpisode, playFromFavorites);
                 seasonItem.DropDownItems.Add(episodeItem);
@@ -24100,6 +24165,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ApplyContextMenuTheme(_episodesContextMenu);
+        _episodesContextMenu.Renderer = new EpisodesContextMenuRenderer();
         _episodesContextMenu.Show(_episodesButton, new Point(0, -_episodesContextMenu.GetPreferredSize(Size.Empty).Height));
         await Task.CompletedTask;
     }
@@ -28449,6 +28515,32 @@ public sealed class MainForm : Form, IMessageFilter
         public DarkContextMenuRenderer()
             : base(new DarkColorTable())
         {
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = DarkText;
+            base.OnRenderArrow(e);
+        }
+    }
+
+    private sealed class EpisodesContextMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public EpisodesContextMenuRenderer()
+            : base(new DarkColorTable())
+        {
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (Equals(e.Item.Tag, CurrentEpisodeMenuItemTag))
+            {
+                using var brush = new SolidBrush(FavoriteListMenuSelected);
+                e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+                return;
+            }
+
+            base.OnRenderMenuItemBackground(e);
         }
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
