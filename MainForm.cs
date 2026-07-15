@@ -3969,7 +3969,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoriteChannelListContextMenu.ForeColor = menuForeColor;
         _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
             menuBackColor,
-            GetListFrameBorderColor(),
+            _darkMode ? DarkAccent : LightFavoriteAccent,
             _activeChannelFavoriteList,
             FavoriteListMenuSelected,
             LightFavoriteAccentHover);
