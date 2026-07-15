@@ -8211,7 +8211,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            SetStatusLabelPlainText("Alt opdaterer...");
+            SetStatusLabelPlainText("Alt opdateres...");
             if (profiles.Count > 0)
             {
                 await RefreshAsync(profiles, silent: true, refreshEpgAfterwards: false, throwOnError: true);
@@ -17560,7 +17560,8 @@ public sealed class MainForm : Form, IMessageFilter
         var cursor = Cursor.Position;
         if (IsCursorOverVisibleControl(_playerControls, cursor)
             || IsCursorOverVisibleControl(_downloadProgressRow, cursor)
-            || IsCursorOverVisibleControl(_statusLabel, cursor))
+            || IsCursorOverVisibleControl(_statusLabel, cursor)
+            || IsCursorOverVisibleControl(_nextEpisodeCountdownPanel, cursor))
         {
             return false;
         }
@@ -21320,7 +21321,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Streamingtjeneste opdateret"] = "Streaming service updated",
         ["Streamingtjeneste opdateres..."] = "Streaming service updating...",
         ["Opdatér alt"] = "Update all",
-        ["Alt opdaterer..."] = "Updating all...",
+        ["Alt opdateres..."] = "Updating all...",
         ["ALT ER OPDATERET"] = "ALL UPDATED",
         ["Der er ingen streamingtjenester eller TV-Guides at opdatere."] = "There are no streaming services or TV Guides to update.",
         ["Der er ingen streamingtjenester, TV-Guides eller favoritter at eksportere."] = "There are no streaming services, TV Guides, or favorites to export.",
