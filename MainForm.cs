@@ -92,6 +92,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarLocalVideosImageFileName = "lokal.png";
     private const string SidebarLocalVideosSelectedImageFileName = "lokavalgt.png";
     private const string SidebarFavoriteTabImageFileName = "fav.png";
+    private const string FavoriteListCheckImageFileName = "check.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -3970,7 +3971,8 @@ public sealed class MainForm : Form, IMessageFilter
             menuBackColor,
             _activeChannelFavoriteList,
             LightFavoriteAccent,
-            LightFavoriteAccentHover);
+            LightFavoriteAccentHover,
+            GetListScopeMenuImage(FavoriteListCheckImageFileName));
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
             ApplyFavoriteChannelListMenuItemColor(menuItem, hovered: false);
@@ -3990,6 +3992,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             toolStripMenuItem.Checked = false;
             toolStripMenuItem.Text = GetFavoriteListMenuText(taggedListIndex, selected);
+            toolStripMenuItem.Padding = selected ? new Padding(0, 0, 20, 0) : Padding.Empty;
         }
 
         menuItem.BackColor = selected
@@ -28229,13 +28232,15 @@ public sealed class MainForm : Form, IMessageFilter
         private readonly int _selectedListIndex;
         private readonly Color _selectedBackColor;
         private readonly Color _hoverBackColor;
+        private readonly Image? _checkImage;
 
-        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
+        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor, Image? checkImage)
             : base(background)
         {
             _selectedListIndex = selectedListIndex;
             _selectedBackColor = selectedBackColor;
             _hoverBackColor = hoverBackColor;
+            _checkImage = checkImage;
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -28261,11 +28266,18 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
+            const int checkSize = 16;
             var checkBounds = new Rectangle(
-                Math.Max(e.TextRectangle.Right + 2, e.Item.Width - 18),
-                e.TextRectangle.Top,
-                16,
-                e.TextRectangle.Height);
+                Math.Max(e.TextRectangle.Right + 4, e.Item.Width - checkSize - 4),
+                e.TextRectangle.Top + Math.Max(0, (e.TextRectangle.Height - checkSize) / 2),
+                checkSize,
+                checkSize);
+            if (_checkImage is not null)
+            {
+                e.Graphics.DrawImage(_checkImage, checkBounds);
+                return;
+            }
+
             TextRenderer.DrawText(
                 e.Graphics,
                 "✓",
