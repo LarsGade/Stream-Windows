@@ -3981,7 +3981,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string GetFavoriteListMenuText(int listIndex, bool selected)
     {
-        return $"Favoritliste {listIndex}";
+        return selected ? $"Favoritliste {listIndex} ✓" : $"Favoritliste {listIndex}";
     }
 
     private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
