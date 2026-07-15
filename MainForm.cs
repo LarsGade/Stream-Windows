@@ -15354,7 +15354,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ShouldShowFavoritesSimplePlayButton(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText, isHovered: _favoritesSimplePlayButtonHoverIndex == _favoritesSimpleList.SelectedIndex);
+            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText);
         }
     }
 
@@ -16101,12 +16101,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void FavoritesSimpleListMouseLeave(object? sender, EventArgs e)
     {
-        var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = -1;
-        if (previousHoverIndex >= 0 && previousHoverIndex < _favoritesSimpleList.Items.Count)
-        {
-            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(previousHoverIndex));
-        }
         _favoritesSimpleList.Cursor = Cursors.Default;
         HidePlaylistItemTooltip(_favoritesSimpleList);
     }
@@ -16120,17 +16115,8 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = hoverIndex;
         _favoritesSimpleList.Cursor = hoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
-        if (previousHoverIndex >= 0 && previousHoverIndex < _favoritesSimpleList.Items.Count)
-        {
-            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(previousHoverIndex));
-        }
-        if (hoverIndex >= 0 && hoverIndex < _favoritesSimpleList.Items.Count)
-        {
-            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(hoverIndex));
-        }
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
