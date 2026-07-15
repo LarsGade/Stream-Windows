@@ -3914,11 +3914,13 @@ public sealed class MainForm : Form, IMessageFilter
         for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
-            var item = new ToolStripMenuItem($"Favoritliste {listIndex}", GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
+            var item = new ToolStripMenuItem($"Favoritliste {listIndex}")
             {
                 Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
                 Tag = listIndex,
-                Checked = listIndex == _activeChannelFavoriteList
+                Checked = listIndex == _activeChannelFavoriteList,
+                CheckOnClick = false,
+                DisplayStyle = ToolStripItemDisplayStyle.Text
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
