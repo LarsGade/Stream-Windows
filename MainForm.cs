@@ -682,6 +682,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _autoPlayNextEpisode = true;
     private CancellationTokenSource? _nextEpisodeCountdownCancellation;
     private bool _nextEpisodeCountdownInProgress;
+    private bool _nextEpisodePlayNowInProgress;
     private PlaylistItem? _pendingNextEpisode;
     private bool _pendingNextEpisodeFromFavorites;
     private bool _openWithWindows;
@@ -3894,15 +3895,29 @@ public sealed class MainForm : Form, IMessageFilter
             var captured = listIndex;
             var item = new ToolStripMenuItem($"Favoritliste {listIndex}", GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
-                Checked = _activeChannelFavoriteList == listIndex,
-                Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 14f, FontStyle.Bold)
+                Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 14f, FontStyle.Bold),
+                Tag = listIndex
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             _favoriteChannelListContextMenu.Items.Add(item);
         }
 
         ApplyListScopeMenuTheme(_favoriteChannelListContextMenu);
+        ApplyFavoriteChannelListSelectionHighlight();
         _favoriteChannelListContextMenu.Show(owner, location);
+        ApplyFavoriteChannelListSelectionHighlight();
+    }
+
+    private void ApplyFavoriteChannelListSelectionHighlight()
+    {
+        var selectedBackColor = _darkMode ? Color.FromArgb(82, 82, 82) : Color.FromArgb(210, 210, 210);
+        foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
+        {
+            if (menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList)
+            {
+                menuItem.BackColor = selectedBackColor;
+            }
+        }
     }
 
     private void SelectChannelFavoriteList(int listIndex)
@@ -4274,11 +4289,13 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Controls.Add(_castButton);
         _playbackButtonsContainer.Controls.Add(_vlcButton);
         _playbackButtonsContainer.Controls.Add(_recordButton);
+        _playbackButtonsContainer.Controls.Add(_episodesButton);
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _castButton.BringToFront();
         _vlcButton.BringToFront();
         _recordButton.BringToFront();
+        _episodesButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
 
         _playbackButtonsFlow.SizeChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
@@ -15388,15 +15405,43 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task PlayPendingNextEpisodeNowAsync()
     {
+        if (_nextEpisodePlayNowInProgress)
+        {
+            return;
+        }
+
         var nextEpisode = _pendingNextEpisode;
         if (nextEpisode is null)
         {
             return;
         }
 
+        _nextEpisodePlayNowInProgress = true;
+        _nextEpisodePlayNowButton.Enabled = false;
         var playFromFavorites = _pendingNextEpisodeFromFavorites;
-        CancelNextEpisodeCountdown();
-        await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
+        var cancellationSource = _nextEpisodeCountdownCancellation;
+        _nextEpisodeCountdownCancellation = null;
+        _nextEpisodeCountdownInProgress = false;
+        _pendingNextEpisode = null;
+        HideNextEpisodeCountdownMessage();
+        try
+        {
+            cancellationSource?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Countdownen kan nå at rydde sin cancellation source, samtidig med at brugeren trykker Afspil nu.
+        }
+
+        try
+        {
+            await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
+        }
+        finally
+        {
+            _nextEpisodePlayNowInProgress = false;
+            _nextEpisodePlayNowButton.Enabled = true;
+        }
     }
 
     private async Task PlayNextEpisodeAsync(PlaylistItem nextEpisode, bool playFromFavorites)
@@ -16783,6 +16828,7 @@ public sealed class MainForm : Form, IMessageFilter
         _nextEpisodePlayNowButton.ForeColor = Color.White;
         _nextEpisodePlayNowButton.FlatStyle = FlatStyle.Flat;
         _nextEpisodePlayNowButton.FlatAppearance.BorderColor = Color.FromArgb(44, 87, 158);
+        _nextEpisodePlayNowButton.Cursor = Cursors.Hand;
         _nextEpisodePlayNowButton.Click += async (_, _) => await PlayPendingNextEpisodeNowAsync();
 
         _nextEpisodeCountdownPanel.Controls.Add(_nextEpisodeCountdownLabel);
@@ -18273,19 +18319,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyEpisodesButtonImage()
     {
-        var text = L("Episoder", "Episodes");
-        _episodesButton.AccessibleName = text;
-        _episodesButton.Text = text;
-        _episodesButton.Image = GetButtonImage(SeriesEpisodesButtonImageFileName, 0.65f);
-        _episodesButton.ImageAlign = ContentAlignment.MiddleLeft;
-        _episodesButton.TextAlign = ContentAlignment.MiddleCenter;
-        _episodesButton.TextImageRelation = TextImageRelation.ImageBeforeText;
-        _episodesButton.AutoEllipsis = false;
-        _episodesButton.Padding = new Padding(8, 4, 10, 4);
-        var width = GetPlaybackTextButtonWidth(_episodesButton, text) + (_episodesButton.Image is null ? 0 : 20);
-        _episodesButton.MinimumSize = new Size(width, PlaybackIconButtonSize.Height);
-        _episodesButton.Width = width;
-        _episodesButton.MaximumSize = new Size(width, PlaybackIconButtonSize.Height);
+        ApplyPlaybackButtonImage(_episodesButton, SeriesEpisodesButtonImageFileName, L("Episoder", "Episodes"));
     }
 
     private void ApplyFullscreenButtonVisualState()
@@ -19229,11 +19263,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetNaturalPlaybackButtonWidth(Button button)
     {
-        if (ReferenceEquals(button, _episodesButton))
-        {
-            return GetPlaybackTextButtonWidth(_episodesButton, L("Episoder", "Episodes")) + (_episodesButton.Image is null ? 0 : 20);
-        }
-
         return PlaybackIconButtonSize.Width;
     }
 
@@ -19306,9 +19335,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PositionRightPlaybackButtons(int containerWidth, int buttonTop)
     {
-        var x = Math.Max(8, containerWidth - 8 - _recordButton.Width);
+        var x = Math.Max(8, containerWidth - 8 - _episodesButton.Width);
         var y = buttonTop;
-        SetControlLocationIfChanged(_recordButton, new Point(x, y));
+        SetControlLocationIfChanged(_episodesButton, new Point(x, y));
+
+        x -= _recordButton.Width + _recordButton.Margin.Horizontal;
+        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
 
         if (_recordButtonIndicatorLabel.Visible)
         {
@@ -19354,7 +19386,6 @@ public sealed class MainForm : Form, IMessageFilter
             _seeLiveButton,
             _playPauseButton,
             _stopPlaybackButton,
-            _episodesButton,
             _muteButton,
             _volumePanel,
             _fullscreenButton,
@@ -19363,6 +19394,7 @@ public sealed class MainForm : Form, IMessageFilter
             _castButton,
             _vlcButton,
             _recordButton,
+            _episodesButton,
             _recordButtonIndicatorLabel
         };
 
@@ -19380,6 +19412,7 @@ public sealed class MainForm : Form, IMessageFilter
         MoveControlToPlaybackFlow(_castButton);
         MoveControlToPlaybackFlow(_vlcButton);
         MoveControlToPlaybackFlow(_recordButton);
+        MoveControlToPlaybackFlow(_episodesButton);
         MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
     }
 
@@ -19389,10 +19422,12 @@ public sealed class MainForm : Form, IMessageFilter
         MoveControlToPlaybackContainer(_castButton);
         MoveControlToPlaybackContainer(_vlcButton);
         MoveControlToPlaybackContainer(_recordButton);
+        MoveControlToPlaybackContainer(_episodesButton);
         MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
         _castButton.BringToFront();
         _vlcButton.BringToFront();
         _recordButton.BringToFront();
+        _episodesButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
     }
 
@@ -19502,7 +19537,7 @@ public sealed class MainForm : Form, IMessageFilter
         _fullscreenButton.Visible = true;
         _castButton.Visible = true;
         _muteButton.Visible = true;
-        _episodesButton.Visible = ShouldShowEpisodesButton();
+        _episodesButton.Visible = true;
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         _recordButton.Visible = true;
@@ -19536,7 +19571,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         _tvGuideButton.Visible = false;
         _stopPlaybackButton.Visible = false;
-        _episodesButton.Visible = false;
         _recordButton.Visible = false;
         _recordButtonIndicatorLabel.Visible = false;
     }
@@ -23632,14 +23666,9 @@ public sealed class MainForm : Form, IMessageFilter
         ShowInMainWindowDialog(dialog);
     }
 
-    private bool ShouldShowEpisodesButton()
-    {
-        return _currentPlayingItem?.ItemType == PlaylistItemType.Series;
-    }
-
     private void UpdateEpisodesButtonVisibility()
     {
-        var showEpisodes = ShouldShowEpisodesButton() && !IsLocalPictureModeActive();
+        var showEpisodes = !IsLocalPictureModeActive();
         _episodesButton.Visible = showEpisodes;
         _episodesButton.Enabled = showEpisodes;
     }
