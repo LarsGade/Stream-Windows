@@ -748,6 +748,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions JsonStateWriteOptions = new() { WriteIndented = false };
+    private static readonly TimeSpan StreamingServiceLoadTimeout = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan TvGuideLoadTimeout = TimeSpan.FromMinutes(3);
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
     private const int FavoritePlayButtonWidth = 69;
@@ -8015,8 +8017,10 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
+            using var startupRefreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+            startupRefreshCancellation.CancelAfter(StreamingServiceLoadTimeout);
             var progress = CreatePlaylistRefreshProgressReporter();
-            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress, _appShutdownCancellation.Token);
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress, startupRefreshCancellation.Token);
             if (_appShutdownCancellation.IsCancellationRequested)
             {
                 return;
@@ -8034,6 +8038,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch
         {
+            if (!_isClosing && !_appShutdownCancellation.IsCancellationRequested)
+            {
+                BeginInvokeIfReady(() => SetStatusLabelPlainText("Klar"));
+            }
             // Ignorer opstartsfejl, så appens funktioner ikke påvirkes af baggrundsopdateringen.
         }
     }
@@ -8221,6 +8229,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _playlistRefreshInProgress = true;
         using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        refreshCancellation.CancelAfter(StreamingServiceLoadTimeout);
         _playlistRefreshCancellation = refreshCancellation;
         try
         {
@@ -8686,7 +8695,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task RefreshEpgAtStartupInBackgroundAsync()
     {
-        await RefreshEpgInBackgroundAsync(silent: true, selectedProfiles: GetSelectedStartupEpgProfiles());
+        await RefreshEpgInBackgroundAsync(silent: true, selectedProfiles: GetSelectedStartupEpgProfiles(), updateStatus: false);
     }
 
     private async Task RefreshEpgInBackgroundAsync(bool silent = true, IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, bool updateStatus = true, bool throwOnError = false)
@@ -8703,6 +8712,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _epgRefreshInProgress = true;
         using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        refreshCancellation.CancelAfter(TvGuideLoadTimeout);
         _epgRefreshCancellation = refreshCancellation;
         IProgress<int> progress = new Progress<int>(percent =>
         {
@@ -8762,6 +8772,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (OperationCanceledException)
         {
+            if (throwOnError && !_appShutdownCancellation.IsCancellationRequested)
+            {
+                throw;
+            }
             // Appen kan lukkes, mens TV-Guide opdateres, uden fejlbesked eller fejltone.
         }
         catch (Exception ex)
@@ -13556,7 +13570,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var token = cancellationToken == default ? _appShutdownCancellation.Token : cancellationToken;
-        ApplyEpgLoadResult(await LoadConfiguredEpgDataInBackgroundAsync(cancellationToken: token));
+        using var loadCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        loadCancellation.CancelAfter(TvGuideLoadTimeout);
+        ApplyEpgLoadResult(await LoadConfiguredEpgDataInBackgroundAsync(cancellationToken: loadCancellation.Token));
     }
 
     private Task<EpgLoadResult> LoadConfiguredEpgDataInBackgroundAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
