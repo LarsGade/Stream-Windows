@@ -3914,13 +3914,14 @@ public sealed class MainForm : Form, IMessageFilter
         for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
-            var item = new ToolStripMenuItem($"Favoritliste {listIndex}")
+            var item = new ToolStripMenuItem($"Favoritliste {listIndex}", GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
                 Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
                 Tag = listIndex,
-                Checked = listIndex == _activeChannelFavoriteList,
+                Checked = false,
                 CheckOnClick = false,
-                DisplayStyle = ToolStripItemDisplayStyle.Text
+                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
+                Padding = new Padding(0, 0, 26, 0)
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
@@ -3957,7 +3958,7 @@ public sealed class MainForm : Form, IMessageFilter
         var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
         if (menuItem is ToolStripMenuItem toolStripMenuItem)
         {
-            toolStripMenuItem.Checked = selected;
+            toolStripMenuItem.Checked = false;
         }
 
         menuItem.BackColor = selected
@@ -28175,6 +28176,28 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderMenuItemBackground(e);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            base.OnRenderItemText(e);
+            if (e.Item.Tag is not int listIndex || listIndex != _selectedListIndex)
+            {
+                return;
+            }
+
+            var checkBounds = new Rectangle(
+                Math.Max(e.TextRectangle.Right + 4, e.Item.Width - 24),
+                e.TextRectangle.Top,
+                20,
+                e.TextRectangle.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                "✓",
+                e.TextFont,
+                checkBounds,
+                e.TextColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
 
