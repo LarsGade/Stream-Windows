@@ -776,6 +776,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
+    private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
@@ -15504,7 +15505,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (!_autoPlayNextEpisode || remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
+        if (!_autoPlayNextEpisode || remainingMilliseconds <= 0 || remainingMilliseconds > NextEpisodeCountdownStartSeconds * 1000)
         {
             return;
         }
@@ -15520,7 +15521,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var remainingMilliseconds = length - time;
-        if (remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
+        if (remainingMilliseconds <= 0 || remainingMilliseconds > NextEpisodeCountdownStartSeconds * 1000)
         {
             CancelNextEpisodeCountdown();
         }
@@ -15540,7 +15541,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         try
         {
-            for (var secondsRemaining = 10; secondsRemaining >= 1; secondsRemaining--)
+            for (var secondsRemaining = NextEpisodeCountdownStartSeconds; secondsRemaining >= 1; secondsRemaining--)
             {
                 cancellationSource.Token.ThrowIfCancellationRequested();
                 ShowNextEpisodeCountdownMessage(secondsRemaining);
