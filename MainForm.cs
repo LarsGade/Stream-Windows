@@ -2306,7 +2306,7 @@ public sealed class MainForm : Form, IMessageFilter
         ShowMainWindowImmediatelyWhenSplashIsDisabled();
 
         ApplySearchFilter();
-        if (_tabs.SelectedTab?.Text != "Favoritter")
+        if (!ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
             BeginInvokeIfReady(() => _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false));
         }
@@ -2463,7 +2463,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyStartupTabSelection()
     {
-        var page = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == _startupTab);
+        var page = _startupTab switch
+        {
+            "Kanaler" => _channelsTabPage,
+            "Film" => _moviesTabPage,
+            "Serier" => _seriesTabPage,
+            "Lokale videoer" => _localVideosTabPage,
+            "Favoritter" => _favoritesTabPage,
+            _ => null
+        };
         if (page is not null)
         {
             _tabs.SelectedTab = page;
@@ -2472,7 +2480,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _favoritesSubTab = "Kanaler";
                 foreach (TabPage favoritesPage in _favoritesSubTabs.TabPages)
                 {
-                    if (favoritesPage.Text == _favoritesSubTab)
+                    if (favoritesPage.Name == _favoritesSubTab)
                     {
                         _favoritesSubTabs.SelectedTab = favoritesPage;
                         break;
@@ -3186,7 +3194,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutSimpleTabsNavigationButtons()
     {
-        var showFavoritesSubTabs = _tabs.SelectedTab?.Text == "Favoritter";
+        var showFavoritesSubTabs = ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage);
         var topColumnCount = _localVideosEnabled ? 5 : 4;
         _sidebarNav.SuspendLayout();
         try
@@ -3203,16 +3211,16 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV";
-            _moviesTabButton.Text = "Film";
-            _seriesTabButton.Text = "Serier";
-            _localVideosTabButton.Text = "Harddisk";
+            _moviesTabButton.Text = L("Film", "Movies");
+            _seriesTabButton.Text = L("Serier", "Series");
+            _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.ImageAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.TextImageRelation = TextImageRelation.Overlay;
             _favoritesTabButton.Text = string.Empty;
             _favoriteChannelsSubTabButton.Text = "TV";
-            _favoriteMoviesSubTabButton.Text = "Film";
-            _favoriteSeriesSubTabButton.Text = "Serier";
+            _favoriteMoviesSubTabButton.Text = L("Film", "Movies");
+            _favoriteSeriesSubTabButton.Text = L("Serier", "Series");
             _favoritesTabButton.Visible = true;
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
             _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
@@ -3254,9 +3262,9 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV";
-            _moviesTabButton.Text = "Film";
-            _seriesTabButton.Text = "Serier";
-            _localVideosTabButton.Text = "Harddisk";
+            _moviesTabButton.Text = L("Film", "Movies");
+            _seriesTabButton.Text = L("Serier", "Series");
+            _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _favoritesTabButton.Text = string.Empty;
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
             _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
@@ -3883,7 +3891,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         for (var i = 0; i < _favoritesSubTabs.TabPages.Count; i++)
         {
-            if (_favoritesSubTabs.GetTabRect(i).Contains(e.Location) && _favoritesSubTabs.TabPages[i].Text == "Kanaler")
+            if (_favoritesSubTabs.GetTabRect(i).Contains(e.Location) && _favoritesSubTabs.TabPages[i].Name == "Kanaler")
             {
                 ShowFavoriteChannelListContextMenu(_favoritesSubTabs, e.Location);
                 return;
@@ -4828,7 +4836,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyTabVisibility()
     {
-        var selectedTabText = _tabs.SelectedTab?.Text;
+        var previouslySelectedTab = _tabs.SelectedTab;
 
         ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
@@ -4851,10 +4859,9 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        var selectedTab = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab => tab.Text == selectedTabText);
-        if (selectedTab is not null)
+        if (previouslySelectedTab is not null && _tabs.TabPages.Contains(previouslySelectedTab))
         {
-            _tabs.SelectedTab = selectedTab;
+            _tabs.SelectedTab = previouslySelectedTab;
         }
 
         UpdateTabButtonStates();
@@ -6663,12 +6670,12 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            var tabText = _tabs.TabPages[i].Text;
-            if (tabText == "Kanaler")
+            var tabPage = _tabs.TabPages[i];
+            if (ReferenceEquals(tabPage, _channelsTabPage))
             {
                 ResetChannelsToRoot();
             }
-            else if (tabText == "Serier")
+            else if (ReferenceEquals(tabPage, _seriesTabPage))
             {
                 ResetSeriesToRoot();
             }
@@ -6696,7 +6703,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
+            _favoritesSubTab = "Kanaler";
             _favoritesPageIndex = 0;
             ClearSearchForTabChange();
             ResetFavoriteSeriesNavigation();
@@ -8905,7 +8912,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (TabPage page in _favoritesSubTabs.TabPages)
             {
-                if (page.Text == "Kanaler")
+                if (page.Name == "Kanaler")
                 {
                     _favoritesSubTabs.SelectedTab = page;
                     break;
@@ -8933,7 +8940,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateTabButtonStates()
     {
-        var selectedMainTab = _tabs.SelectedTab?.Text;
+        var selectedTab = _tabs.SelectedTab;
         var hideTabRows = false;
         if (_simpleTabs && !hideTabRows)
         {
@@ -8949,12 +8956,13 @@ public sealed class MainForm : Form, IMessageFilter
             _favoritesTabButton.Visible = !hideTabRows;
         }
 
-        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler" || (!_simpleTabs && selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler"));
-        StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
-        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
-        StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
-        StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
-        StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
+        var favoritesSelected = ReferenceEquals(selectedTab, _favoritesTabPage);
+        StyleTabButton(_channelsTabButton, ReferenceEquals(selectedTab, _channelsTabPage) || (!_simpleTabs && favoritesSelected && _favoritesSubTab == "Kanaler"));
+        StyleTabButton(_moviesTabButton, ReferenceEquals(selectedTab, _moviesTabPage));
+        StyleTabButton(_seriesTabButton, ReferenceEquals(selectedTab, _seriesTabPage));
+        StyleTabButton(_localVideosTabButton, ReferenceEquals(selectedTab, _localVideosTabPage));
+        StyleTabButton(_favoritesTabButton, favoritesSelected, useFavoriteAccent: true);
+        StyleTabButton(_favoriteChannelsSubTabButton, favoritesSelected && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, false, useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, false, useFavoriteAccent: true);
         if (_simpleMode)
@@ -9300,7 +9308,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playerControls.SuspendLayout();
         try
         {
-            if (_tabs.SelectedTab?.Text == "Favoritter")
+            if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
             {
                 if (_searchBar is not null)
                 {
@@ -9409,33 +9417,33 @@ public sealed class MainForm : Form, IMessageFilter
     {
         UpdateSearchPlaceholderText();
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
-        var selectedTab = _tabs.SelectedTab?.Text;
+        var selectedTab = _tabs.SelectedTab;
 
-        if (selectedTab == "Kanaler")
+        if (ReferenceEquals(selectedTab, _channelsTabPage))
         {
             RefreshChannelsBrowser(term);
             return;
         }
 
-        if (selectedTab == "Film")
+        if (ReferenceEquals(selectedTab, _moviesTabPage))
         {
             RefreshMoviesBrowser(term);
             return;
         }
 
-        if (selectedTab == "Serier")
+        if (ReferenceEquals(selectedTab, _seriesTabPage))
         {
             RefreshSeriesBrowser(term);
             return;
         }
 
-        if (selectedTab == "Lokale videoer")
+        if (ReferenceEquals(selectedTab, _localVideosTabPage))
         {
             RefreshLocalVideosBrowser(term);
             return;
         }
 
-        if (selectedTab == "Favoritter")
+        if (ReferenceEquals(selectedTab, _favoritesTabPage))
         {
             RefreshFavoritesBrowser(term);
         }
@@ -10371,7 +10379,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.HorizontalExtent = 0;
 
-        if (_tabs.SelectedTab?.Text != "Favoritter" || _epgEnabled || !_favoritesSimpleHost.Visible || _layout.Orientation != Orientation.Vertical)
+        if (!ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage) || _epgEnabled || !_favoritesSimpleHost.Visible || _layout.Orientation != Orientation.Vertical)
         {
             return;
         }
@@ -10473,16 +10481,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private PlaylistItem? GetSelectedItem()
     {
-        return _tabs.SelectedTab?.Text switch
+        if (ReferenceEquals(_tabs.SelectedTab, _channelsTabPage)) return _channelsList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)) return _moviesList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage)) return _seriesList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
-            "Kanaler" => _channelsList.SelectedItem as PlaylistItem,
-            "Film" => _moviesList.SelectedItem as PlaylistItem,
-            "Serier" => _seriesList.SelectedItem as PlaylistItem,
-            "Favoritter" => _epgEnabled && ActiveFavoritesTab == "Kanaler"
+            return _epgEnabled && ActiveFavoritesTab == "Kanaler"
                 ? _selectedFavoriteTimelineItem ?? _favoritesGrid.CurrentRow?.Tag as PlaylistItem
-                : _favoritesSimpleList.SelectedItem as PlaylistItem,
-            _ => null
-        };
+                : _favoritesSimpleList.SelectedItem as PlaylistItem;
+        }
+
+        return null;
     }
 
     private async Task PlaySelectedAsync()
@@ -21689,6 +21698,7 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.CheckOnClick = false;
         ApplyLanguageRecursive(this);
         ApplyLanguageToToolStripItems(_settingsMenu.DropDownItems);
+        UpdateTabButtonStates();
         ConfigureFullscreenButton();
         ApplyRefreshMenuTextColor();
     }
@@ -21705,16 +21715,16 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         var channelsOption = new RadioButton { Text = "TV", Checked = true, AutoSize = true };
-        var moviesOption = new RadioButton { Text = "Film", AutoSize = true };
-        var seriesOption = new RadioButton { Text = "Serier", AutoSize = true };
+        var moviesOption = new RadioButton { Text = L("Film", "Movies"), AutoSize = true };
+        var seriesOption = new RadioButton { Text = L("Serier", "Series"), AutoSize = true };
         var optionsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) };
         optionsPanel.Controls.Add(channelsOption);
         optionsPanel.Controls.Add(moviesOption);
         optionsPanel.Controls.Add(seriesOption);
 
         var scopeButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
-        var scopeOkButton = new Button { Text = "Næste", DialogResult = DialogResult.OK, AutoSize = true };
-        var scopeCancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
+        var scopeOkButton = new Button { Text = L("Næste", "Next"), DialogResult = DialogResult.OK, AutoSize = true };
+        var scopeCancelButton = new Button { Text = L("Annuller", "Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true };
         scopeButtons.Controls.Add(scopeOkButton);
         scopeButtons.Controls.Add(scopeCancelButton);
 
