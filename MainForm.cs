@@ -3920,8 +3920,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Tag = listIndex,
                 Checked = false,
                 CheckOnClick = false,
-                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
-                Padding = new Padding(0, 0, 26, 0)
+                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
@@ -3954,7 +3953,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string GetFavoriteListMenuText(int listIndex, bool selected)
     {
-        return selected ? $"Favoritliste {listIndex}    ✓" : $"Favoritliste {listIndex}";
+        return selected ? $"Favoritliste {listIndex} ✓" : $"Favoritliste {listIndex}";
     }
 
     private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
