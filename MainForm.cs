@@ -92,7 +92,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarLocalVideosImageFileName = "lokal.png";
     private const string SidebarLocalVideosSelectedImageFileName = "lokavalgt.png";
     private const string SidebarFavoriteTabImageFileName = "fav.png";
-    private const string FavoriteListCheckImageFileName = "check.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -3924,7 +3923,7 @@ public sealed class MainForm : Form, IMessageFilter
         for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
-            var item = new FavoriteListToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
+            var item = new ToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
                 Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
                 Tag = listIndex,
@@ -3970,7 +3969,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
             menuBackColor,
             _activeChannelFavoriteList,
-            LightFavoriteAccent,
+            _darkMode ? DarkFavoriteSelection : LightFavoriteSelection,
             LightFavoriteAccentHover);
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
@@ -3991,16 +3990,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             toolStripMenuItem.Checked = false;
             toolStripMenuItem.Text = GetFavoriteListMenuText(taggedListIndex, selected);
-            toolStripMenuItem.Padding = selected ? new Padding(0, 0, 20, 0) : Padding.Empty;
-            if (toolStripMenuItem is FavoriteListToolStripMenuItem favoriteListItem)
-            {
-                favoriteListItem.RightCheckImage = selected ? GetListScopeMenuImage(FavoriteListCheckImageFileName) : null;
-                favoriteListItem.ShowRightCheckImage = selected;
-            }
+            toolStripMenuItem.Padding = Padding.Empty;
         }
 
         menuItem.BackColor = selected
-            ? LightFavoriteAccent
+            ? (_darkMode ? DarkFavoriteSelection : LightFavoriteSelection)
             : hovered ? LightFavoriteAccentHover : menuBackColor;
         menuItem.ForeColor = selected
             ? Color.White
@@ -28228,40 +28222,6 @@ public sealed class MainForm : Form, IMessageFilter
             base.WndProc(ref m);
         }
     }
-
-
-
-    private sealed class FavoriteListToolStripMenuItem : ToolStripMenuItem
-    {
-        private const int MaxCheckSize = 16;
-
-        public FavoriteListToolStripMenuItem(string text, Image? image)
-            : base(text, image)
-        {
-        }
-
-        public Image? RightCheckImage { get; set; }
-
-        public bool ShowRightCheckImage { get; set; }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            if (!ShowRightCheckImage || RightCheckImage is null)
-            {
-                return;
-            }
-
-            var checkSize = Math.Min(MaxCheckSize, Math.Max(1, Height - 6));
-            var checkBounds = new Rectangle(
-                Math.Max(0, Width - checkSize - 4),
-                Math.Max(0, (Height - checkSize) / 2),
-                checkSize,
-                checkSize);
-            e.Graphics.DrawImage(RightCheckImage, checkBounds);
-        }
-    }
-
     private sealed class FavoriteChannelListMenuRenderer : ListScopeMenuRenderer
     {
         private readonly int _selectedListIndex;
