@@ -3961,7 +3961,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string GetFavoriteListMenuText(int listIndex, bool selected)
     {
-        return selected ? $"Favoritliste {listIndex} ✓" : $"Favoritliste {listIndex}";
+        return $"Favoritliste {listIndex}";
     }
 
     private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
@@ -6462,8 +6462,6 @@ public sealed class MainForm : Form, IMessageFilter
                 DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
             }
         }
-
-        e.DrawFocusRectangle();
     }
 
     private void DrawTopSeparatorOnFirstVisibleListItem(Graphics graphics, ListBox list, Rectangle itemBounds)
@@ -12278,7 +12276,6 @@ public sealed class MainForm : Form, IMessageFilter
                 textBounds,
                 foreColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            e.DrawFocusRectangle();
         };
     }
 
@@ -14810,7 +14807,6 @@ public sealed class MainForm : Form, IMessageFilter
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-            e.DrawFocusRectangle();
             return;
         }
 
@@ -22607,7 +22603,6 @@ public sealed class MainForm : Form, IMessageFilter
             textBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        e.DrawFocusRectangle();
     }
 
     private static IEnumerable<TimeZoneChoice> GetCapitalTimeZoneChoices(IReadOnlyList<TimeZoneInfo> systemTimeZones, string summerTimeLabel, string winterTimeLabel)
@@ -28240,6 +28235,27 @@ public sealed class MainForm : Form, IMessageFilter
             base.OnRenderMenuItemBackground(e);
         }
 
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            base.OnRenderItemText(e);
+            if (e.Item.Tag is not int listIndex || listIndex != _selectedListIndex)
+            {
+                return;
+            }
+
+            var checkBounds = new Rectangle(
+                Math.Max(e.TextRectangle.Right + 2, e.Item.Width - 18),
+                e.TextRectangle.Top,
+                16,
+                e.TextRectangle.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                "✓",
+                e.TextFont,
+                checkBounds,
+                e.TextColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        }
 
     }
 
