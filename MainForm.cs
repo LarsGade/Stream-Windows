@@ -779,7 +779,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
-    private const int AppLogoClockReservedWidth = 120;
+    private const int AppLogoClockReservedWidth = 150;
     private const int AppLogoHorizontalPadding = 16;
     private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
@@ -1816,7 +1816,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
         var clockText = IsEnglish
-            ? now.ToString("h':'mm tt", CultureInfo.InvariantCulture)
+            ? FormatEnglishClock(now)
             : now.ToString("HH':'mm", CultureInfo.GetCultureInfo("da-DK"));
         var dateText = IsEnglish
             ? FormatEnglishDate(now)
@@ -1831,6 +1831,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _dateLabel.Text = dateText;
         }
+    }
+
+    private static string FormatEnglishClock(DateTime now)
+    {
+        return $"{now.ToString("h':'mm", CultureInfo.InvariantCulture)} {now.ToString("tt", CultureInfo.InvariantCulture).ToUpperInvariant()}";
     }
 
     private static string FormatEnglishDate(DateTime date)
@@ -8062,7 +8067,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : profiles.Select(profile => profile.SourceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
             BeginInvokeIfReady(async () =>
             {
-                await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: false, refreshedSourceKeys: refreshedSourceKeys);
+                await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: true, refreshedSourceKeys: refreshedSourceKeys);
                 QueueEpgRefreshInBackground();
                 SaveState();
             });
@@ -8182,6 +8187,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (refreshVisibleViews)
         {
+            ApplyTabVisibility();
+            UpdateTabButtonStates();
             ApplySearchFilter();
             await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
         }
