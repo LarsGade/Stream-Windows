@@ -3912,7 +3912,8 @@ public sealed class MainForm : Form, IMessageFilter
             var item = new ToolStripMenuItem($"Favoritliste {listIndex}", GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
                 Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
-                Tag = listIndex
+                Tag = listIndex,
+                Checked = listIndex == _activeChannelFavoriteList
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
@@ -3947,6 +3948,11 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var selected = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList;
         var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
+        if (menuItem is ToolStripMenuItem toolStripMenuItem)
+        {
+            toolStripMenuItem.Checked = selected;
+        }
+
         menuItem.BackColor = selected
             ? LightFavoriteAccent
             : hovered ? LightFavoriteAccentHover : menuBackColor;
@@ -15546,12 +15552,24 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
+            StopCurrentPlaybackBeforeImmediateNextEpisode();
             await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
         }
         finally
         {
             _nextEpisodePlayNowInProgress = false;
             _nextEpisodePlayNowButton.Enabled = true;
+        }
+    }
+
+    private void StopCurrentPlaybackBeforeImmediateNextEpisode()
+    {
+        SuppressLiveAutoRestart();
+        _stopRequestedByUser = true;
+        _playbackTimer.Stop();
+        if (_mediaPlayer.IsPlaying || _mediaPlayer.CanPause)
+        {
+            _mediaPlayer.Stop();
         }
     }
 
