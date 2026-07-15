@@ -4499,6 +4499,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             SetTrackBarValueFromMousePosition(_progressSlider, e.X);
+            CancelNextEpisodeCountdownForSliderPosition();
             _isScrubbing = true;
         };
         _progressSlider.MouseUp += (_, e) =>
@@ -4513,8 +4514,20 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 var target = (long)(_progressSlider.Value / 1000.0 * _mediaPlayer.Length);
                 _mediaPlayer.Time = target;
+                CancelNextEpisodeCountdownIfOutsideWindow(target, _mediaPlayer.Length);
             }
         };
+
+        void CancelNextEpisodeCountdownForSliderPosition()
+        {
+            if (_mediaPlayer.Length <= 0)
+            {
+                return;
+            }
+
+            var target = (long)(_progressSlider.Value / 1000.0 * _mediaPlayer.Length);
+            CancelNextEpisodeCountdownIfOutsideWindow(target, _mediaPlayer.Length);
+        }
 
         _progressLabel.AutoSize = true;
         _progressLabel.Padding = new Padding(0);
@@ -15465,11 +15478,7 @@ public sealed class MainForm : Form, IMessageFilter
         var remainingMilliseconds = length - time;
         if (_nextEpisodeCountdownInProgress)
         {
-            if (remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
-            {
-                CancelNextEpisodeCountdown();
-            }
-
+            CancelNextEpisodeCountdownIfOutsideWindow(time, length);
             return;
         }
 
@@ -15479,6 +15488,20 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         TryAutoPlayNextEpisode();
+    }
+
+    private void CancelNextEpisodeCountdownIfOutsideWindow(long time, long length)
+    {
+        if (!_nextEpisodeCountdownInProgress || length <= 0 || time <= 0)
+        {
+            return;
+        }
+
+        var remainingMilliseconds = length - time;
+        if (remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
+        {
+            CancelNextEpisodeCountdown();
+        }
     }
 
     private void StartNextEpisodeCountdown(PlaylistItem nextEpisode, bool playFromFavorites)
@@ -15579,7 +15602,6 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             SelectNextEpisodeForPlayback(nextEpisode, playFromFavorites);
-            StopCurrentPlaybackBeforeImmediateNextEpisode();
             await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
         }
         finally
