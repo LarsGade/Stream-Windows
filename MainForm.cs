@@ -3924,7 +3924,7 @@ public sealed class MainForm : Form, IMessageFilter
         for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
-            var item = new ToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
+            var item = new FavoriteListToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
                 Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
                 Tag = listIndex,
@@ -3935,7 +3935,6 @@ public sealed class MainForm : Form, IMessageFilter
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
             item.MouseLeave += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: false);
-            item.Paint += (_, e) => DrawFavoriteListCheckImage(item, e.Graphics);
             _favoriteChannelListContextMenu.Items.Add(item);
         }
 
@@ -3993,6 +3992,11 @@ public sealed class MainForm : Form, IMessageFilter
             toolStripMenuItem.Checked = false;
             toolStripMenuItem.Text = GetFavoriteListMenuText(taggedListIndex, selected);
             toolStripMenuItem.Padding = selected ? new Padding(0, 0, 20, 0) : Padding.Empty;
+            if (toolStripMenuItem is FavoriteListToolStripMenuItem favoriteListItem)
+            {
+                favoriteListItem.RightCheckImage = selected ? GetListScopeMenuImage(FavoriteListCheckImageFileName) : null;
+                favoriteListItem.ShowRightCheckImage = selected;
+            }
         }
 
         menuItem.BackColor = selected
@@ -4001,29 +4005,6 @@ public sealed class MainForm : Form, IMessageFilter
         menuItem.ForeColor = selected
             ? Color.White
             : _darkMode ? DarkText : SystemColors.ControlText;
-    }
-
-    private void DrawFavoriteListCheckImage(ToolStripItem menuItem, Graphics graphics)
-    {
-        if (menuItem.Tag is not int listIndex || listIndex != _activeChannelFavoriteList)
-        {
-            return;
-        }
-
-        var checkImage = GetListScopeMenuImage(FavoriteListCheckImageFileName);
-        if (checkImage is null)
-        {
-            return;
-        }
-
-        const int maxCheckSize = 16;
-        var checkSize = Math.Min(maxCheckSize, Math.Max(1, menuItem.Height - 6));
-        var checkBounds = new Rectangle(
-            Math.Max(0, menuItem.Width - checkSize - 4),
-            Math.Max(0, (menuItem.Height - checkSize) / 2),
-            checkSize,
-            checkSize);
-        graphics.DrawImage(checkImage, checkBounds);
     }
 
     private void SelectChannelFavoriteList(int listIndex)
@@ -28249,6 +28230,37 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+
+    private sealed class FavoriteListToolStripMenuItem : ToolStripMenuItem
+    {
+        private const int MaxCheckSize = 16;
+
+        public FavoriteListToolStripMenuItem(string text, Image? image)
+            : base(text, image)
+        {
+        }
+
+        public Image? RightCheckImage { get; set; }
+
+        public bool ShowRightCheckImage { get; set; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!ShowRightCheckImage || RightCheckImage is null)
+            {
+                return;
+            }
+
+            var checkSize = Math.Min(MaxCheckSize, Math.Max(1, Height - 6));
+            var checkBounds = new Rectangle(
+                Math.Max(0, Width - checkSize - 4),
+                Math.Max(0, (Height - checkSize) / 2),
+                checkSize,
+                checkSize);
+            e.Graphics.DrawImage(RightCheckImage, checkBounds);
+        }
+    }
 
     private sealed class FavoriteChannelListMenuRenderer : ListScopeMenuRenderer
     {
