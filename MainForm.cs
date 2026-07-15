@@ -8195,7 +8195,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            SetStatusLabelPlainText("Alt opdateres...");
+            SetStatusLabelPlainText("Alt opdaterer...");
             if (profiles.Count > 0)
             {
                 await RefreshAsync(profiles, silent: true, refreshEpgAfterwards: false, throwOnError: true);
@@ -8207,12 +8207,26 @@ public sealed class MainForm : Form, IMessageFilter
                 await RefreshEpgAsync(epgProfiles, silent: true, updateStatus: false, throwOnError: true);
             }
 
-            SetStatusLabelSuccessText("Alt er opdateret");
+            await ShowUpdateAllCompletedStatusAsync();
         }
         catch (Exception ex)
         {
             ShowAppMessage($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
             ShowTemporaryStatus("Opdatering fejlede.", 5000);
+        }
+    }
+
+    private async Task ShowUpdateAllCompletedStatusAsync()
+    {
+        const int displayMilliseconds = 5000;
+        var successColor = Color.FromArgb(76, 175, 80);
+        var token = ++_statusMessageToken;
+        _statusResetTimer.Stop();
+        SetStatusLabelPlainText("ALT ER OPDATERET", successColor);
+        await Task.Delay(displayMilliseconds);
+        if (_statusMessageToken == token && !_isClosing && !IsDisposed)
+        {
+            SetStatusLabelPlainText("Klar");
         }
     }
 
@@ -15543,7 +15557,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (playFromFavorites)
         {
-            await PlayFavoriteAsync(nextEpisode);
+            await PlayFavoriteAsync(nextEpisode, promptForResume: false);
         }
         else
         {
@@ -21276,8 +21290,8 @@ public sealed class MainForm : Form, IMessageFilter
         ["Streamingtjeneste opdateret"] = "Streaming service updated",
         ["Streamingtjeneste opdateres..."] = "Streaming service updating...",
         ["Opdatér alt"] = "Update all",
-        ["Alt opdateres..."] = "Updating all...",
-        ["Alt er opdateret"] = "All updated",
+        ["Alt opdaterer..."] = "Updating all...",
+        ["ALT ER OPDATERET"] = "ALL UPDATED",
         ["Der er ingen streamingtjenester eller TV-Guides at opdatere."] = "There are no streaming services or TV Guides to update.",
         ["Der er ingen streamingtjenester, TV-Guides eller favoritter at eksportere."] = "There are no streaming services, TV Guides, or favorites to export.",
         ["Filen indeholder ingen gyldige streamingtjenester, TV-Guides eller favoritter."] = "The file does not contain any valid streaming services, TV Guides, or favorites.",
