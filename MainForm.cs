@@ -3902,21 +3902,27 @@ public sealed class MainForm : Form, IMessageFilter
             _favoriteChannelListContextMenu.Items.Add(item);
         }
 
-        ApplyListScopeMenuTheme(_favoriteChannelListContextMenu);
-        ApplyFavoriteChannelListSelectionHighlight();
+        ApplyFavoriteChannelListMenuTheme();
         _favoriteChannelListContextMenu.Show(owner, location);
-        ApplyFavoriteChannelListSelectionHighlight();
+        ApplyFavoriteChannelListMenuTheme();
     }
 
-    private void ApplyFavoriteChannelListSelectionHighlight()
+    private void ApplyFavoriteChannelListMenuTheme()
     {
-        var selectedBackColor = _darkMode ? Color.FromArgb(82, 82, 82) : Color.FromArgb(210, 210, 210);
+        ApplyListScopeMenuTheme(_favoriteChannelListContextMenu);
+        var selectedBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
+        var hoverBackColor = DarkFavoriteAccentHover;
+        _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
+            DarkInput,
+            _activeChannelFavoriteList,
+            selectedBackColor,
+            hoverBackColor);
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
-            if (menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList)
-            {
-                menuItem.BackColor = selectedBackColor;
-            }
+            menuItem.BackColor = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList
+                ? selectedBackColor
+                : DarkInput;
+            menuItem.ForeColor = DarkText;
         }
     }
 
@@ -27962,7 +27968,37 @@ public sealed class MainForm : Form, IMessageFilter
 
 
 
-    private sealed class ListScopeMenuRenderer : ToolStripProfessionalRenderer
+    private sealed class FavoriteChannelListMenuRenderer : ListScopeMenuRenderer
+    {
+        private readonly int _selectedListIndex;
+        private readonly Color _selectedBackColor;
+        private readonly Color _hoverBackColor;
+
+        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
+            : base(background)
+        {
+            _selectedListIndex = selectedListIndex;
+            _selectedBackColor = selectedBackColor;
+            _hoverBackColor = hoverBackColor;
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (e.Item.Tag is int listIndex)
+            {
+                var backColor = listIndex == _selectedListIndex
+                    ? _selectedBackColor
+                    : e.Item.Selected ? _hoverBackColor : e.ToolStrip?.BackColor ?? DarkInput;
+                using var brush = new SolidBrush(backColor);
+                e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+                return;
+            }
+
+            base.OnRenderMenuItemBackground(e);
+        }
+    }
+
+    private class ListScopeMenuRenderer : ToolStripProfessionalRenderer
     {
         private static readonly Color BorderColor = Color.FromArgb(99, 204, 255);
 
