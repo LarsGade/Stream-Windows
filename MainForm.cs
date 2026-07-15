@@ -6575,6 +6575,57 @@ public sealed class MainForm : Form, IMessageFilter
         DrawDotIndicator(graphics, bounds, Color.Red);
     }
 
+    private Image? GetEpisodeMenuIndicatorImage(PlaylistItem episode)
+    {
+        if (IsWatchedEpisode(episode))
+        {
+            return GetButtonImage(WatchedEyeImageFileName, WatchedEyeScale, allowInSimpleMode: true)
+                ?? GetGeneratedWatchedEpisodeMenuImage();
+        }
+
+        return HasPartialEpisodeProgress(episode)
+            ? GetInProgressEpisodeMenuImage()
+            : null;
+    }
+
+    private Image GetInProgressEpisodeMenuImage()
+    {
+        const string cacheKey = "episode-menu-in-progress-dot";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(20, 20);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), Color.Gold);
+        _buttonImages[cacheKey] = image;
+        return image;
+    }
+
+    private Image GetGeneratedWatchedEpisodeMenuImage()
+    {
+        const string cacheKey = "episode-menu-watched-eye";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(20, 20);
+        using var graphics = Graphics.FromImage(image);
+        using var eyeFont = new Font("Segoe MDL2 Assets", 13f, FontStyle.Regular, GraphicsUnit.Point);
+        TextRenderer.DrawText(
+            graphics,
+            "\uE890",
+            eyeFont,
+            new Rectangle(0, 0, image.Width, image.Height),
+            Color.LimeGreen,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        _buttonImages[cacheKey] = image;
+        return image;
+    }
+
     private static void DrawDotIndicator(Graphics graphics, Rectangle bounds, Color color, float scale = 1f)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0)
@@ -24012,7 +24063,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var capturedEpisode = episode;
-                var episodeItem = new ToolStripMenuItem(episode.Name)
+                var episodeItem = new ToolStripMenuItem(episode.Name, GetEpisodeMenuIndicatorImage(episode))
                 {
                     Checked = IsSamePlaylistItem(episode, _currentPlayingItem)
                 };
