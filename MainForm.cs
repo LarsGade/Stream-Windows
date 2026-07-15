@@ -3494,7 +3494,7 @@ public sealed class MainForm : Form, IMessageFilter
         var backColor = DarkInput;
         menu.BackColor = backColor;
         menu.ForeColor = DarkText;
-        menu.Renderer = new ListScopeMenuRenderer(backColor);
+        menu.Renderer = new ListScopeMenuRenderer(backColor, GetListFrameBorderColor());
         foreach (ToolStripItem item in menu.Items)
         {
             item.BackColor = backColor;
@@ -3969,6 +3969,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoriteChannelListContextMenu.ForeColor = menuForeColor;
         _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
             menuBackColor,
+            GetListFrameBorderColor(),
             _activeChannelFavoriteList,
             FavoriteListMenuSelected,
             LightFavoriteAccentHover);
@@ -28277,8 +28278,8 @@ public sealed class MainForm : Form, IMessageFilter
         private readonly Color _selectedBackColor;
         private readonly Color _hoverBackColor;
 
-        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
-            : base(background)
+        public FavoriteChannelListMenuRenderer(Color background, Color borderColor, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
+            : base(background, borderColor)
         {
             _selectedListIndex = selectedListIndex;
             _selectedBackColor = selectedBackColor;
@@ -28304,17 +28305,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     private class ListScopeMenuRenderer : ToolStripProfessionalRenderer
     {
-        private static readonly Color BorderColor = Color.FromArgb(99, 204, 255);
+        private readonly Color _borderColor;
 
-        public ListScopeMenuRenderer(Color background)
-            : base(new ListScopeMenuColorTable(background))
+        public ListScopeMenuRenderer(Color background, Color borderColor)
+            : base(new ListScopeMenuColorTable(background, borderColor))
         {
+            _borderColor = borderColor;
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
             var bounds = new Rectangle(1, 1, Math.Max(0, e.ToolStrip.Width - 3), Math.Max(0, e.ToolStrip.Height - 3));
-            using var pen = new Pen(BorderColor, 1);
+            using var pen = new Pen(_borderColor, 1);
             e.Graphics.DrawRectangle(pen, bounds);
         }
     }
@@ -28322,10 +28324,12 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class ListScopeMenuColorTable : ProfessionalColorTable
     {
         private readonly Color _background;
+        private readonly Color _borderColor;
 
-        public ListScopeMenuColorTable(Color background)
+        public ListScopeMenuColorTable(Color background, Color borderColor)
         {
             _background = background;
+            _borderColor = borderColor;
         }
 
         public override Color MenuItemSelected => DarkAccent;
@@ -28335,7 +28339,7 @@ public sealed class MainForm : Form, IMessageFilter
         public override Color MenuItemPressedGradientMiddle => DarkAccent;
         public override Color MenuItemPressedGradientEnd => DarkAccent;
         public override Color MenuItemBorder => DarkAccent;
-        public override Color MenuBorder => Color.FromArgb(99, 204, 255);
+        public override Color MenuBorder => _borderColor;
         public override Color ToolStripDropDownBackground => _background;
         public override Color ToolStripGradientBegin => _background;
         public override Color ToolStripGradientMiddle => _background;
