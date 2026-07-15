@@ -15458,13 +15458,23 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void StartNextEpisodeCountdownIfNearEnd(long time, long length)
     {
-        if (!_autoPlayNextEpisode || _nextEpisodeCountdownInProgress || length <= 0 || time <= 0)
+        if (length <= 0 || time <= 0)
         {
             return;
         }
 
         var remainingMilliseconds = length - time;
-        if (remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
+        if (_nextEpisodeCountdownInProgress)
+        {
+            if (remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
+            {
+                CancelNextEpisodeCountdown();
+            }
+
+            return;
+        }
+
+        if (!_autoPlayNextEpisode || remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
         {
             return;
         }
@@ -15504,6 +15514,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             _nextEpisodeCountdownInProgress = false;
             _pendingNextEpisode = null;
+            SelectNextEpisodeForPlayback(nextEpisode, playFromFavorites);
             await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
         }
         catch (OperationCanceledException)
@@ -15568,6 +15579,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
+            SelectNextEpisodeForPlayback(nextEpisode, playFromFavorites);
             StopCurrentPlaybackBeforeImmediateNextEpisode();
             await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
         }
@@ -15575,6 +15587,18 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _nextEpisodePlayNowInProgress = false;
             _nextEpisodePlayNowButton.Enabled = true;
+        }
+    }
+
+    private void SelectNextEpisodeForPlayback(PlaylistItem nextEpisode, bool playFromFavorites)
+    {
+        if (playFromFavorites)
+        {
+            SelectFavoriteSeriesEpisodeInList(nextEpisode);
+        }
+        else
+        {
+            SelectSeriesEpisodeInList(nextEpisode);
         }
     }
 
