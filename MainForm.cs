@@ -204,9 +204,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
     private readonly ToolStripMenuItem _clearFavoritesMenu = new("Ryd favoritter");
-    private readonly ToolStripMenuItem _clearChannelFavoritesButton = new("TV");
-    private readonly ToolStripMenuItem _clearMovieFavoritesButton = new("Film");
-    private readonly ToolStripMenuItem _clearSeriesFavoritesButton = new("Serier");
+    private readonly ToolStripMenuItem _clearFavoriteList1Button = new("Favoritliste 1");
+    private readonly ToolStripMenuItem _clearFavoriteList2Button = new("Favoritliste 2");
+    private readonly ToolStripMenuItem _clearAllFavoritesButton = new("Alle");
     private readonly ToolStripMenuItem _compactFavoritesViewButton = new("Kompaktvisning");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeButton = new("Afspil automatisk næste episode");
@@ -741,8 +741,10 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
     private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
     private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
+    private static readonly Color LightFavoriteAccentHover = Color.FromArgb(173, 216, 255);
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
+    private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
@@ -752,6 +754,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly TimeSpan TvGuideLoadTimeout = TimeSpan.FromMinutes(3);
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
+    private const string CurrentEpisodeMenuItemTag = "current-episode-menu-item";
     private const int FavoritePlayButtonWidth = 69;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
@@ -775,10 +778,11 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
+    private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
-    private const int AppLogoClockReservedWidth = 120;
+    private const int AppLogoClockReservedWidth = 150;
     private const int AppLogoHorizontalPadding = 16;
     private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
@@ -804,6 +808,11 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SimpleModeTextButtonHorizontalPadding = 24;
     private const int HarddiskTabTextHorizontalPadding = SimpleModeTextButtonHorizontalPadding / 2;
     private const float WatchedEyeScale = 1.1f;
+    private const int FooterHorizontalPaddingLeft = 6;
+    private const int FooterHorizontalPaddingRight = 10;
+    private const int FooterVerticalPaddingTop = 2;
+    private const int FooterVerticalPaddingBottom = 6;
+    private const int FooterMinimumHeight = 32;
 
     private enum BrowserMode
     {
@@ -1340,7 +1349,7 @@ public sealed class MainForm : Form, IMessageFilter
         _rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, GetFooterRowHeight()));
         _rootLayout.Controls.Clear();
         _searchBar = BuildSearchBar();
         _rootLayout.Controls.Add(_searchBar, 0, 0);
@@ -1430,7 +1439,11 @@ public sealed class MainForm : Form, IMessageFilter
     private Control BuildFooter()
     {
         _footerPanel.Dock = DockStyle.Fill;
-        _footerPanel.Padding = new Padding(6, 0, 10, 2);
+        _footerPanel.Padding = new Padding(
+            FooterHorizontalPaddingLeft,
+            FooterVerticalPaddingTop,
+            FooterHorizontalPaddingRight,
+            FooterVerticalPaddingBottom);
         _footerPanel.Controls.Clear();
         _developerLabel.Dock = DockStyle.Fill;
         _developerLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -1806,7 +1819,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
         var clockText = IsEnglish
-            ? now.ToString("h':'mm tt", CultureInfo.InvariantCulture)
+            ? FormatEnglishClock(now)
             : now.ToString("HH':'mm", CultureInfo.GetCultureInfo("da-DK"));
         var dateText = IsEnglish
             ? FormatEnglishDate(now)
@@ -1821,6 +1834,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _dateLabel.Text = dateText;
         }
+    }
+
+    private static string FormatEnglishClock(DateTime now)
+    {
+        return $"{now.ToString("h':'mm", CultureInfo.InvariantCulture)} {now.ToString("tt", CultureInfo.InvariantCulture).ToUpperInvariant()}";
     }
 
     private static string FormatEnglishDate(DateTime date)
@@ -2291,7 +2309,7 @@ public sealed class MainForm : Form, IMessageFilter
         ShowMainWindowImmediatelyWhenSplashIsDisabled();
 
         ApplySearchFilter();
-        if (_tabs.SelectedTab?.Text != "Favoritter")
+        if (!ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
             BeginInvokeIfReady(() => _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false));
         }
@@ -2448,7 +2466,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyStartupTabSelection()
     {
-        var page = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == _startupTab);
+        var page = _startupTab switch
+        {
+            "Kanaler" => _channelsTabPage,
+            "Film" => _moviesTabPage,
+            "Serier" => _seriesTabPage,
+            "Lokale videoer" => _localVideosTabPage,
+            "Favoritter" => _favoritesTabPage,
+            _ => null
+        };
         if (page is not null)
         {
             _tabs.SelectedTab = page;
@@ -2457,7 +2483,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _favoritesSubTab = "Kanaler";
                 foreach (TabPage favoritesPage in _favoritesSubTabs.TabPages)
                 {
-                    if (favoritesPage.Text == _favoritesSubTab)
+                    if (favoritesPage.Name == _favoritesSubTab)
                     {
                         _favoritesSubTabs.SelectedTab = favoritesPage;
                         break;
@@ -2627,7 +2653,7 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshEpgMenu.DropDownItems.Add(_addEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
-        _importSettingsButton.Click += (_, _) => ImportStreamingAndTvGuideSettings();
+        _importSettingsButton.Click += async (_, _) => await ImportStreamingAndTvGuideSettingsAsync();
         _exportSettingsButton.Click += (_, _) => ExportStreamingAndTvGuideSettings();
         _importExportSettingsMenu.DropDownItems.Add(_importSettingsButton);
         _importExportSettingsMenu.DropDownItems.Add(_exportSettingsButton);
@@ -2687,7 +2713,7 @@ public sealed class MainForm : Form, IMessageFilter
             ShowSubscriptionExpiryPopup(3);
         };
         _checkExpiryButton.Click += async (_, _) => await ShowCheckExpiryDialogAsync();
-        _importFavoritesButton.Click += (_, _) => ImportFavorites();
+        _importFavoritesButton.Click += async (_, _) => await ImportFavoritesAsync();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _compactFavoritesViewButton.CheckOnClick = true;
         _compactFavoritesViewButton.Checked = _compactFavoritesView;
@@ -2906,16 +2932,18 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
-        _clearChannelFavoritesButton.Click += (_, _) => ClearFavoritesByType("kanaler", IsChannelFavorite);
-        _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("film", item => false);
-        _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("serier", item => false);
+        _clearFavoriteList1Button.Click += (_, _) => ClearFavoritesByFavoriteList(1);
+        _clearFavoriteList2Button.Click += (_, _) => ClearFavoritesByFavoriteList(2);
+        _clearAllFavoritesButton.Click += (_, _) => ClearFavoritesByType("favoritter", _ => true);
         _clearFavoritesMenu.DropDownOpening += (_, _) =>
         {
-            _clearChannelFavoritesButton.Enabled = _favorites.Any(IsChannelFavorite);
-            _clearMovieFavoritesButton.Enabled = false;
-            _clearSeriesFavoritesButton.Enabled = false;
+            _clearFavoriteList1Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 1));
+            _clearFavoriteList2Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 2));
+            _clearAllFavoritesButton.Enabled = _favorites.Count > 0;
         };
-        _clearFavoritesMenu.DropDownItems.Add(_clearChannelFavoritesButton);
+        _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList1Button);
+        _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList2Button);
+        _clearFavoritesMenu.DropDownItems.Add(_clearAllFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
@@ -3169,7 +3197,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutSimpleTabsNavigationButtons()
     {
-        var showFavoritesSubTabs = _tabs.SelectedTab?.Text == "Favoritter";
+        var showFavoritesSubTabs = ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage);
         var topColumnCount = _localVideosEnabled ? 5 : 4;
         _sidebarNav.SuspendLayout();
         try
@@ -3186,16 +3214,16 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, SidebarNavButtonHeight));
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV";
-            _moviesTabButton.Text = "Film";
-            _seriesTabButton.Text = "Serier";
-            _localVideosTabButton.Text = "Harddisk";
+            _moviesTabButton.Text = L("Film", "Movies");
+            _seriesTabButton.Text = L("Serier", "Series");
+            _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.ImageAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.TextImageRelation = TextImageRelation.Overlay;
             _favoritesTabButton.Text = string.Empty;
             _favoriteChannelsSubTabButton.Text = "TV";
-            _favoriteMoviesSubTabButton.Text = "Film";
-            _favoriteSeriesSubTabButton.Text = "Serier";
+            _favoriteMoviesSubTabButton.Text = L("Film", "Movies");
+            _favoriteSeriesSubTabButton.Text = L("Serier", "Series");
             _favoritesTabButton.Visible = true;
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
             _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
@@ -3237,9 +3265,9 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.RowStyles.Add(new RowStyle(SizeType.Absolute, tabRowHeight));
             _sidebarNav.Controls.Clear();
             _channelsTabButton.Text = "TV";
-            _moviesTabButton.Text = "Film";
-            _seriesTabButton.Text = "Serier";
-            _localVideosTabButton.Text = "Harddisk";
+            _moviesTabButton.Text = L("Film", "Movies");
+            _seriesTabButton.Text = L("Serier", "Series");
+            _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _favoritesTabButton.Text = string.Empty;
             _sidebarNav.Controls.Add(_favoritesTabButton, 0, 0);
             _sidebarNav.Controls.Add(_channelsTabButton, 1, 0);
@@ -3467,7 +3495,7 @@ public sealed class MainForm : Form, IMessageFilter
         var backColor = DarkInput;
         menu.BackColor = backColor;
         menu.ForeColor = DarkText;
-        menu.Renderer = new ListScopeMenuRenderer(backColor);
+        menu.Renderer = new ListScopeMenuRenderer(backColor, GetListFrameBorderColor());
         foreach (ToolStripItem item in menu.Items)
         {
             item.BackColor = backColor;
@@ -3866,7 +3894,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         for (var i = 0; i < _favoritesSubTabs.TabPages.Count; i++)
         {
-            if (_favoritesSubTabs.GetTabRect(i).Contains(e.Location) && _favoritesSubTabs.TabPages[i].Text == "Kanaler")
+            if (_favoritesSubTabs.GetTabRect(i).Contains(e.Location) && _favoritesSubTabs.TabPages[i].Name == "Kanaler")
             {
                 ShowFavoriteChannelListContextMenu(_favoritesSubTabs, e.Location);
                 return;
@@ -3897,37 +3925,83 @@ public sealed class MainForm : Form, IMessageFilter
         for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
-            var item = new ToolStripMenuItem($"Favoritliste {listIndex}", GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
+            var item = new ToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
-                Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 14f, FontStyle.Bold),
-                Tag = listIndex
+                Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
+                Tag = listIndex,
+                Checked = false,
+                CheckOnClick = false,
+                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
+            item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
+            item.MouseLeave += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: false);
             _favoriteChannelListContextMenu.Items.Add(item);
         }
 
         ApplyFavoriteChannelListMenuTheme();
-        _favoriteChannelListContextMenu.Show(owner, location);
+        _favoriteChannelListContextMenu.Show(owner, GetFavoriteChannelListContextMenuLocation(owner, location));
         ApplyFavoriteChannelListMenuTheme();
+    }
+
+    private static Point GetFavoriteChannelListContextMenuLocation(Control owner, Point location)
+    {
+        if (owner is TabControl tabControl)
+        {
+            for (var i = 0; i < tabControl.TabCount; i++)
+            {
+                var tabBounds = tabControl.GetTabRect(i);
+                if (tabBounds.Contains(location))
+                {
+                    return new Point(tabBounds.Left, tabBounds.Bottom);
+                }
+            }
+        }
+
+        return new Point(0, owner.Height);
     }
 
     private void ApplyFavoriteChannelListMenuTheme()
     {
         ApplyListScopeMenuTheme(_favoriteChannelListContextMenu);
-        var selectedBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
-        var hoverBackColor = DarkFavoriteAccentHover;
+        var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
+        var menuForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        _favoriteChannelListContextMenu.BackColor = menuBackColor;
+        _favoriteChannelListContextMenu.ForeColor = menuForeColor;
         _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
-            DarkInput,
+            menuBackColor,
+            _darkMode ? DarkAccent : LightFavoriteAccent,
             _activeChannelFavoriteList,
-            selectedBackColor,
-            hoverBackColor);
+            FavoriteListMenuSelected,
+            LightFavoriteAccentHover);
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
-            menuItem.BackColor = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList
-                ? selectedBackColor
-                : DarkInput;
-            menuItem.ForeColor = DarkText;
+            ApplyFavoriteChannelListMenuItemColor(menuItem, hovered: false);
         }
+    }
+
+    private static string GetFavoriteListMenuText(int listIndex, bool selected)
+    {
+        return selected ? $"Favoritliste {listIndex} ✓" : $"Favoritliste {listIndex}";
+    }
+
+    private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
+    {
+        var selected = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList;
+        var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
+        if (menuItem is ToolStripMenuItem toolStripMenuItem && menuItem.Tag is int taggedListIndex)
+        {
+            toolStripMenuItem.Checked = false;
+            toolStripMenuItem.Text = GetFavoriteListMenuText(taggedListIndex, selected);
+            toolStripMenuItem.Padding = Padding.Empty;
+        }
+
+        menuItem.BackColor = selected
+            ? FavoriteListMenuSelected
+            : hovered ? LightFavoriteAccentHover : menuBackColor;
+        menuItem.ForeColor = selected
+            ? Color.White
+            : _darkMode ? DarkText : SystemColors.ControlText;
     }
 
     private void SelectChannelFavoriteList(int listIndex)
@@ -4185,6 +4259,25 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
+    private async void PlaylistListMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || sender is not ListBox list)
+        {
+            return;
+        }
+
+        var index = list.IndexFromPoint(e.Location);
+        if (!IsPlaylistListPlayButtonHit(list, e.Location, index))
+        {
+            return;
+        }
+
+        if (list.Items[index] is PlaylistItem item)
+        {
+            await PlayItemAsync(item);
+        }
+    }
+
     private void PlaylistListMouseMove(object? sender, MouseEventArgs e)
     {
         if (sender is not ListBox list)
@@ -4195,9 +4288,12 @@ public sealed class MainForm : Form, IMessageFilter
         var index = list.IndexFromPoint(e.Location);
         if (index < 0 || index >= list.Items.Count)
         {
+            list.Cursor = Cursors.Default;
             HidePlaylistItemTooltip(list);
             return;
         }
+
+        list.Cursor = IsPlaylistListPlayButtonHit(list, e.Location, index) ? Cursors.Hand : Cursors.Default;
 
         if (_hoveredListIndexes.TryGetValue(list, out var hoveredIndex) && hoveredIndex == index)
         {
@@ -4252,6 +4348,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         HidePlaylistItemTooltip(list);
+        list.Cursor = Cursors.Default;
     }
 
     private void HidePlaylistItemTooltip(ListBox list)
@@ -4455,6 +4552,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             SetTrackBarValueFromMousePosition(_progressSlider, e.X);
+            CancelNextEpisodeCountdownForSliderPosition();
             _isScrubbing = true;
         };
         _progressSlider.MouseUp += (_, e) =>
@@ -4469,8 +4567,20 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 var target = (long)(_progressSlider.Value / 1000.0 * _mediaPlayer.Length);
                 _mediaPlayer.Time = target;
+                CancelNextEpisodeCountdownIfOutsideWindow(target, _mediaPlayer.Length);
             }
         };
+
+        void CancelNextEpisodeCountdownForSliderPosition()
+        {
+            if (_mediaPlayer.Length <= 0)
+            {
+                return;
+            }
+
+            var target = (long)(_progressSlider.Value / 1000.0 * _mediaPlayer.Length);
+            CancelNextEpisodeCountdownIfOutsideWindow(target, _mediaPlayer.Length);
+        }
 
         _progressLabel.AutoSize = true;
         _progressLabel.Padding = new Padding(0);
@@ -4771,7 +4881,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyTabVisibility()
     {
-        var selectedTabText = _tabs.SelectedTab?.Text;
+        var previouslySelectedTab = _tabs.SelectedTab;
 
         ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
@@ -4794,10 +4904,9 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        var selectedTab = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab => tab.Text == selectedTabText);
-        if (selectedTab is not null)
+        if (previouslySelectedTab is not null && _tabs.TabPages.Contains(previouslySelectedTab))
         {
-            _tabs.SelectedTab = selectedTab;
+            _tabs.SelectedTab = previouslySelectedTab;
         }
 
         UpdateTabButtonStates();
@@ -6322,6 +6431,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.DrawItem += DrawPlaylistListItem;
+            list.MouseDown += PlaylistListMouseDown;
         }
     }
 
@@ -6359,6 +6469,16 @@ public sealed class MainForm : Form, IMessageFilter
         var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
+        Rectangle? playButtonBounds = null;
+        if (ShouldShowPlaylistListPlayButton(list, playlistItem, selected))
+        {
+            playButtonBounds = GetFavoritePlayButtonBounds(e.Bounds);
+            textBounds = new Rectangle(
+                textBounds.Left,
+                textBounds.Top,
+                Math.Max(0, playButtonBounds.Value.Left - textBounds.Left - FavoritePlayButtonHorizontalMargin),
+                textBounds.Height);
+        }
 
         Rectangle? watchedIndicatorBounds = null;
         if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
@@ -6399,7 +6519,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        e.DrawFocusRectangle();
+        if (playButtonBounds is Rectangle buttonBounds)
+        {
+            DrawFavoriteActionButton(e.Graphics, buttonBounds, PlayIconText);
+        }
     }
 
     private void DrawTopSeparatorOnFirstVisibleListItem(Graphics graphics, ListBox list, Rectangle itemBounds)
@@ -6450,6 +6573,26 @@ public sealed class MainForm : Form, IMessageFilter
             && IsChannelRecording(item);
     }
 
+    private bool ShouldShowPlaylistListPlayButton(ListBox list, PlaylistItem? item, bool selected)
+    {
+        return selected
+            && item is not null
+            && !ReferenceEquals(list, _favoritesSimpleList)
+            && !IsCurrentlyPlayingListItem(item);
+    }
+
+    private bool IsPlaylistListPlayButtonHit(ListBox list, Point location, int index)
+    {
+        if (index < 0 || index >= list.Items.Count || index != list.SelectedIndex)
+        {
+            return false;
+        }
+
+        return list.Items[index] is PlaylistItem item
+            && ShouldShowPlaylistListPlayButton(list, item, selected: true)
+            && GetFavoritePlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
+    }
+
     private bool IsChannelRecording(PlaylistItem item)
     {
         return _activeLiveRecordings.Any(recording => string.Equals(recording.Channel.Url, item.Url, StringComparison.OrdinalIgnoreCase)
@@ -6490,6 +6633,57 @@ public sealed class MainForm : Form, IMessageFilter
     private static void DrawRecordingDotIndicator(Graphics graphics, Rectangle bounds)
     {
         DrawDotIndicator(graphics, bounds, Color.Red);
+    }
+
+    private Image? GetEpisodeMenuIndicatorImage(PlaylistItem episode)
+    {
+        if (IsWatchedEpisode(episode))
+        {
+            return GetButtonImage(WatchedEyeImageFileName, WatchedEyeScale, allowInSimpleMode: true)
+                ?? GetGeneratedWatchedEpisodeMenuImage();
+        }
+
+        return HasPartialEpisodeProgress(episode)
+            ? GetInProgressEpisodeMenuImage()
+            : null;
+    }
+
+    private Image GetInProgressEpisodeMenuImage()
+    {
+        const string cacheKey = "episode-menu-in-progress-dot";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(20, 20);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), Color.Gold);
+        _buttonImages[cacheKey] = image;
+        return image;
+    }
+
+    private Image GetGeneratedWatchedEpisodeMenuImage()
+    {
+        const string cacheKey = "episode-menu-watched-eye";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(20, 20);
+        using var graphics = Graphics.FromImage(image);
+        using var eyeFont = new Font("Segoe MDL2 Assets", 13f, FontStyle.Regular, GraphicsUnit.Point);
+        TextRenderer.DrawText(
+            graphics,
+            "\uE890",
+            eyeFont,
+            new Rectangle(0, 0, image.Width, image.Height),
+            Color.LimeGreen,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        _buttonImages[cacheKey] = image;
+        return image;
     }
 
     private static void DrawDotIndicator(Graphics graphics, Rectangle bounds, Color color, float scale = 1f)
@@ -6606,12 +6800,12 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            var tabText = _tabs.TabPages[i].Text;
-            if (tabText == "Kanaler")
+            var tabPage = _tabs.TabPages[i];
+            if (ReferenceEquals(tabPage, _channelsTabPage))
             {
                 ResetChannelsToRoot();
             }
-            else if (tabText == "Serier")
+            else if (ReferenceEquals(tabPage, _seriesTabPage))
             {
                 ResetSeriesToRoot();
             }
@@ -6639,7 +6833,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _favoritesSubTab = _favoritesSubTabs.SelectedTab?.Text ?? "Kanaler";
+            _favoritesSubTab = "Kanaler";
             _favoritesPageIndex = 0;
             ClearSearchForTabChange();
             ResetFavoriteSeriesNavigation();
@@ -8031,7 +8225,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : profiles.Select(profile => profile.SourceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
             BeginInvokeIfReady(async () =>
             {
-                await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: false, refreshedSourceKeys: refreshedSourceKeys);
+                await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: true, refreshedSourceKeys: refreshedSourceKeys);
                 QueueEpgRefreshInBackground();
                 SaveState();
             });
@@ -8151,6 +8345,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (refreshVisibleViews)
         {
+            ApplyTabVisibility();
+            UpdateTabButtonStates();
             ApplySearchFilter();
             await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
         }
@@ -8171,23 +8367,85 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             SetStatusLabelPlainText("Alt opdateres...");
+            Task<PlaylistRefreshResult>? playlistRefreshTask = null;
+            Task<EpgLoadResult>? epgRefreshTask = null;
+            CancellationTokenSource? playlistRefreshCancellation = null;
+            CancellationTokenSource? epgRefreshCancellation = null;
+            var refreshTasks = new List<Task>();
             if (profiles.Count > 0)
             {
-                await RefreshAsync(profiles, silent: true, refreshEpgAfterwards: false, throwOnError: true);
+                playlistRefreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+                playlistRefreshCancellation.CancelAfter(StreamingServiceLoadTimeout);
+                _playlistRefreshCancellation = playlistRefreshCancellation;
+                _playlistRefreshInProgress = true;
+                playlistRefreshTask = LoadPlaylistDataInBackgroundAsync(profiles, cancellationToken: playlistRefreshCancellation.Token);
+                refreshTasks.Add(playlistRefreshTask);
             }
 
             var epgProfiles = GetEpgLoadProfilesForKeys(null);
             if (epgProfiles.Count > 0)
             {
-                await RefreshEpgAsync(epgProfiles, silent: true, updateStatus: false, throwOnError: true);
+                epgRefreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+                epgRefreshCancellation.CancelAfter(TvGuideLoadTimeout);
+                _epgRefreshCancellation = epgRefreshCancellation;
+                _epgRefreshInProgress = true;
+                epgRefreshTask = LoadConfiguredEpgDataInBackgroundAsync(epgProfiles, cancellationToken: epgRefreshCancellation.Token);
+                refreshTasks.Add(epgRefreshTask);
             }
 
-            SetStatusLabelSuccessText("Alt er opdateret");
+            await Task.WhenAll(refreshTasks);
+
+            if (playlistRefreshTask is not null)
+            {
+                await ApplyPlaylistRefreshResultAsync(await playlistRefreshTask, refreshVisibleViews: true);
+                _ = CheckAndShowExpiryWarningsAsync();
+            }
+
+            if (epgRefreshTask is not null)
+            {
+                var epgResult = await epgRefreshTask;
+                if (!epgResult.LoadedFromUrl && epgProfiles.Count > 0)
+                {
+                    throw new InvalidOperationException("Ingen TV-Guide kunne indlæses. Kontrollér dine TV-Guide links og prøv igen.");
+                }
+
+                _epgCache.Clear();
+                _favoriteCurrentProgramTitleCache.Clear();
+                ApplyEpgLoadResult(epgResult);
+                UpdateEpgHeader();
+                RefreshCurrentProgramFavoriteTextRows();
+            }
+
+            SaveState();
+            await ShowUpdateAllCompletedStatusAsync();
         }
         catch (Exception ex)
         {
             ShowAppMessage($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
             ShowTemporaryStatus("Opdatering fejlede.", 5000);
+        }
+        finally
+        {
+            _playlistRefreshCancellation?.Dispose();
+            _playlistRefreshCancellation = null;
+            _playlistRefreshInProgress = false;
+            _epgRefreshCancellation?.Dispose();
+            _epgRefreshCancellation = null;
+            _epgRefreshInProgress = false;
+        }
+    }
+
+    private async Task ShowUpdateAllCompletedStatusAsync()
+    {
+        const int displayMilliseconds = 5000;
+        var successColor = Color.FromArgb(76, 175, 80);
+        var token = ++_statusMessageToken;
+        _statusResetTimer.Stop();
+        SetStatusLabelPlainText("Alt er opdateret", successColor);
+        await Task.Delay(displayMilliseconds);
+        if (_statusMessageToken == token && !_isClosing && !IsDisposed)
+        {
+            SetStatusLabelPlainText("Klar");
         }
     }
 
@@ -8832,7 +9090,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (TabPage page in _favoritesSubTabs.TabPages)
             {
-                if (page.Text == "Kanaler")
+                if (page.Name == "Kanaler")
                 {
                     _favoritesSubTabs.SelectedTab = page;
                     break;
@@ -8860,7 +9118,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateTabButtonStates()
     {
-        var selectedMainTab = _tabs.SelectedTab?.Text;
+        var selectedTab = _tabs.SelectedTab;
         var hideTabRows = false;
         if (_simpleTabs && !hideTabRows)
         {
@@ -8876,12 +9134,13 @@ public sealed class MainForm : Form, IMessageFilter
             _favoritesTabButton.Visible = !hideTabRows;
         }
 
-        StyleTabButton(_channelsTabButton, selectedMainTab == "Kanaler" || (!_simpleTabs && selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler"));
-        StyleTabButton(_moviesTabButton, selectedMainTab == "Film");
-        StyleTabButton(_seriesTabButton, selectedMainTab == "Serier");
-        StyleTabButton(_localVideosTabButton, selectedMainTab == "Lokale videoer");
-        StyleTabButton(_favoritesTabButton, selectedMainTab == "Favoritter", useFavoriteAccent: true);
-        StyleTabButton(_favoriteChannelsSubTabButton, selectedMainTab == "Favoritter" && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
+        var favoritesSelected = ReferenceEquals(selectedTab, _favoritesTabPage);
+        StyleTabButton(_channelsTabButton, ReferenceEquals(selectedTab, _channelsTabPage) || (!_simpleTabs && favoritesSelected && _favoritesSubTab == "Kanaler"));
+        StyleTabButton(_moviesTabButton, ReferenceEquals(selectedTab, _moviesTabPage));
+        StyleTabButton(_seriesTabButton, ReferenceEquals(selectedTab, _seriesTabPage));
+        StyleTabButton(_localVideosTabButton, ReferenceEquals(selectedTab, _localVideosTabPage));
+        StyleTabButton(_favoritesTabButton, favoritesSelected, useFavoriteAccent: true);
+        StyleTabButton(_favoriteChannelsSubTabButton, favoritesSelected && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
         StyleTabButton(_favoriteMoviesSubTabButton, false, useFavoriteAccent: true);
         StyleTabButton(_favoriteSeriesSubTabButton, false, useFavoriteAccent: true);
         if (_simpleMode)
@@ -9227,7 +9486,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playerControls.SuspendLayout();
         try
         {
-            if (_tabs.SelectedTab?.Text == "Favoritter")
+            if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
             {
                 if (_searchBar is not null)
                 {
@@ -9336,33 +9595,33 @@ public sealed class MainForm : Form, IMessageFilter
     {
         UpdateSearchPlaceholderText();
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
-        var selectedTab = _tabs.SelectedTab?.Text;
+        var selectedTab = _tabs.SelectedTab;
 
-        if (selectedTab == "Kanaler")
+        if (ReferenceEquals(selectedTab, _channelsTabPage))
         {
             RefreshChannelsBrowser(term);
             return;
         }
 
-        if (selectedTab == "Film")
+        if (ReferenceEquals(selectedTab, _moviesTabPage))
         {
             RefreshMoviesBrowser(term);
             return;
         }
 
-        if (selectedTab == "Serier")
+        if (ReferenceEquals(selectedTab, _seriesTabPage))
         {
             RefreshSeriesBrowser(term);
             return;
         }
 
-        if (selectedTab == "Lokale videoer")
+        if (ReferenceEquals(selectedTab, _localVideosTabPage))
         {
             RefreshLocalVideosBrowser(term);
             return;
         }
 
-        if (selectedTab == "Favoritter")
+        if (ReferenceEquals(selectedTab, _favoritesTabPage))
         {
             RefreshFavoritesBrowser(term);
         }
@@ -10298,7 +10557,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.HorizontalExtent = 0;
 
-        if (_tabs.SelectedTab?.Text != "Favoritter" || _epgEnabled || !_favoritesSimpleHost.Visible || _layout.Orientation != Orientation.Vertical)
+        if (!ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage) || _epgEnabled || !_favoritesSimpleHost.Visible || _layout.Orientation != Orientation.Vertical)
         {
             return;
         }
@@ -10400,16 +10659,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private PlaylistItem? GetSelectedItem()
     {
-        return _tabs.SelectedTab?.Text switch
+        if (ReferenceEquals(_tabs.SelectedTab, _channelsTabPage)) return _channelsList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)) return _moviesList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage)) return _seriesList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
-            "Kanaler" => _channelsList.SelectedItem as PlaylistItem,
-            "Film" => _moviesList.SelectedItem as PlaylistItem,
-            "Serier" => _seriesList.SelectedItem as PlaylistItem,
-            "Favoritter" => _epgEnabled && ActiveFavoritesTab == "Kanaler"
+            return _epgEnabled && ActiveFavoritesTab == "Kanaler"
                 ? _selectedFavoriteTimelineItem ?? _favoritesGrid.CurrentRow?.Tag as PlaylistItem
-                : _favoritesSimpleList.SelectedItem as PlaylistItem,
-            _ => null
-        };
+                : _favoritesSimpleList.SelectedItem as PlaylistItem;
+        }
+
+        return null;
     }
 
     private async Task PlaySelectedAsync()
@@ -12196,7 +12456,6 @@ public sealed class MainForm : Form, IMessageFilter
                 textBounds,
                 foreColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            e.DrawFocusRectangle();
         };
     }
 
@@ -12782,6 +13041,16 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
+    private void ClearFavoritesByFavoriteList(int listIndex)
+    {
+        ClearFavoritesByType($"Favoritliste {listIndex}", item => IsChannelFavoriteInList(item, listIndex));
+    }
+
+    private static bool IsChannelFavoriteInList(PlaylistItem item, int listIndex)
+    {
+        return IsChannelFavorite(item) && item.FavoriteListIndex == listIndex;
+    }
+
     private void ClearFavoritesByType(string label, Predicate<PlaylistItem> predicate)
     {
         var favoritesToRemove = _favorites.Where(item => predicate(item)).ToList();
@@ -12934,7 +13203,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ImportFavorites()
+    private async Task ImportFavoritesAsync()
     {
         using var dialog = new OpenFileDialog
         {
@@ -13024,6 +13293,7 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
         _ = RefreshFavoritesGridAsync();
         ShowTemporaryStatus("Favoritter importeret.", 5000);
+        await RefreshAllAsync();
     }
 
     private void ImportFavoritesFromExport(
@@ -13114,7 +13384,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ImportStreamingAndTvGuideSettings()
+    private async Task ImportStreamingAndTvGuideSettingsAsync()
     {
         using var dialog = new OpenFileDialog
         {
@@ -13216,6 +13486,7 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
         var favoritesText = importedFavorites.Count > 0 ? $", favoritter: {importedFavorites.Count}" : string.Empty;
         ShowTemporaryStatus($"Indstillinger importeret. Tilføjet: {addedProfiles}, overskrevet: {overwrittenProfiles}, sprunget over: {skippedProfiles}{favoritesText}.", 7000);
+        await RefreshAllAsync();
     }
 
     private void RestoreImportedStreamingSettings(
@@ -14716,7 +14987,6 @@ public sealed class MainForm : Form, IMessageFilter
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
-            e.DrawFocusRectangle();
             return;
         }
 
@@ -14795,7 +15065,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (showActionButtons)
         {
-            DrawFavoritesSimpleActionButtons(e.Graphics, e.Bounds, item);
+            DrawFavoritesSimpleActionButtons(e.Graphics, e.Bounds, item, e.Index);
         }
 
         if (_favoritesSimpleDragInsertIndex == e.Index || (_favoritesSimpleDragInsertIndex == _favoritesSimpleList.Items.Count && e.Index == _favoritesSimpleList.Items.Count - 1))
@@ -15123,7 +15393,7 @@ public sealed class MainForm : Form, IMessageFilter
             buttonHeight);
     }
 
-    private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item)
+    private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item, int index)
     {
         if (item is null)
         {
@@ -15144,7 +15414,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ShouldShowFavoritesSimplePlayButton(item))
         {
-            DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(bounds), PlayIconText, isHovered: _favoritesSimplePlayButtonHoverIndex == _favoritesSimpleList.SelectedIndex);
+            DrawFavoriteActionButton(
+                graphics,
+                GetFavoritePlayButtonBounds(bounds),
+                PlayIconText,
+                isHovered: _favoritesSimplePlayButtonHoverIndex == index);
         }
     }
 
@@ -15385,18 +15659,38 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void StartNextEpisodeCountdownIfNearEnd(long time, long length)
     {
-        if (!_autoPlayNextEpisode || _nextEpisodeCountdownInProgress || length <= 0 || time <= 0)
+        if (length <= 0 || time <= 0)
         {
             return;
         }
 
         var remainingMilliseconds = length - time;
-        if (remainingMilliseconds <= 0 || remainingMilliseconds > 10000)
+        if (_nextEpisodeCountdownInProgress)
+        {
+            CancelNextEpisodeCountdownIfOutsideWindow(time, length);
+            return;
+        }
+
+        if (!_autoPlayNextEpisode || remainingMilliseconds <= 0 || remainingMilliseconds > NextEpisodeCountdownStartSeconds * 1000)
         {
             return;
         }
 
         TryAutoPlayNextEpisode();
+    }
+
+    private void CancelNextEpisodeCountdownIfOutsideWindow(long time, long length)
+    {
+        if (!_nextEpisodeCountdownInProgress || length <= 0 || time <= 0)
+        {
+            return;
+        }
+
+        var remainingMilliseconds = length - time;
+        if (remainingMilliseconds <= 0 || remainingMilliseconds > NextEpisodeCountdownStartSeconds * 1000)
+        {
+            CancelNextEpisodeCountdown();
+        }
     }
 
     private void StartNextEpisodeCountdown(PlaylistItem nextEpisode, bool playFromFavorites)
@@ -15413,7 +15707,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         try
         {
-            for (var secondsRemaining = 10; secondsRemaining >= 1; secondsRemaining--)
+            for (var secondsRemaining = NextEpisodeCountdownStartSeconds; secondsRemaining >= 1; secondsRemaining--)
             {
                 cancellationSource.Token.ThrowIfCancellationRequested();
                 ShowNextEpisodeCountdownMessage(secondsRemaining);
@@ -15431,6 +15725,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             _nextEpisodeCountdownInProgress = false;
             _pendingNextEpisode = null;
+            SelectNextEpisodeForPlayback(nextEpisode, playFromFavorites);
             await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
         }
         catch (OperationCanceledException)
@@ -15495,6 +15790,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
+            SelectNextEpisodeForPlayback(nextEpisode, playFromFavorites);
             await PlayNextEpisodeAsync(nextEpisode, playFromFavorites);
         }
         finally
@@ -15504,11 +15800,34 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private void SelectNextEpisodeForPlayback(PlaylistItem nextEpisode, bool playFromFavorites)
+    {
+        if (playFromFavorites)
+        {
+            SelectFavoriteSeriesEpisodeInList(nextEpisode);
+        }
+        else
+        {
+            SelectSeriesEpisodeInList(nextEpisode);
+        }
+    }
+
+    private void StopCurrentPlaybackBeforeImmediateNextEpisode()
+    {
+        SuppressLiveAutoRestart();
+        _stopRequestedByUser = true;
+        _playbackTimer.Stop();
+        if (_mediaPlayer.IsPlaying || _mediaPlayer.CanPause)
+        {
+            _mediaPlayer.Stop();
+        }
+    }
+
     private async Task PlayNextEpisodeAsync(PlaylistItem nextEpisode, bool playFromFavorites)
     {
         if (playFromFavorites)
         {
-            await PlayFavoriteAsync(nextEpisode);
+            await PlayFavoriteAsync(nextEpisode, promptForResume: false);
         }
         else
         {
@@ -15848,10 +16167,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = -1;
-        if (previousHoverIndex >= 0 && previousHoverIndex < _favoritesSimpleList.Items.Count)
-        {
-            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(previousHoverIndex));
-        }
+        RedrawFavoritePlayButton(previousHoverIndex, isHovered: false);
         _favoritesSimpleList.Cursor = Cursors.Default;
         HidePlaylistItemTooltip(_favoritesSimpleList);
     }
@@ -15868,14 +16184,37 @@ public sealed class MainForm : Form, IMessageFilter
         var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = hoverIndex;
         _favoritesSimpleList.Cursor = hoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
-        if (previousHoverIndex >= 0 && previousHoverIndex < _favoritesSimpleList.Items.Count)
+        RedrawFavoritePlayButton(previousHoverIndex, isHovered: false);
+        RedrawFavoritePlayButton(hoverIndex, isHovered: true);
+    }
+
+    private void RedrawFavoritePlayButton(int index, bool isHovered)
+    {
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count)
         {
-            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(previousHoverIndex));
+            return;
         }
-        if (hoverIndex >= 0 && hoverIndex < _favoritesSimpleList.Items.Count)
+
+        if (!_favoritesSimpleList.IsHandleCreated || _favoritesSimpleList.Items[index] is not PlaylistItem item)
         {
-            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(hoverIndex));
+            return;
         }
+
+        if (!ShouldShowFavoritesSimplePlayButton(item)
+            || IsCurrentlyPlayingFavorite(item)
+            || (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item)))
+        {
+            return;
+        }
+
+        var itemBounds = _favoritesSimpleList.GetItemRectangle(index);
+        if (itemBounds.Width <= 0 || itemBounds.Height <= 0)
+        {
+            return;
+        }
+
+        using var graphics = _favoritesSimpleList.CreateGraphics();
+        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
@@ -17481,7 +17820,8 @@ public sealed class MainForm : Form, IMessageFilter
         var cursor = Cursor.Position;
         if (IsCursorOverVisibleControl(_playerControls, cursor)
             || IsCursorOverVisibleControl(_downloadProgressRow, cursor)
-            || IsCursorOverVisibleControl(_statusLabel, cursor))
+            || IsCursorOverVisibleControl(_statusLabel, cursor)
+            || IsCursorOverVisibleControl(_nextEpisodeCountdownPanel, cursor))
         {
             return false;
         }
@@ -20787,8 +21127,16 @@ public sealed class MainForm : Form, IMessageFilter
         _developerLabel.Visible = showFooter;
         if (_rootLayout.RowStyles.Count > 2)
         {
-            _rootLayout.RowStyles[2].Height = showFooter ? 24 : 0;
+            _rootLayout.RowStyles[2].Height = showFooter ? GetFooterRowHeight() : 0;
         }
+    }
+
+    private int GetFooterRowHeight()
+    {
+        var textHeight = Math.Max(1, _developerLabel.Font?.Height ?? Font.Height);
+        return Math.Max(
+            FooterMinimumHeight,
+            textHeight + FooterVerticalPaddingTop + FooterVerticalPaddingBottom);
     }
 
     private int GetSearchBoxColumnWidth(Padding searchPadding, int menuColumnWidth = SearchMenuColumnWidth)
@@ -21409,9 +21757,9 @@ public sealed class MainForm : Form, IMessageFilter
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
         _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
-        _clearChannelFavoritesButton.Text = L("TV", "TV");
-        _clearMovieFavoritesButton.Text = L("Film", "Movies");
-        _clearSeriesFavoritesButton.Text = L("Serier", "Series");
+        _clearFavoriteList1Button.Text = L("Favoritliste 1", "Favorite list 1");
+        _clearFavoriteList2Button.Text = L("Favoritliste 2", "Favorite list 2");
+        _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
@@ -21550,6 +21898,7 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.CheckOnClick = false;
         ApplyLanguageRecursive(this);
         ApplyLanguageToToolStripItems(_settingsMenu.DropDownItems);
+        UpdateTabButtonStates();
         ConfigureFullscreenButton();
         ApplyRefreshMenuTextColor();
     }
@@ -21566,16 +21915,16 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         var channelsOption = new RadioButton { Text = "TV", Checked = true, AutoSize = true };
-        var moviesOption = new RadioButton { Text = "Film", AutoSize = true };
-        var seriesOption = new RadioButton { Text = "Serier", AutoSize = true };
+        var moviesOption = new RadioButton { Text = L("Film", "Movies"), AutoSize = true };
+        var seriesOption = new RadioButton { Text = L("Serier", "Series"), AutoSize = true };
         var optionsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) };
         optionsPanel.Controls.Add(channelsOption);
         optionsPanel.Controls.Add(moviesOption);
         optionsPanel.Controls.Add(seriesOption);
 
         var scopeButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
-        var scopeOkButton = new Button { Text = "Næste", DialogResult = DialogResult.OK, AutoSize = true };
-        var scopeCancelButton = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, AutoSize = true };
+        var scopeOkButton = new Button { Text = L("Næste", "Next"), DialogResult = DialogResult.OK, AutoSize = true };
+        var scopeCancelButton = new Button { Text = L("Annuller", "Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true };
         scopeButtons.Controls.Add(scopeOkButton);
         scopeButtons.Controls.Add(scopeCancelButton);
 
@@ -22458,7 +22807,6 @@ public sealed class MainForm : Form, IMessageFilter
             textBounds,
             foreColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        e.DrawFocusRectangle();
     }
 
     private static IEnumerable<TimeZoneChoice> GetCapitalTimeZoneChoices(IReadOnlyList<TimeZoneInfo> systemTimeZones, string summerTimeLabel, string winterTimeLabel)
@@ -23769,8 +24117,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateEpisodesButtonVisibility()
     {
         var showEpisodes = !IsLocalPictureModeActive();
+        var canOpenEpisodes = showEpisodes && _currentPlayingItem?.ItemType == PlaylistItemType.Series;
         _episodesButton.Visible = showEpisodes;
-        _episodesButton.Enabled = showEpisodes;
+        _episodesButton.Enabled = canOpenEpisodes;
     }
 
     private async Task ShowEpisodesMenuAsync()
@@ -23799,9 +24148,14 @@ public sealed class MainForm : Form, IMessageFilter
                 .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var capturedEpisode = episode;
-                var episodeItem = new ToolStripMenuItem(episode.Name)
+                var isCurrentEpisode = IsSamePlaylistItem(episode, _currentPlayingItem);
+                var episodeItem = new ToolStripMenuItem(episode.Name, GetEpisodeMenuIndicatorImage(episode))
                 {
-                    Checked = IsSamePlaylistItem(episode, _currentPlayingItem)
+                    Checked = false,
+                    Tag = isCurrentEpisode ? CurrentEpisodeMenuItemTag : null,
+                    Font = isCurrentEpisode
+                        ? new Font(_episodesContextMenu.Font.FontFamily, _episodesContextMenu.Font.Size, FontStyle.Bold)
+                        : _episodesContextMenu.Font
                 };
                 episodeItem.Click += async (_, _) => await PlayEpisodeFromEpisodesMenuAsync(capturedEpisode, playFromFavorites);
                 seasonItem.DropDownItems.Add(episodeItem);
@@ -23811,6 +24165,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ApplyContextMenuTheme(_episodesContextMenu);
+        _episodesContextMenu.Renderer = new EpisodesContextMenuRenderer();
         _episodesContextMenu.Show(_episodesButton, new Point(0, -_episodesContextMenu.GetPreferredSize(Size.Empty).Height));
         await Task.CompletedTask;
     }
@@ -28059,17 +28414,14 @@ public sealed class MainForm : Form, IMessageFilter
             base.WndProc(ref m);
         }
     }
-
-
-
     private sealed class FavoriteChannelListMenuRenderer : ListScopeMenuRenderer
     {
         private readonly int _selectedListIndex;
         private readonly Color _selectedBackColor;
         private readonly Color _hoverBackColor;
 
-        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
-            : base(background)
+        public FavoriteChannelListMenuRenderer(Color background, Color borderColor, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
+            : base(background, borderColor)
         {
             _selectedListIndex = selectedListIndex;
             _selectedBackColor = selectedBackColor;
@@ -28090,21 +28442,23 @@ public sealed class MainForm : Form, IMessageFilter
 
             base.OnRenderMenuItemBackground(e);
         }
+
     }
 
     private class ListScopeMenuRenderer : ToolStripProfessionalRenderer
     {
-        private static readonly Color BorderColor = Color.FromArgb(99, 204, 255);
+        private readonly Color _borderColor;
 
-        public ListScopeMenuRenderer(Color background)
-            : base(new ListScopeMenuColorTable(background))
+        public ListScopeMenuRenderer(Color background, Color borderColor)
+            : base(new ListScopeMenuColorTable(background, borderColor))
         {
+            _borderColor = borderColor;
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
             var bounds = new Rectangle(1, 1, Math.Max(0, e.ToolStrip.Width - 3), Math.Max(0, e.ToolStrip.Height - 3));
-            using var pen = new Pen(BorderColor, 1);
+            using var pen = new Pen(_borderColor, 1);
             e.Graphics.DrawRectangle(pen, bounds);
         }
     }
@@ -28112,10 +28466,12 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class ListScopeMenuColorTable : ProfessionalColorTable
     {
         private readonly Color _background;
+        private readonly Color _borderColor;
 
-        public ListScopeMenuColorTable(Color background)
+        public ListScopeMenuColorTable(Color background, Color borderColor)
         {
             _background = background;
+            _borderColor = borderColor;
         }
 
         public override Color MenuItemSelected => DarkAccent;
@@ -28125,7 +28481,7 @@ public sealed class MainForm : Form, IMessageFilter
         public override Color MenuItemPressedGradientMiddle => DarkAccent;
         public override Color MenuItemPressedGradientEnd => DarkAccent;
         public override Color MenuItemBorder => DarkAccent;
-        public override Color MenuBorder => Color.FromArgb(99, 204, 255);
+        public override Color MenuBorder => _borderColor;
         public override Color ToolStripDropDownBackground => _background;
         public override Color ToolStripGradientBegin => _background;
         public override Color ToolStripGradientMiddle => _background;
@@ -28159,6 +28515,32 @@ public sealed class MainForm : Form, IMessageFilter
         public DarkContextMenuRenderer()
             : base(new DarkColorTable())
         {
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = DarkText;
+            base.OnRenderArrow(e);
+        }
+    }
+
+    private sealed class EpisodesContextMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public EpisodesContextMenuRenderer()
+            : base(new DarkColorTable())
+        {
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (Equals(e.Item.Tag, CurrentEpisodeMenuItemTag))
+            {
+                using var brush = new SolidBrush(FavoriteListMenuSelected);
+                e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+                return;
+            }
+
+            base.OnRenderMenuItemBackground(e);
         }
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
