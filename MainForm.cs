@@ -3937,8 +3937,25 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ApplyFavoriteChannelListMenuTheme();
-        _favoriteChannelListContextMenu.Show(owner, location);
+        _favoriteChannelListContextMenu.Show(owner, GetFavoriteChannelListContextMenuLocation(owner, location));
         ApplyFavoriteChannelListMenuTheme();
+    }
+
+    private static Point GetFavoriteChannelListContextMenuLocation(Control owner, Point location)
+    {
+        if (owner is TabControl tabControl)
+        {
+            for (var i = 0; i < tabControl.TabCount; i++)
+            {
+                var tabBounds = tabControl.GetTabRect(i);
+                if (tabBounds.Contains(location))
+                {
+                    return new Point(tabBounds.Left, tabBounds.Bottom);
+                }
+            }
+        }
+
+        return new Point(0, owner.Height);
     }
 
     private void ApplyFavoriteChannelListMenuTheme()
