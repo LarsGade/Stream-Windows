@@ -744,7 +744,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color LightFavoriteAccentHover = Color.FromArgb(173, 216, 255);
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
-    private static readonly Color FavoriteListMenuSelected = Color.FromArgb(96, 96, 96);
+    private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
     private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
