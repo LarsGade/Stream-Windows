@@ -64,23 +64,23 @@ public static class XtreamClient
             : Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         var liveStreamsTask = includeLiveChannels
             ? LoadJsonListAsync<LiveDto>(baseUrl, username, password, "get_live_streams", cancellationToken)
-            : Task.FromResult<IReadOnlyList<LiveDto>>(Array.Empty<LiveDto>());
+            : Task.FromResult(new List<LiveDto>());
         var movieStreamsTask = includeMovies
             ? LoadJsonListAsync<MovieDto>(baseUrl, username, password, "get_vod_streams", cancellationToken)
-            : Task.FromResult<IReadOnlyList<MovieDto>>(Array.Empty<MovieDto>());
+            : Task.FromResult(new List<MovieDto>());
         var seriesStreamsTask = includeSeries
             ? LoadJsonListAsync<SeriesDto>(baseUrl, username, password, "get_series", cancellationToken)
-            : Task.FromResult<IReadOnlyList<SeriesDto>>(Array.Empty<SeriesDto>());
+            : Task.FromResult(new List<SeriesDto>());
 
         await Task.WhenAll(liveCategoriesTask, movieCategoriesTask, seriesCategoriesTask, liveStreamsTask, movieStreamsTask, seriesStreamsTask);
 
-        var live = includeLiveChannels
+        IReadOnlyList<PlaylistItem> live = includeLiveChannels
             ? BuildLive(baseUrl, username, password, liveStreamsTask.Result, liveCategoriesTask.Result)
             : Array.Empty<PlaylistItem>();
-        var movies = includeMovies
+        IReadOnlyList<PlaylistItem> movies = includeMovies
             ? BuildMovies(baseUrl, username, password, movieStreamsTask.Result, movieCategoriesTask.Result)
             : Array.Empty<PlaylistItem>();
-        var series = includeSeries
+        IReadOnlyList<PlaylistItem> series = includeSeries
             ? BuildSeries(seriesStreamsTask.Result, seriesCategoriesTask.Result)
             : Array.Empty<PlaylistItem>();
 
