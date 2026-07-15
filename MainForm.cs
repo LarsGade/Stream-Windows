@@ -2637,7 +2637,7 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshEpgMenu.DropDownItems.Add(_addEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_editEpgSourceButton);
         _refreshEpgMenu.DropDownItems.Add(_refreshEpgRefreshMenu);
-        _importSettingsButton.Click += (_, _) => ImportStreamingAndTvGuideSettings();
+        _importSettingsButton.Click += async (_, _) => await ImportStreamingAndTvGuideSettingsAsync();
         _exportSettingsButton.Click += (_, _) => ExportStreamingAndTvGuideSettings();
         _importExportSettingsMenu.DropDownItems.Add(_importSettingsButton);
         _importExportSettingsMenu.DropDownItems.Add(_exportSettingsButton);
@@ -2697,7 +2697,7 @@ public sealed class MainForm : Form, IMessageFilter
             ShowSubscriptionExpiryPopup(3);
         };
         _checkExpiryButton.Click += async (_, _) => await ShowCheckExpiryDialogAsync();
-        _importFavoritesButton.Click += (_, _) => ImportFavorites();
+        _importFavoritesButton.Click += async (_, _) => await ImportFavoritesAsync();
         _exportFavoritesButton.Click += (_, _) => ExportFavorites();
         _compactFavoritesViewButton.CheckOnClick = true;
         _compactFavoritesViewButton.Checked = _compactFavoritesView;
@@ -12983,7 +12983,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ImportFavorites()
+    private async Task ImportFavoritesAsync()
     {
         using var dialog = new OpenFileDialog
         {
@@ -13073,6 +13073,7 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
         _ = RefreshFavoritesGridAsync();
         ShowTemporaryStatus("Favoritter importeret.", 5000);
+        await RefreshAllAsync();
     }
 
     private void ImportFavoritesFromExport(
@@ -13163,7 +13164,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ImportStreamingAndTvGuideSettings()
+    private async Task ImportStreamingAndTvGuideSettingsAsync()
     {
         using var dialog = new OpenFileDialog
         {
@@ -13265,6 +13266,7 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
         var favoritesText = importedFavorites.Count > 0 ? $", favoritter: {importedFavorites.Count}" : string.Empty;
         ShowTemporaryStatus($"Indstillinger importeret. Tilføjet: {addedProfiles}, overskrevet: {overwrittenProfiles}, sprunget over: {skippedProfiles}{favoritesText}.", 7000);
+        await RefreshAllAsync();
     }
 
     private void RestoreImportedStreamingSettings(
