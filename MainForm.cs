@@ -3915,6 +3915,8 @@ public sealed class MainForm : Form, IMessageFilter
                 Tag = listIndex
             };
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
+            item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
+            item.MouseLeave += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: false);
             _favoriteChannelListContextMenu.Items.Add(item);
         }
 
@@ -3926,20 +3928,31 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyFavoriteChannelListMenuTheme()
     {
         ApplyListScopeMenuTheme(_favoriteChannelListContextMenu);
-        var selectedBackColor = _darkMode ? DarkFavoriteAccent : LightFavoriteAccent;
-        var hoverBackColor = _darkMode ? DarkFavoriteAccentHover : LightFavoriteAccentHover;
+        var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
+        var menuForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        _favoriteChannelListContextMenu.BackColor = menuBackColor;
+        _favoriteChannelListContextMenu.ForeColor = menuForeColor;
         _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
-            DarkInput,
+            menuBackColor,
             _activeChannelFavoriteList,
-            selectedBackColor,
-            hoverBackColor);
+            LightFavoriteAccent,
+            LightFavoriteAccentHover);
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
-            menuItem.BackColor = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList
-                ? selectedBackColor
-                : DarkInput;
-            menuItem.ForeColor = DarkText;
+            ApplyFavoriteChannelListMenuItemColor(menuItem, hovered: false);
         }
+    }
+
+    private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
+    {
+        var selected = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList;
+        var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
+        menuItem.BackColor = selected
+            ? LightFavoriteAccent
+            : hovered ? LightFavoriteAccentHover : menuBackColor;
+        menuItem.ForeColor = selected
+            ? Color.White
+            : _darkMode ? DarkText : SystemColors.ControlText;
     }
 
     private void SelectChannelFavoriteList(int listIndex)
