@@ -3914,7 +3914,7 @@ public sealed class MainForm : Form, IMessageFilter
         for (var listIndex = 1; listIndex <= 2; listIndex++)
         {
             var captured = listIndex;
-            var item = new ToolStripMenuItem($"Favoritliste {listIndex}", GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
+            var item = new ToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
             {
                 Font = new Font(_favoriteChannelListContextMenu.Font.FontFamily, 12f, FontStyle.Bold),
                 Tag = listIndex,
@@ -3952,13 +3952,19 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private static string GetFavoriteListMenuText(int listIndex, bool selected)
+    {
+        return selected ? $"Favoritliste {listIndex}    ✓" : $"Favoritliste {listIndex}";
+    }
+
     private void ApplyFavoriteChannelListMenuItemColor(ToolStripItem menuItem, bool hovered)
     {
         var selected = menuItem.Tag is int listIndex && listIndex == _activeChannelFavoriteList;
         var menuBackColor = _darkMode ? DarkInput : SystemColors.Control;
-        if (menuItem is ToolStripMenuItem toolStripMenuItem)
+        if (menuItem is ToolStripMenuItem toolStripMenuItem && menuItem.Tag is int taggedListIndex)
         {
             toolStripMenuItem.Checked = false;
+            toolStripMenuItem.Text = GetFavoriteListMenuText(taggedListIndex, selected);
         }
 
         menuItem.BackColor = selected
@@ -28179,27 +28185,6 @@ public sealed class MainForm : Form, IMessageFilter
             base.OnRenderMenuItemBackground(e);
         }
 
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
-        {
-            base.OnRenderItemText(e);
-            if (e.Item.Tag is not int listIndex || listIndex != _selectedListIndex)
-            {
-                return;
-            }
-
-            var checkBounds = new Rectangle(
-                Math.Max(e.TextRectangle.Right + 4, e.Item.Width - 24),
-                e.TextRectangle.Top,
-                20,
-                e.TextRectangle.Height);
-            TextRenderer.DrawText(
-                e.Graphics,
-                "✓",
-                e.TextFont,
-                checkBounds,
-                e.TextColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        }
     }
 
     private class ListScopeMenuRenderer : ToolStripProfessionalRenderer
