@@ -480,6 +480,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _epgLoadedFromUrl;
     private bool _epgRefreshInProgress;
     private bool _playlistRefreshInProgress;
+    private CancellationTokenSource? _playlistRefreshCancellation;
+    private CancellationTokenSource? _epgRefreshCancellation;
 
     private Form? _fullscreenForm;
     private Control? _videoOriginalParent;
@@ -8014,7 +8016,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var progress = CreatePlaylistRefreshProgressReporter();
-            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress);
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress, _appShutdownCancellation.Token);
             if (_appShutdownCancellation.IsCancellationRequested)
             {
                 return;
@@ -8036,7 +8038,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task<PlaylistRefreshResult> LoadPlaylistDataInBackgroundAsync(IReadOnlyList<PlaylistProfile> profiles, IProgress<int>? progress = null)
+    private async Task<PlaylistRefreshResult> LoadPlaylistDataInBackgroundAsync(IReadOnlyList<PlaylistProfile> profiles, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
         var allChannels = new List<PlaylistItem>();
         var allMovies = new List<PlaylistItem>();
@@ -8050,11 +8052,11 @@ public sealed class MainForm : Form, IMessageFilter
         using var concurrency = new SemaphoreSlim(maxConcurrency);
         var loadTasks = profiles.Select(async profile =>
         {
-            _appShutdownCancellation.Token.ThrowIfCancellationRequested();
-            await concurrency.WaitAsync(_appShutdownCancellation.Token).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await concurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var catalog = await LoadPlaylistCatalogAsync(profile).ConfigureAwait(false);
+                var catalog = await LoadPlaylistCatalogAsync(profile, cancellationToken).ConfigureAwait(false);
                 return (Profile: profile, Catalog: catalog);
             }
             finally
@@ -8148,14 +8150,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task RefreshAllAsync()
     {
-        if (_playlistRefreshInProgress || _epgRefreshInProgress)
-        {
-            return;
-        }
+        CancelActiveStreamingAndTvGuideLoads();
+        await WaitForActiveStreamingAndTvGuideLoadsToStopAsync();
 
         var profiles = GetPlaylistProfiles();
-        var epgProfiles = GetEpgLoadProfilesForKeys(null);
-        if (profiles.Count == 0 && epgProfiles.Count == 0)
+        if (profiles.Count == 0 && GetEpgLoadProfilesForKeys(null).Count == 0)
         {
             ShowTemporaryStatus("Der er ingen streamingtjenester eller TV-Guides at opdatere.", 5000);
             return;
@@ -8169,6 +8168,7 @@ public sealed class MainForm : Form, IMessageFilter
                 await RefreshAsync(profiles, silent: true, refreshEpgAfterwards: false, throwOnError: true);
             }
 
+            var epgProfiles = GetEpgLoadProfilesForKeys(null);
             if (epgProfiles.Count > 0)
             {
                 await RefreshEpgAsync(epgProfiles, silent: true, updateStatus: false, throwOnError: true);
@@ -8181,6 +8181,24 @@ public sealed class MainForm : Form, IMessageFilter
             ShowAppMessage($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
             ShowTemporaryStatus("Opdatering fejlede.", 5000);
         }
+    }
+
+    private void CancelActiveStreamingAndTvGuideLoads()
+    {
+        _playlistRefreshCancellation?.Cancel();
+        _epgRefreshCancellation?.Cancel();
+    }
+
+    private async Task WaitForActiveStreamingAndTvGuideLoadsToStopAsync()
+    {
+        var timeout = Stopwatch.StartNew();
+        while ((_playlistRefreshInProgress || _epgRefreshInProgress) && timeout.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(100);
+        }
+
+        _playlistRefreshInProgress = false;
+        _epgRefreshInProgress = false;
     }
 
     private async Task RefreshAsync(IReadOnlyList<PlaylistProfile>? selectedProfiles = null, bool silent = false, bool refreshEpgAfterwards = true, bool throwOnError = false)
@@ -8202,6 +8220,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _playlistRefreshInProgress = true;
+        using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        _playlistRefreshCancellation = refreshCancellation;
         try
         {
             if (!silent)
@@ -8210,7 +8230,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var progress = silent ? null : CreatePlaylistRefreshProgressReporter();
-            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress);
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress, refreshCancellation.Token);
             var refreshedSourceKeys = profiles.Count == allProfiles.Count
                 ? null
                 : profiles.Select(profile => profile.SourceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -8227,6 +8247,13 @@ public sealed class MainForm : Form, IMessageFilter
             }
             _ = CheckAndShowExpiryWarningsAsync();
         }
+        catch (OperationCanceledException)
+        {
+            if (throwOnError && !_appShutdownCancellation.IsCancellationRequested)
+            {
+                throw;
+            }
+        }
         catch (Exception ex)
         {
             if (throwOnError)
@@ -8242,20 +8269,25 @@ public sealed class MainForm : Form, IMessageFilter
         }
         finally
         {
+            if (ReferenceEquals(_playlistRefreshCancellation, refreshCancellation))
+            {
+                _playlistRefreshCancellation = null;
+            }
             _playlistRefreshInProgress = false;
         }
     }
 
-    private async Task<M3uCatalog> LoadPlaylistCatalogAsync(PlaylistProfile profile)
+    private async Task<M3uCatalog> LoadPlaylistCatalogAsync(PlaylistProfile profile, CancellationToken cancellationToken = default)
     {
-        _appShutdownCancellation.Token.ThrowIfCancellationRequested();
+        var token = cancellationToken == default ? _appShutdownCancellation.Token : cancellationToken;
+        token.ThrowIfCancellationRequested();
         if (profile.SourceType == PlaylistSourceType.Xtream)
         {
-            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password, _appShutdownCancellation.Token);
+            var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password, token);
             return FilterCatalogForProfile(new M3uCatalog(catalog.LiveChannels, catalog.Movies, catalog.Series), profile);
         }
 
-        return FilterCatalogForProfile(await LoadM3uCatalogAsync(profile.M3uUrl, _appShutdownCancellation.Token), profile);
+        return FilterCatalogForProfile(await LoadM3uCatalogAsync(profile.M3uUrl, token), profile);
     }
 
 
@@ -8670,6 +8702,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _epgRefreshInProgress = true;
+        using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        _epgRefreshCancellation = refreshCancellation;
         IProgress<int> progress = new Progress<int>(percent =>
         {
             if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
@@ -8699,7 +8733,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            var result = await LoadConfiguredEpgDataInBackgroundAsync(selectedProfiles, progress);
+            var result = await LoadConfiguredEpgDataInBackgroundAsync(selectedProfiles, progress, refreshCancellation.Token);
             if (!result.LoadedFromUrl && (selectedProfiles?.Count ?? GetEpgLoadProfilesForKeys(null).Count) > 0)
             {
                 throw new InvalidOperationException("Ingen TV-Guide kunne indlæses. Kontrollér dine TV-Guide links og prøv igen.");
@@ -8744,6 +8778,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
         finally
         {
+            if (ReferenceEquals(_epgRefreshCancellation, refreshCancellation))
+            {
+                _epgRefreshCancellation = null;
+            }
             _epgRefreshInProgress = false;
         }
     }
@@ -18851,6 +18889,13 @@ public sealed class MainForm : Form, IMessageFilter
                 return generated;
             }
 
+            if (string.Equals(fileName, SeriesEpisodesButtonImageFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                var generated = CreateSeriesEpisodesButtonImage(scale);
+                _buttonImages[cacheKey] = generated;
+                return generated;
+            }
+
             if (string.Equals(fileName, HideSidebarImageFileName, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(fileName, ShowSidebarImageFileName, StringComparison.OrdinalIgnoreCase))
             {
@@ -18980,6 +19025,39 @@ public sealed class MainForm : Form, IMessageFilter
         using var outlinePen = new Pen(Color.White, Math.Max(1.2f, imageSize / 18f));
         graphics.FillPolygon(fillBrush, points);
         graphics.DrawPolygon(outlinePen, points);
+        return image;
+    }
+
+    private Image CreateSeriesEpisodesButtonImage(float scale)
+    {
+        var baseImageSize = Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12);
+        var imageSize = Math.Max(1, (int)Math.Round(baseImageSize * scale));
+        var image = new Bitmap(imageSize, imageSize);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+
+        var stroke = Math.Max(1.5f, imageSize / 12f);
+        using var pen = new Pen(Color.White, stroke) { LineJoin = LineJoin.Round };
+        using var fillBrush = new SolidBrush(Color.FromArgb(32, 69, 131));
+        var inset = stroke;
+        var backRect = new RectangleF(inset + (imageSize * 0.12f), inset, imageSize * 0.68f, imageSize * 0.58f);
+        var frontRect = new RectangleF(inset, inset + (imageSize * 0.18f), imageSize * 0.68f, imageSize * 0.58f);
+        graphics.FillRectangle(fillBrush, backRect);
+        graphics.DrawRectangle(pen, backRect.X, backRect.Y, backRect.Width, backRect.Height);
+        graphics.FillRectangle(fillBrush, frontRect);
+        graphics.DrawRectangle(pen, frontRect.X, frontRect.Y, frontRect.Width, frontRect.Height);
+
+        var playCenter = new PointF(frontRect.Left + (frontRect.Width * 0.56f), frontRect.Top + (frontRect.Height * 0.5f));
+        var playSize = frontRect.Height * 0.32f;
+        var playPoints = new[]
+        {
+            new PointF(playCenter.X - (playSize * 0.35f), playCenter.Y - playSize),
+            new PointF(playCenter.X - (playSize * 0.35f), playCenter.Y + playSize),
+            new PointF(playCenter.X + playSize, playCenter.Y)
+        };
+        using var playBrush = new SolidBrush(Color.White);
+        graphics.FillPolygon(playBrush, playPoints);
         return image;
     }
 
