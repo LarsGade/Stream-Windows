@@ -3935,6 +3935,7 @@ public sealed class MainForm : Form, IMessageFilter
             item.Click += (_, _) => SelectChannelFavoriteList(captured);
             item.MouseEnter += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: true);
             item.MouseLeave += (_, _) => ApplyFavoriteChannelListMenuItemColor(item, hovered: false);
+            item.Paint += (_, e) => DrawFavoriteListCheckImage(item, e.Graphics);
             _favoriteChannelListContextMenu.Items.Add(item);
         }
 
@@ -3971,8 +3972,7 @@ public sealed class MainForm : Form, IMessageFilter
             menuBackColor,
             _activeChannelFavoriteList,
             LightFavoriteAccent,
-            LightFavoriteAccentHover,
-            GetListScopeMenuImage(FavoriteListCheckImageFileName));
+            LightFavoriteAccentHover);
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
             ApplyFavoriteChannelListMenuItemColor(menuItem, hovered: false);
@@ -4001,6 +4001,29 @@ public sealed class MainForm : Form, IMessageFilter
         menuItem.ForeColor = selected
             ? Color.White
             : _darkMode ? DarkText : SystemColors.ControlText;
+    }
+
+    private void DrawFavoriteListCheckImage(ToolStripItem menuItem, Graphics graphics)
+    {
+        if (menuItem.Tag is not int listIndex || listIndex != _activeChannelFavoriteList)
+        {
+            return;
+        }
+
+        var checkImage = GetListScopeMenuImage(FavoriteListCheckImageFileName);
+        if (checkImage is null)
+        {
+            return;
+        }
+
+        const int maxCheckSize = 16;
+        var checkSize = Math.Min(maxCheckSize, Math.Max(1, menuItem.Height - 6));
+        var checkBounds = new Rectangle(
+            Math.Max(0, menuItem.Width - checkSize - 4),
+            Math.Max(0, (menuItem.Height - checkSize) / 2),
+            checkSize,
+            checkSize);
+        graphics.DrawImage(checkImage, checkBounds);
     }
 
     private void SelectChannelFavoriteList(int listIndex)
@@ -28232,15 +28255,13 @@ public sealed class MainForm : Form, IMessageFilter
         private readonly int _selectedListIndex;
         private readonly Color _selectedBackColor;
         private readonly Color _hoverBackColor;
-        private readonly Image? _checkImage;
 
-        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor, Image? checkImage)
+        public FavoriteChannelListMenuRenderer(Color background, int selectedListIndex, Color selectedBackColor, Color hoverBackColor)
             : base(background)
         {
             _selectedListIndex = selectedListIndex;
             _selectedBackColor = selectedBackColor;
             _hoverBackColor = hoverBackColor;
-            _checkImage = checkImage;
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -28256,35 +28277,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderMenuItemBackground(e);
-        }
-
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
-        {
-            base.OnRenderItemText(e);
-            if (e.Item.Tag is not int listIndex || listIndex != _selectedListIndex)
-            {
-                return;
-            }
-
-            const int checkSize = 16;
-            var checkBounds = new Rectangle(
-                Math.Max(e.TextRectangle.Right + 4, e.Item.Width - checkSize - 4),
-                e.TextRectangle.Top + Math.Max(0, (e.TextRectangle.Height - checkSize) / 2),
-                checkSize,
-                checkSize);
-            if (_checkImage is not null)
-            {
-                e.Graphics.DrawImage(_checkImage, checkBounds);
-                return;
-            }
-
-            TextRenderer.DrawText(
-                e.Graphics,
-                "✓",
-                e.TextFont,
-                checkBounds,
-                e.TextColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
 
     }
