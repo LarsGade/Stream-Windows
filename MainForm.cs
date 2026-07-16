@@ -2798,6 +2798,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideListContextMenusButton.CheckedChanged += (_, _) =>
         {
             _hideListContextMenus = _hideListContextMenusButton.Checked;
+            ApplyListContextMenuVisibilityPreference();
             if (!_isLoadingState)
             {
                 SaveState();
@@ -4348,7 +4349,7 @@ public sealed class MainForm : Form, IMessageFilter
         var playButtonHoverIndex = IsPlaylistListPlayButtonHit(list, e.Location, index) ? index : -1;
         list.Cursor = playButtonHoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
         UpdatePlaylistPlayButtonHover(list, playButtonHoverIndex);
-        if (playButtonHoverIndex >= 0)
+        if (playButtonHoverIndex >= 0 || _hideListContextMenus)
         {
             HidePlaylistItemTooltip(list);
             return;
@@ -4378,7 +4379,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var index = list.IndexFromPoint(e.Location);
-        if (index < 0 || index >= list.Items.Count)
+        if (index < 0 || index >= list.Items.Count || _hideListContextMenus)
         {
             HidePlaylistItemTooltip(list);
             return;
@@ -4415,6 +4416,35 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _hoveredListIndexes.Remove(list);
         _playlistItemToolTip.Hide(list);
+    }
+
+    private void ApplyListContextMenuVisibilityPreference()
+    {
+        var showListHoverPopups = !_hideListContextMenus;
+        _playlistItemToolTip.Active = showListHoverPopups;
+        _epgProgramToolTip.Active = showListHoverPopups;
+        if (!showListHoverPopups)
+        {
+            HideListHoverPopups();
+        }
+    }
+
+    private void HideListHoverPopups()
+    {
+        foreach (var list in new[]
+        {
+            _channelsList,
+            _moviesList,
+            _seriesList,
+            _seriesSeasonsList,
+            _seriesEpisodesList,
+            _downloadList,
+            _localVideosList,
+            _favoritesSimpleList
+        })
+        {
+            HidePlaylistItemTooltip(list);
+        }
     }
 
     private void UpdatePlaylistPlayButtonHover(ListBox list, int hoverIndex)
@@ -14554,8 +14584,20 @@ public sealed class MainForm : Form, IMessageFilter
                 var tooltipText = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
                 _epgProgramToolTip.SetToolTip(box, tooltipText);
                 _epgProgramToolTip.SetToolTip(text, tooltipText);
-                box.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
-                text.MouseEnter += (_, _) => _epgProgramToolTip.Show(tooltipText, text, text.Width / 2, text.Height / 2, 6000);
+                box.MouseEnter += (_, _) =>
+                {
+                    if (!_hideListContextMenus)
+                    {
+                        _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
+                    }
+                };
+                text.MouseEnter += (_, _) =>
+                {
+                    if (!_hideListContextMenus)
+                    {
+                        _epgProgramToolTip.Show(tooltipText, text, text.Width / 2, text.Height / 2, 6000);
+                    }
+                };
                 box.MouseLeave += (_, _) => _epgProgramToolTip.Hide(box);
                 text.MouseLeave += (_, _) => _epgProgramToolTip.Hide(text);
                 box.Controls.Add(text);
