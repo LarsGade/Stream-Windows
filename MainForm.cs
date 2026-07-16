@@ -17541,17 +17541,6 @@ public sealed class MainForm : Form, IMessageFilter
         RecenterPlaybackButtons();
     }
 
-    private void ApplyOpaquePlaybackControlsBackdrop()
-    {
-        _playerControls.BackColor = Color.Black;
-        _progressRow.BackColor = Color.Black;
-        _playbackButtonsContainer.BackColor = Color.Black;
-        foreach (Control child in _playerControls.Controls)
-        {
-            child.BackColor = Color.Black;
-        }
-    }
-
     private void EnterVideoFullscreen()
     {
         var surfaceControl = GetActiveFullscreenSurfaceControl();
@@ -17585,7 +17574,6 @@ public sealed class MainForm : Form, IMessageFilter
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
-        ApplyOpaquePlaybackControlsBackdrop();
         _fullscreenControlsLastShownUtc = DateTime.UtcNow;
         ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
@@ -17632,7 +17620,6 @@ public sealed class MainForm : Form, IMessageFilter
         RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
-        ApplyOpaquePlaybackControlsBackdrop();
         _playerControls.Visible = true;
         PositionNextEpisodeCountdownLabel();
         _nextEpisodeCountdownPanel.BringToFront();
