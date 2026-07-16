@@ -444,11 +444,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Form _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
     private readonly Form _progressHoverPreview = new();
-    private readonly PictureBox _progressHoverPreviewImage = new();
     private readonly Label _progressHoverPreviewLabel = new();
-    private readonly Dictionary<long, Image> _progressHoverPreviewImages = new();
-    private CancellationTokenSource? _progressHoverPreviewCancellation;
-    private long _progressHoverPreviewRequestedTime = -1;
     private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
     private readonly HashSet<Control> _playbackHoverParents = new();
     private readonly NotifyIcon _notifyIcon = new();
@@ -4699,6 +4695,8 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
+            _pendingResumeItem = null;
+            _pendingResumePositionMs = 0;
             SetTrackBarValueFromMousePosition(_progressSlider, e.X);
             CancelNextEpisodeCountdownForSliderPosition();
             _isScrubbing = true;
@@ -16210,7 +16208,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyPendingResumePosition(long length)
     {
-        if (_pendingResumeItem is null || _pendingResumePositionMs <= 0 || _currentPlayingItem is null || length <= _pendingResumePositionMs)
+        if (_pendingResumeItem is null || _pendingResumePositionMs <= 0 || _currentPlayingItem is null || length <= 0)
         {
             return;
         }
@@ -16222,9 +16220,15 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _mediaPlayer.Time = _pendingResumePositionMs;
+        var resumePosition = Math.Min(_pendingResumePositionMs, Math.Max(0, length - 1000));
         _pendingResumeItem = null;
         _pendingResumePositionMs = 0;
+        if (resumePosition <= 0)
+        {
+            return;
+        }
+
+        _mediaPlayer.Time = resumePosition;
     }
 
     private void ResetWatchedEpisodes()
@@ -18898,25 +18902,18 @@ public sealed class MainForm : Form, IMessageFilter
         _progressHoverPreview.ShowInTaskbar = false;
         _progressHoverPreview.StartPosition = FormStartPosition.Manual;
         _progressHoverPreview.TopMost = true;
+        _progressHoverPreview.Opacity = 0.85;
         _progressHoverPreview.BackColor = Color.Black;
-        _progressHoverPreview.Padding = new Padding(6);
-        _progressHoverPreview.ClientSize = new Size(180, 126);
+        _progressHoverPreview.Padding = Padding.Empty;
 
-        _progressHoverPreviewImage.Dock = DockStyle.Top;
-        _progressHoverPreviewImage.SizeMode = PictureBoxSizeMode.Zoom;
-        _progressHoverPreviewImage.BackColor = Color.FromArgb(28, 28, 28);
-        _progressHoverPreviewImage.Height = 96;
-
-        _progressHoverPreviewLabel.Dock = DockStyle.Bottom;
-        _progressHoverPreviewLabel.Height = 24;
+        _progressHoverPreviewLabel.AutoSize = true;
         _progressHoverPreviewLabel.BackColor = Color.Black;
         _progressHoverPreviewLabel.ForeColor = Color.White;
         _progressHoverPreviewLabel.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
+        _progressHoverPreviewLabel.Padding = new Padding(10, 6, 10, 6);
         _progressHoverPreviewLabel.TextAlign = ContentAlignment.MiddleCenter;
-
-        if (!_progressHoverPreview.Controls.Contains(_progressHoverPreviewImage))
+        if (!_progressHoverPreview.Controls.Contains(_progressHoverPreviewLabel))
         {
-            _progressHoverPreview.Controls.Add(_progressHoverPreviewImage);
             _progressHoverPreview.Controls.Add(_progressHoverPreviewLabel);
         }
     }
@@ -18933,13 +18930,15 @@ public sealed class MainForm : Form, IMessageFilter
         var hoverValue = _progressSlider.GetValueFromX(mouseX);
         var targetTime = (long)(hoverValue / 1000d * length);
         _progressHoverPreviewLabel.Text = FormatTime(targetTime);
-        UpdateProgressHoverPreviewImage(targetTime);
+        var preferredSize = _progressHoverPreviewLabel.GetPreferredSize(Size.Empty);
+        _progressHoverPreview.ClientSize = preferredSize;
+        _progressHoverPreviewLabel.Location = Point.Empty;
+        _progressHoverPreviewLabel.Size = preferredSize;
 
-        var preferredSize = _progressHoverPreview.ClientSize;
         var sliderPoint = _progressSlider.PointToScreen(new Point(mouseX, 0));
         var screen = Screen.FromControl(_progressSlider).WorkingArea;
         var left = Math.Max(screen.Left, Math.Min(screen.Right - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
-        var top = Math.Max(screen.Top, sliderPoint.Y - preferredSize.Height - 10);
+        var top = Math.Max(screen.Top, sliderPoint.Y - preferredSize.Height - 8);
         _progressHoverPreview.Location = new Point(left, top);
         if (!_progressHoverPreview.Visible)
         {
@@ -18947,101 +18946,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void UpdateProgressHoverPreviewImage(long targetTime)
-    {
-        var cacheKey = targetTime / 5000;
-        if (_progressHoverPreviewImages.TryGetValue(cacheKey, out var cachedImage))
-        {
-            _progressHoverPreviewImage.Image = cachedImage;
-            return;
-        }
-
-        _progressHoverPreviewImage.Image = null;
-        if (Math.Abs(_progressHoverPreviewRequestedTime - targetTime) < 1000)
-        {
-            return;
-        }
-
-        _progressHoverPreviewRequestedTime = targetTime;
-        _progressHoverPreviewCancellation?.Cancel();
-        _progressHoverPreviewCancellation = new CancellationTokenSource();
-        _ = LoadProgressHoverPreviewImageAsync(targetTime, cacheKey, _progressHoverPreviewCancellation.Token);
-    }
-
-    private async Task LoadProgressHoverPreviewImageAsync(long targetTime, long cacheKey, CancellationToken cancellationToken)
-    {
-        var playbackUrl = _currentPlayingItem?.Url;
-        if (string.IsNullOrWhiteSpace(playbackUrl))
-        {
-            return;
-        }
-
-        var snapshotPath = Path.Combine(Path.GetTempPath(), $"stream-preview-{Guid.NewGuid():N}.png");
-        try
-        {
-            using var player = new MediaPlayer(_libVlc);
-            using var media = CreatePlaybackMedia(playbackUrl, _currentPlayingItem?.Name);
-            media.AddOption($":start-time={Math.Max(0, targetTime / 1000d).ToString(CultureInfo.InvariantCulture)}");
-            player.Play(media);
-            await Task.Delay(900, cancellationToken);
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            player.TakeSnapshot(0, snapshotPath, 168, 96);
-            await Task.Delay(150, cancellationToken);
-            if (!File.Exists(snapshotPath) || cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            using var loaded = Image.FromFile(snapshotPath);
-            var image = new Bitmap(loaded);
-            BeginInvokeIfReady(() =>
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    image.Dispose();
-                    return;
-                }
-
-                if (_progressHoverPreviewImages.Count > 60)
-                {
-                    foreach (var oldImage in _progressHoverPreviewImages.Values)
-                    {
-                        oldImage.Dispose();
-                    }
-                    _progressHoverPreviewImages.Clear();
-                }
-
-                _progressHoverPreviewImages[cacheKey] = image;
-                _progressHoverPreviewImage.Image = image;
-            });
-        }
-        catch
-        {
-            // Preview thumbnails are best-effort; the time tooltip remains available if VLC cannot snapshot the source.
-        }
-        finally
-        {
-            try
-            {
-                if (File.Exists(snapshotPath))
-                {
-                    File.Delete(snapshotPath);
-                }
-            }
-            catch
-            {
-            }
-        }
-    }
-
     private void HideProgressHoverPreview()
     {
-        _progressHoverPreviewCancellation?.Cancel();
-        _progressHoverPreviewRequestedTime = -1;
         if (_progressHoverPreview.Visible)
         {
             _progressHoverPreview.Hide();
@@ -27409,12 +27315,6 @@ public sealed class MainForm : Form, IMessageFilter
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             _playbackHoverMenu.Dispose();
-            _progressHoverPreviewCancellation?.Cancel();
-            foreach (var image in _progressHoverPreviewImages.Values)
-            {
-                image.Dispose();
-            }
-            _progressHoverPreviewImages.Clear();
             _progressHoverPreview.Dispose();
             HideLocalPictureViewer();
             ClearFavoriteChannelImageCache();
