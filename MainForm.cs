@@ -24326,11 +24326,12 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 var capturedEpisode = episode;
                 var isCurrentEpisode = IsSamePlaylistItem(episode, _currentPlayingItem);
+                var indicatorImage = GetEpisodeMenuIndicatorImage(episode);
                 var episodeItem = new EpisodeToolStripMenuItem(episode.Name)
                 {
                     Checked = false,
+                    Image = indicatorImage,
                     Tag = isCurrentEpisode ? CurrentEpisodeMenuItemTag : null,
-                    RightIndicatorImage = GetEpisodeMenuIndicatorImage(episode),
                     Font = isCurrentEpisode
                         ? new Font(_episodesContextMenu.Font.FontFamily, _episodesContextMenu.Font.Size, FontStyle.Bold)
                         : _episodesContextMenu.Font
