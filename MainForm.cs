@@ -443,6 +443,12 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolTip _playlistItemToolTip = new();
     private readonly Form _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
+    private readonly Form _progressHoverPreview = new();
+    private readonly PictureBox _progressHoverPreviewImage = new();
+    private readonly Label _progressHoverPreviewLabel = new();
+    private readonly Dictionary<long, Image> _progressHoverPreviewImages = new();
+    private CancellationTokenSource? _progressHoverPreviewCancellation;
+    private long _progressHoverPreviewRequestedTime = -1;
     private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
     private readonly HashSet<Control> _playbackHoverParents = new();
     private readonly NotifyIcon _notifyIcon = new();
@@ -639,6 +645,8 @@ public sealed class MainForm : Form, IMessageFilter
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
+    private long _vlcPlaybackStartTimeMs;
+    private readonly Stopwatch _vlcPlaybackStopwatch = new();
     private bool _suppressPlaybackControlLayout;
     private int _playbackControlRedrawSuspendCount;
     private PlaylistItem? _lastPlayedItemFromState;
@@ -4695,6 +4703,9 @@ public sealed class MainForm : Form, IMessageFilter
             CancelNextEpisodeCountdownForSliderPosition();
             _isScrubbing = true;
         };
+        _progressSlider.MouseMove += (_, e) => ShowProgressHoverPreview(e.X);
+        _progressSlider.MouseLeave += (_, _) => HideProgressHoverPreview();
+        _progressSlider.VisibleChanged += (_, _) => { if (!_progressSlider.Visible) HideProgressHoverPreview(); };
         _progressSlider.MouseUp += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
@@ -4787,6 +4798,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Controls.Add(_audioButton);
         _playbackButtonsFlow.Controls.Add(_castButton);
         ConfigurePlaybackHoverMenus();
+        ConfigureProgressHoverPreview();
 
         var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
         playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -18880,6 +18892,162 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private void ConfigureProgressHoverPreview()
+    {
+        _progressHoverPreview.FormBorderStyle = FormBorderStyle.None;
+        _progressHoverPreview.ShowInTaskbar = false;
+        _progressHoverPreview.StartPosition = FormStartPosition.Manual;
+        _progressHoverPreview.TopMost = true;
+        _progressHoverPreview.BackColor = Color.Black;
+        _progressHoverPreview.Padding = new Padding(6);
+        _progressHoverPreview.ClientSize = new Size(180, 126);
+
+        _progressHoverPreviewImage.Dock = DockStyle.Top;
+        _progressHoverPreviewImage.SizeMode = PictureBoxSizeMode.Zoom;
+        _progressHoverPreviewImage.BackColor = Color.FromArgb(28, 28, 28);
+        _progressHoverPreviewImage.Height = 96;
+
+        _progressHoverPreviewLabel.Dock = DockStyle.Bottom;
+        _progressHoverPreviewLabel.Height = 24;
+        _progressHoverPreviewLabel.BackColor = Color.Black;
+        _progressHoverPreviewLabel.ForeColor = Color.White;
+        _progressHoverPreviewLabel.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
+        _progressHoverPreviewLabel.TextAlign = ContentAlignment.MiddleCenter;
+
+        if (!_progressHoverPreview.Controls.Contains(_progressHoverPreviewImage))
+        {
+            _progressHoverPreview.Controls.Add(_progressHoverPreviewImage);
+            _progressHoverPreview.Controls.Add(_progressHoverPreviewLabel);
+        }
+    }
+
+    private void ShowProgressHoverPreview(int mouseX)
+    {
+        var length = _mediaPlayer.Length;
+        if (!_isSeekableContent || length <= 0 || !_progressSlider.Visible)
+        {
+            HideProgressHoverPreview();
+            return;
+        }
+
+        var hoverValue = _progressSlider.GetValueFromX(mouseX);
+        var targetTime = (long)(hoverValue / 1000d * length);
+        _progressHoverPreviewLabel.Text = FormatTime(targetTime);
+        UpdateProgressHoverPreviewImage(targetTime);
+
+        var preferredSize = _progressHoverPreview.ClientSize;
+        var sliderPoint = _progressSlider.PointToScreen(new Point(mouseX, 0));
+        var screen = Screen.FromControl(_progressSlider).WorkingArea;
+        var left = Math.Max(screen.Left, Math.Min(screen.Right - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
+        var top = Math.Max(screen.Top, sliderPoint.Y - preferredSize.Height - 10);
+        _progressHoverPreview.Location = new Point(left, top);
+        if (!_progressHoverPreview.Visible)
+        {
+            _progressHoverPreview.Show(this);
+        }
+    }
+
+    private void UpdateProgressHoverPreviewImage(long targetTime)
+    {
+        var cacheKey = targetTime / 5000;
+        if (_progressHoverPreviewImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            _progressHoverPreviewImage.Image = cachedImage;
+            return;
+        }
+
+        _progressHoverPreviewImage.Image = null;
+        if (Math.Abs(_progressHoverPreviewRequestedTime - targetTime) < 1000)
+        {
+            return;
+        }
+
+        _progressHoverPreviewRequestedTime = targetTime;
+        _progressHoverPreviewCancellation?.Cancel();
+        _progressHoverPreviewCancellation = new CancellationTokenSource();
+        _ = LoadProgressHoverPreviewImageAsync(targetTime, cacheKey, _progressHoverPreviewCancellation.Token);
+    }
+
+    private async Task LoadProgressHoverPreviewImageAsync(long targetTime, long cacheKey, CancellationToken cancellationToken)
+    {
+        var playbackUrl = _currentPlayingItem?.Url;
+        if (string.IsNullOrWhiteSpace(playbackUrl))
+        {
+            return;
+        }
+
+        var snapshotPath = Path.Combine(Path.GetTempPath(), $"stream-preview-{Guid.NewGuid():N}.png");
+        try
+        {
+            using var player = new MediaPlayer(_libVlc);
+            using var media = CreatePlaybackMedia(playbackUrl, _currentPlayingItem?.Name);
+            media.AddOption($":start-time={Math.Max(0, targetTime / 1000d).ToString(CultureInfo.InvariantCulture)}");
+            player.Play(media);
+            await Task.Delay(900, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            player.TakeSnapshot(0, snapshotPath, 168, 96);
+            await Task.Delay(150, cancellationToken);
+            if (!File.Exists(snapshotPath) || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            using var loaded = Image.FromFile(snapshotPath);
+            var image = new Bitmap(loaded);
+            BeginInvokeIfReady(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    image.Dispose();
+                    return;
+                }
+
+                if (_progressHoverPreviewImages.Count > 60)
+                {
+                    foreach (var oldImage in _progressHoverPreviewImages.Values)
+                    {
+                        oldImage.Dispose();
+                    }
+                    _progressHoverPreviewImages.Clear();
+                }
+
+                _progressHoverPreviewImages[cacheKey] = image;
+                _progressHoverPreviewImage.Image = image;
+            });
+        }
+        catch
+        {
+            // Preview thumbnails are best-effort; the time tooltip remains available if VLC cannot snapshot the source.
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(snapshotPath))
+                {
+                    File.Delete(snapshotPath);
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void HideProgressHoverPreview()
+    {
+        _progressHoverPreviewCancellation?.Cancel();
+        _progressHoverPreviewRequestedTime = -1;
+        if (_progressHoverPreview.Visible)
+        {
+            _progressHoverPreview.Hide();
+        }
+    }
+
     private void ConfigureFullscreenButton()
     {
         ConfigurePlaybackControlButton(_fullscreenButton);
@@ -19165,6 +19333,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (IsVlcPlaybackActive())
         {
             var itemToResume = _vlcPlaybackItem ?? _currentPlayingItem;
+            var resumePosition = GetEstimatedVlcResumePosition(itemToResume);
             _suppressPlaybackControlLayout = true;
             SuspendPlaybackControlRedraw();
             _playerControls.SuspendLayout();
@@ -19175,6 +19344,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ClearVlcPlaybackState();
                 if (itemToResume is not null)
                 {
+                    PrepareVlcResumePosition(itemToResume, resumePosition);
                     await PlayItemAsync(itemToResume);
                 }
             }
@@ -19210,11 +19380,16 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             var item = _currentPlayingItem;
+            var startTime = GetCurrentPlaybackResumePosition(item);
             var startInfo = new ProcessStartInfo
             {
                 FileName = vlcPath,
                 UseShellExecute = false
             };
+            if (startTime > 0)
+            {
+                startInfo.ArgumentList.Add($"--start-time={Math.Max(0, startTime / 1000d).ToString(CultureInfo.InvariantCulture)}");
+            }
             startInfo.ArgumentList.Add(item.Url);
             var process = Process.Start(startInfo);
             if (process is null)
@@ -19225,6 +19400,8 @@ public sealed class MainForm : Form, IMessageFilter
 
             _vlcProcess = process;
             _vlcPlaybackItem = item;
+            _vlcPlaybackStartTimeMs = startTime;
+            _vlcPlaybackStopwatch.Restart();
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => BeginInvokeIfReady(async () => await HandleVlcProcessExitedAsync(process));
 
@@ -19254,6 +19431,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var itemToResume = _vlcPlaybackItem;
+            var resumePosition = GetEstimatedVlcResumePosition(itemToResume);
             _suppressPlaybackControlLayout = true;
             SuspendPlaybackControlRedraw();
             _playerControls.SuspendLayout();
@@ -19269,6 +19447,9 @@ public sealed class MainForm : Form, IMessageFilter
 
             try
             {
+                PrepareVlcResumePosition(itemToResume, resumePosition);
+                _vlcPlaybackStartTimeMs = 0;
+                _vlcPlaybackStopwatch.Reset();
                 await PlayItemAsync(itemToResume);
             }
             catch (Exception ex)
@@ -19292,10 +19473,51 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private long GetCurrentPlaybackResumePosition(PlaylistItem? item)
+    {
+        if (item?.ItemType is not (PlaylistItemType.Movie or PlaylistItemType.Series))
+        {
+            return 0;
+        }
+
+        var currentTime = _mediaPlayer.Time;
+        var length = _mediaPlayer.Length;
+        if (length > 0)
+        {
+            return Math.Max(0, Math.Min(currentTime, Math.Max(0, length - 1000)));
+        }
+
+        return Math.Max(0, currentTime);
+    }
+
+    private long GetEstimatedVlcResumePosition(PlaylistItem? item)
+    {
+        if (item?.ItemType is not (PlaylistItemType.Movie or PlaylistItemType.Series))
+        {
+            return 0;
+        }
+
+        var elapsed = _vlcPlaybackStopwatch.IsRunning ? _vlcPlaybackStopwatch.ElapsedMilliseconds : 0;
+        return Math.Max(0, _vlcPlaybackStartTimeMs + elapsed);
+    }
+
+    private void PrepareVlcResumePosition(PlaylistItem? item, long resumePosition)
+    {
+        if (item is null || resumePosition <= 0 || item.ItemType is not (PlaylistItemType.Movie or PlaylistItemType.Series))
+        {
+            return;
+        }
+
+        _pendingResumeItem = item;
+        _pendingResumePositionMs = resumePosition;
+    }
+
     private void ClearVlcPlaybackState()
     {
         _vlcProcess = null;
         _vlcPlaybackItem = null;
+        _vlcPlaybackStartTimeMs = 0;
+        _vlcPlaybackStopwatch.Reset();
         UpdateVlcButtonState();
     }
 
@@ -27187,6 +27409,13 @@ public sealed class MainForm : Form, IMessageFilter
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             _playbackHoverMenu.Dispose();
+            _progressHoverPreviewCancellation?.Cancel();
+            foreach (var image in _progressHoverPreviewImages.Values)
+            {
+                image.Dispose();
+            }
+            _progressHoverPreviewImages.Clear();
+            _progressHoverPreview.Dispose();
             HideLocalPictureViewer();
             ClearFavoriteChannelImageCache();
             DisposeAppLogoImage();
@@ -27962,10 +28191,15 @@ public sealed class MainForm : Form, IMessageFilter
 
         public void SetValueFromX(int x)
         {
+            Value = GetValueFromX(x);
+        }
+
+        public int GetValueFromX(int x)
+        {
             var track = GetTrackBounds();
             var clampedX = Math.Max(track.Left, Math.Min(track.Right, x));
             var ratio = track.Width <= 0 ? 0d : (clampedX - track.Left) / (double)track.Width;
-            Value = _minimum + (int)Math.Round((_maximum - _minimum) * ratio);
+            return _minimum + (int)Math.Round((_maximum - _minimum) * ratio);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
