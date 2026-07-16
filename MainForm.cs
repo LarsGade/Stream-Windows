@@ -764,7 +764,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
     private const string CurrentEpisodeMenuItemTag = "current-episode-menu-item";
-    private const int FavoritePlayButtonWidth = 69;
+    private const int FavoritePlayButtonWidth = 55;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
