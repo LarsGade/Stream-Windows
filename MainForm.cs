@@ -761,6 +761,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoritePlayButtonWidth = 69;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
+    private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
     private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -15408,7 +15409,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonHorizontalMargin,
+            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
             itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
             FavoritePlayButtonWidth,
             buttonHeight);
@@ -15542,7 +15543,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         var buttonWidth = buttonIndexFromRight == 1 ? FavoriteRestartButtonWidth : FavoritePlayButtonWidth;
-        var right = itemBounds.Right - FavoritePlayButtonHorizontalMargin;
+        var right = itemBounds.Right - FavoritePlayButtonRightMargin;
         if (buttonIndexFromRight > 0)
         {
             right -= FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin;
