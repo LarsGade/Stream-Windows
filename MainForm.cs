@@ -11112,7 +11112,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             BeginInvokeIfReady(() => ApplyVolumeState());
             _currentPlayingItem = playable;
-            _currentPlaybackFromFavorites = _pendingFavoritePlayback || IsFavorite(playable);
+            _currentPlaybackFromFavorites = _pendingFavoritePlayback;
             _pendingFavoritePlayback = false;
             _lastPlayableItem = playable;
             InvalidatePlaybackListHighlights();
@@ -24699,7 +24699,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_currentPlaybackFromFavorites || item.ItemType == PlaylistItemType.Favorite || _favorites.Any(favorite => IsSamePlaylistItem(favorite, item)))
+        if (_currentPlaybackFromFavorites || item.ItemType == PlaylistItemType.Favorite)
         {
             await FocusCurrentFavoriteListItemAsync(item);
             return;
@@ -24835,6 +24835,11 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (TryFocusSeriesEpisodeFromCache(item))
+        {
+            return;
+        }
+
         _seriesBrowserMode = BrowserMode.Root;
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
@@ -24846,6 +24851,40 @@ public sealed class MainForm : Form, IMessageFilter
         SelectMatchingListItem(_seriesList, item);
     }
 
+
+    private bool TryFocusSeriesEpisodeFromCache(PlaylistItem episode)
+    {
+        foreach (var cacheEntry in _seriesSeasonsCache)
+        {
+            var matchingSeason = cacheEntry.Value.FirstOrDefault(pair => pair.Value.Any(item => IsSamePlaylistItem(item, episode)));
+            if (string.IsNullOrWhiteSpace(matchingSeason.Key))
+            {
+                continue;
+            }
+
+            var series = _allSeries.FirstOrDefault(item => string.Equals(GetSeriesCacheKey(item), cacheEntry.Key, StringComparison.OrdinalIgnoreCase));
+            if (series is null)
+            {
+                continue;
+            }
+
+            _seriesBrowserMode = BrowserMode.Child;
+            _activeSeriesItem = series;
+            _activeSeriesSeason = matchingSeason.Key;
+            _seriesEpisodesBySeason.Clear();
+            foreach (var pair in cacheEntry.Value)
+            {
+                _seriesEpisodesBySeason[pair.Key] = pair.Value.ToList();
+            }
+
+            _seriesPageIndex = GetPageIndexForItem(matchingSeason.Value.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList(), episode);
+            RefreshSeriesEpisodes();
+            SelectMatchingListItem(_seriesList, episode);
+            return true;
+        }
+
+        return false;
+    }
 
     private void FocusCurrentLocalVideoListItem(PlaylistItem item)
     {
