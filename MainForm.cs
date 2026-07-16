@@ -28639,6 +28639,17 @@ public sealed class MainForm : Form, IMessageFilter
 
         public Image? RightIndicatorImage { get; init; }
 
+        public override Size GetPreferredSize(Size constrainingSize)
+        {
+            var size = base.GetPreferredSize(constrainingSize);
+            if (RightIndicatorImage is not null)
+            {
+                size.Width += IndicatorSize + 8;
+            }
+
+            return size;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -28653,7 +28664,10 @@ public sealed class MainForm : Form, IMessageFilter
                 Math.Max(0, (Height - indicatorSize) / 2),
                 indicatorSize,
                 indicatorSize);
+            var graphicsState = e.Graphics.Save();
+            e.Graphics.SetClip(new Rectangle(Point.Empty, Size), CombineMode.Replace);
             e.Graphics.DrawImage(RightIndicatorImage, indicatorBounds);
+            e.Graphics.Restore(graphicsState);
         }
     }
 
