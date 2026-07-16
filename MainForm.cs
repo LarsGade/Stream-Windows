@@ -670,6 +670,7 @@ public sealed class MainForm : Form, IMessageFilter
     private AppLanguage _appLanguage = AppLanguage.Danish;
     private bool _refreshAllPlaylistsOnStartup;
     private bool _refreshAllEpgOnStartup = true;
+    private bool _refreshAllOnceOnStartup;
     private bool _showExpiryNotifications = true;
     private string? _startupSplashImagePath;
     private bool _startupFlowCompleted;
@@ -706,6 +707,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly bool _startedWithWindows;
     private bool _windowsViewStartupApplied;
     private FormWindowState _windowStateBeforeNotificationArea = FormWindowState.Maximized;
+    private bool _pendingStartupRefreshAll;
     private bool _pendingStartupPlaylistRefresh;
     private bool _pendingStartupEpgRefresh;
     private string _defaultChannelSubtitle = "Ingen";
@@ -8311,14 +8313,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void QueueStartupRefreshesUntilNetworkAvailable()
     {
-        _pendingStartupPlaylistRefresh = GetSelectedStartupPlaylistProfiles().Count > 0;
-        _pendingStartupEpgRefresh = GetSelectedStartupEpgProfiles().Count > 0;
+        _pendingStartupRefreshAll = _refreshAllOnceOnStartup;
+        _pendingStartupPlaylistRefresh = !_pendingStartupRefreshAll && GetSelectedStartupPlaylistProfiles().Count > 0;
+        _pendingStartupEpgRefresh = !_pendingStartupRefreshAll && GetSelectedStartupEpgProfiles().Count > 0;
         RunPendingStartupRefreshesWhenOnline();
     }
 
     private void RunPendingStartupRefreshesWhenOnline()
     {
-        if (!_pendingStartupPlaylistRefresh && !_pendingStartupEpgRefresh)
+        if (!_pendingStartupRefreshAll && !_pendingStartupPlaylistRefresh && !_pendingStartupEpgRefresh)
         {
             _startupNetworkRetryTimer.Stop();
             return;
@@ -8332,6 +8335,17 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _startupNetworkRetryTimer.Stop();
+        if (_pendingStartupRefreshAll)
+        {
+            _pendingStartupRefreshAll = false;
+            _pendingStartupPlaylistRefresh = false;
+            _pendingStartupEpgRefresh = false;
+            _refreshAllOnceOnStartup = false;
+            SaveState();
+            _ = RefreshAllAsync();
+            return;
+        }
+
         if (_pendingStartupPlaylistRefresh)
         {
             _pendingStartupPlaylistRefresh = false;
@@ -8399,7 +8413,7 @@ public sealed class MainForm : Form, IMessageFilter
         var totalProfiles = Math.Max(1, profiles.Count);
         progress?.Report(0);
 
-        var maxConcurrency = Math.Min(Math.Max(1, Environment.ProcessorCount), 4);
+        var maxConcurrency = Math.Min(Math.Max(1, Environment.ProcessorCount * 2), 8);
         using var concurrency = new SemaphoreSlim(maxConcurrency);
         var loadTasks = profiles.Select(async profile =>
         {
@@ -8651,10 +8665,6 @@ public sealed class MainForm : Form, IMessageFilter
                 CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", Color.FromArgb(76, 175, 80));
             }
 
-            if (refreshEpgAfterwards)
-            {
-                QueueEpgRefreshInBackground();
-            }
             _ = CheckAndShowExpiryWarningsAsync();
         }
         catch (OperationCanceledException)
@@ -14042,7 +14052,7 @@ public sealed class MainForm : Form, IMessageFilter
             return new EpgLoadResult(entriesByChannel, aliases, false);
         }
 
-        var maxConcurrency = Math.Min(Math.Max(1, Environment.ProcessorCount), 4);
+        var maxConcurrency = Math.Min(Math.Max(1, Environment.ProcessorCount * 2), 8);
         using var concurrency = new SemaphoreSlim(maxConcurrency);
         var profileTasks = profiles.Select(profile => LoadEpgProfileDataAsync(profile, concurrency, totalFeeds, () => Interlocked.Increment(ref processedFeeds), progress, cancellationToken)).ToList();
         var profileResults = await Task.WhenAll(profileTasks).ConfigureAwait(false);
@@ -22002,6 +22012,7 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshPlaylistOnStartupSourceKeys.Clear();
         _refreshAllEpgOnStartup = true;
         _refreshEpgOnStartupKeys.Clear();
+        _refreshAllOnceOnStartup = true;
         SaveState();
 
         await StopPlaybackForRestartAsync(updatePlaybackUi: true);
@@ -25613,6 +25624,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _refreshAllEpgOnStartup = state.RefreshAllEpgOnStartup ?? state.RefreshEpgOnStartup;
+            _refreshAllOnceOnStartup = state.RefreshAllOnceOnStartup;
             _refreshEpgOnStartupKeys.Clear();
             if (state.RefreshEpgOnStartupKeys is not null)
             {
@@ -26119,6 +26131,7 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshPlaylistOnStartupSourceKeys.Clear();
         _refreshAllEpgOnStartup = true;
         _refreshEpgOnStartupKeys.Clear();
+        _refreshAllOnceOnStartup = true;
         SaveState();
         _allowExitFromTray = true;
         RestartApplicationAfterCurrentProcessExits();
@@ -26486,6 +26499,7 @@ public sealed class MainForm : Form, IMessageFilter
                 RefreshPlaylistOnStartupSourceKeys = _refreshPlaylistOnStartupSourceKeys.ToList(),
                 RefreshEpgOnStartup = _refreshAllEpgOnStartup || _refreshEpgOnStartupKeys.Count > 0,
                 RefreshAllEpgOnStartup = _refreshAllEpgOnStartup,
+                RefreshAllOnceOnStartup = _refreshAllOnceOnStartup,
                 RefreshEpgOnStartupKeys = _refreshEpgOnStartupKeys.ToList(),
                 ShowExpiryNotifications = _showExpiryNotifications,
                 RecordingsFolderPath = _recordingsFolderPath,
@@ -28482,6 +28496,7 @@ public sealed class MainForm : Form, IMessageFilter
         public List<string>? RefreshPlaylistOnStartupSourceKeys { get; set; }
         public bool RefreshEpgOnStartup { get; set; } = true;
         public bool? RefreshAllEpgOnStartup { get; set; }
+        public bool RefreshAllOnceOnStartup { get; set; }
         public List<string>? RefreshEpgOnStartupKeys { get; set; }
         public bool ShowExpiryNotifications { get; set; } = true;
         public string? RecordingsFolderPath { get; set; }
