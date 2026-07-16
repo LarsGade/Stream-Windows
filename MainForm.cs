@@ -4438,7 +4438,6 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesList,
             _seriesSeasonsList,
             _seriesEpisodesList,
-            _downloadList,
             _localVideosList,
             _favoritesSimpleList
         })
