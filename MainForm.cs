@@ -215,6 +215,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
     private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
+    private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
     private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
@@ -528,6 +529,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _compactFavoritesView;
     private bool _hideChannelLogos;
     private bool _hideStreamingServiceNames;
+    private bool _hideListContextMenus;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -2791,6 +2793,16 @@ public sealed class MainForm : Form, IMessageFilter
                 SaveState();
             }
         };
+        _hideListContextMenusButton.CheckOnClick = true;
+        _hideListContextMenusButton.Checked = _hideListContextMenus;
+        _hideListContextMenusButton.CheckedChanged += (_, _) =>
+        {
+            _hideListContextMenus = _hideListContextMenusButton.Checked;
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _showLogoScreenButton.CheckOnClick = true;
         _showLogoScreenButton.Checked = _showLogoScreen;
         _showLogoScreenButton.CheckedChanged += (_, _) =>
@@ -2960,6 +2972,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
+        _hideMenu.DropDownItems.Add(_hideListContextMenusButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
@@ -3804,8 +3817,14 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesContextMenu.Items.Add(_resetFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(new ToolStripSeparator());
         _favoritesContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
-        _favoritesContextMenu.Opening += (_, _) =>
+        _favoritesContextMenu.Opening += (_, e) =>
         {
+            if (_hideListContextMenus)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             _showFavoriteOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
             _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
@@ -3828,6 +3847,12 @@ public sealed class MainForm : Form, IMessageFilter
         _favoriteTimelineContextMenu.Items.Add(L("Fjern fra favoritter", "Remove from favorites"), null, (_, _) => RemoveSelectedFavorite());
         _favoriteTimelineContextMenu.Opening += (_, e) =>
         {
+            if (_hideListContextMenus)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (_favoritesSimpleHost.Visible && GetSelectedFavoriteForEditing() is null)
             {
                 e.Cancel = true;
@@ -4246,6 +4271,12 @@ public sealed class MainForm : Form, IMessageFilter
         RegisterContextMenuTheme(menu);
         menu.Opening += (_, e) =>
         {
+            if (_hideListContextMenus)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             var location = list.PointToClient(Cursor.Position);
             var index = list.IndexFromPoint(location);
             if (IsPlaylistListPlayButtonHit(list, location, index))
@@ -4262,6 +4293,11 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var index = list.IndexFromPoint(e.Location);
+            if (_hideListContextMenus)
+            {
+                return;
+            }
+
             if (IsPlaylistListPlayButtonHit(list, e.Location, index))
             {
                 return;
@@ -12049,6 +12085,12 @@ public sealed class MainForm : Form, IMessageFilter
         });
         recordingMenu.Opening += (_, e) =>
         {
+            if (_hideListContextMenus)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (selectedRecordingItem is null)
             {
                 e.Cancel = true;
@@ -12664,6 +12706,12 @@ public sealed class MainForm : Form, IMessageFilter
         });
         recordingMenu.Opening += (_, e) =>
         {
+            if (_hideListContextMenus)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (list.SelectedItem is not EpgDialogListItem selectedEntry)
             {
                 e.Cancel = true;
@@ -16699,6 +16747,13 @@ public sealed class MainForm : Form, IMessageFilter
                 picker.DialogResult = DialogResult.OK;
                 picker.Close();
             });
+            episodeMenu.Opening += (_, e) =>
+            {
+                if (_hideListContextMenus)
+                {
+                    e.Cancel = true;
+                }
+            };
             list.ContextMenuStrip = episodeMenu;
         }
 
@@ -17067,8 +17122,14 @@ public sealed class MainForm : Form, IMessageFilter
             SelectDownloadEntry(entry);
             ToggleSelectedDownloadPause();
         });
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
+            if (_hideListContextMenus)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (menu.Items.Count < 2)
             {
                 return;
@@ -21560,6 +21621,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul"] = "Hide",
         ["Skjul kategorier"] = "Hide categories",
         ["Skjul faner"] = "Hide tabs",
+        ["Skjul kontekstmenuer"] = "Hide context menus",
         ["Skjul kanallogoer"] = "Hide channel logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis TV"] = "Show TV",
@@ -21840,6 +21902,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.Text = L("Skjul", "Hide");
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
         _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
+        _hideListContextMenusButton.Text = L("Skjul kontekstmenuer", "Hide context menus");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
         _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
@@ -25194,6 +25257,8 @@ public sealed class MainForm : Form, IMessageFilter
             _hideChannelLogosButton.Checked = _hideChannelLogos;
             _hideStreamingServiceNames = state.HideStreamingServiceNames;
             _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
+            _hideListContextMenus = state.HideListContextMenus;
+            _hideListContextMenusButton.Checked = _hideListContextMenus;
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
             _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
@@ -25972,6 +26037,7 @@ public sealed class MainForm : Form, IMessageFilter
         _placeholderAndCreditText = PlaceholderAndCreditText;
         ApplyPlaceholderAndCreditColor();
         _hideChannelLogos = false;
+        _hideListContextMenus = false;
         _showCurrentProgramInFavorites = true;
         _autoPlayNextEpisode = true;
         _playOnStartup = true;
@@ -25981,6 +26047,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashEnabledButton.Checked = true;
         _showAppBannerButton.Checked = true;
         _hideChannelLogosButton.Checked = false;
+        _hideListContextMenusButton.Checked = false;
         DisposeAppIcon();
         DisposeAppLogoImage();
         ApplyBundledBrandingAssets();
@@ -26130,6 +26197,7 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
                 HideStreamingServiceNames = _hideStreamingServiceNames,
+                HideListContextMenus = _hideListContextMenus,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
@@ -28119,6 +28187,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? LocalPicturesFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
         public bool HideStreamingServiceNames { get; set; }
+        public bool HideListContextMenus { get; set; }
         public bool SidebarHidden { get; set; }
         public List<string>? SidebarUtilityButtonOrder { get; set; }
         public List<string>? HiddenSidebarUtilityButtons { get; set; }
