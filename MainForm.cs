@@ -8376,8 +8376,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             using var startupRefreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             startupRefreshCancellation.CancelAfter(StreamingServiceLoadTimeout);
-            var progress = CreatePlaylistRefreshProgressReporter();
-            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress, startupRefreshCancellation.Token);
+            var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress: null, cancellationToken: startupRefreshCancellation.Token);
             if (_appShutdownCancellation.IsCancellationRequested)
             {
                 return;
@@ -8451,12 +8450,20 @@ public sealed class MainForm : Form, IMessageFilter
         return new PlaylistRefreshResult(allChannels, allMovies, allSeries, seriesProfileByUrl);
     }
 
-    private IProgress<int> CreatePlaylistRefreshProgressReporter()
+    private IProgress<int> CreatePlaylistRefreshProgressReporter(int statusToken = 0)
     {
-        return new Progress<int>(SetPlaylistRefreshProgressStatus);
+        return new Progress<int>(_ =>
+        {
+            if (!_playlistRefreshInProgress || (statusToken != 0 && _exclusiveStatusToken != statusToken))
+            {
+                return;
+            }
+
+            SetPlaylistRefreshProgressStatus();
+        });
     }
 
-    private void SetPlaylistRefreshProgressStatus(int percent)
+    private void SetPlaylistRefreshProgressStatus()
     {
         var message = "Streamingtjeneste opdateres...";
         if (InvokeRequired)
@@ -8650,10 +8657,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (!silent)
             {
-                SetPlaylistRefreshProgressStatus(0);
+                SetPlaylistRefreshProgressStatus();
             }
 
-            var progress = silent ? null : CreatePlaylistRefreshProgressReporter();
+            var progress = silent ? null : CreatePlaylistRefreshProgressReporter(statusToken);
             var result = await LoadPlaylistDataInBackgroundAsync(profiles, progress, refreshCancellation.Token);
             var refreshedSourceKeys = profiles.Count == allProfiles.Count
                 ? null
