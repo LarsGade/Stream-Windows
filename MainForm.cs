@@ -659,6 +659,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly object _localPictureCastServerLock = new();
     private int _statusMessageToken;
     private int _statusResetToken;
+    private int _exclusiveStatusToken;
+    private string? _exclusiveStatusMessage;
     private string _recordingsFolderPath;
     private bool _showStartupSplash = true;
     private AppLanguage _appLanguage = AppLanguage.Danish;
@@ -8434,13 +8436,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetPlaylistRefreshProgressStatus(int percent)
     {
-        var safePercent = Math.Max(0, Math.Min(100, percent));
-        if (safePercent >= 100)
-        {
-            SetStatusLabelSuccessText("Streamingtjeneste opdateret");
-            return;
-        }
-
         var message = "Streamingtjeneste opdateres...";
         if (InvokeRequired)
         {
@@ -8505,7 +8500,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            SetStatusLabelPlainText("Alt opdateres...");
+            var statusToken = BeginExclusiveStatus("Alt opdateres...");
             Task<PlaylistRefreshResult>? playlistRefreshTask = null;
             Task<EpgLoadResult>? epgRefreshTask = null;
             CancellationTokenSource? playlistRefreshCancellation = null;
@@ -8556,11 +8551,12 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             SaveState();
-            await ShowUpdateAllCompletedStatusAsync();
+            await ShowUpdateAllCompletedStatusAsync(statusToken);
         }
         catch (Exception ex)
         {
             ShowAppMessage($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ClearExclusiveStatus();
             ShowTemporaryStatus("Opdatering fejlede.", 5000);
         }
         finally
@@ -8574,17 +8570,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task ShowUpdateAllCompletedStatusAsync()
+    private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
     {
         const int displayMilliseconds = 5000;
         var successColor = Color.FromArgb(76, 175, 80);
-        var token = ++_statusMessageToken;
-        _statusResetTimer.Stop();
-        SetStatusLabelPlainText("Alt er opdateret", successColor);
+        CompleteExclusiveStatus(statusToken, "Alt er opdateret", successColor);
         await Task.Delay(displayMilliseconds);
-        if (_statusMessageToken == token && !_isClosing && !IsDisposed)
+        if (_statusMessageToken == statusToken && !_isClosing && !IsDisposed)
         {
-            SetStatusLabelPlainText("Klar");
+            ClearExclusiveStatus(statusToken);
+            SetStatusLabelPlainText("Klar", force: true);
         }
     }
 
@@ -8624,6 +8619,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var statusToken = !silent ? BeginExclusiveStatus("Streamingtjeneste opdateres...") : 0;
         _playlistRefreshInProgress = true;
         using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
         refreshCancellation.CancelAfter(StreamingServiceLoadTimeout);
@@ -8644,7 +8640,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (!silent)
             {
-                SetStatusLabelSuccessText("Streamingtjeneste opdateret");
+                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", Color.FromArgb(76, 175, 80));
             }
 
             if (refreshEpgAfterwards)
@@ -8670,11 +8666,17 @@ public sealed class MainForm : Form, IMessageFilter
             if (!silent)
             {
                 ShowAppMessage($"Kunne ikke hente data fra streamingtjeneste.\n\n{ex.Message}", "Fejl", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                _statusLabel.Text = "Opdatering fejlede.";
+                ClearExclusiveStatus(statusToken);
+                SetStatusLabelPlainText("Opdatering fejlede.", force: true);
             }
         }
         finally
         {
+            if (statusToken != 0 && _exclusiveStatusToken == statusToken && !string.Equals(_statusLabel.Text, TranslateUiText("Streamingtjeneste opdateret"), StringComparison.Ordinal))
+            {
+                ClearExclusiveStatus(statusToken);
+            }
+
             if (ReferenceEquals(_playlistRefreshCancellation, refreshCancellation))
             {
                 _playlistRefreshCancellation = null;
@@ -9107,6 +9109,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var statusToken = updateStatus ? BeginExclusiveStatus("TV-Guide opdateres...") : 0;
         _epgRefreshInProgress = true;
         using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
         refreshCancellation.CancelAfter(TvGuideLoadTimeout);
@@ -9123,7 +9126,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 if (updateStatus)
                 {
-                    SetStatusLabelSuccessText("TV-Guide opdateret");
+                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", Color.FromArgb(76, 175, 80));
                 }
                 return;
             }
@@ -9189,6 +9192,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
         finally
         {
+            if (statusToken != 0 && _exclusiveStatusToken == statusToken && !string.Equals(_statusLabel.Text, TranslateUiText("TV-Guide opdateret"), StringComparison.Ordinal))
+            {
+                ClearExclusiveStatus(statusToken);
+            }
+
             if (ReferenceEquals(_epgRefreshCancellation, refreshCancellation))
             {
                 _epgRefreshCancellation = null;
@@ -24411,6 +24419,59 @@ public sealed class MainForm : Form, IMessageFilter
         _audioButton.Enabled = _mediaPlayer.IsPlaying && _audioTracks.Count > 1;
     }
 
+
+    private bool IsExclusiveStatusActive => _exclusiveStatusToken != 0 && !string.IsNullOrEmpty(_exclusiveStatusMessage);
+
+    private int BeginExclusiveStatus(string message)
+    {
+        var token = ++_statusMessageToken;
+        _exclusiveStatusToken = token;
+        _exclusiveStatusMessage = message;
+        _statusResetTimer.Stop();
+        SetStatusLabelPlainText(message, force: true);
+        return token;
+    }
+
+    private void CompleteExclusiveStatus(int token, string message, Color color)
+    {
+        if (token == 0 || _exclusiveStatusToken != token)
+        {
+            return;
+        }
+
+        _statusMessageToken = token;
+        _exclusiveStatusMessage = message;
+        _statusResetTimer.Stop();
+        SetStatusLabelPlainText(message, color, force: true);
+        _ = ClearExclusiveStatusAfterDelayAsync(token, 5000);
+    }
+
+    private async Task ClearExclusiveStatusAfterDelayAsync(int token, int milliseconds)
+    {
+        await Task.Delay(milliseconds);
+        if (_statusMessageToken == token && !_isClosing && !IsDisposed)
+        {
+            ClearExclusiveStatus(token);
+            RestorePlaybackStatus();
+        }
+    }
+
+    private void ClearExclusiveStatus(int token)
+    {
+        if (_exclusiveStatusToken != token)
+        {
+            return;
+        }
+
+        ClearExclusiveStatus();
+    }
+
+    private void ClearExclusiveStatus()
+    {
+        _exclusiveStatusToken = 0;
+        _exclusiveStatusMessage = null;
+    }
+
     private void ShowTemporaryStatus(string message, int milliseconds)
     {
         ShowTemporaryStatus(message, milliseconds, null);
@@ -24418,6 +24479,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowTemporaryStatus(string message, int milliseconds, Color? color)
     {
+        if (IsExclusiveStatusActive)
+        {
+            return;
+        }
+
         _statusMessageToken++;
         var token = _statusMessageToken;
         SetStatusLabelPlainText(message, color);
@@ -24448,6 +24514,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var text = _statusLabel.Text ?? string.Empty;
+        if (IsExclusiveStatusActive && !string.Equals(text, TranslateUiText(_exclusiveStatusMessage ?? string.Empty), StringComparison.Ordinal))
+        {
+            BeginInvokeIfReady(() => SetStatusLabelPlainText(_exclusiveStatusMessage ?? string.Empty, force: true));
+            return;
+        }
+
         if ((_currentPlayingItem is not null && _mediaPlayer.IsPlaying)
             && (text.StartsWith("Afspiller nu:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
@@ -24719,6 +24791,11 @@ public sealed class MainForm : Form, IMessageFilter
         SetStatusLabelPlainText(text, null);
     }
 
+    private void SetStatusLabelPlainText(string text, bool force)
+    {
+        SetStatusLabelPlainText(text, null, force);
+    }
+
     private void SetStatusLabelSuccessText(string text)
     {
         var successColor = Color.FromArgb(76, 175, 80);
@@ -24733,6 +24810,16 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetStatusLabelPlainText(string text, Color? color)
     {
+        SetStatusLabelPlainText(text, color, force: false);
+    }
+
+    private void SetStatusLabelPlainText(string text, Color? color, bool force)
+    {
+        if (IsExclusiveStatusActive && !force && !string.Equals(text, _exclusiveStatusMessage, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         _suppressStatusTextChanged = true;
         try
         {
