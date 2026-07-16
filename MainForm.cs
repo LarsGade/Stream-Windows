@@ -8161,8 +8161,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favorites.Clear();
         _favoriteEpgOverrides.Clear();
         _favoriteChannelImages.Clear();
-        _watchedEpisodeKeys.Clear();
-        _episodePlaybackPositions.Clear();
         _hiddenCategoryIds.Clear();
         _hiddenMovieCategories.Clear();
         _hiddenSeriesCategories.Clear();
@@ -16160,12 +16158,6 @@ public sealed class MainForm : Form, IMessageFilter
         var resumePosition = resume && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(episode), out var position)
             ? position
             : 0;
-        if (!resume)
-        {
-            _episodePlaybackPositions.Remove(GetEpisodeWatchKey(episode));
-            SaveState();
-        }
-
         if (resumePosition > 0)
         {
             _pendingResumeItem = episode;
@@ -16200,9 +16192,6 @@ public sealed class MainForm : Form, IMessageFilter
             return true;
         }
 
-        _episodePlaybackPositions.Remove(key);
-        SaveState();
-        _favoritesSimpleList.Invalidate();
         return true;
     }
 
@@ -17552,6 +17541,17 @@ public sealed class MainForm : Form, IMessageFilter
         RecenterPlaybackButtons();
     }
 
+    private void ApplyOpaquePlaybackControlsBackdrop()
+    {
+        _playerControls.BackColor = Color.Black;
+        _progressRow.BackColor = Color.Black;
+        _playbackButtonsContainer.BackColor = Color.Black;
+        foreach (Control child in _playerControls.Controls)
+        {
+            child.BackColor = Color.Black;
+        }
+    }
+
     private void EnterVideoFullscreen()
     {
         var surfaceControl = GetActiveFullscreenSurfaceControl();
@@ -17585,6 +17585,7 @@ public sealed class MainForm : Form, IMessageFilter
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
+        ApplyOpaquePlaybackControlsBackdrop();
         _fullscreenControlsLastShownUtc = DateTime.UtcNow;
         ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
@@ -17631,6 +17632,7 @@ public sealed class MainForm : Form, IMessageFilter
         RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
+        ApplyOpaquePlaybackControlsBackdrop();
         _playerControls.Visible = true;
         PositionNextEpisodeCountdownLabel();
         _nextEpisodeCountdownPanel.BringToFront();
@@ -26232,8 +26234,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favorites.Clear();
         _favoriteEpgOverrides.Clear();
         _favoriteChannelImages.Clear();
-        _watchedEpisodeKeys.Clear();
-        _episodePlaybackPositions.Clear();
         _hiddenCategoryIds.Clear();
         _hiddenMovieCategories.Clear();
         _hiddenSeriesCategories.Clear();
@@ -26333,8 +26333,6 @@ public sealed class MainForm : Form, IMessageFilter
         _epgChannelAliases.Clear();
         _epgCache.Clear();
         _favoriteCurrentProgramTitleCache.Clear();
-        _watchedEpisodeKeys.Clear();
-        _episodePlaybackPositions.Clear();
         _epgLoadedFromUrl = false;
         _selectedFavoriteTimelineItem = null;
         ClearFavoriteChannelImageCache();
