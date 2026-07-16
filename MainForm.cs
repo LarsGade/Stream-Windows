@@ -731,6 +731,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _footerPanel = new();
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
+    private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Medium;
     private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
@@ -4243,6 +4244,15 @@ public sealed class MainForm : Form, IMessageFilter
     private void AttachRightClickMenu(ListBox list, ContextMenuStrip menu)
     {
         RegisterContextMenuTheme(menu);
+        menu.Opening += (_, e) =>
+        {
+            var location = list.PointToClient(Cursor.Position);
+            var index = list.IndexFromPoint(location);
+            if (IsPlaylistListPlayButtonHit(list, location, index))
+            {
+                e.Cancel = true;
+            }
+        };
         list.ContextMenuStrip = menu;
         list.MouseDown += (_, e) =>
         {
@@ -4252,6 +4262,11 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var index = list.IndexFromPoint(e.Location);
+            if (IsPlaylistListPlayButtonHit(list, e.Location, index))
+            {
+                return;
+            }
+
             if (index >= 0)
             {
                 list.SelectedIndex = index;
@@ -4289,11 +4304,19 @@ public sealed class MainForm : Form, IMessageFilter
         if (index < 0 || index >= list.Items.Count)
         {
             list.Cursor = Cursors.Default;
+            UpdatePlaylistPlayButtonHover(list, -1);
             HidePlaylistItemTooltip(list);
             return;
         }
 
-        list.Cursor = IsPlaylistListPlayButtonHit(list, e.Location, index) ? Cursors.Hand : Cursors.Default;
+        var playButtonHoverIndex = IsPlaylistListPlayButtonHit(list, e.Location, index) ? index : -1;
+        list.Cursor = playButtonHoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
+        UpdatePlaylistPlayButtonHover(list, playButtonHoverIndex);
+        if (playButtonHoverIndex >= 0)
+        {
+            HidePlaylistItemTooltip(list);
+            return;
+        }
 
         if (_hoveredListIndexes.TryGetValue(list, out var hoveredIndex) && hoveredIndex == index)
         {
@@ -4348,6 +4371,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         HidePlaylistItemTooltip(list);
+        UpdatePlaylistPlayButtonHover(list, -1);
         list.Cursor = Cursors.Default;
     }
 
@@ -4355,6 +4379,54 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _hoveredListIndexes.Remove(list);
         _playlistItemToolTip.Hide(list);
+    }
+
+    private void UpdatePlaylistPlayButtonHover(ListBox list, int hoverIndex)
+    {
+        var hadPreviousHover = _playlistPlayButtonHoverIndexes.TryGetValue(list, out var previousHoverIndex);
+        if (!hadPreviousHover)
+        {
+            previousHoverIndex = -1;
+        }
+
+        if (previousHoverIndex == hoverIndex)
+        {
+            return;
+        }
+
+        if (hoverIndex >= 0)
+        {
+            _playlistPlayButtonHoverIndexes[list] = hoverIndex;
+        }
+        else
+        {
+            _playlistPlayButtonHoverIndexes.Remove(list);
+        }
+
+        RedrawPlaylistPlayButton(list, previousHoverIndex, isHovered: false);
+        RedrawPlaylistPlayButton(list, hoverIndex, isHovered: true);
+    }
+
+    private void RedrawPlaylistPlayButton(ListBox list, int index, bool isHovered)
+    {
+        if (index < 0 || index >= list.Items.Count || list.Items[index] is not PlaylistItem item)
+        {
+            return;
+        }
+
+        if (!list.IsHandleCreated || !ShouldShowPlaylistListPlayButton(list, item, selected: index == list.SelectedIndex))
+        {
+            return;
+        }
+
+        var itemBounds = list.GetItemRectangle(index);
+        if (itemBounds.Width <= 0 || itemBounds.Height <= 0)
+        {
+            return;
+        }
+
+        using var graphics = list.CreateGraphics();
+        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
     }
 
     private Color GetPlayerBackdropColor() => _darkMode ? DarkSurface : SystemColors.Control;
@@ -6521,7 +6593,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (playButtonBounds is Rectangle buttonBounds)
         {
-            DrawFavoriteActionButton(e.Graphics, buttonBounds, PlayIconText);
+            var isPlayButtonHovered = _playlistPlayButtonHoverIndexes.TryGetValue(list, out var hoverIndex) && hoverIndex == e.Index;
+            DrawFavoriteActionButton(e.Graphics, buttonBounds, PlayIconText, isHovered: isPlayButtonHovered);
         }
     }
 
@@ -24149,14 +24222,19 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 var capturedEpisode = episode;
                 var isCurrentEpisode = IsSamePlaylistItem(episode, _currentPlayingItem);
-                var episodeItem = new ToolStripMenuItem(episode.Name, GetEpisodeMenuIndicatorImage(episode))
+                var episodeItem = new EpisodeToolStripMenuItem(episode.Name)
                 {
                     Checked = false,
                     Tag = isCurrentEpisode ? CurrentEpisodeMenuItemTag : null,
+                    RightIndicatorImage = GetEpisodeMenuIndicatorImage(episode),
                     Font = isCurrentEpisode
                         ? new Font(_episodesContextMenu.Font.FontFamily, _episodesContextMenu.Font.Size, FontStyle.Bold)
                         : _episodesContextMenu.Font
                 };
+                if (episodeItem.RightIndicatorImage is not null)
+                {
+                    episodeItem.Padding = new Padding(0, 0, 24, 0);
+                }
                 episodeItem.Click += async (_, _) => await PlayEpisodeFromEpisodesMenuAsync(capturedEpisode, playFromFavorites);
                 seasonItem.DropDownItems.Add(episodeItem);
             }
@@ -28547,6 +28625,35 @@ public sealed class MainForm : Form, IMessageFilter
         {
             e.ArrowColor = DarkText;
             base.OnRenderArrow(e);
+        }
+    }
+
+    private sealed class EpisodeToolStripMenuItem : ToolStripMenuItem
+    {
+        private const int IndicatorSize = 16;
+
+        public EpisodeToolStripMenuItem(string text)
+            : base(text)
+        {
+        }
+
+        public Image? RightIndicatorImage { get; init; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (RightIndicatorImage is null)
+            {
+                return;
+            }
+
+            var indicatorSize = Math.Min(IndicatorSize, Math.Max(1, Height - 6));
+            var indicatorBounds = new Rectangle(
+                Math.Max(0, Width - indicatorSize - 4),
+                Math.Max(0, (Height - indicatorSize) / 2),
+                indicatorSize,
+                indicatorSize);
+            e.Graphics.DrawImage(RightIndicatorImage, indicatorBounds);
         }
     }
 
