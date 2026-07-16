@@ -216,6 +216,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
     private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
+    private readonly ToolStripMenuItem _hideWatchedProgressButton = new("Skjul sete");
     private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
@@ -532,6 +533,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _hideChannelLogos;
     private bool _hideStreamingServiceNames;
     private bool _hideListContextMenus;
+    private bool _hideWatchedProgress;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -2813,6 +2815,20 @@ public sealed class MainForm : Form, IMessageFilter
                 SaveState();
             }
         };
+        _hideWatchedProgressButton.CheckOnClick = true;
+        _hideWatchedProgressButton.Checked = _hideWatchedProgress;
+        _hideWatchedProgressButton.CheckedChanged += (_, _) =>
+        {
+            _hideWatchedProgress = _hideWatchedProgressButton.Checked;
+            _pendingResumeItem = null;
+            _pendingResumePositionMs = 0;
+            InvalidatePlaybackListHighlights();
+            _favoritesSimpleList.Invalidate();
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _showLogoScreenButton.CheckOnClick = true;
         _showLogoScreenButton.Checked = _showLogoScreen;
         _showLogoScreenButton.CheckedChanged += (_, _) =>
@@ -2983,6 +2999,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideListContextMenusButton);
+        _hideMenu.DropDownItems.Add(_hideWatchedProgressButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
@@ -15530,7 +15547,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool HasPartialEpisodeProgress(PlaylistItem item)
     {
-        return item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie
+        return !_hideWatchedProgress
+            && item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie
             && !IsWatchedEpisode(item)
             && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(item), out var position)
             && position > 0;
@@ -15712,7 +15730,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsWatchedEpisode(PlaylistItem item)
     {
-        return item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie && _watchedEpisodeKeys.Contains(GetEpisodeWatchKey(item));
+        return !_hideWatchedProgress
+            && item.ItemType is PlaylistItemType.Series or PlaylistItemType.Movie
+            && _watchedEpisodeKeys.Contains(GetEpisodeWatchKey(item));
     }
 
     private void InvalidatePlaybackListHighlights()
@@ -16133,7 +16153,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void MarkCurrentEpisodeWatched()
     {
-        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        if (_hideWatchedProgress || _currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
         {
             return;
         }
@@ -16147,7 +16167,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void TrackCurrentEpisodeProgress(long time, long length)
     {
-        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
+        if (_hideWatchedProgress || _currentPlayingItem?.ItemType is not (PlaylistItemType.Series or PlaylistItemType.Movie) || string.IsNullOrWhiteSpace(_currentPlayingItem.Url) || length <= 0 || time <= 0)
         {
             return;
         }
@@ -16172,7 +16192,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task PlayFavoriteEpisodeAsync(PlaylistItem episode, bool resume)
     {
-        var resumePosition = resume && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(episode), out var position)
+        var resumePosition = !_hideWatchedProgress && resume && _episodePlaybackPositions.TryGetValue(GetEpisodeWatchKey(episode), out var position)
             ? position
             : 0;
         if (resumePosition > 0)
@@ -21806,6 +21826,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul kategorier"] = "Hide categories",
         ["Skjul faner"] = "Hide tabs",
         ["Skjul kontekstmenuer"] = "Hide context menus",
+        ["Skjul sete"] = "Hide watched",
         ["Skjul kanallogoer"] = "Hide channel logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis TV"] = "Show TV",
@@ -22088,6 +22109,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
         _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
         _hideListContextMenusButton.Text = L("Skjul kontekstmenuer", "Hide context menus");
+        _hideWatchedProgressButton.Text = L("Skjul sete", "Hide watched");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
         _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
@@ -25559,6 +25581,8 @@ public sealed class MainForm : Form, IMessageFilter
             _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
             _hideListContextMenus = state.HideListContextMenus;
             _hideListContextMenusButton.Checked = _hideListContextMenus;
+            _hideWatchedProgress = state.HideWatchedProgress;
+            _hideWatchedProgressButton.Checked = _hideWatchedProgress;
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
             _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
@@ -26338,6 +26362,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaceholderAndCreditColor();
         _hideChannelLogos = false;
         _hideListContextMenus = false;
+        _hideWatchedProgress = false;
         _showCurrentProgramInFavorites = true;
         _autoPlayNextEpisode = true;
         _playOnStartup = true;
@@ -26348,6 +26373,7 @@ public sealed class MainForm : Form, IMessageFilter
         _showAppBannerButton.Checked = true;
         _hideChannelLogosButton.Checked = false;
         _hideListContextMenusButton.Checked = false;
+        _hideWatchedProgressButton.Checked = false;
         DisposeAppIcon();
         DisposeAppLogoImage();
         ApplyBundledBrandingAssets();
@@ -26496,6 +26522,7 @@ public sealed class MainForm : Form, IMessageFilter
                 HideChannelLogos = _hideChannelLogos,
                 HideStreamingServiceNames = _hideStreamingServiceNames,
                 HideListContextMenus = _hideListContextMenus,
+                HideWatchedProgress = _hideWatchedProgress,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
@@ -28493,6 +28520,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideChannelLogos { get; set; }
         public bool HideStreamingServiceNames { get; set; }
         public bool HideListContextMenus { get; set; }
+        public bool HideWatchedProgress { get; set; }
         public bool SidebarHidden { get; set; }
         public List<string>? SidebarUtilityButtonOrder { get; set; }
         public List<string>? HiddenSidebarUtilityButtons { get; set; }
