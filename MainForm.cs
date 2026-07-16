@@ -24294,10 +24294,6 @@ public sealed class MainForm : Form, IMessageFilter
                         ? new Font(_episodesContextMenu.Font.FontFamily, _episodesContextMenu.Font.Size, FontStyle.Bold)
                         : _episodesContextMenu.Font
                 };
-                if (episodeItem.RightIndicatorImage is not null)
-                {
-                    episodeItem.Padding = new Padding(0, 0, 24, 0);
-                }
                 episodeItem.Click += async (_, _) => await PlayEpisodeFromEpisodesMenuAsync(capturedEpisode, playFromFavorites);
                 seasonItem.DropDownItems.Add(episodeItem);
             }
@@ -28690,6 +28686,17 @@ public sealed class MainForm : Form, IMessageFilter
             base.OnRenderMenuItemBackground(e);
         }
 
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (e.Item is not EpisodeToolStripMenuItem episodeItem || episodeItem.RightIndicatorImage is null)
+            {
+                base.OnRenderItemText(e);
+                return;
+            }
+
+            episodeItem.RenderTextAndRightIndicator(e);
+        }
+
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
             e.ArrowColor = DarkText;
@@ -28700,6 +28707,8 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class EpisodeToolStripMenuItem : ToolStripMenuItem
     {
         private const int IndicatorSize = 16;
+        private const int IndicatorGap = 6;
+        private const int IndicatorRightPadding = 8;
 
         public EpisodeToolStripMenuItem(string text)
             : base(text)
@@ -28713,30 +28722,50 @@ public sealed class MainForm : Form, IMessageFilter
             var size = base.GetPreferredSize(constrainingSize);
             if (RightIndicatorImage is not null)
             {
-                size.Width += IndicatorSize + 8;
+                size.Width += IndicatorSize + IndicatorGap + IndicatorRightPadding;
             }
 
             return size;
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        public void RenderTextAndRightIndicator(ToolStripItemTextRenderEventArgs e)
         {
-            base.OnPaint(e);
             if (RightIndicatorImage is null)
             {
                 return;
             }
 
+            var textRectangle = e.TextRectangle;
             var indicatorSize = Math.Min(IndicatorSize, Math.Max(1, Height - 6));
+            var measuredText = TextRenderer.MeasureText(
+                e.Graphics,
+                e.Text,
+                e.TextFont,
+                new Size(Math.Max(1, textRectangle.Width), Math.Max(1, textRectangle.Height)),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            var indicatorLeft = Math.Min(
+                textRectangle.Left + measuredText.Width + IndicatorGap,
+                Math.Max(textRectangle.Left, Width - indicatorSize - IndicatorRightPadding));
+            var drawTextRectangle = new Rectangle(
+                textRectangle.Left,
+                textRectangle.Top,
+                Math.Max(1, indicatorLeft - textRectangle.Left - IndicatorGap),
+                textRectangle.Height);
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.Text,
+                e.TextFont,
+                drawTextRectangle,
+                e.TextColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
             var indicatorBounds = new Rectangle(
-                Math.Max(0, Width - indicatorSize - 4),
+                indicatorLeft,
                 Math.Max(0, (Height - indicatorSize) / 2),
                 indicatorSize,
                 indicatorSize);
-            var graphicsState = e.Graphics.Save();
-            e.Graphics.SetClip(new Rectangle(Point.Empty, Size), CombineMode.Replace);
             e.Graphics.DrawImage(RightIndicatorImage, indicatorBounds);
-            e.Graphics.Restore(graphicsState);
         }
     }
 
