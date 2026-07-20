@@ -34,6 +34,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly HttpClient SharedHttpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private const string EpgSourceKeySeparator = "\u001F";
     private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
     private const int WmSetRedraw = 0x000B;
     private const int EmSetRect = 0x00B3;
     private const int WmLButtonDown = 0x0201;
@@ -1317,6 +1319,18 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyTitleBarTheme();
         ApplyNativeScrollBarTheme(this);
         ApplyThemeRecursive(this, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
+    }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        ApplyTitleBarTheme();
+    }
+
+    protected override void OnDeactivate(EventArgs e)
+    {
+        base.OnDeactivate(e);
+        ApplyTitleBarTheme();
     }
 
     private void ApplyMaximizedWorkingArea()
@@ -25378,6 +25392,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         var useDarkTitleBar = darkMode ? 1 : 0;
         _ = DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, ref useDarkTitleBar, sizeof(int));
+
+        var captionColor = ColorTranslator.ToWin32(darkMode ? DarkSurface : SystemColors.Control);
+        _ = DwmSetWindowAttribute(form.Handle, DwmwaCaptionColor, ref captionColor, sizeof(int));
+
+        var textColor = ColorTranslator.ToWin32(darkMode ? Color.White : SystemColors.ControlText);
+        _ = DwmSetWindowAttribute(form.Handle, DwmwaTextColor, ref textColor, sizeof(int));
     }
 
     private void ConfigureNativeDarkModeSupport()
