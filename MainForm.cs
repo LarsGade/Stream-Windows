@@ -4550,7 +4550,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         using var graphics = list.CreateGraphics();
-        DrawFavoriteActionButton(graphics, GetPlaylistPlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
+        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
     }
 
     private Color GetPlayerBackdropColor() => _darkMode ? DarkSurface : SystemColors.Control;
@@ -6681,11 +6681,11 @@ public sealed class MainForm : Form, IMessageFilter
         Rectangle? playButtonBounds = null;
         if (ShouldShowPlaylistListPlayButton(list, playlistItem, selected))
         {
-            playButtonBounds = GetPlaylistPlayButtonBounds(e.Bounds);
+            playButtonBounds = GetFavoritePlayButtonBounds(e.Bounds);
             textBounds = new Rectangle(
                 textBounds.Left,
                 textBounds.Top,
-                Math.Max(0, playButtonBounds.Value.Left - textBounds.Left),
+                Math.Max(0, playButtonBounds.Value.Left - textBounds.Left - FavoritePlayButtonHorizontalMargin),
                 textBounds.Height);
         }
 
@@ -6867,7 +6867,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         return list.Items[index] is PlaylistItem item
             && ShouldShowPlaylistListPlayButton(list, item, selected: true)
-            && GetPlaylistPlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
+            && GetFavoritePlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
     }
 
     private bool IsChannelRecording(PlaylistItem item)
@@ -15576,15 +15576,6 @@ public sealed class MainForm : Form, IMessageFilter
         return Math.Min(32, Math.Max(20, itemBounds.Height - 6));
     }
 
-    private static Rectangle GetPlaylistPlayButtonBounds(Rectangle itemBounds)
-    {
-        return new Rectangle(
-            itemBounds.Right - ListIndicatorWidth,
-            itemBounds.Top,
-            ListIndicatorWidth,
-            itemBounds.Height);
-    }
-
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
@@ -15624,7 +15615,7 @@ public sealed class MainForm : Form, IMessageFilter
         return image;
     }
 
-    private static void DrawFavoritePlayIcon(Graphics graphics, Rectangle bounds, Color? color = null)
+    private static void DrawFavoritePlayIcon(Graphics graphics, Rectangle bounds)
     {
         var previousSmoothingMode = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -15646,7 +15637,7 @@ public sealed class MainForm : Form, IMessageFilter
                 new PointF(left, bottom),
                 new PointF(right, centerY)
             ]);
-            using var brush = new SolidBrush(color ?? Color.White);
+            using var brush = new SolidBrush(Color.White);
             graphics.FillPath(brush, path);
         }
         finally
@@ -15766,38 +15757,23 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void DrawPlaylistRowPlayIcon(Graphics graphics, Rectangle bounds, bool isHovered)
-    {
-        var playImage = GetButtonImage(PlayButtonImageFileName, allowInSimpleMode: true);
-        if (playImage is not null)
-        {
-            var image = isHovered
-                ? GetTintedSidebarIcon(PlayButtonImageFileName, playImage, DarkAccentHover, 1f, "playlist-row-play-hover") ?? playImage
-                : playImage;
-            DrawCenteredImage(graphics, image, bounds);
-            return;
-        }
-
-        DrawFavoritePlayIcon(graphics, bounds, isHovered ? DarkAccentHover : Color.White);
-    }
-
     private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool isHovered = false)
     {
         var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
-        if (isPlayButton && !isNowPlaying)
-        {
-            DrawPlaylistRowPlayIcon(graphics, bounds, isHovered);
-            return;
-        }
-
         using var backBrush = new SolidBrush(isNowPlaying
             ? GetFavoritePlayButtonBackColor()
-            : _darkMode ? DarkFavoriteAccent : LightFavoriteAccent);
+            : isPlayButton && isHovered ? GetFavoritePlayButtonHoverColor()
+            : isPlayButton ? GetFavoritePlayButtonBackColor() : (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent));
         using var borderPen = new Pen(isNowPlaying
             ? GetFavoritePlayButtonBorderColor()
-            : _darkMode ? DarkBorder : Color.Silver);
+            : isPlayButton ? GetFavoritePlayButtonBorderColor() : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds);
+        if (isPlayButton)
+        {
+            DrawFavoritePlayIcon(graphics, bounds);
+            return;
+        }
 
         var textColor = (isNowPlaying || isPlayButton)
             ? (_darkMode ? DarkText : SystemColors.ControlText)
