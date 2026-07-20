@@ -15316,12 +15316,12 @@ public sealed class MainForm : Form, IMessageFilter
             var compactIndicators = GetFavoriteListIndicators(item, isCompactFavoriteNowPlaying);
             if (compactIndicators.Count > 0)
             {
-                var indicatorTextBounds = compactTextBounds;
+                var compactIndicatorTextBounds = compactTextBounds;
                 var indicatorWidth = (ListIndicatorWidth * compactIndicators.Count) + (ListIndicatorGap * compactIndicators.Count);
                 compactTextBounds = new Rectangle(compactTextBounds.Left, compactTextBounds.Top, Math.Max(0, compactTextBounds.Width - indicatorWidth), compactTextBounds.Height);
                 for (var i = 0; i < compactIndicators.Count; i++)
                 {
-                    var indicatorBounds = GetListIndicatorBounds(indicatorTextBounds, i, compactIndicators.Count);
+                    var indicatorBounds = GetListIndicatorBounds(compactIndicatorTextBounds, i, compactIndicators.Count);
                     if (compactIndicators[i] == ListIndicatorKind.Watched)
                     {
                         DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
