@@ -441,9 +441,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _inAppDialogOverlay = new();
     private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
-    private readonly Form _playbackHoverMenu = new();
+    private readonly NonActivatingToolWindowForm _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
-    private readonly Form _progressHoverPreview = new();
+    private readonly NonActivatingToolWindowForm _progressHoverPreview = new();
     private readonly Label _progressHoverPreviewLabel = new();
     private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
     private readonly HashSet<Control> _playbackHoverParents = new();
@@ -18985,6 +18985,7 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_restoreWindowImageButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_restoreWindowButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_toggleSidebarImageButton, () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"));
+        AttachPlaybackHoverMenu(_headerMenuButton, () => WindowState == FormWindowState.Maximized ? string.Empty : L("Maksimer", "Maximize"));
     }
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
@@ -19056,7 +19057,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowHoverMenuRightOfIcon(Control control)
     {
-        return ReferenceEquals(control, _toggleSidebarImageButton) && _sidebarHidden;
+        return (ReferenceEquals(control, _toggleSidebarImageButton) && _sidebarHidden)
+            || (ReferenceEquals(control, _headerMenuButton) && WindowState != FormWindowState.Maximized);
     }
 
     private void HidePlaybackHoverMenu()
@@ -29799,6 +29801,24 @@ public sealed class MainForm : Form, IMessageFilter
 
             public string? OriginalUrl { get; }
             public TvGuideSource Source { get; set; }
+        }
+    }
+
+    private sealed class NonActivatingToolWindowForm : Form
+    {
+        private const int WsExToolWindow = 0x00000080;
+        private const int WsExNoActivate = 0x08000000;
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var createParams = base.CreateParams;
+                createParams.ExStyle |= WsExToolWindow | WsExNoActivate;
+                return createParams;
+            }
         }
     }
 
