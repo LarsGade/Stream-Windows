@@ -422,7 +422,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
     private readonly Button _muteButton = new ReadableDisabledButton();
-    private readonly DotSlider _progressSlider = new() { ShowFilledTrack = true };
+    private readonly DotSlider _progressSlider = new() { ShowFilledTrack = false, ThumbColor = Color.White };
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
@@ -796,7 +796,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
-    private const int AppLogoClockReservedWidth = 150;
+    private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
     private const int ExpiryWarningClockGap = 8;
     private const int SearchMenuColumnWidth = 64;
@@ -1893,7 +1893,7 @@ public sealed class MainForm : Form, IMessageFilter
             ToggleSidebarFromHeaderButton);
 
         _restoreWindowImageButton.ContextMenuStrip = _restoreWindowHeaderContextMenu;
-        _headerMenuButton.ContextMenuStrip = null;
+        _headerMenuButton.ContextMenuStrip = _maximizeHeaderContextMenu;
         _toggleSidebarImageButton.ContextMenuStrip = _toggleSidebarHeaderContextMenu;
     }
 
@@ -14898,7 +14898,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Color GetFavoriteSelectionBackColor() => GetNowPlayingListBackColor();
+    private Color GetFavoriteSelectionBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
 
     private Color GetFavoriteNowPlayingBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
 
@@ -18839,6 +18839,20 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_restoreWindowImageButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_restoreWindowButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_toggleSidebarImageButton, () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"));
+        AttachPlaybackHoverMenu(_headerMenuButton, () => WindowState == FormWindowState.Maximized ? L("Indstillinger", "Settings") : L("Maksimer", "Maximize"));
+        _headerMenuButton.MouseEnter += (_, _) => ShowMaximizeHeaderContextMenuOnHover();
+        _headerMenuButton.MouseMove += (_, _) => ShowMaximizeHeaderContextMenuOnHover();
+    }
+
+    private void ShowMaximizeHeaderContextMenuOnHover()
+    {
+        if (WindowState == FormWindowState.Maximized || _maximizeHeaderContextMenu is null || !_headerMenuButton.Visible || _maximizeHeaderContextMenu.Visible)
+        {
+            return;
+        }
+
+        HidePlaybackHoverMenu();
+        _maximizeHeaderContextMenu.Show(_headerMenuButton, new Point(_headerMenuButton.Width + 8, 0));
     }
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
@@ -28160,6 +28174,7 @@ public sealed class MainForm : Form, IMessageFilter
         public TickStyle TickStyle { get; set; } = TickStyle.None;
         public bool ShowFilledTrack { get; set; }
         public Color FilledTrackColor { get; set; } = Color.DodgerBlue;
+        public Color ThumbColor { get; set; } = Color.Empty;
 
         public void SetValueFromX(int x)
         {
@@ -28239,7 +28254,8 @@ public sealed class MainForm : Form, IMessageFilter
                 centerY - ThumbDiameter / 2,
                 ThumbDiameter,
                 ThumbDiameter);
-            using var thumbBrush = new SolidBrush(Enabled ? FilledTrackColor : Color.Gray);
+            var enabledThumbColor = ThumbColor.IsEmpty ? FilledTrackColor : ThumbColor;
+            using var thumbBrush = new SolidBrush(Enabled ? enabledThumbColor : Color.Gray);
             using var thumbBorder = new Pen(Color.White, 2f);
             e.Graphics.FillEllipse(thumbBrush, thumbBounds);
             e.Graphics.DrawEllipse(thumbBorder, thumbBounds);
