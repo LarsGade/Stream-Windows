@@ -6650,7 +6650,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetListSelectionBackColor() => GetFavoriteSelectionBackColor();
 
-    private Color GetNowPlayingListBackColor() => _darkMode ? DarkInput : SystemColors.Control;
+    private Color GetNowPlayingListBackColor() => _darkMode ? DarkPanel : SystemColors.Control;
 
     private void DrawPlaylistListItem(object? sender, DrawItemEventArgs e)
     {
@@ -6665,9 +6665,11 @@ public sealed class MainForm : Form, IMessageFilter
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var backColor = selected
-            ? GetListSelectionBackColor()
-            : list.BackColor;
+        var backColor = isPlayingItem
+            ? GetNowPlayingListBackColor()
+            : selected
+                ? GetListSelectionBackColor()
+                : list.BackColor;
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
@@ -15308,9 +15310,11 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
         var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
-        var backColor = selected
-            ? GetFavoriteSelectionBackColor()
-            : (_darkMode ? DarkSurface : SystemColors.Control);
+        var backColor = favoriteNowPlaying
+            ? GetNowPlayingListBackColor()
+            : selected
+                ? GetFavoriteSelectionBackColor()
+                : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
