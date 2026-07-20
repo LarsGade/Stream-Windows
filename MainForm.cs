@@ -1392,7 +1392,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateRestoreWindowImageButtonVisibility()
     {
         var showSidebarToggle = WindowState == FormWindowState.Maximized;
-        var showRestore = showSidebarToggle && !_sidebarHidden && _frontSearchBoxHost.Visible;
+        var showRestore = showSidebarToggle;
         _toggleSidebarImageButton.Visible = showSidebarToggle;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
@@ -26312,7 +26312,7 @@ public sealed class MainForm : Form, IMessageFilter
         await StopPlaybackForRestartAsync(updatePlaybackUi: true);
 
         var result = ShowConfirmationDialog(
-            "Vil du rydde appens cache og genstarte Stream?\n\nStreamingtjenester, favoritter og indstillinger bevares, men cachede kanaler, film, serier, TV-Guide-data og hentede logoer indlæses igen efter genstart.",
+            "Vil du rydde appens cache og genstarte Stream?",
             "Ryd cache",
             MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
