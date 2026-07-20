@@ -825,6 +825,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const float WatchedEyeScale = 1.1f;
     private const float InProgressEyeScale = 1.1f;
     private const float NowPlayingDotScale = 1.5f;
+    private const float RecordingDotScale = 1.5f;
     private const int FooterHorizontalPaddingLeft = 6;
     private const int FooterHorizontalPaddingRight = 10;
     private const int FooterVerticalPaddingTop = 2;
@@ -6924,7 +6925,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawRecordingDotIndicator(Graphics graphics, Rectangle bounds)
     {
-        DrawDotIndicator(graphics, bounds, Color.Red);
+        DrawDotIndicator(graphics, bounds, Color.Red, RecordingDotScale);
     }
 
     private static void DrawNowPlayingIndicator(Graphics graphics, Rectangle bounds)
