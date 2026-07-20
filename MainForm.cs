@@ -6622,11 +6622,9 @@ public sealed class MainForm : Form, IMessageFilter
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         var isInProgressMovieOrSeries = IsInProgressMovieOrSeriesListItem(list, playlistItem);
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var backColor = isPlayingItem
-            ? GetFavoriteNowPlayingBackColor()
-            : selected
-                ? GetListSelectionBackColor()
-                : list.BackColor;
+        var backColor = selected
+            ? GetListSelectionBackColor()
+            : list.BackColor;
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
@@ -6650,7 +6648,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         Rectangle? watchedIndicatorBounds = null;
-        if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
+        if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator || isPlayingItem)
         {
             const int indicatorWidth = 28;
             const int indicatorGap = 4;
@@ -6674,7 +6672,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (watchedIndicatorBounds is Rectangle indicatorBounds)
         {
-            if (showWatchedIndicator)
+            if (isPlayingItem)
+            {
+                DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
+            }
+            else if (showWatchedIndicator)
             {
                 DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
             }
@@ -6682,9 +6684,13 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 DrawInProgressDotIndicator(e.Graphics, indicatorBounds, selected);
             }
-            else
+            else if (showRecordingIndicator)
             {
                 DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
+            }
+            else
+            {
+                DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
             }
         }
 
@@ -6803,6 +6809,11 @@ public sealed class MainForm : Form, IMessageFilter
     private static void DrawRecordingDotIndicator(Graphics graphics, Rectangle bounds)
     {
         DrawDotIndicator(graphics, bounds, Color.Red);
+    }
+
+    private static void DrawNowPlayingDotIndicator(Graphics graphics, Rectangle bounds)
+    {
+        DrawDotIndicator(graphics, bounds, Color.White);
     }
 
     private Image? GetEpisodeMenuIndicatorImage(PlaylistItem episode)
@@ -15161,11 +15172,9 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
         var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
-        var backColor = favoriteNowPlaying
-            ? GetFavoriteNowPlayingBackColor()
-            : selected
-                ? GetFavoriteSelectionBackColor()
-                : (_darkMode ? DarkSurface : SystemColors.Control);
+        var backColor = selected
+            ? GetFavoriteSelectionBackColor()
+            : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
             e.Graphics.FillRectangle(backBrush, e.Bounds);
@@ -15184,12 +15193,20 @@ public sealed class MainForm : Form, IMessageFilter
                 ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
                 : null;
             var titleFont = compactTitleFont ?? compactFont;
-            if (item is not null && IsChannelRecording(item))
+            if (item is not null && (isCompactFavoriteNowPlaying || IsChannelRecording(item)))
             {
-                const int recordingIndicatorWidth = 28;
-                var recordingBounds = new Rectangle(Math.Max(compactTextBounds.Left, compactTextBounds.Right - recordingIndicatorWidth), compactTextBounds.Top, recordingIndicatorWidth, compactTextBounds.Height);
-                DrawRecordingDotIndicator(e.Graphics, recordingBounds);
-                compactTextBounds = new Rectangle(compactTextBounds.Left, compactTextBounds.Top, Math.Max(0, compactTextBounds.Width - recordingIndicatorWidth), compactTextBounds.Height);
+                const int indicatorWidth = 28;
+                var indicatorBounds = new Rectangle(Math.Max(compactTextBounds.Left, compactTextBounds.Right - indicatorWidth), compactTextBounds.Top, indicatorWidth, compactTextBounds.Height);
+                if (isCompactFavoriteNowPlaying)
+                {
+                    DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
+                }
+                else
+                {
+                    DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
+                }
+
+                compactTextBounds = new Rectangle(compactTextBounds.Left, compactTextBounds.Top, Math.Max(0, compactTextBounds.Width - indicatorWidth), compactTextBounds.Height);
             }
 
             TextRenderer.DrawText(
@@ -15230,11 +15247,15 @@ public sealed class MainForm : Form, IMessageFilter
         var showInProgressIndicator = item is not null && !showWatchedIndicator && HasPartialEpisodeProgress(item);
         var showRecordingIndicator = item is not null && !showWatchedIndicator && !showInProgressIndicator && IsChannelRecording(item);
         var emphasizeProgress = isCurrentlyPlaying;
-        if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
+        if (isCurrentlyPlaying || showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
         {
             const int indicatorWidth = 28;
             var indicatorBounds = new Rectangle(Math.Max(textBounds.Left, textBounds.Right - indicatorWidth), textBounds.Top, indicatorWidth, textBounds.Height);
-            if (showWatchedIndicator)
+            if (isCurrentlyPlaying)
+            {
+                DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
+            }
+            else if (showWatchedIndicator)
             {
                 DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
             }
@@ -18840,19 +18861,6 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_restoreWindowButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_toggleSidebarImageButton, () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"));
         AttachPlaybackHoverMenu(_headerMenuButton, () => WindowState == FormWindowState.Maximized ? L("Indstillinger", "Settings") : L("Maksimer", "Maximize"));
-        _headerMenuButton.MouseEnter += (_, _) => ShowMaximizeHeaderContextMenuOnHover();
-        _headerMenuButton.MouseMove += (_, _) => ShowMaximizeHeaderContextMenuOnHover();
-    }
-
-    private void ShowMaximizeHeaderContextMenuOnHover()
-    {
-        if (WindowState == FormWindowState.Maximized || _maximizeHeaderContextMenu is null || !_headerMenuButton.Visible || _maximizeHeaderContextMenu.Visible)
-        {
-            return;
-        }
-
-        HidePlaybackHoverMenu();
-        _maximizeHeaderContextMenu.Show(_headerMenuButton, new Point(_headerMenuButton.Width + 8, 0));
     }
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
