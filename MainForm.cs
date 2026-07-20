@@ -6778,12 +6778,12 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
-    private static void DrawListIndicator(Graphics graphics, Rectangle bounds, ListIndicatorKind indicator, bool selected)
+    private void DrawListIndicator(Graphics graphics, Rectangle bounds, ListIndicatorKind indicator, bool selected)
     {
         switch (indicator)
         {
             case ListIndicatorKind.NowPlaying:
-                DrawNowPlayingDotIndicator(graphics, bounds);
+                DrawNowPlayingIndicator(graphics, bounds);
                 break;
             case ListIndicatorKind.InProgress:
                 DrawInProgressDotIndicator(graphics, bounds, selected);
@@ -6906,9 +6906,16 @@ public sealed class MainForm : Form, IMessageFilter
         DrawDotIndicator(graphics, bounds, Color.Red);
     }
 
-    private static void DrawNowPlayingDotIndicator(Graphics graphics, Rectangle bounds)
+    private void DrawNowPlayingIndicator(Graphics graphics, Rectangle bounds)
     {
-        DrawDotIndicator(graphics, bounds, Color.White);
+        var playImage = GetButtonImage(PlayButtonImageFileName, allowInSimpleMode: true);
+        if (playImage is not null)
+        {
+            DrawCenteredImage(graphics, playImage, bounds);
+            return;
+        }
+
+        DrawFavoritePlayIcon(graphics, bounds);
     }
 
     private Image? GetEpisodeMenuIndicatorImage(PlaylistItem episode)
