@@ -48,6 +48,7 @@
     <Content Include="hide.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('hide.png')" />
     <Content Include="show.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('show.png')" />
     <Content Include="Eye.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Eye.png')" />
+    <Content Include="eye2.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('eye2.png')" />
     <Content Include="soeg.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('soeg.png')" />
     <Content Include="sport.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('sport.png')" />
     <Content Include="plus.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('plus.png')" />

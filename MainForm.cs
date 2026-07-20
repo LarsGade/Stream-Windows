@@ -70,6 +70,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string HideSidebarImageFileName = "hide.png";
     private const string ShowSidebarImageFileName = "show.png";
     private const string WatchedEyeImageFileName = "Eye.png";
+    private const string InProgressEyeImageFileName = "eye2.png";
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
     private const string SportStreamButtonImageFileName = "sport.png";
@@ -822,6 +823,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SimpleModeTextButtonHorizontalPadding = 24;
     private const int HarddiskTabTextHorizontalPadding = SimpleModeTextButtonHorizontalPadding / 2;
     private const float WatchedEyeScale = 1.1f;
+    private const float InProgressEyeScale = 1.1f;
+    private const float NowPlayingDotScale = 1.5f;
     private const int FooterHorizontalPaddingLeft = 6;
     private const int FooterHorizontalPaddingRight = 10;
     private const int FooterVerticalPaddingTop = 2;
@@ -6717,6 +6720,10 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
             }
+            else if (indicators[i] == ListIndicatorKind.InProgress)
+            {
+                DrawInProgressIndicator(e.Graphics, indicatorBounds, selected);
+            }
             else
             {
                 DrawListIndicator(e.Graphics, indicatorBounds, indicators[i], selected);
@@ -6788,7 +6795,7 @@ public sealed class MainForm : Form, IMessageFilter
                 DrawNowPlayingIndicator(graphics, bounds);
                 break;
             case ListIndicatorKind.InProgress:
-                DrawInProgressDotIndicator(graphics, bounds, selected);
+                // In-progress indicator needs an instance method to load the configured image, so callers draw it directly.
                 break;
             case ListIndicatorKind.Watched:
                 // Watched eye needs an instance method to load the configured image, so callers draw it directly.
@@ -6898,8 +6905,20 @@ public sealed class MainForm : Form, IMessageFilter
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
     }
 
-    private static void DrawInProgressDotIndicator(Graphics graphics, Rectangle bounds, bool selected)
+    private void DrawInProgressIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var eyeImage = GetButtonImage(InProgressEyeImageFileName, InProgressEyeScale, allowInSimpleMode: true);
+        if (eyeImage is not null)
+        {
+            DrawCenteredImage(graphics, eyeImage, bounds);
+            return;
+        }
+
         DrawDotIndicator(graphics, bounds, Color.Gold);
     }
 
@@ -6910,7 +6929,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawNowPlayingIndicator(Graphics graphics, Rectangle bounds)
     {
-        DrawDotIndicator(graphics, bounds, Color.White);
+        DrawDotIndicator(graphics, bounds, Color.White, NowPlayingDotScale);
     }
 
     private Image? GetEpisodeMenuIndicatorImage(PlaylistItem episode)
@@ -6932,6 +6951,13 @@ public sealed class MainForm : Form, IMessageFilter
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
+        }
+
+        var inProgressEyeImage = GetButtonImage(InProgressEyeImageFileName, InProgressEyeScale, allowInSimpleMode: true);
+        if (inProgressEyeImage is not null)
+        {
+            _buttonImages[cacheKey] = inProgressEyeImage;
+            return inProgressEyeImage;
         }
 
         var image = new Bitmap(20, 20);
