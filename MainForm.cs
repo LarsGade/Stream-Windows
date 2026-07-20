@@ -824,8 +824,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int HarddiskTabTextHorizontalPadding = SimpleModeTextButtonHorizontalPadding / 2;
     private const float WatchedEyeScale = 1.375f;
     private const float InProgressEyeScale = 1.1f;
-    private const float NowPlayingDotScale = 1.5f;
-    private const float RecordingDotScale = 1.5f;
+    private const float NowPlayingDotScale = 1.35f;
+    private const float RecordingDotScale = NowPlayingDotScale;
     private const int FooterHorizontalPaddingLeft = 6;
     private const int FooterHorizontalPaddingRight = 10;
     private const int FooterVerticalPaddingTop = 2;
