@@ -6805,7 +6805,12 @@ public sealed class MainForm : Form, IMessageFilter
         var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
         if (isPlayingItem)
         {
-            indicators.Add(showRecordingIndicator ? ListIndicatorKind.Recording : ListIndicatorKind.NowPlaying);
+            if (showRecordingIndicator)
+            {
+                indicators.Add(ListIndicatorKind.Recording);
+            }
+
+            indicators.Add(ListIndicatorKind.NowPlaying);
         }
         else if (showRecordingIndicator)
         {
@@ -15269,7 +15274,12 @@ public sealed class MainForm : Form, IMessageFilter
         var isRecording = item is not null && IsChannelRecording(item);
         if (isCurrentlyPlaying)
         {
-            indicators.Add(isRecording ? ListIndicatorKind.Recording : ListIndicatorKind.NowPlaying);
+            if (isRecording)
+            {
+                indicators.Add(ListIndicatorKind.Recording);
+            }
+
+            indicators.Add(ListIndicatorKind.NowPlaying);
         }
         else if (isRecording)
         {
