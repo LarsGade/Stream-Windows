@@ -18985,7 +18985,6 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_restoreWindowImageButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_restoreWindowButton, () => L("Vinduesvisning", "Window view"));
         AttachPlaybackHoverMenu(_toggleSidebarImageButton, () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"));
-        AttachPlaybackHoverMenu(_headerMenuButton, () => WindowState == FormWindowState.Maximized ? L("Indstillinger", "Settings") : L("Maksimer", "Maximize"));
     }
 
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
@@ -19057,8 +19056,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowHoverMenuRightOfIcon(Control control)
     {
-        return (ReferenceEquals(control, _toggleSidebarImageButton) && _sidebarHidden)
-            || (ReferenceEquals(control, _headerMenuButton) && WindowState != FormWindowState.Maximized);
+        return ReferenceEquals(control, _toggleSidebarImageButton) && _sidebarHidden;
     }
 
     private void HidePlaybackHoverMenu()
