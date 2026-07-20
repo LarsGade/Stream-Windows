@@ -6803,14 +6803,13 @@ public sealed class MainForm : Form, IMessageFilter
         var showWatchedIndicator = ShouldShowWatchedIndicatorInPlaylistList(list, playlistItem);
         var showInProgressIndicator = !showWatchedIndicator && IsInProgressMovieOrSeriesListItem(list, playlistItem);
         var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
-        if (showRecordingIndicator)
-        {
-            indicators.Add(ListIndicatorKind.Recording);
-        }
-
         if (isPlayingItem)
         {
-            indicators.Add(ListIndicatorKind.NowPlaying);
+            indicators.Add(showRecordingIndicator ? ListIndicatorKind.Recording : ListIndicatorKind.NowPlaying);
+        }
+        else if (showRecordingIndicator)
+        {
+            indicators.Add(ListIndicatorKind.Recording);
         }
         else if (showWatchedIndicator)
         {
@@ -15260,14 +15259,14 @@ public sealed class MainForm : Form, IMessageFilter
     private List<ListIndicatorKind> GetFavoriteListIndicators(PlaylistItem? item, bool isCurrentlyPlaying)
     {
         var indicators = new List<ListIndicatorKind>();
-        if (item is not null && IsChannelRecording(item))
-        {
-            indicators.Add(ListIndicatorKind.Recording);
-        }
-
+        var isRecording = item is not null && IsChannelRecording(item);
         if (isCurrentlyPlaying)
         {
-            indicators.Add(ListIndicatorKind.NowPlaying);
+            indicators.Add(isRecording ? ListIndicatorKind.Recording : ListIndicatorKind.NowPlaying);
+        }
+        else if (isRecording)
+        {
+            indicators.Add(ListIndicatorKind.Recording);
         }
         else if (item is not null && IsWatchedEpisode(item))
         {
