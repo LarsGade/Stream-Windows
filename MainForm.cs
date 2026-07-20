@@ -822,7 +822,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoritePlayIconVerticalOffset = 0;
     private const int SimpleModeTextButtonHorizontalPadding = 24;
     private const int HarddiskTabTextHorizontalPadding = SimpleModeTextButtonHorizontalPadding / 2;
-    private const float WatchedEyeScale = 1.1f;
+    private const float WatchedEyeScale = 1.375f;
     private const float InProgressEyeScale = 1.1f;
     private const float NowPlayingDotScale = 1.5f;
     private const float RecordingDotScale = 1.5f;
