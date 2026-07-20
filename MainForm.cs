@@ -69,8 +69,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string RestoreWindowImageFileName = "minimer.png";
     private const string HideSidebarImageFileName = "hide.png";
     private const string ShowSidebarImageFileName = "show.png";
-    private const string WatchedEyeImageFileName = "Eye.png";
-    private const string InProgressEyeImageFileName = "eye2.png";
     private const string ClearSearchButtonImageFileName = "ryd.png";
     private const string SearchLabelImageFileName = "soeg.png";
     private const string SportStreamButtonImageFileName = "sport.png";
@@ -822,8 +820,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoritePlayIconVerticalOffset = 0;
     private const int SimpleModeTextButtonHorizontalPadding = 24;
     private const int HarddiskTabTextHorizontalPadding = SimpleModeTextButtonHorizontalPadding / 2;
-    private const float WatchedEyeScale = 1.375f;
-    private const float InProgressEyeScale = 1.1f;
     private const float NowPlayingDotScale = 1.35f;
     private const float RecordingDotScale = NowPlayingDotScale;
     private const int FooterHorizontalPaddingLeft = 6;
@@ -6882,45 +6878,14 @@ public sealed class MainForm : Form, IMessageFilter
                 && string.Equals(recording.Channel.Url, item.Url, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void DrawWatchedEyeIndicator(Graphics graphics, Rectangle bounds, bool selected)
+    private static void DrawWatchedEyeIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        var eyeImage = GetButtonImage(WatchedEyeImageFileName, WatchedEyeScale, allowInSimpleMode: true);
-        if (eyeImage is not null)
-        {
-            DrawCenteredImage(graphics, eyeImage, bounds);
-            return;
-        }
-
-        using var eyeFont = new Font("Segoe MDL2 Assets", Math.Max(9f, bounds.Height * 0.72f * WatchedEyeScale), FontStyle.Regular, GraphicsUnit.Point);
-        TextRenderer.DrawText(
-            graphics,
-            "\uE890",
-            eyeFont,
-            bounds,
-            Color.LimeGreen,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        DrawDotIndicator(graphics, bounds, Color.LimeGreen, NowPlayingDotScale);
     }
 
-    private void DrawInProgressIndicator(Graphics graphics, Rectangle bounds, bool selected)
+    private static void DrawInProgressIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return;
-        }
-
-        var eyeImage = GetButtonImage(InProgressEyeImageFileName, InProgressEyeScale, allowInSimpleMode: true);
-        if (eyeImage is not null)
-        {
-            DrawCenteredImage(graphics, eyeImage, bounds);
-            return;
-        }
-
-        DrawDotIndicator(graphics, bounds, Color.Gold);
+        DrawDotIndicator(graphics, bounds, Color.Gold, NowPlayingDotScale);
     }
 
     private static void DrawRecordingDotIndicator(Graphics graphics, Rectangle bounds)
@@ -6937,8 +6902,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (IsWatchedEpisode(episode))
         {
-            return GetButtonImage(WatchedEyeImageFileName, WatchedEyeScale, allowInSimpleMode: true)
-                ?? GetGeneratedWatchedEpisodeMenuImage();
+            return GetGeneratedWatchedEpisodeMenuImage();
         }
 
         return HasPartialEpisodeProgress(episode)
@@ -6954,17 +6918,11 @@ public sealed class MainForm : Form, IMessageFilter
             return cachedImage;
         }
 
-        var inProgressEyeImage = GetButtonImage(InProgressEyeImageFileName, InProgressEyeScale, allowInSimpleMode: true);
-        if (inProgressEyeImage is not null)
-        {
-            _buttonImages[cacheKey] = inProgressEyeImage;
-            return inProgressEyeImage;
-        }
 
         var image = new Bitmap(20, 20);
         using var graphics = Graphics.FromImage(image);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), Color.Gold);
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), Color.Gold, NowPlayingDotScale);
         _buttonImages[cacheKey] = image;
         return image;
     }
@@ -6979,14 +6937,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         var image = new Bitmap(20, 20);
         using var graphics = Graphics.FromImage(image);
-        using var eyeFont = new Font("Segoe MDL2 Assets", 13f, FontStyle.Regular, GraphicsUnit.Point);
-        TextRenderer.DrawText(
-            graphics,
-            "\uE890",
-            eyeFont,
-            new Rectangle(0, 0, image.Width, image.Height),
-            Color.LimeGreen,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), Color.LimeGreen, NowPlayingDotScale);
         _buttonImages[cacheKey] = image;
         return image;
     }
