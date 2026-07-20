@@ -552,7 +552,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _sidebarAddButton = new();
     private readonly ContextMenuStrip _sidebarAddMenu = new();
     private ContextMenuStrip? _restoreWindowHeaderContextMenu;
-    private ContextMenuStrip? _maximizeHeaderContextMenu;
     private ContextMenuStrip? _toggleSidebarHeaderContextMenu;
     private bool _headerHoverMenusAttached;
     private readonly List<string> _sidebarUtilityButtonOrder = [SidebarUtilitySportId, SidebarUtilitySearchId, SidebarUtilityTvGuideId];
@@ -1876,24 +1875,12 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowHeaderContextMenu ??= CreateHeaderActionContextMenu(
             () => L("Vinduesvisning", "Window view"),
             RestoreMainWindowToPlaybackWindowSize);
-        _maximizeHeaderContextMenu ??= CreateHeaderActionContextMenu(
-            () => WindowState == FormWindowState.Maximized ? L("Indstillinger", "Settings") : L("Maksimer", "Maximize"),
-            () =>
-            {
-                if (WindowState == FormWindowState.Maximized)
-                {
-                    _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
-                    return;
-                }
-
-                MaximizeFromHeaderButton();
-            });
         _toggleSidebarHeaderContextMenu ??= CreateHeaderActionContextMenu(
             () => _sidebarHidden ? L("Vis sidebjælke", "Show sidebar") : L("Skjul sidebjælke", "Hide sidebar"),
             ToggleSidebarFromHeaderButton);
 
         _restoreWindowImageButton.ContextMenuStrip = _restoreWindowHeaderContextMenu;
-        _headerMenuButton.ContextMenuStrip = _maximizeHeaderContextMenu;
+        _headerMenuButton.ContextMenuStrip = null;
         _toggleSidebarImageButton.ContextMenuStrip = _toggleSidebarHeaderContextMenu;
     }
 
