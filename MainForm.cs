@@ -4381,6 +4381,11 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (TryShowPlaylistIndicatorTooltip(list, index, e.Location))
+        {
+            return;
+        }
+
         if (_hoveredListIndexes.TryGetValue(list, out var hoveredIndex) && hoveredIndex == index)
         {
             return;
@@ -4395,6 +4400,34 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _playlistItemToolTip.Show(title, list, e.Location.X + 16, e.Location.Y + 18, 10000);
+    }
+
+    private bool TryShowPlaylistIndicatorTooltip(ListBox list, int index, Point location)
+    {
+        var item = list.Items[index];
+        var playlistItem = item as PlaylistItem;
+        var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
+            || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
+        var indicators = GetPlaylistListIndicators(list, playlistItem, isPlayingItem);
+        if (indicators.Count == 0)
+        {
+            return false;
+        }
+
+        var textBounds = GetPlaylistListTextBounds(list, list.GetItemRectangle(index));
+        for (var i = 0; i < indicators.Count; i++)
+        {
+            if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
+            {
+                continue;
+            }
+
+            _hoveredListIndexes[list] = index;
+            _playlistItemToolTip.Show(GetListIndicatorText(indicators[i]), list, location.X + 16, location.Y + 18, 10000);
+            return true;
+        }
+
+        return false;
     }
 
     private void LocalVideosListMouseMove(object? sender, MouseEventArgs e)
@@ -6586,6 +6619,17 @@ public sealed class MainForm : Form, IMessageFilter
         return frame;
     }
 
+    private enum ListIndicatorKind
+    {
+        NowPlaying,
+        InProgress,
+        Watched,
+        Recording
+    }
+
+    private const int ListIndicatorWidth = 28;
+    private const int ListIndicatorGap = 4;
+
     private void ConfigureCleanListBox(ListBox list)
     {
         EnableDoubleBuffering(list);
@@ -6620,7 +6664,6 @@ public sealed class MainForm : Form, IMessageFilter
         var playlistItem = item as PlaylistItem;
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
-        var isInProgressMovieOrSeries = IsInProgressMovieOrSeriesListItem(list, playlistItem);
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var backColor = selected
             ? GetListSelectionBackColor()
@@ -6631,9 +6674,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
-        var showWatchedIndicator = ShouldShowWatchedIndicatorInPlaylistList(list, playlistItem);
-        var showInProgressIndicator = !showWatchedIndicator && isInProgressMovieOrSeries;
-        var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
         Rectangle? playButtonBounds = null;
@@ -6647,17 +6687,15 @@ public sealed class MainForm : Form, IMessageFilter
                 textBounds.Height);
         }
 
-        Rectangle? watchedIndicatorBounds = null;
-        if (showWatchedIndicator || showInProgressIndicator || showRecordingIndicator || isPlayingItem)
+        var indicators = GetPlaylistListIndicators(list, playlistItem, isPlayingItem);
+        var indicatorTextBounds = textBounds;
+        if (indicators.Count > 0)
         {
-            const int indicatorWidth = 28;
-            const int indicatorGap = 4;
-            var indicatorLeft = Math.Max(textBounds.Left, textBounds.Right - indicatorWidth);
-            watchedIndicatorBounds = new Rectangle(indicatorLeft, textBounds.Top, indicatorWidth, textBounds.Height);
+            var indicatorWidth = (ListIndicatorWidth * indicators.Count) + (ListIndicatorGap * indicators.Count);
             textBounds = new Rectangle(
                 textBounds.Left,
                 textBounds.Top,
-                Math.Max(0, indicatorLeft - textBounds.Left - indicatorGap),
+                Math.Max(0, textBounds.Width - indicatorWidth),
                 textBounds.Height);
         }
 
@@ -6670,27 +6708,16 @@ public sealed class MainForm : Form, IMessageFilter
             selected,
             isMessageItem);
 
-        if (watchedIndicatorBounds is Rectangle indicatorBounds)
+        for (var i = 0; i < indicators.Count; i++)
         {
-            if (isPlayingItem)
-            {
-                DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
-            }
-            else if (showWatchedIndicator)
+            var indicatorBounds = GetListIndicatorBounds(indicatorTextBounds, i, indicators.Count);
+            if (indicators[i] == ListIndicatorKind.Watched)
             {
                 DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
             }
-            else if (showInProgressIndicator)
-            {
-                DrawInProgressDotIndicator(e.Graphics, indicatorBounds, selected);
-            }
-            else if (showRecordingIndicator)
-            {
-                DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
-            }
             else
             {
-                DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
+                DrawListIndicator(e.Graphics, indicatorBounds, indicators[i], selected);
             }
         }
 
@@ -6726,6 +6753,75 @@ public sealed class MainForm : Form, IMessageFilter
     private Rectangle GetPlaylistListTextBounds(ListBox list, Rectangle bounds)
     {
         return GetListTextBounds(bounds);
+    }
+
+    private static Rectangle GetListIndicatorBounds(Rectangle textBounds, int indicatorIndexFromLeft, int indicatorCount)
+    {
+        var totalWidth = (ListIndicatorWidth * indicatorCount) + (ListIndicatorGap * Math.Max(0, indicatorCount - 1));
+        var left = Math.Max(textBounds.Left, textBounds.Right - totalWidth);
+        return new Rectangle(
+            left + (indicatorIndexFromLeft * (ListIndicatorWidth + ListIndicatorGap)),
+            textBounds.Top,
+            ListIndicatorWidth,
+            textBounds.Height);
+    }
+
+    private static string GetListIndicatorText(ListIndicatorKind indicator)
+    {
+        return indicator switch
+        {
+            ListIndicatorKind.NowPlaying => "Afspiller",
+            ListIndicatorKind.InProgress => "Igangværende",
+            ListIndicatorKind.Watched => "Afspillet",
+            ListIndicatorKind.Recording => "Optager",
+            _ => string.Empty
+        };
+    }
+
+    private static void DrawListIndicator(Graphics graphics, Rectangle bounds, ListIndicatorKind indicator, bool selected)
+    {
+        switch (indicator)
+        {
+            case ListIndicatorKind.NowPlaying:
+                DrawNowPlayingDotIndicator(graphics, bounds);
+                break;
+            case ListIndicatorKind.InProgress:
+                DrawInProgressDotIndicator(graphics, bounds, selected);
+                break;
+            case ListIndicatorKind.Watched:
+                // Watched eye needs an instance method to load the configured image, so callers draw it directly.
+                break;
+            case ListIndicatorKind.Recording:
+                DrawRecordingDotIndicator(graphics, bounds);
+                break;
+        }
+    }
+
+    private List<ListIndicatorKind> GetPlaylistListIndicators(ListBox list, PlaylistItem? playlistItem, bool isPlayingItem)
+    {
+        var indicators = new List<ListIndicatorKind>();
+        var showWatchedIndicator = ShouldShowWatchedIndicatorInPlaylistList(list, playlistItem);
+        var showInProgressIndicator = !showWatchedIndicator && IsInProgressMovieOrSeriesListItem(list, playlistItem);
+        var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
+        if (showRecordingIndicator)
+        {
+            indicators.Add(ListIndicatorKind.Recording);
+        }
+
+        if (isPlayingItem)
+        {
+            indicators.Add(ListIndicatorKind.NowPlaying);
+        }
+        else if (showWatchedIndicator)
+        {
+            indicators.Add(ListIndicatorKind.Watched);
+        }
+        else if (showInProgressIndicator)
+        {
+            indicators.Add(ListIndicatorKind.InProgress);
+        }
+
+        return indicators;
     }
 
     private bool ShouldShowWatchedIndicatorInPlaylistList(ListBox list, PlaylistItem? item)
@@ -15161,6 +15257,30 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private List<ListIndicatorKind> GetFavoriteListIndicators(PlaylistItem? item, bool isCurrentlyPlaying)
+    {
+        var indicators = new List<ListIndicatorKind>();
+        if (item is not null && IsChannelRecording(item))
+        {
+            indicators.Add(ListIndicatorKind.Recording);
+        }
+
+        if (isCurrentlyPlaying)
+        {
+            indicators.Add(ListIndicatorKind.NowPlaying);
+        }
+        else if (item is not null && IsWatchedEpisode(item))
+        {
+            indicators.Add(ListIndicatorKind.Watched);
+        }
+        else if (item is not null && HasPartialEpisodeProgress(item))
+        {
+            indicators.Add(ListIndicatorKind.InProgress);
+        }
+
+        return indicators;
+    }
+
     private void FavoritesSimpleListDrawItem(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= _favoritesSimpleList.Items.Count)
@@ -15193,20 +15313,24 @@ public sealed class MainForm : Form, IMessageFilter
                 ? new Font(compactFont.FontFamily, compactFont.Size, FontStyle.Bold)
                 : null;
             var titleFont = compactTitleFont ?? compactFont;
-            if (item is not null && (isCompactFavoriteNowPlaying || IsChannelRecording(item)))
+            var compactIndicators = GetFavoriteListIndicators(item, isCompactFavoriteNowPlaying);
+            if (compactIndicators.Count > 0)
             {
-                const int indicatorWidth = 28;
-                var indicatorBounds = new Rectangle(Math.Max(compactTextBounds.Left, compactTextBounds.Right - indicatorWidth), compactTextBounds.Top, indicatorWidth, compactTextBounds.Height);
-                if (isCompactFavoriteNowPlaying)
-                {
-                    DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
-                }
-                else
-                {
-                    DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
-                }
-
+                var indicatorTextBounds = compactTextBounds;
+                var indicatorWidth = (ListIndicatorWidth * compactIndicators.Count) + (ListIndicatorGap * compactIndicators.Count);
                 compactTextBounds = new Rectangle(compactTextBounds.Left, compactTextBounds.Top, Math.Max(0, compactTextBounds.Width - indicatorWidth), compactTextBounds.Height);
+                for (var i = 0; i < compactIndicators.Count; i++)
+                {
+                    var indicatorBounds = GetListIndicatorBounds(indicatorTextBounds, i, compactIndicators.Count);
+                    if (compactIndicators[i] == ListIndicatorKind.Watched)
+                    {
+                        DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
+                    }
+                    else
+                    {
+                        DrawListIndicator(e.Graphics, indicatorBounds, compactIndicators[i], selected);
+                    }
+                }
             }
 
             TextRenderer.DrawText(
@@ -15243,31 +15367,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
-        var showWatchedIndicator = item is not null && IsWatchedEpisode(item);
-        var showInProgressIndicator = item is not null && !showWatchedIndicator && HasPartialEpisodeProgress(item);
-        var showRecordingIndicator = item is not null && !showWatchedIndicator && !showInProgressIndicator && IsChannelRecording(item);
+        var favoriteIndicators = GetFavoriteListIndicators(item, isCurrentlyPlaying);
         var emphasizeProgress = isCurrentlyPlaying;
-        if (isCurrentlyPlaying || showWatchedIndicator || showInProgressIndicator || showRecordingIndicator)
+        var indicatorTextBounds = GetListTextBounds(e.Bounds);
+        if (favoriteIndicators.Count > 0)
         {
-            const int indicatorWidth = 28;
-            var indicatorBounds = new Rectangle(Math.Max(textBounds.Left, textBounds.Right - indicatorWidth), textBounds.Top, indicatorWidth, textBounds.Height);
-            if (isCurrentlyPlaying)
-            {
-                DrawNowPlayingDotIndicator(e.Graphics, indicatorBounds);
-            }
-            else if (showWatchedIndicator)
-            {
-                DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
-            }
-            else if (showInProgressIndicator)
-            {
-                DrawInProgressDotIndicator(e.Graphics, indicatorBounds, selected);
-            }
-            else
-            {
-                DrawRecordingDotIndicator(e.Graphics, indicatorBounds);
-            }
-
+            var indicatorWidth = (ListIndicatorWidth * favoriteIndicators.Count) + (ListIndicatorGap * favoriteIndicators.Count);
             textBounds = new Rectangle(textBounds.Left, textBounds.Top, Math.Max(0, textBounds.Width - indicatorWidth), textBounds.Height);
         }
 
@@ -15294,6 +15399,19 @@ public sealed class MainForm : Form, IMessageFilter
             if (!ReferenceEquals(itemFont, e.Font) && !ReferenceEquals(itemFont, _favoritesSimpleList.Font))
             {
                 itemFont.Dispose();
+            }
+        }
+
+        for (var i = 0; i < favoriteIndicators.Count; i++)
+        {
+            var indicatorBounds = GetListIndicatorBounds(indicatorTextBounds, i, favoriteIndicators.Count);
+            if (favoriteIndicators[i] == ListIndicatorKind.Watched)
+            {
+                DrawWatchedEyeIndicator(e.Graphics, indicatorBounds, selected);
+            }
+            else
+            {
+                DrawListIndicator(e.Graphics, indicatorBounds, favoriteIndicators[i], selected);
             }
         }
 
@@ -16379,7 +16497,10 @@ public sealed class MainForm : Form, IMessageFilter
     private void FavoritesSimpleListMouseMove(object? sender, MouseEventArgs e)
     {
         UpdateFavoritePlayButtonHover(e.Location);
-        HidePlaylistItemTooltip(_favoritesSimpleList);
+        if (!TryShowFavoriteIndicatorTooltip(e.Location))
+        {
+            HidePlaylistItemTooltip(_favoritesSimpleList);
+        }
 
         if (e.Button != MouseButtons.Left || _favoritesSimpleDragIndex < 0 || _favoritesSimpleDragIndex >= _favoritesSimpleList.Items.Count)
         {
@@ -16395,6 +16516,41 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _favoritesSimpleList.DoDragDrop(item, DragDropEffects.Move);
         }
+    }
+
+    private bool TryShowFavoriteIndicatorTooltip(Point location)
+    {
+        if (_hideListContextMenus)
+        {
+            return false;
+        }
+
+        var index = _favoritesSimpleList.IndexFromPoint(location);
+        if (index < 0 || index >= _favoritesSimpleList.Items.Count)
+        {
+            return false;
+        }
+
+        var item = _favoritesSimpleList.Items[index] as PlaylistItem;
+        var indicators = GetFavoriteListIndicators(item, item is not null && IsCurrentlyPlayingFavorite(item));
+        if (indicators.Count == 0)
+        {
+            return false;
+        }
+
+        var textBounds = GetListTextBounds(_favoritesSimpleList.GetItemRectangle(index));
+        for (var i = 0; i < indicators.Count; i++)
+        {
+            if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
+            {
+                continue;
+            }
+
+            _playlistItemToolTip.Show(GetListIndicatorText(indicators[i]), _favoritesSimpleList, location.X + 16, location.Y + 18, 10000);
+            return true;
+        }
+
+        return false;
     }
 
     private void FavoritesSimpleListMouseLeave(object? sender, EventArgs e)
