@@ -4550,7 +4550,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         using var graphics = list.CreateGraphics();
-        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
+        DrawFavoriteActionButton(graphics, GetPlaylistPlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
     }
 
     private Color GetPlayerBackdropColor() => _darkMode ? DarkSurface : SystemColors.Control;
@@ -6681,11 +6681,11 @@ public sealed class MainForm : Form, IMessageFilter
         Rectangle? playButtonBounds = null;
         if (ShouldShowPlaylistListPlayButton(list, playlistItem, selected))
         {
-            playButtonBounds = GetFavoritePlayButtonBounds(e.Bounds);
+            playButtonBounds = GetPlaylistPlayButtonBounds(e.Bounds);
             textBounds = new Rectangle(
                 textBounds.Left,
                 textBounds.Top,
-                Math.Max(0, playButtonBounds.Value.Left - textBounds.Left - FavoritePlayButtonHorizontalMargin),
+                Math.Max(0, playButtonBounds.Value.Left - textBounds.Left),
                 textBounds.Height);
         }
 
@@ -6867,7 +6867,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         return list.Items[index] is PlaylistItem item
             && ShouldShowPlaylistListPlayButton(list, item, selected: true)
-            && GetFavoritePlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
+            && GetPlaylistPlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
     }
 
     private bool IsChannelRecording(PlaylistItem item)
@@ -15574,6 +15574,15 @@ public sealed class MainForm : Form, IMessageFilter
     private static int GetFavoriteActionButtonHeight(Rectangle itemBounds)
     {
         return Math.Min(32, Math.Max(20, itemBounds.Height - 6));
+    }
+
+    private static Rectangle GetPlaylistPlayButtonBounds(Rectangle itemBounds)
+    {
+        return new Rectangle(
+            itemBounds.Right - ListIndicatorWidth,
+            itemBounds.Top,
+            ListIndicatorWidth,
+            itemBounds.Height);
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
