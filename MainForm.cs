@@ -26412,7 +26412,7 @@ public sealed class MainForm : Form, IMessageFilter
         await StopPlaybackForRestartAsync(updatePlaybackUi: false);
 
         var result = ShowConfirmationDialog(
-            "Vil du nulstille Stream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes. Appen genstarter bagefter som ved første opstart.",
+            "Vil du nulstille Stream helt?\n\nAlle streamingtjenester, favoritter, TV-Guide-kilder, ikoner, billeder, indstillinger og cache slettes.",
             "Nulstil app",
             MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
