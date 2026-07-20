@@ -6780,7 +6780,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
-    private void DrawListIndicator(Graphics graphics, Rectangle bounds, ListIndicatorKind indicator, bool selected)
+    private static void DrawListIndicator(Graphics graphics, Rectangle bounds, ListIndicatorKind indicator, bool selected)
     {
         switch (indicator)
         {
@@ -6807,12 +6807,7 @@ public sealed class MainForm : Form, IMessageFilter
         var showRecordingIndicator = !showWatchedIndicator && !showInProgressIndicator && ShouldShowRecordingIndicatorInPlaylistList(list, playlistItem);
         if (isPlayingItem)
         {
-            if (showRecordingIndicator)
-            {
-                indicators.Add(ListIndicatorKind.Recording);
-            }
-
-            indicators.Add(ListIndicatorKind.NowPlaying);
+            indicators.Add(showRecordingIndicator ? ListIndicatorKind.Recording : ListIndicatorKind.NowPlaying);
         }
         else if (showRecordingIndicator)
         {
@@ -6913,16 +6908,9 @@ public sealed class MainForm : Form, IMessageFilter
         DrawDotIndicator(graphics, bounds, Color.Red);
     }
 
-    private void DrawNowPlayingIndicator(Graphics graphics, Rectangle bounds)
+    private static void DrawNowPlayingIndicator(Graphics graphics, Rectangle bounds)
     {
-        var playImage = GetButtonImage(PlayButtonImageFileName, allowInSimpleMode: true);
-        if (playImage is not null)
-        {
-            DrawCenteredImage(graphics, playImage, bounds);
-            return;
-        }
-
-        DrawFavoritePlayIcon(graphics, bounds);
+        DrawDotIndicator(graphics, bounds, Color.White);
     }
 
     private Image? GetEpisodeMenuIndicatorImage(PlaylistItem episode)
@@ -15276,12 +15264,7 @@ public sealed class MainForm : Form, IMessageFilter
         var isRecording = item is not null && IsChannelRecording(item);
         if (isCurrentlyPlaying)
         {
-            if (isRecording)
-            {
-                indicators.Add(ListIndicatorKind.Recording);
-            }
-
-            indicators.Add(ListIndicatorKind.NowPlaying);
+            indicators.Add(isRecording ? ListIndicatorKind.Recording : ListIndicatorKind.NowPlaying);
         }
         else if (isRecording)
         {
