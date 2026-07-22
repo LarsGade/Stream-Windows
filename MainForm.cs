@@ -228,6 +228,11 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
+    private readonly ToolStripMenuItem _dotsMenu = new("Prikker");
+    private readonly ToolStripMenuItem _nowPlayingDotInfoButton = new("Afspiller nu");
+    private readonly ToolStripMenuItem _recordingDotInfoButton = new("Optagelse i gang");
+    private readonly ToolStripMenuItem _inProgressDotInfoButton = new("Tidligere begyndt afspilning");
+    private readonly ToolStripMenuItem _watchedDotInfoButton = new("Set");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
@@ -1392,7 +1397,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateRestoreWindowImageButtonVisibility()
     {
         var showSidebarToggle = WindowState == FormWindowState.Maximized;
-        var showRestore = showSidebarToggle;
+        var showRestore = showSidebarToggle && !_sidebarHidden;
         _toggleSidebarImageButton.Visible = showSidebarToggle;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
@@ -3021,6 +3026,8 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_showLogoScreenButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
+        ConfigureDotsMenu();
+        _settingsMenu.DropDownItems.Add(_dotsMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _menu.Items.Add(_settingsMenu);
@@ -3038,6 +3045,43 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistItemToolTip.ReshowDelay = 100;
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
+    }
+
+    private void ConfigureDotsMenu()
+    {
+        _dotsMenu.DropDownItems.Clear();
+
+        ConfigureDotInfoMenuItem(_nowPlayingDotInfoButton, Color.White);
+        ConfigureDotInfoMenuItem(_recordingDotInfoButton, Color.Red);
+        ConfigureDotInfoMenuItem(_inProgressDotInfoButton, Color.Gold);
+        ConfigureDotInfoMenuItem(_watchedDotInfoButton, Color.LimeGreen);
+
+        _dotsMenu.DropDownItems.Add(_nowPlayingDotInfoButton);
+        _dotsMenu.DropDownItems.Add(_recordingDotInfoButton);
+        _dotsMenu.DropDownItems.Add(_inProgressDotInfoButton);
+        _dotsMenu.DropDownItems.Add(_watchedDotInfoButton);
+    }
+
+    private void ConfigureDotInfoMenuItem(ToolStripMenuItem item, Color dotColor)
+    {
+        item.Enabled = true;
+        item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+        item.Image = GetDotLegendImage(dotColor);
+    }
+
+    private Image GetDotLegendImage(Color dotColor)
+    {
+        var cacheKey = $"dot-legend:{dotColor.ToArgb()}";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(20, 20);
+        using var graphics = Graphics.FromImage(image);
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), dotColor, NowPlayingDotScale);
+        _buttonImages[cacheKey] = image;
+        return image;
     }
 
     private void BuildTabHost()
@@ -21995,6 +22039,11 @@ public sealed class MainForm : Form, IMessageFilter
         ["Vis Serier"] = "Show Series",
         ["App-ikon"] = "App icon",
         ["App-banner"] = "App banner",
+        ["Prikker"] = "Dots",
+        ["Afspiller nu"] = "Playing now",
+        ["Optagelse i gang"] = "Recording in progress",
+        ["Tidligere begyndt afspilning"] = "Previously started playback",
+        ["Set"] = "Watched",
         ["Ryd cache"] = "Clear cache",
         ["Nulstil app"] = "Reset app",
         ["Tilføj favorit"] = "Add favorite",
@@ -22292,6 +22341,11 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesSeries.Text = L("Serier", "Series");
         _appIconButton.Text = L("App-ikon", "App icon");
         _appLogoButton.Text = L("App-banner", "App banner");
+        _dotsMenu.Text = L("Prikker", "Dots");
+        _nowPlayingDotInfoButton.Text = L("Afspiller nu", "Playing now");
+        _recordingDotInfoButton.Text = L("Optagelse i gang", "Recording in progress");
+        _inProgressDotInfoButton.Text = L("Tidligere begyndt afspilning", "Previously started playback");
+        _watchedDotInfoButton.Text = L("Set", "Watched");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
         _showAppBannerButton.Text = L("Vis banner", "Show banner");
