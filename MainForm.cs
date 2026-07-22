@@ -231,7 +231,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _dotsMenu = new("Prikker");
     private readonly ToolStripMenuItem _nowPlayingDotInfoButton = new("Afspiller nu");
     private readonly ToolStripMenuItem _recordingDotInfoButton = new("Optagelse i gang");
-    private readonly ToolStripMenuItem _inProgressDotInfoButton = new("Tidligere begyndt afspilning");
+    private readonly ToolStripMenuItem _inProgressDotInfoButton = new("Påbegyndt afspilning");
     private readonly ToolStripMenuItem _watchedDotInfoButton = new("Set");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
@@ -3050,23 +3050,86 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureDotsMenu()
     {
         _dotsMenu.DropDownItems.Clear();
-
-        ConfigureDotInfoMenuItem(_nowPlayingDotInfoButton, Color.White);
-        ConfigureDotInfoMenuItem(_recordingDotInfoButton, Color.Red);
-        ConfigureDotInfoMenuItem(_inProgressDotInfoButton, Color.Gold);
-        ConfigureDotInfoMenuItem(_watchedDotInfoButton, Color.LimeGreen);
-
-        _dotsMenu.DropDownItems.Add(_nowPlayingDotInfoButton);
-        _dotsMenu.DropDownItems.Add(_recordingDotInfoButton);
-        _dotsMenu.DropDownItems.Add(_inProgressDotInfoButton);
-        _dotsMenu.DropDownItems.Add(_watchedDotInfoButton);
+        _dotsMenu.Click -= DotsMenuClick;
+        _dotsMenu.Click += DotsMenuClick;
     }
 
-    private void ConfigureDotInfoMenuItem(ToolStripMenuItem item, Color dotColor)
+    private void DotsMenuClick(object? sender, EventArgs e)
     {
-        item.Enabled = true;
-        item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
-        item.Image = GetDotLegendImage(dotColor);
+        ShowDotsLegendDialog();
+    }
+
+    private void ShowDotsLegendDialog()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Prikker", "Dots"),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ShowInTaskbar = false,
+            BackColor = _darkMode ? DarkSurface : SystemColors.Window,
+            ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+            ClientSize = new Size(340, 210)
+        };
+
+        var content = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(18),
+            ColumnCount = 2,
+            RowCount = 5,
+            BackColor = dialog.BackColor
+        };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 4; i++)
+        {
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        }
+
+        content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        AddDotLegendRow(content, 0, Color.White, _nowPlayingDotInfoButton.Text);
+        AddDotLegendRow(content, 1, Color.Red, _recordingDotInfoButton.Text);
+        AddDotLegendRow(content, 2, Color.Gold, _inProgressDotInfoButton.Text);
+        AddDotLegendRow(content, 3, Color.LimeGreen, _watchedDotInfoButton.Text);
+
+        var closeButton = new Button
+        {
+            Text = L("Luk", "Close"),
+            DialogResult = DialogResult.OK,
+            Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
+            AutoSize = true
+        };
+        content.Controls.Add(closeButton, 1, 4);
+        dialog.AcceptButton = closeButton;
+        dialog.CancelButton = closeButton;
+        dialog.Controls.Add(content);
+        ApplyDialogTheme(dialog);
+        dialog.ShowDialog(this);
+    }
+
+    private void AddDotLegendRow(TableLayoutPanel content, int row, Color dotColor, string text)
+    {
+        var dot = new PictureBox
+        {
+            Image = GetDotLegendImage(dotColor),
+            SizeMode = PictureBoxSizeMode.CenterImage,
+            Dock = DockStyle.Fill,
+            BackColor = content.BackColor
+        };
+        var label = new Label
+        {
+            Text = text,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+            BackColor = content.BackColor
+        };
+        content.Controls.Add(dot, 0, row);
+        content.Controls.Add(label, 1, row);
     }
 
     private Image GetDotLegendImage(Color dotColor)
@@ -6817,12 +6880,12 @@ public sealed class MainForm : Form, IMessageFilter
             textBounds.Height);
     }
 
-    private static string GetListIndicatorText(ListIndicatorKind indicator)
+    private string GetListIndicatorText(ListIndicatorKind indicator)
     {
         return indicator switch
         {
             ListIndicatorKind.NowPlaying => "Afspiller",
-            ListIndicatorKind.InProgress => "Igangværende",
+            ListIndicatorKind.InProgress => L("Påbegyndt afspilning", "Started playback"),
             ListIndicatorKind.Watched => "Afspillet",
             ListIndicatorKind.Recording => "Optager",
             _ => string.Empty
@@ -22042,7 +22105,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Prikker"] = "Dots",
         ["Afspiller nu"] = "Playing now",
         ["Optagelse i gang"] = "Recording in progress",
-        ["Tidligere begyndt afspilning"] = "Previously started playback",
+        ["Påbegyndt afspilning"] = "Started playback",
         ["Set"] = "Watched",
         ["Ryd cache"] = "Clear cache",
         ["Nulstil app"] = "Reset app",
@@ -22344,7 +22407,7 @@ public sealed class MainForm : Form, IMessageFilter
         _dotsMenu.Text = L("Prikker", "Dots");
         _nowPlayingDotInfoButton.Text = L("Afspiller nu", "Playing now");
         _recordingDotInfoButton.Text = L("Optagelse i gang", "Recording in progress");
-        _inProgressDotInfoButton.Text = L("Tidligere begyndt afspilning", "Previously started playback");
+        _inProgressDotInfoButton.Text = L("Påbegyndt afspilning", "Started playback");
         _watchedDotInfoButton.Text = L("Set", "Watched");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
