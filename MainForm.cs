@@ -16925,6 +16925,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Timeout = Timeout.InfiniteTimeSpan
             };
 
+            var completedDownloads = 0;
             while (_downloadQueue.Count > 0)
             {
                 var queued = _downloadQueue.Dequeue();
@@ -16946,6 +16947,7 @@ public sealed class MainForm : Form, IMessageFilter
                     var statusText = $"Downloader: {queued.Target.Name}";
                     var outputPath = GetDownloadOutputPath(queued.Target);
                     await DownloadItemToFileAsync(client, queued.Target, outputPath, cancellationSource.Token, statusText, entry);
+                    completedDownloads++;
                 }
                 catch (OperationCanceledException)
                 {
@@ -16954,8 +16956,16 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 catch (Exception ex)
                 {
-                    UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Fejlede");
-                    ShowAppMessage($"Download fejlede.\n\n{ex.Message}");
+                    if (entry.CancelRequested)
+                    {
+                        UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Annulleret");
+                        _statusLabel.Text = "Download annulleret.";
+                    }
+                    else
+                    {
+                        UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Fejlede");
+                        ShowAppMessage($"Download fejlede.\n\n{ex.Message}");
+                    }
                 }
                 finally
                 {
@@ -16966,7 +16976,10 @@ public sealed class MainForm : Form, IMessageFilter
                 }
             }
 
-            ShowTemporaryStatus(targets.Count == 1 ? "Download færdig" : "Downloads færdige", 5000);
+            if (completedDownloads > 0)
+            {
+                ShowTemporaryStatus(completedDownloads == 1 ? "Download færdig" : "Downloads færdige", 5000);
+            }
         }
         finally
         {
