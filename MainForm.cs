@@ -21023,6 +21023,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void HandleSportsBrowserNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        // WebView2 navigates to about:blank while its controller is being initialized.
+        // Cancelling that internal navigation makes the controller repeatedly retry it,
+        // which presents as a browser that continuously refreshes.
+        if (string.Equals(e.Uri, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !IsAllowedSportsStreamUri(uri))
         {
             e.Cancel = true;
@@ -21040,9 +21048,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static bool IsAllowedSportsStreamUri(Uri uri)
     {
-        return uri.Scheme is "https" or "http"
-            && (string.Equals(uri.Host, "tvsporten.dk", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(uri.Host, "www.tvsporten.dk", StringComparison.OrdinalIgnoreCase));
+        // The sports guide can use another web host for redirects and links. Restrict
+        // the embedded browser to ordinary web URLs instead of cancelling those valid
+        // navigations and triggering the page's retry/refresh behaviour.
+        return uri.Scheme is "https" or "http";
     }
 
     private bool ShouldShowIdleScreenImage()
