@@ -5105,9 +5105,8 @@ public sealed class MainForm : Form, IMessageFilter
         _sportsBrowserPanel.Visible = false;
         _sportsBrowserPanel.BackColor = Color.Black;
         _sportsBrowser.Dock = DockStyle.Fill;
+        _sportsBrowser.DefaultBackgroundColor = Color.Black;
         _sportsBrowser.AllowExternalDrop = false;
-        _sportsBrowser.NavigationStarting += HandleSportsBrowserNavigationStarting;
-        _sportsBrowser.NavigationCompleted += async (_, _) => await CompactSportsBrowserPageAsync();
         _sportsBrowser.CoreWebView2InitializationCompleted += (_, e) =>
         {
             if (!e.IsSuccess || _sportsBrowser.CoreWebView2 is null)
@@ -20930,57 +20929,34 @@ public sealed class MainForm : Form, IMessageFilter
             8);
     }
 
-    private async Task CompactSportsBrowserPageAsync()
+    private async Task ShowSportsStreamBrowserAsync()
     {
-        if (_sportsBrowser.CoreWebView2 is null)
-        {
-            return;
-        }
+        _sportsBrowserPanel.Visible = true;
+        _sportsBrowserPanel.BringToFront();
+        _sportsBrowserCloseButton.BringToFront();
+        _videoSurfacePanel.BringToFront();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        EnsurePlaybackControlsVisible();
 
-        const string script = """
-            (() => {
-                const style = document.getElementById('streetstream-compact-sports-style') || document.createElement('style');
-                style.id = 'streetstream-compact-sports-style';
-                style.textContent = `
-                    html, body { margin-top: 0 !important; padding-top: 0 !important; }
-                    body { zoom: .92; }
-                    header, main, section, article { margin-top: 4px !important; margin-bottom: 6px !important; }
-                    .container, .wrapper, .content, [class*=container], [class*=wrapper] { padding-top: 4px !important; padding-bottom: 4px !important; }
-                    [class*=ad], [id*=ad], [class*=banner] { margin-top: 4px !important; margin-bottom: 4px !important; }
-                `;
-                if (!style.parentElement) document.head.appendChild(style);
-            })();
-            """;
+        var target = new Uri("https://www.tvsporten.dk/");
         try
         {
-            await _sportsBrowser.ExecuteScriptAsync(script);
-        }
-        catch
-        {
-            // Ignore pages that reject style injection.
-        }
-    }
-
-    private Task ShowSportsStreamBrowserAsync()
-    {
-        const string target = "https://www.tvsporten.dk/";
-        try
-        {
-            // The guide continuously repaints in the embedded WebView2 browser on
-            // some systems. The user's normal browser renders it reliably and also
-            // avoids keeping WebView2 cache files locked when Stream is reset.
-            Process.Start(new ProcessStartInfo
+            var userDataFolder = GetSportsBrowserUserDataFolder();
+            Directory.CreateDirectory(userDataFolder);
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+            await _sportsBrowser.EnsureCoreWebView2Async(environment);
+            if (_sportsBrowser.CoreWebView2 is not null
+                && !string.Equals(_sportsBrowser.Source?.AbsoluteUri, target.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
             {
-                FileName = target,
-                UseShellExecute = true
-            });
+                _sportsBrowser.CoreWebView2.Navigate(target.AbsoluteUri);
+            }
         }
         catch (Exception ex)
         {
+            _sportsBrowserPanel.Visible = false;
             ShowAppMessage($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
-
-        return Task.CompletedTask;
     }
 
     private static string GetSportsBrowserUserDataFolder()
@@ -21007,22 +20983,6 @@ public sealed class MainForm : Form, IMessageFilter
         else if (!_screenImageBox.Visible && !_castImageBox.Visible)
         {
             _videoView.BringToFront();
-        }
-    }
-
-    private void HandleSportsBrowserNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
-    {
-        // WebView2 navigates to about:blank while its controller is being initialized.
-        // Cancelling that internal navigation makes the controller repeatedly retry it,
-        // which presents as a browser that continuously refreshes.
-        if (string.Equals(e.Uri, "about:blank", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !IsAllowedSportsStreamUri(uri))
-        {
-            e.Cancel = true;
         }
     }
 
