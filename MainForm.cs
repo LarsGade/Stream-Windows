@@ -1406,7 +1406,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateRestoreWindowImageButtonVisibility()
     {
         var showSidebarToggle = WindowState == FormWindowState.Maximized;
-        var showRestore = showSidebarToggle && !_sidebarHidden;
+        var showRestore = showSidebarToggle;
         _toggleSidebarImageButton.Visible = showSidebarToggle;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
