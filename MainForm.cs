@@ -583,7 +583,6 @@ public sealed class MainForm : Form, IMessageFilter
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
     private TabPage? _localVideosTabPage;
-    private TabPage? _localPicturesTabPage;
     private TabPage? _favoritesTabPage;
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
@@ -606,8 +605,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _localPictureSlideshowButton = new ReadableDisabledButton();
     private string? _currentLocalPicturePath;
     private List<string> _currentLocalPictureFiles = [];
-    private Form? _localPictureFullscreenForm;
-    private PictureBox? _localPictureFullscreenBox;
     private readonly System.Windows.Forms.Timer _localPictureFullscreenControlsHideTimer = new();
     private readonly System.Windows.Forms.Timer _localPictureSlideshowTimer = new();
     private bool _localPictureSlideshowActive;
@@ -3095,10 +3092,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        AddDotLegendRow(content, 0, Color.White, _nowPlayingDotInfoButton.Text);
-        AddDotLegendRow(content, 1, Color.Red, _recordingDotInfoButton.Text);
-        AddDotLegendRow(content, 2, Color.Gold, _inProgressDotInfoButton.Text);
-        AddDotLegendRow(content, 3, Color.LimeGreen, _watchedDotInfoButton.Text);
+        AddDotLegendRow(content, 0, Color.White, _nowPlayingDotInfoButton.Text ?? L("Afspiller nu", "Playing now"));
+        AddDotLegendRow(content, 1, Color.Red, _recordingDotInfoButton.Text ?? L("Optagelse i gang", "Recording in progress"));
+        AddDotLegendRow(content, 2, Color.Gold, _inProgressDotInfoButton.Text ?? L("Påbegyndt afspilning", "Started playback"));
+        AddDotLegendRow(content, 3, Color.LimeGreen, _watchedDotInfoButton.Text ?? L("Set", "Watched"));
 
         var closeButton = new Button
         {
@@ -5925,11 +5922,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         RefreshLocalPicturesList();
         ApplyLocalPicturesListTheme();
-        if (_localPicturesTabPage is not null)
-        {
-            ApplyThemeRecursive(_localPicturesTabPage, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
-        }
-
         ApplyTabVisibility();
         UpdateTabButtonStates();
         SaveState();
@@ -6046,10 +6038,6 @@ public sealed class MainForm : Form, IMessageFilter
             var copy = new Bitmap(image);
             var oldImage = _localPictureViewer.Image;
             _localPictureViewer.Image = copy;
-            if (_localPictureFullscreenBox is not null)
-            {
-                _localPictureFullscreenBox.Image = copy;
-            }
             oldImage?.Dispose();
             _currentLocalPicturePath = picturePath;
             _currentLocalPictureFiles = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
@@ -16934,7 +16922,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var playbackStopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        EventHandler stoppedHandler = (_, _) => playbackStopped.TrySetResult(true);
+        EventHandler<EventArgs> stoppedHandler = (_, _) => playbackStopped.TrySetResult(true);
         _mediaPlayer.Stopped += stoppedHandler;
         try
         {
@@ -18919,7 +18907,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            await KeepPlaybackRunningAfterTrackSwitchAsync(itemAtSelection, resumeToken);
+            await KeepPlaybackRunningAfterTrackSwitchAsync(itemAtSelection!, resumeToken);
         }
         finally
         {
