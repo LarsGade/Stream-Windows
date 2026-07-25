@@ -228,6 +228,11 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
+    private readonly ToolStripMenuItem _dotsMenu = new("Prikker");
+    private readonly ToolStripMenuItem _nowPlayingDotInfoButton = new("Afspiller nu");
+    private readonly ToolStripMenuItem _recordingDotInfoButton = new("Optagelse i gang");
+    private readonly ToolStripMenuItem _inProgressDotInfoButton = new("Påbegyndt afspilning");
+    private readonly ToolStripMenuItem _watchedDotInfoButton = new("Set");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
@@ -423,7 +428,12 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
     private readonly Label _volumePercentLabel = new();
     private readonly Button _muteButton = new ReadableDisabledButton();
-    private readonly DotSlider _progressSlider = new() { ShowFilledTrack = false, ThumbColor = Color.White };
+    private readonly DotSlider _progressSlider = new()
+    {
+        ShowFilledTrack = true,
+        FilledTrackColor = Color.DodgerBlue,
+        ThumbColor = Color.White
+    };
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
     private readonly System.Windows.Forms.Timer _playbackTimer = new();
@@ -1392,7 +1402,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateRestoreWindowImageButtonVisibility()
     {
         var showSidebarToggle = WindowState == FormWindowState.Maximized;
-        var showRestore = showSidebarToggle;
+        var showRestore = showSidebarToggle && !_sidebarHidden;
         _toggleSidebarImageButton.Visible = showSidebarToggle;
         _restoreWindowImageButton.Visible = showRestore;
         _restoreWindowButton.Visible = false;
@@ -3021,6 +3031,8 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_showAppBannerButton);
         _settingsMenu.DropDownItems.Add(_showLogoScreenButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
+        ConfigureDotsMenu();
+        _settingsMenu.DropDownItems.Add(_dotsMenu);
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _menu.Items.Add(_settingsMenu);
@@ -3038,6 +3050,106 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistItemToolTip.ReshowDelay = 100;
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
+    }
+
+    private void ConfigureDotsMenu()
+    {
+        _dotsMenu.DropDownItems.Clear();
+        _dotsMenu.Click -= DotsMenuClick;
+        _dotsMenu.Click += DotsMenuClick;
+    }
+
+    private void DotsMenuClick(object? sender, EventArgs e)
+    {
+        ShowDotsLegendDialog();
+    }
+
+    private void ShowDotsLegendDialog()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Prikker", "Dots"),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ShowInTaskbar = false,
+            BackColor = _darkMode ? DarkSurface : SystemColors.Window,
+            ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+            ClientSize = new Size(340, 210)
+        };
+
+        var content = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(18),
+            ColumnCount = 2,
+            RowCount = 5,
+            BackColor = dialog.BackColor
+        };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 4; i++)
+        {
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        }
+
+        content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        AddDotLegendRow(content, 0, Color.White, _nowPlayingDotInfoButton.Text);
+        AddDotLegendRow(content, 1, Color.Red, _recordingDotInfoButton.Text);
+        AddDotLegendRow(content, 2, Color.Gold, _inProgressDotInfoButton.Text);
+        AddDotLegendRow(content, 3, Color.LimeGreen, _watchedDotInfoButton.Text);
+
+        var closeButton = new Button
+        {
+            Text = L("Luk", "Close"),
+            DialogResult = DialogResult.OK,
+            Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
+            AutoSize = true
+        };
+        content.Controls.Add(closeButton, 1, 4);
+        dialog.AcceptButton = closeButton;
+        dialog.CancelButton = closeButton;
+        dialog.Controls.Add(content);
+        ApplyDialogTheme(dialog);
+        dialog.ShowDialog(this);
+    }
+
+    private void AddDotLegendRow(TableLayoutPanel content, int row, Color dotColor, string text)
+    {
+        var dot = new PictureBox
+        {
+            Image = GetDotLegendImage(dotColor),
+            SizeMode = PictureBoxSizeMode.CenterImage,
+            Dock = DockStyle.Fill,
+            BackColor = content.BackColor
+        };
+        var label = new Label
+        {
+            Text = text,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = _darkMode ? DarkText : SystemColors.ControlText,
+            BackColor = content.BackColor
+        };
+        content.Controls.Add(dot, 0, row);
+        content.Controls.Add(label, 1, row);
+    }
+
+    private Image GetDotLegendImage(Color dotColor)
+    {
+        var cacheKey = $"dot-legend:{dotColor.ToArgb()}";
+        if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
+        {
+            return cachedImage;
+        }
+
+        var image = new Bitmap(20, 20);
+        using var graphics = Graphics.FromImage(image);
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), dotColor, NowPlayingDotScale);
+        _buttonImages[cacheKey] = image;
+        return image;
     }
 
     private void BuildTabHost()
@@ -4919,7 +5031,7 @@ public sealed class MainForm : Form, IMessageFilter
         _cancelDownloadButton.AutoSize = true;
         _cancelDownloadButton.Font = new Font(Font.FontFamily, 8.5f);
         _cancelDownloadButton.Enabled = false;
-        _cancelDownloadButton.Click += (_, _) => _downloadCancellationTokenSource?.Cancel();
+        _cancelDownloadButton.Click += (_, _) => CancelSelectedDownload();
 
         _downloadProgressRow.Dock = DockStyle.Bottom;
         _downloadProgressRow.Height = 22;
@@ -6773,12 +6885,12 @@ public sealed class MainForm : Form, IMessageFilter
             textBounds.Height);
     }
 
-    private static string GetListIndicatorText(ListIndicatorKind indicator)
+    private string GetListIndicatorText(ListIndicatorKind indicator)
     {
         return indicator switch
         {
             ListIndicatorKind.NowPlaying => "Afspiller",
-            ListIndicatorKind.InProgress => "Igangværende",
+            ListIndicatorKind.InProgress => L("Påbegyndt afspilning", "Started playback"),
             ListIndicatorKind.Watched => "Afspillet",
             ListIndicatorKind.Recording => "Optager",
             _ => string.Empty
@@ -16813,6 +16925,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Timeout = Timeout.InfiniteTimeSpan
             };
 
+            var completedDownloads = 0;
             while (_downloadQueue.Count > 0)
             {
                 var queued = _downloadQueue.Dequeue();
@@ -16834,6 +16947,7 @@ public sealed class MainForm : Form, IMessageFilter
                     var statusText = $"Downloader: {queued.Target.Name}";
                     var outputPath = GetDownloadOutputPath(queued.Target);
                     await DownloadItemToFileAsync(client, queued.Target, outputPath, cancellationSource.Token, statusText, entry);
+                    completedDownloads++;
                 }
                 catch (OperationCanceledException)
                 {
@@ -16842,8 +16956,16 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 catch (Exception ex)
                 {
-                    UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Fejlede");
-                    ShowAppMessage($"Download fejlede.\n\n{ex.Message}");
+                    if (entry.CancelRequested || entry.Removed || IsPrematureDownloadResponse(ex))
+                    {
+                        UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Annulleret");
+                        _statusLabel.Text = "Download annulleret.";
+                    }
+                    else
+                    {
+                        UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, "Fejlede");
+                        ShowAppMessage($"Download fejlede.\n\n{ex.Message}");
+                    }
                 }
                 finally
                 {
@@ -16854,7 +16976,10 @@ public sealed class MainForm : Form, IMessageFilter
                 }
             }
 
-            ShowTemporaryStatus(targets.Count == 1 ? "Download færdig" : "Downloads færdige", 5000);
+            if (completedDownloads > 0)
+            {
+                ShowTemporaryStatus(completedDownloads == 1 ? "Download færdig" : "Downloads færdige", 5000);
+            }
         }
         finally
         {
@@ -16866,6 +16991,19 @@ public sealed class MainForm : Form, IMessageFilter
             _downloadCancellationTokenSource = null;
             KeepDownloadProgressDialogVisibleAfterDownload();
         }
+    }
+
+    private static bool IsPrematureDownloadResponse(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
 
@@ -16900,46 +17038,79 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task DownloadItemToFileAsync(HttpClient client, PlaylistItem target, string outputPath, CancellationToken cancellationToken, string statusText, DownloadListEntry entry)
     {
         ShowDownloadProgress(0, "0%", statusText, entry);
+        var progress = new Progress<(int Percent, string Text)>(update =>
+        {
+            if (!entry.CancelRequested)
+            {
+                ShowDownloadProgress(update.Percent, update.Text, statusText, entry);
+            }
+        });
         try
         {
-            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var totalBytes = response.Content.Headers.ContentLength;
-            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var output = File.Create(outputPath);
-            var buffer = new byte[1024 * 1024];
-            long writtenBytes = 0;
-            var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            while (bytesRead > 0)
-            {
-                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-                writtenBytes += bytesRead;
-                if (totalBytes.HasValue && totalBytes.Value > 0)
-                {
-                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
-                    ShowDownloadProgress(percent, $"{percent}%", statusText, entry);
-                }
-                else
-                {
-                    ShowDownloadProgress(0, $"{writtenBytes / (1024d * 1024d):0.0} MB", statusText, entry);
-                }
-
-                await WaitWhileDownloadPausedAsync(cancellationToken);
-                bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            }
+            await DownloadFileContentAsync(client, target.Url, outputPath, progress, () => entry.CancelRequested, cancellationToken);
 
             ShowDownloadProgress(100, "100%", statusText, entry);
             UpdateDownloadListEntry(entry, 100, "100%", "Færdig");
         }
         catch
         {
-            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, cancellationToken.IsCancellationRequested ? "Annulleret" : "Fejlede");
+            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, cancellationToken.IsCancellationRequested || entry.CancelRequested ? "Annulleret" : "Fejlede");
             if (File.Exists(outputPath))
             {
                 File.Delete(outputPath);
             }
 
             throw;
+        }
+    }
+
+    private async Task DownloadFileContentAsync(
+        HttpClient client,
+        string url,
+        string outputPath,
+        IProgress<(int Percent, string Text)> progress,
+        Func<bool> isCancellationRequested,
+        CancellationToken cancellationToken)
+    {
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var totalBytes = response.Content.Headers.ContentLength;
+        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var output = File.Create(outputPath);
+        var buffer = new byte[1024 * 1024];
+        long writtenBytes = 0;
+        var lastReportedPercent = -1;
+        var discardRemainder = false;
+        var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+        while (bytesRead > 0)
+        {
+            discardRemainder |= isCancellationRequested();
+            if (!discardRemainder)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                writtenBytes += bytesRead;
+                if (totalBytes.HasValue && totalBytes.Value > 0)
+                {
+                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
+                    if (percent != lastReportedPercent)
+                    {
+                        progress.Report((percent, $"{percent}%"));
+                        lastReportedPercent = percent;
+                    }
+                }
+                else
+                {
+                    progress.Report((0, $"{writtenBytes / (1024d * 1024d):0.0} MB"));
+                }
+            }
+
+            await WaitWhileDownloadPausedAsync(isCancellationRequested, cancellationToken).ConfigureAwait(false);
+            bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (discardRemainder)
+        {
+            throw new OperationCanceledException();
         }
     }
 
@@ -17093,7 +17264,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadDialogMinimizeButton.Enabled = true;
         _downloadDialogCancelButton.Enabled = true;
-        _downloadDialogClearButton.Enabled = false;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
 
         PositionDownloadProgressDialog();
@@ -17210,7 +17381,7 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadDialogProgressBar.Value = 0;
         _downloadDialogProgressLabel.Text = "0%";
@@ -17229,8 +17400,13 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+        if (_downloadListEntries.Count == 0)
+        {
+            return;
+        }
+
         if (_downloadProgressDialog is { IsDisposed: false } dialog)
         {
             PositionDownloadProgressDialog();
@@ -17298,7 +17474,7 @@ public sealed class MainForm : Form, IMessageFilter
         separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
         ApplyDownloadRowSelectionColors(entry, selected: false);
         _downloadMinimizedButton.Visible = true;
-        _downloadDialogClearButton.Enabled = _downloadCancellationTokenSource is null;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         return entry;
     }
 
@@ -17333,6 +17509,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void UpdateDownloadListEntry(DownloadListEntry entry, int percent, string percentText, string statusText)
     {
+        if (entry.Removed)
+        {
+            return;
+        }
+
         entry.ProgressValue = Math.Max(0, Math.Min(100, percent));
         entry.PercentText = percentText;
         entry.ProgressHost.ProgressValue = entry.ProgressValue;
@@ -17448,27 +17629,29 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ClearDownloadList()
     {
-        if (_downloadCancellationTokenSource is not null)
+        var entriesToRemove = _downloadListEntries
+            .Where(entry => !ReferenceEquals(entry, _activeDownloadEntry) || entry.CancelRequested)
+            .ToList();
+        foreach (var entry in entriesToRemove)
         {
-            return;
-        }
-
-        foreach (var entry in _downloadListEntries)
-        {
+            entry.Removed = true;
             _downloadListPanel.Controls.Remove(entry.Row);
             entry.Row.Dispose();
+            _downloadListEntries.Remove(entry);
         }
 
-        _downloadListEntries.Clear();
-        _selectedDownloadEntry = null;
-        _activeDownloadEntry = null;
-        _downloadDialogHiddenByUser = false;
-        _downloadMinimizedButton.Visible = false;
-        _downloadDialogClearButton.Enabled = false;
-        if (_downloadProgressDialog is { IsDisposed: false } dialog)
+        if (_selectedDownloadEntry is not null && _selectedDownloadEntry.Removed)
         {
-            dialog.Hide();
+            _selectedDownloadEntry = null;
         }
+
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
+        _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+    }
+
+    private bool CanClearDownloadEntries()
+    {
+        return _downloadListEntries.Any(entry => !ReferenceEquals(entry, _activeDownloadEntry) || entry.CancelRequested);
     }
 
     private void HideDownloadProgressDialogToButton()
@@ -17523,9 +17706,9 @@ public sealed class MainForm : Form, IMessageFilter
         dialog.Location = new Point(x, y);
     }
 
-    private async Task WaitWhileDownloadPausedAsync(CancellationToken cancellationToken)
+    private async Task WaitWhileDownloadPausedAsync(Func<bool> isCancellationRequested, CancellationToken cancellationToken)
     {
-        while (_downloadPaused)
+        while (_downloadPaused && !isCancellationRequested())
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.Delay(100, cancellationToken);
@@ -17537,9 +17720,14 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-        _downloadCancellationTokenSource?.Cancel();
+        // While playback is active, the read loop drains the HTTP response instead of aborting it.
+        // Some streaming services terminate the matching playback session when a download connection is reset.
+        if (_currentPlayingItem is null && !IsVlcPlaybackActive())
+        {
+            _downloadCancellationTokenSource?.Cancel();
+        }
     }
 
     private static string SanitizeFileName(string name)
@@ -21995,6 +22183,11 @@ public sealed class MainForm : Form, IMessageFilter
         ["Vis Serier"] = "Show Series",
         ["App-ikon"] = "App icon",
         ["App-banner"] = "App banner",
+        ["Prikker"] = "Dots",
+        ["Afspiller nu"] = "Playing now",
+        ["Optagelse i gang"] = "Recording in progress",
+        ["Påbegyndt afspilning"] = "Started playback",
+        ["Set"] = "Watched",
         ["Ryd cache"] = "Clear cache",
         ["Nulstil app"] = "Reset app",
         ["Tilføj favorit"] = "Add favorite",
@@ -22292,6 +22485,11 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesSeries.Text = L("Serier", "Series");
         _appIconButton.Text = L("App-ikon", "App icon");
         _appLogoButton.Text = L("App-banner", "App banner");
+        _dotsMenu.Text = L("Prikker", "Dots");
+        _nowPlayingDotInfoButton.Text = L("Afspiller nu", "Playing now");
+        _recordingDotInfoButton.Text = L("Optagelse i gang", "Recording in progress");
+        _inProgressDotInfoButton.Text = L("Påbegyndt afspilning", "Started playback");
+        _watchedDotInfoButton.Text = L("Set", "Watched");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
         _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
         _showAppBannerButton.Text = L("Vis banner", "Show banner");
@@ -28957,13 +29155,25 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class DownloadListEntry(Control row, Label titleLabel, DownloadProgressBarControl progressHost, Control separator)
     {
+        private volatile bool _cancelRequested;
+        private volatile bool _removed;
+
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
         public DownloadProgressBarControl ProgressHost { get; } = progressHost;
         public Control Separator { get; } = separator;
         public int ProgressValue { get; set; }
         public string PercentText { get; set; } = "0%";
-        public bool CancelRequested { get; set; }
+        public bool CancelRequested
+        {
+            get => _cancelRequested;
+            set => _cancelRequested = value;
+        }
+        public bool Removed
+        {
+            get => _removed;
+            set => _removed = value;
+        }
     }
 
     private sealed record DownloadQueueItem(PlaylistItem Target, DownloadListEntry Entry);
