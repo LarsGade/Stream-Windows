@@ -17238,7 +17238,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadDialogMinimizeButton.Enabled = true;
         _downloadDialogCancelButton.Enabled = true;
-        _downloadDialogClearButton.Enabled = false;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
 
         PositionDownloadProgressDialog();
@@ -17355,7 +17355,7 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         _downloadDialogProgressBar.Value = 0;
         _downloadDialogProgressLabel.Text = "0%";
@@ -17374,8 +17374,14 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+        if (_downloadListEntries.Count == 0)
+        {
+            _downloadProgressDialog?.Hide();
+            return;
+        }
+
         if (_downloadProgressDialog is { IsDisposed: false } dialog)
         {
             PositionDownloadProgressDialog();
@@ -17443,7 +17449,7 @@ public sealed class MainForm : Form, IMessageFilter
         separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
         ApplyDownloadRowSelectionColors(entry, selected: false);
         _downloadMinimizedButton.Visible = true;
-        _downloadDialogClearButton.Enabled = _downloadCancellationTokenSource is null;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         return entry;
     }
 
@@ -17478,6 +17484,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void UpdateDownloadListEntry(DownloadListEntry entry, int percent, string percentText, string statusText)
     {
+        if (entry.Removed)
+        {
+            return;
+        }
+
         entry.ProgressValue = Math.Max(0, Math.Min(100, percent));
         entry.PercentText = percentText;
         entry.ProgressHost.ProgressValue = entry.ProgressValue;
@@ -17593,27 +17604,37 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ClearDownloadList()
     {
-        if (_downloadCancellationTokenSource is not null)
+        var entriesToRemove = _downloadListEntries
+            .Where(entry => !ReferenceEquals(entry, _activeDownloadEntry) || entry.CancelRequested)
+            .ToList();
+        foreach (var entry in entriesToRemove)
         {
-            return;
-        }
-
-        foreach (var entry in _downloadListEntries)
-        {
+            entry.Removed = true;
             _downloadListPanel.Controls.Remove(entry.Row);
             entry.Row.Dispose();
+            _downloadListEntries.Remove(entry);
         }
 
-        _downloadListEntries.Clear();
-        _selectedDownloadEntry = null;
-        _activeDownloadEntry = null;
-        _downloadDialogHiddenByUser = false;
-        _downloadMinimizedButton.Visible = false;
-        _downloadDialogClearButton.Enabled = false;
-        if (_downloadProgressDialog is { IsDisposed: false } dialog)
+        if (_selectedDownloadEntry is not null && _selectedDownloadEntry.Removed)
         {
-            dialog.Hide();
+            _selectedDownloadEntry = null;
         }
+
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
+        _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
+        if (_downloadListEntries.Count == 0)
+        {
+            _downloadDialogHiddenByUser = false;
+            if (_downloadProgressDialog is { IsDisposed: false } dialog)
+            {
+                dialog.Hide();
+            }
+        }
+    }
+
+    private bool CanClearDownloadEntries()
+    {
+        return _downloadListEntries.Any(entry => !ReferenceEquals(entry, _activeDownloadEntry) || entry.CancelRequested);
     }
 
     private void HideDownloadProgressDialogToButton()
@@ -17682,7 +17703,7 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
-        _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
+        _downloadDialogClearButton.Enabled = CanClearDownloadEntries();
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
         // While playback is active, the read loop drains the HTTP response instead of aborting it.
         // Some streaming services terminate the matching playback session when a download connection is reset.
@@ -29118,6 +29139,7 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class DownloadListEntry(Control row, Label titleLabel, DownloadProgressBarControl progressHost, Control separator)
     {
         private volatile bool _cancelRequested;
+        private volatile bool _removed;
 
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
@@ -29129,6 +29151,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             get => _cancelRequested;
             set => _cancelRequested = value;
+        }
+        public bool Removed
+        {
+            get => _removed;
+            set => _removed = value;
         }
     }
 
