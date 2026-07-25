@@ -16920,7 +16920,7 @@ public sealed class MainForm : Form, IMessageFilter
         return _currentPlayingItem is not null || _mediaPlayer.IsPlaying || IsVlcPlaybackActive();
     }
 
-    private void StopPlaybackBeforeDownload()
+    private async Task StopPlaybackBeforeDownloadAsync()
     {
         if (IsVlcPlaybackActive())
         {
@@ -16928,10 +16928,7 @@ public sealed class MainForm : Form, IMessageFilter
             ClearVlcPlaybackState();
         }
 
-        if (_currentPlayingItem is not null || _mediaPlayer.IsPlaying)
-        {
-            StopPlaybackFromButton();
-        }
+        await StopPlaybackForRestartAsync(updatePlaybackUi: true);
     }
 
     private async Task CancelDownloadsBeforePlaybackAsync()
@@ -16974,7 +16971,11 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            StopPlaybackBeforeDownload();
+            await StopPlaybackBeforeDownloadAsync();
+            if (IsPlaybackActiveForDownload())
+            {
+                return;
+            }
         }
 
         _downloadDialogHiddenByUser = false;
