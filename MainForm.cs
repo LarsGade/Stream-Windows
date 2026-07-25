@@ -408,10 +408,6 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _downloadPaused;
     private bool _downloadDialogHiddenByUser;
     private bool _downloadQueueProcessing;
-    private PlaylistItem? _downloadCancellationPlaybackItem;
-    private long _downloadCancellationPlaybackPosition;
-    private DateTime _downloadCancellationPlaybackProtectionUntilUtc = DateTime.MinValue;
-    private bool _recoveringPlaybackAfterDownloadCancellation;
     private readonly Panel _playerControls = new FlickerFreePanel();
     private readonly FlowLayoutPanel _playbackButtonsFlow = new FlickerFreeFlowLayoutPanel();
     private readonly Panel _playbackButtonsContainer = new FlickerFreePanel();
@@ -17655,13 +17651,17 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _downloadDialogHiddenByUser = false;
             SuppressPlaybackPointerInputBriefly();
-            BeginInvokeIfReady(() =>
-            {
-                if (_downloadListEntries.Count == 0 && !dialog.IsDisposed)
-                {
-                    dialog.Hide();
-                }
-            });
+            _ = HideClearedDownloadsDialogAsync(dialog);
+        }
+    }
+
+    private async Task HideClearedDownloadsDialogAsync(Form dialog)
+    {
+        await Task.Delay(250);
+        if (_downloadListEntries.Count == 0 && !dialog.IsDisposed)
+        {
+            SuppressPlaybackPointerInputBriefly();
+            dialog.Hide();
         }
     }
 
@@ -17733,7 +17733,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void CancelActiveDownloadImmediately()
     {
-        ProtectPlaybackFromDownloadCancellation();
         _downloadPaused = false;
         _downloadDialogMinimizeButton.Enabled = _downloadListEntries.Count > 0;
         _downloadDialogCancelButton.Enabled = false;
@@ -17744,64 +17743,6 @@ public sealed class MainForm : Form, IMessageFilter
         if (_currentPlayingItem is null && !IsVlcPlaybackActive())
         {
             _downloadCancellationTokenSource?.Cancel();
-        }
-    }
-
-    private void ProtectPlaybackFromDownloadCancellation()
-    {
-        if (_currentPlayingItem?.ItemType is not (PlaylistItemType.Movie or PlaylistItemType.Series)
-            || !_mediaPlayer.IsPlaying)
-        {
-            return;
-        }
-
-        var length = _mediaPlayer.Length;
-        var position = _mediaPlayer.Time;
-        if (length <= 0 || position < 0 || length - position <= NextEpisodeCountdownStartSeconds * 1000)
-        {
-            return;
-        }
-
-        _downloadCancellationPlaybackItem = _currentPlayingItem;
-        _downloadCancellationPlaybackPosition = position;
-        _downloadCancellationPlaybackProtectionUntilUtc = DateTime.UtcNow.AddSeconds(15);
-    }
-
-    private bool TryRecoverPlaybackAfterDownloadCancellation()
-    {
-        if (_recoveringPlaybackAfterDownloadCancellation)
-        {
-            return true;
-        }
-
-        var item = _downloadCancellationPlaybackItem;
-        if (item is null
-            || DateTime.UtcNow > _downloadCancellationPlaybackProtectionUntilUtc
-            || _currentPlayingItem is null
-            || !IsSamePlaylistItem(item, _currentPlayingItem))
-        {
-            return false;
-        }
-
-        _downloadCancellationPlaybackItem = null;
-        _downloadCancellationPlaybackProtectionUntilUtc = DateTime.MinValue;
-        CancelNextEpisodeCountdown();
-        _ = RecoverPlaybackAfterDownloadCancellationAsync(item, _downloadCancellationPlaybackPosition);
-        return true;
-    }
-
-    private async Task RecoverPlaybackAfterDownloadCancellationAsync(PlaylistItem item, long position)
-    {
-        _recoveringPlaybackAfterDownloadCancellation = true;
-        try
-        {
-            PrepareVlcResumePosition(item, position);
-            await PlayItemAsync(item);
-        }
-        catch (Exception ex)
-        {
-            _recoveringPlaybackAfterDownloadCancellation = false;
-            Debug.WriteLine($"Kunne ikke genoptage afspilningen efter downloadannullering: {ex}");
         }
     }
 
@@ -26514,7 +26455,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         BeginInvokeIfReady(async () =>
         {
-            _recoveringPlaybackAfterDownloadCancellation = false;
             if (IsPlaybackCallbackSuppressed())
             {
                 return;
@@ -26556,13 +26496,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void HandleMediaPlayerStopped(object? sender, EventArgs e)
     {
-        BeginInvokeIfReady(() =>
-        {
-            if (!TryRecoverPlaybackAfterDownloadCancellation())
-            {
-                HandleUnexpectedPlaybackStopOrEnd();
-            }
-        });
+        BeginInvokeIfReady(HandleUnexpectedPlaybackStopOrEnd);
     }
 
     private void HandleMediaPlayerEndReached(object? sender, EventArgs e)
@@ -26570,11 +26504,6 @@ public sealed class MainForm : Form, IMessageFilter
         BeginInvokeIfReady(() =>
         {
             if (IsPlaybackCallbackSuppressed())
-            {
-                return;
-            }
-
-            if (TryRecoverPlaybackAfterDownloadCancellation())
             {
                 return;
             }
