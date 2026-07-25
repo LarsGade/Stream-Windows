@@ -27511,7 +27511,10 @@ public sealed class MainForm : Form, IMessageFilter
         if (m.Msg == WmSysCommand)
         {
             var command = m.WParam.ToInt32() & 0xFFF0;
-            if (_sidebarHidden && (command == ScRestore || command == ScMaximize))
+            // Windows sends SC_RESTORE when a minimized window is reopened from
+            // the taskbar. Allow that command even in the sidebar-hidden view so
+            // the taskbar icon continues to toggle the window in both directions.
+            if (_sidebarHidden && command == ScMaximize)
             {
                 return;
             }
