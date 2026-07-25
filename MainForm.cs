@@ -27559,12 +27559,20 @@ public sealed class MainForm : Form, IMessageFilter
         if (m.Msg == WmSysCommand)
         {
             var command = m.WParam.ToInt32() & 0xFFF0;
-            // Keep the sidebar-hidden view maximized, including when the title bar
-            // is double-clicked. A minimized window must still accept SC_RESTORE so
-            // it can be reopened by clicking its taskbar icon.
-            if (_sidebarHidden
-                && WindowState != FormWindowState.Minimized
-                && (command == ScRestore || command == ScMaximize))
+            // Keep the sidebar-hidden view maximized, including after it has been
+            // minimized from the taskbar. Handling SC_RESTORE here prevents Windows
+            // from restoring it to a normal-sized window.
+            if (_sidebarHidden && command == ScRestore)
+            {
+                if (WindowState == FormWindowState.Minimized)
+                {
+                    WindowState = FormWindowState.Maximized;
+                }
+
+                return;
+            }
+
+            if (_sidebarHidden && command == ScMaximize)
             {
                 return;
             }
