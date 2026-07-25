@@ -21830,11 +21830,6 @@ public sealed class MainForm : Form, IMessageFilter
         var hideListPane = _sidebarHidden || WindowState != FormWindowState.Maximized;
         _layout.Panel2Collapsed = false;
         _layout.Panel1Collapsed = hideListPane;
-        var enableRestoreButton = !_sidebarHidden;
-        if (MaximizeBox != enableRestoreButton)
-        {
-            MaximizeBox = enableRestoreButton;
-        }
         _toggleSidebarButton.Checked = _sidebarHidden;
         UpdateToggleSidebarImageButton();
         ApplySearchBarResponsiveVisibility();
