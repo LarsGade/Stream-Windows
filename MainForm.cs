@@ -27564,11 +27564,10 @@ public sealed class MainForm : Form, IMessageFilter
             // from restoring it to a normal-sized window.
             if (_sidebarHidden && command == ScRestore)
             {
-                if (WindowState == FormWindowState.Minimized)
-                {
-                    WindowState = FormWindowState.Maximized;
-                }
-
+                // WindowState can already report Normal by the time Windows sends
+                // this message, so always reapply Maximized rather than relying on
+                // the state observed during the restore transition.
+                WindowState = FormWindowState.Maximized;
                 return;
             }
 
