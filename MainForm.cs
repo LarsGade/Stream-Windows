@@ -5031,7 +5031,7 @@ public sealed class MainForm : Form, IMessageFilter
         _cancelDownloadButton.AutoSize = true;
         _cancelDownloadButton.Font = new Font(Font.FontFamily, 8.5f);
         _cancelDownloadButton.Enabled = false;
-        _cancelDownloadButton.Click += (_, _) => _downloadCancellationTokenSource?.Cancel();
+        _cancelDownloadButton.Click += (_, _) => CancelSelectedDownload();
 
         _downloadProgressRow.Dock = DockStyle.Bottom;
         _downloadProgressRow.Height = 22;
@@ -17013,17 +17013,22 @@ public sealed class MainForm : Form, IMessageFilter
     {
         ShowDownloadProgress(0, "0%", statusText, entry);
         var progress = new Progress<(int Percent, string Text)>(update =>
-            ShowDownloadProgress(update.Percent, update.Text, statusText, entry));
+        {
+            if (!entry.CancelRequested)
+            {
+                ShowDownloadProgress(update.Percent, update.Text, statusText, entry);
+            }
+        });
         try
         {
-            await DownloadFileContentAsync(client, target.Url, outputPath, progress, cancellationToken);
+            await DownloadFileContentAsync(client, target.Url, outputPath, progress, () => entry.CancelRequested, cancellationToken);
 
             ShowDownloadProgress(100, "100%", statusText, entry);
             UpdateDownloadListEntry(entry, 100, "100%", "Færdig");
         }
         catch
         {
-            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, cancellationToken.IsCancellationRequested ? "Annulleret" : "Fejlede");
+            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, cancellationToken.IsCancellationRequested || entry.CancelRequested ? "Annulleret" : "Fejlede");
             if (File.Exists(outputPath))
             {
                 File.Delete(outputPath);
@@ -17038,6 +17043,7 @@ public sealed class MainForm : Form, IMessageFilter
         string url,
         string outputPath,
         IProgress<(int Percent, string Text)> progress,
+        Func<bool> isCancellationRequested,
         CancellationToken cancellationToken)
     {
         using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -17048,27 +17054,37 @@ public sealed class MainForm : Form, IMessageFilter
         var buffer = new byte[1024 * 1024];
         long writtenBytes = 0;
         var lastReportedPercent = -1;
+        var discardRemainder = false;
         var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
         while (bytesRead > 0)
         {
-            await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
-            writtenBytes += bytesRead;
-            if (totalBytes.HasValue && totalBytes.Value > 0)
+            discardRemainder |= isCancellationRequested();
+            if (!discardRemainder)
             {
-                var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
-                if (percent != lastReportedPercent)
+                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                writtenBytes += bytesRead;
+                if (totalBytes.HasValue && totalBytes.Value > 0)
                 {
-                    progress.Report((percent, $"{percent}%"));
-                    lastReportedPercent = percent;
+                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
+                    if (percent != lastReportedPercent)
+                    {
+                        progress.Report((percent, $"{percent}%"));
+                        lastReportedPercent = percent;
+                    }
+                }
+                else
+                {
+                    progress.Report((0, $"{writtenBytes / (1024d * 1024d):0.0} MB"));
                 }
             }
-            else
-            {
-                progress.Report((0, $"{writtenBytes / (1024d * 1024d):0.0} MB"));
-            }
 
-            await WaitWhileDownloadPausedAsync(cancellationToken).ConfigureAwait(false);
+            await WaitWhileDownloadPausedAsync(isCancellationRequested, cancellationToken).ConfigureAwait(false);
             bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (discardRemainder)
+        {
+            throw new OperationCanceledException();
         }
     }
 
@@ -17652,9 +17668,9 @@ public sealed class MainForm : Form, IMessageFilter
         dialog.Location = new Point(x, y);
     }
 
-    private async Task WaitWhileDownloadPausedAsync(CancellationToken cancellationToken)
+    private async Task WaitWhileDownloadPausedAsync(Func<bool> isCancellationRequested, CancellationToken cancellationToken)
     {
-        while (_downloadPaused)
+        while (_downloadPaused && !isCancellationRequested())
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.Delay(100, cancellationToken);
@@ -17668,7 +17684,12 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadDialogCancelButton.Enabled = false;
         _downloadDialogClearButton.Enabled = _downloadListEntries.Count > 0;
         _downloadMinimizedButton.Visible = _downloadListEntries.Count > 0;
-        _downloadCancellationTokenSource?.Cancel();
+        // While playback is active, the read loop drains the HTTP response instead of aborting it.
+        // Some streaming services terminate the matching playback session when a download connection is reset.
+        if (_currentPlayingItem is null && !IsVlcPlaybackActive())
+        {
+            _downloadCancellationTokenSource?.Cancel();
+        }
     }
 
     private static string SanitizeFileName(string name)
@@ -29096,13 +29117,19 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class DownloadListEntry(Control row, Label titleLabel, DownloadProgressBarControl progressHost, Control separator)
     {
+        private volatile bool _cancelRequested;
+
         public Control Row { get; } = row;
         public Label TitleLabel { get; } = titleLabel;
         public DownloadProgressBarControl ProgressHost { get; } = progressHost;
         public Control Separator { get; } = separator;
         public int ProgressValue { get; set; }
         public string PercentText { get; set; } = "0%";
-        public bool CancelRequested { get; set; }
+        public bool CancelRequested
+        {
+            get => _cancelRequested;
+            set => _cancelRequested = value;
+        }
     }
 
     private sealed record DownloadQueueItem(PlaylistItem Target, DownloadListEntry Entry);
