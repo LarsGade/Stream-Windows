@@ -19473,9 +19473,18 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenu.ClientSize = preferredSize;
         _playbackHoverMenuLabel.Location = Point.Empty;
         _playbackHoverMenuLabel.Size = preferredSize;
-        var screenLocation = ShouldShowHoverMenuRightOfIcon(control)
-            ? control.PointToScreen(new Point(control.Width + 8, Math.Max(0, (control.Height - preferredSize.Height) / 2)))
-            : control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height - 8));
+        var showBelowIcon = ShouldShowHoverMenuBelowIcon(control);
+        var screenLocation = showBelowIcon
+            ? control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, control.Height + 8))
+            : ShouldShowHoverMenuRightOfIcon(control)
+                ? control.PointToScreen(new Point(control.Width + 8, Math.Max(0, (control.Height - preferredSize.Height) / 2)))
+                : control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height - 8));
+        if (showBelowIcon)
+        {
+            var workingArea = Screen.FromControl(control).WorkingArea;
+            screenLocation.X = Math.Max(workingArea.Left, Math.Min(screenLocation.X, workingArea.Right - preferredSize.Width));
+        }
+
         _playbackHoverMenu.Location = screenLocation;
         if (!_playbackHoverMenu.Visible)
         {
@@ -19483,10 +19492,17 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private bool ShouldShowHoverMenuBelowIcon(Control control)
+    {
+        return _sidebarHidden
+            && (ReferenceEquals(control, _toggleSidebarImageButton)
+                || ReferenceEquals(control, _restoreWindowImageButton)
+                || ReferenceEquals(control, _restoreWindowButton));
+    }
+
     private bool ShouldShowHoverMenuRightOfIcon(Control control)
     {
-        return (ReferenceEquals(control, _toggleSidebarImageButton) && _sidebarHidden)
-            || (ReferenceEquals(control, _headerMenuButton) && WindowState != FormWindowState.Maximized);
+        return ReferenceEquals(control, _headerMenuButton) && WindowState != FormWindowState.Maximized;
     }
 
     private void HidePlaybackHoverMenu()
