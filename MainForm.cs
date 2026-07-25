@@ -2996,7 +2996,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
-        _favoritesTransferMenu.DropDownItems.Add(_resetWatchedEpisodesButton);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
@@ -3013,6 +3012,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
         _settingsMenu.DropDownItems.Add(_autoPlayNextEpisodeButton);
+        _settingsMenu.DropDownItems.Add(_resetWatchedEpisodesButton);
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
