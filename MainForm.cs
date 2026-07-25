@@ -17627,7 +17627,16 @@ public sealed class MainForm : Form, IMessageFilter
             _downloadDialogHiddenByUser = false;
             if (_downloadProgressDialog is { IsDisposed: false } dialog)
             {
-                dialog.Hide();
+                // Keep the dialog in place until the clear-button click has completed. Hiding it
+                // synchronously can pass the remaining pointer input through to the video surface.
+                SuppressPlaybackPointerInputBriefly();
+                BeginInvokeIfReady(() =>
+                {
+                    if (_downloadListEntries.Count == 0 && !dialog.IsDisposed)
+                    {
+                        dialog.Hide();
+                    }
+                });
             }
         }
     }
