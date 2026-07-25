@@ -13,6 +13,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // WinForms must be initialized before any reset error is shown. Showing a
+        // MessageBox first initializes text rendering implicitly and makes the later
+        // ApplicationConfiguration.Initialize call fail.
+        ApplicationConfiguration.Initialize();
+
         using var showExistingInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowExistingInstanceEventName);
         using var singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isFirstInstance);
         var restartRequested = args.Any(arg => string.Equals(arg, "--restart", StringComparison.OrdinalIgnoreCase));
@@ -58,7 +63,6 @@ internal static class Program
             }
         }
 
-        ApplicationConfiguration.Initialize();
         using var shutdownEvent = new ManualResetEvent(false);
         var startedWithWindows = args.Any(arg => string.Equals(arg, "--windows-startup", StringComparison.OrdinalIgnoreCase));
         var mainForm = new MainForm(startedWithWindows);
@@ -76,7 +80,28 @@ internal static class Program
             var path = Path.Combine(appDataFolder, folderName);
             if (Directory.Exists(path))
             {
+                DeleteDirectoryWithRetry(path);
+            }
+        }
+    }
+
+    private static void DeleteDirectoryWithRetry(string path)
+    {
+        const int maximumAttempts = 20;
+        for (var attempt = 1; attempt <= maximumAttempts; attempt++)
+        {
+            try
+            {
                 Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < maximumAttempts)
+            {
+                Thread.Sleep(250);
+            }
+            catch (UnauthorizedAccessException) when (attempt < maximumAttempts)
+            {
+                Thread.Sleep(250);
             }
         }
     }

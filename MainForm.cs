@@ -20961,37 +20961,26 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task ShowSportsStreamBrowserAsync()
+    private Task ShowSportsStreamBrowserAsync()
     {
-        _sportsBrowserPanel.Visible = true;
-        _sportsBrowserPanel.BringToFront();
-        _sportsBrowserCloseButton.BringToFront();
-        _videoSurfacePanel.BringToFront();
-        _statusLabel.BringToFront();
-        _downloadProgressRow.BringToFront();
-        EnsurePlaybackControlsVisible();
-
-        var target = new Uri("https://www.tvsporten.dk/");
+        const string target = "https://www.tvsporten.dk/";
         try
         {
-            var userDataFolder = GetSportsBrowserUserDataFolder();
-            Directory.CreateDirectory(userDataFolder);
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
-            await _sportsBrowser.EnsureCoreWebView2Async(environment);
-            if (_sportsBrowser.CoreWebView2 is not null)
+            // The guide continuously repaints in the embedded WebView2 browser on
+            // some systems. The user's normal browser renders it reliably and also
+            // avoids keeping WebView2 cache files locked when Stream is reset.
+            Process.Start(new ProcessStartInfo
             {
-                var current = string.IsNullOrWhiteSpace(_sportsBrowser.Source?.AbsoluteUri) ? null : _sportsBrowser.Source;
-                if (current is null || !IsAllowedSportsStreamUri(current))
-                {
-                    _sportsBrowser.CoreWebView2.Navigate(target.AbsoluteUri);
-                }
-            }
+                FileName = target,
+                UseShellExecute = true
+            });
         }
         catch (Exception ex)
         {
-            _sportsBrowserPanel.Visible = false;
             ShowAppMessage($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+
+        return Task.CompletedTask;
     }
 
     private static string GetSportsBrowserUserDataFolder()
@@ -26812,7 +26801,9 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (restartStarted)
         {
-            Environment.Exit(0);
+            // Close normally so WebView2 and its Chromium child processes release
+            // files such as journal.bgj before the reset process deletes the cache.
+            Close();
         }
 
         return restartStarted;
