@@ -805,12 +805,14 @@ public sealed class MainForm : Form, IMessageFilter
     private const int MediaPlayerVolumeMaximum = 200;
     private const int DefaultVolumePercent = 50;
     private const int PlaybackControlButtonMinWidth = 86;
+    private const int PlaybackControlBarButtonHeight = 44;
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
     private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
+    private static readonly Size PlaybackControlBarButtonSize = new(PlaybackControlButtonMinWidth, PlaybackControlBarButtonHeight);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
@@ -4754,7 +4756,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Margin = new Padding(0);
 
         _playbackButtonsContainer.Dock = DockStyle.Fill;
-        _playbackButtonsContainer.MinimumSize = new Size(0, PlaybackIconButtonSize.Height + 8);
+        _playbackButtonsContainer.MinimumSize = new Size(0, PlaybackControlBarButtonSize.Height + 8);
         _playbackButtonsContainer.Margin = new Padding(0);
         _playbackButtonsContainer.Padding = new Padding(0);
         _playbackButtonsContainer.Controls.Add(_playbackButtonsFlow);
@@ -19556,9 +19558,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureFullscreenButton()
     {
         ConfigurePlaybackControlButton(_fullscreenButton);
-        _fullscreenButton.MinimumSize = PlaybackIconButtonSize;
-        _fullscreenButton.Width = PlaybackIconButtonSize.Width;
-        _fullscreenButton.MaximumSize = PlaybackIconButtonSize;
+        _fullscreenButton.MinimumSize = PlaybackControlBarButtonSize;
+        _fullscreenButton.Width = PlaybackControlBarButtonSize.Width;
+        _fullscreenButton.MaximumSize = PlaybackControlBarButtonSize;
         CenterButtonText(_fullscreenButton);
         ApplyFullscreenButtonVisualState();
     }
@@ -19593,12 +19595,12 @@ public sealed class MainForm : Form, IMessageFilter
     private static void ConfigurePlaybackControlButton(Button button)
     {
         button.AutoSize = false;
-        button.Height = PlaybackIconButtonSize.Height;
+        button.Height = PlaybackControlBarButtonSize.Height;
         button.Padding = new Padding(8, 4, 8, 4);
         button.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
-        button.MinimumSize = PlaybackIconButtonSize;
-        button.Width = PlaybackIconButtonSize.Width;
-        button.MaximumSize = PlaybackIconButtonSize;
+        button.MinimumSize = PlaybackControlBarButtonSize;
+        button.Width = PlaybackControlBarButtonSize.Width;
+        button.MaximumSize = PlaybackControlBarButtonSize;
         button.Cursor = Cursors.Hand;
         button.TabStop = false;
         button.FlatStyle = FlatStyle.Flat;
@@ -19660,7 +19662,7 @@ public sealed class MainForm : Form, IMessageFilter
         _recordButtonIndicatorLabel.TextAlign = ContentAlignment.MiddleCenter;
         _recordButtonIndicatorLabel.Padding = Padding.Empty;
         _recordButtonIndicatorLabel.Visible = showIndicator;
-        var topMargin = Math.Max(0, (PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
+        var topMargin = Math.Max(0, (PlaybackControlBarButtonSize.Height - _recordButtonIndicatorLabel.GetPreferredSize(Size.Empty).Height) / 2);
         _recordButtonIndicatorLabel.Margin = new Padding(0, topMargin, PlaybackControlButtonGap, 0);
     }
 
@@ -19702,9 +19704,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ResizeCastButtonToCurrentText()
     {
-        _castButton.Width = PlaybackIconButtonSize.Width;
-        _castButton.MinimumSize = PlaybackIconButtonSize;
-        _castButton.MaximumSize = PlaybackIconButtonSize;
+        _castButton.Width = PlaybackControlBarButtonSize.Width;
+        _castButton.MinimumSize = PlaybackControlBarButtonSize;
+        _castButton.MaximumSize = PlaybackControlBarButtonSize;
         CenterButtonText(_castButton);
         RecenterPlaybackButtons();
     }
@@ -19792,9 +19794,9 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _vlcButton.MinimumSize = PlaybackIconButtonSize;
-        _vlcButton.Width = PlaybackIconButtonSize.Width;
-        _vlcButton.MaximumSize = PlaybackIconButtonSize;
+        _vlcButton.MinimumSize = PlaybackControlBarButtonSize;
+        _vlcButton.Width = PlaybackControlBarButtonSize.Width;
+        _vlcButton.MaximumSize = PlaybackControlBarButtonSize;
         _vlcButton.UseVisualStyleBackColor = false;
         _vlcButton.FlatStyle = FlatStyle.Flat;
         if (string.IsNullOrWhiteSpace(_vlcButton.AccessibleName))
@@ -19808,7 +19810,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetReservedVlcButtonWidth()
     {
-        return PlaybackIconButtonSize.Width;
+        return PlaybackControlBarButtonSize.Width;
     }
 
     private int GetVlcButtonWidth(string? text)
@@ -20093,10 +20095,10 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureSeeLiveButton()
     {
         _seeLiveButton.AutoSize = false;
-        _seeLiveButton.Height = PlaybackIconButtonSize.Height;
-        _seeLiveButton.MinimumSize = PlaybackIconButtonSize;
-        _seeLiveButton.Width = PlaybackIconButtonSize.Width;
-        _seeLiveButton.MaximumSize = PlaybackIconButtonSize;
+        _seeLiveButton.Height = PlaybackControlBarButtonSize.Height;
+        _seeLiveButton.MinimumSize = PlaybackControlBarButtonSize;
+        _seeLiveButton.Width = PlaybackControlBarButtonSize.Width;
+        _seeLiveButton.MaximumSize = PlaybackControlBarButtonSize;
         _seeLiveButton.Padding = new Padding(8, 4, 8, 4);
         _seeLiveButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _seeLiveButton.Cursor = Cursors.Hand;
@@ -20116,9 +20118,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigurePlaybackIconButton()
     {
         _playPauseButton.AutoSize = false;
-        _playPauseButton.Size = PlaybackIconButtonSize;
-        _playPauseButton.MinimumSize = PlaybackIconButtonSize;
-        _playPauseButton.MaximumSize = PlaybackIconButtonSize;
+        _playPauseButton.Size = PlaybackControlBarButtonSize;
+        _playPauseButton.MinimumSize = PlaybackControlBarButtonSize;
+        _playPauseButton.MaximumSize = PlaybackControlBarButtonSize;
         _playPauseButton.Padding = Padding.Empty;
         _playPauseButton.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _playPauseButton.Cursor = Cursors.Hand;
@@ -20402,7 +20404,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var image = GetCenteredButtonImage(imageFileName, PlaybackIconButtonSize, allowInSimpleMode: allowImageInSimpleMode);
+        var image = GetCenteredButtonImage(imageFileName, PlaybackControlBarButtonSize, allowInSimpleMode: allowImageInSimpleMode);
         button.Image = image;
         button.AccessibleName = accessibleText;
         button.Text = image is null ? accessibleText : string.Empty;
@@ -20415,9 +20417,9 @@ public sealed class MainForm : Form, IMessageFilter
             button.Padding = string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase)
                 ? new Padding(0, PlayIconVerticalOffset, 0, 0)
                 : Padding.Empty;
-            button.MinimumSize = PlaybackIconButtonSize;
-            button.Size = PlaybackIconButtonSize;
-            button.MaximumSize = PlaybackIconButtonSize;
+            button.MinimumSize = PlaybackControlBarButtonSize;
+            button.Size = PlaybackControlBarButtonSize;
+            button.MaximumSize = PlaybackControlBarButtonSize;
         }
     }
 
@@ -20551,7 +20553,7 @@ public sealed class MainForm : Form, IMessageFilter
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
             var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
             var targetHeight = Math.Max(_playerControls.MinimumSize.Height, _playerControls.Height > 0 ? _playerControls.Height : 96);
-            var containerHeight = Math.Max(PlaybackIconButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
+            var containerHeight = Math.Max(PlaybackControlBarButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
             var topPadding = Math.Max(0, ((containerHeight - preferredSize.Height) / 2) - (PlaybackControlBottomSafePadding / 2));
             var measuredControlsWidth = GetVisiblePlaybackFlowControlsWidth();
             if (measuredControlsWidth <= 0)
@@ -20611,15 +20613,15 @@ public sealed class MainForm : Form, IMessageFilter
             if (button.Width != compactWidth)
             {
                 button.Width = compactWidth;
-                button.MinimumSize = new Size(compactWidth, PlaybackIconButtonSize.Height);
-                button.MaximumSize = new Size(compactWidth, PlaybackIconButtonSize.Height);
+                button.MinimumSize = new Size(compactWidth, PlaybackControlBarButtonSize.Height);
+                button.MaximumSize = new Size(compactWidth, PlaybackControlBarButtonSize.Height);
             }
         }
     }
 
     private int GetNaturalPlaybackButtonWidth(Button button)
     {
-        return PlaybackIconButtonSize.Width;
+        return PlaybackControlBarButtonSize.Width;
     }
 
     private int GetVisiblePlaybackFlowControlsWidth() => GetPlaybackFlowControlsWidth(includeHidden: false);
@@ -20636,7 +20638,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var left = Math.Max(0, Math.Min(videoLeft, Math.Max(0, _playbackButtonsContainer.ClientSize.Width - targetSize.Width)));
-        var controlCenterY = topPadding + (PlaybackIconButtonSize.Height / 2);
+        var controlCenterY = topPadding + (PlaybackControlBarButtonSize.Height / 2);
         var top = Math.Max(0, controlCenterY - (targetSize.Height / 2));
         var targetBounds = new Rectangle(left, top, targetSize.Width, targetSize.Height);
         if (_tvGuideButton.Bounds != targetBounds)
@@ -20697,7 +20699,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (_recordButtonIndicatorLabel.Visible)
         {
             x -= _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal;
-            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
+            SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackControlBarButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
 
         x -= _castButton.Width + _castButton.Margin.Horizontal;
