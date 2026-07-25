@@ -58,6 +58,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SoundOnButtonImageFileName = "lyd.png";
     private const string SubtitlesButtonImageFileName = "undertekster.png";
     private const string AudioTrackButtonImageFileName = "lydspor.png";
+    private const string PlaybackSettingsButtonImageFileName = "settings.png";
     private const string FullscreenButtonImageFileName = "fuld.png";
     private const string ExitFullscreenButtonImageFileName = "lukfuld.png";
     private const string CastButtonImageFileName = "cast2.png";
@@ -413,6 +414,13 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _playbackButtonsContainer = new FlickerFreePanel();
     private readonly Button _subtitleButton = new ReadableDisabledButton();
     private readonly Button _audioButton = new ReadableDisabledButton();
+    private readonly Button _playbackSettingsButton = new ReadableDisabledButton();
+    private readonly ContextMenuStrip _playbackSettingsMenu = new();
+    private readonly ToolStripMenuItem _playbackSubtitlesMenuItem = new();
+    private readonly ToolStripMenuItem _playbackAudioMenuItem = new();
+    private readonly ToolStripMenuItem _playbackVlcMenuItem = new();
+    private readonly ToolStripMenuItem _playbackRecordMenuItem = new();
+    private readonly ToolStripMenuItem _playbackEpisodesMenuItem = new();
     private readonly Button _recordButton = new ReadableDisabledButton();
     private readonly Label _recordButtonIndicatorLabel = new();
     private readonly Button _tvGuideButton = new ReadableDisabledButton();
@@ -1767,6 +1775,7 @@ public sealed class MainForm : Form, IMessageFilter
         RegisterContextMenuTheme(_seriesContextMenu);
         RegisterContextMenuTheme(_localVideosContextMenu);
         RegisterContextMenuTheme(_recordButtonContextMenu);
+        RegisterContextMenuTheme(_playbackSettingsMenu);
         RegisterContextMenuTheme(_favoritesContextMenu);
         RegisterContextMenuTheme(_favoriteTimelineContextMenu);
         RegisterContextMenuTheme(_favoriteChannelListContextMenu);
@@ -4727,15 +4736,11 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Controls.Add(_playbackButtonsFlow);
         _playbackButtonsContainer.Controls.Add(_fullscreenButton);
         _playbackButtonsContainer.Controls.Add(_castButton);
-        _playbackButtonsContainer.Controls.Add(_vlcButton);
-        _playbackButtonsContainer.Controls.Add(_recordButton);
-        _playbackButtonsContainer.Controls.Add(_episodesButton);
+        _playbackButtonsContainer.Controls.Add(_playbackSettingsButton);
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _castButton.BringToFront();
-        _vlcButton.BringToFront();
-        _recordButton.BringToFront();
-        _episodesButton.BringToFront();
+        _playbackSettingsButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
 
         _playbackButtonsFlow.SizeChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
@@ -4753,14 +4758,14 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigurePlaybackControlButton(_subtitleButton);
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         _subtitleButton.Enabled = false;
-        _subtitleButton.Click += (_, _) => ShowSubtitleMenu();
+        _subtitleButton.Click += (_, _) => ShowSubtitleMenu(_subtitleButton);
 
         _audioButton.Text = "Lydspor";
         ConfigurePlaybackControlButton(_audioButton);
         ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
         _audioButton.Visible = true;
         _audioButton.Enabled = false;
-        _audioButton.Click += (_, _) => ShowAudioMenu();
+        _audioButton.Click += (_, _) => ShowAudioMenu(_audioButton);
 
         _recordButton.Text = "Optag";
         ConfigureRecordButton();
@@ -4807,7 +4812,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyEpisodesButtonImage();
         _episodesButton.Visible = false;
         _episodesButton.Enabled = false;
-        _episodesButton.Click += async (_, _) => await ShowEpisodesMenuAsync();
+        _episodesButton.Click += async (_, _) => await ShowEpisodesMenuAsync(_episodesButton);
 
         _fullscreenButton.Text = "Fuld skærm";
         ConfigureFullscreenButton();
@@ -4824,6 +4829,8 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureVlcButton();
         _vlcButton.Click += async (_, _) => await ToggleVlcPlaybackAsync();
         UpdateVlcButtonState();
+
+        ConfigurePlaybackSettingsButton();
 
         _playPauseButton.AccessibleName = "Afspil";
         _volumeSlider.Width = 140;
@@ -4962,7 +4969,6 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Controls.Add(_seeLiveButton);
         _playbackButtonsFlow.Controls.Add(_playPauseButton);
         _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
-        _playbackButtonsFlow.Controls.Add(_episodesButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
         _volumePanel.ColumnCount = 1;
         _volumePanel.RowCount = 2;
@@ -4981,9 +4987,8 @@ public sealed class MainForm : Form, IMessageFilter
         _volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
         _playbackButtonsFlow.Controls.Add(_volumePanel);
         _playbackButtonsFlow.Controls.Add(_fullscreenButton);
-        _playbackButtonsFlow.Controls.Add(_subtitleButton);
-        _playbackButtonsFlow.Controls.Add(_audioButton);
         _playbackButtonsFlow.Controls.Add(_castButton);
+        _playbackButtonsFlow.Controls.Add(_playbackSettingsButton);
         ConfigurePlaybackHoverMenus();
         ConfigureProgressHoverPreview();
 
@@ -18884,7 +18889,60 @@ public sealed class MainForm : Form, IMessageFilter
         UpdatePlaybackControlVisibility();
     }
 
-    private void ShowSubtitleMenu()
+    private void ConfigurePlaybackSettingsButton()
+    {
+        _playbackSettingsButton.Text = L("Indstillinger", "Settings");
+        ConfigurePlaybackControlButton(_playbackSettingsButton);
+        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"));
+        _playbackSettingsButton.Click += (_, _) => ShowPlaybackSettingsMenu();
+
+        _playbackSubtitlesMenuItem.Click += (_, _) => ShowSubtitleMenu(_playbackSettingsButton);
+        _playbackAudioMenuItem.Click += (_, _) => ShowAudioMenu(_playbackSettingsButton);
+        _playbackVlcMenuItem.Click += async (_, _) => await ToggleVlcPlaybackAsync();
+        _playbackRecordMenuItem.Click += async (_, _) => await ToggleLiveRecordingAsync();
+        _playbackEpisodesMenuItem.Click += async (_, _) => await ShowEpisodesMenuAsync(_playbackSettingsButton);
+        _playbackSettingsMenu.Items.AddRange([
+            _playbackSubtitlesMenuItem,
+            _playbackAudioMenuItem,
+            _playbackVlcMenuItem,
+            _playbackRecordMenuItem,
+            _playbackEpisodesMenuItem
+        ]);
+        _playbackSettingsMenu.Opening += (_, _) => UpdatePlaybackSettingsMenuItems();
+        UpdatePlaybackSettingsMenuItems();
+    }
+
+    private void ShowPlaybackSettingsMenu()
+    {
+        UpdatePlaybackSettingsMenuItems();
+        var menuHeight = _playbackSettingsMenu.GetPreferredSize(Size.Empty).Height;
+        _playbackSettingsMenu.Show(_playbackSettingsButton, new Point(0, -menuHeight));
+    }
+
+    private void UpdatePlaybackSettingsMenuItems()
+    {
+        _playbackSubtitlesMenuItem.Text = L("Undertekster", "Subtitles");
+        _playbackSubtitlesMenuItem.Image = GetButtonImage(SubtitlesButtonImageFileName);
+        _playbackSubtitlesMenuItem.Enabled = _subtitleButton.Enabled;
+        _playbackAudioMenuItem.Text = L("Lydspor", "Audio tracks");
+        _playbackAudioMenuItem.Image = GetButtonImage(AudioTrackButtonImageFileName);
+        _playbackAudioMenuItem.Enabled = _audioButton.Enabled;
+        _playbackVlcMenuItem.Text = IsVlcPlaybackActive()
+            ? L("Afspil i Stream", "Play in Stream")
+            : L("Åbn i VLC", "Open in VLC");
+        _playbackVlcMenuItem.Image = GetButtonImage(IsVlcPlaybackActive() ? StreamButtonImageFileName : VlcButtonImageFileName);
+        _playbackVlcMenuItem.Enabled = _vlcButton.Enabled;
+        _playbackRecordMenuItem.Text = IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record");
+        _playbackRecordMenuItem.Image = GetButtonImage(IsRecordButtonStopMode() ? StopRecordButtonImageFileName : RecordButtonImageFileName);
+        _playbackRecordMenuItem.Enabled = _recordButton.Enabled;
+        _playbackRecordMenuItem.Visible = !_simpleMode;
+        _playbackEpisodesMenuItem.Text = L("Episoder", "Episodes");
+        _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName);
+        _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
+        _playbackEpisodesMenuItem.Visible = _currentPlayingItem?.ItemType == PlaylistItemType.Series;
+    }
+
+    private void ShowSubtitleMenu(Control anchor)
     {
         var menu = CreateContextMenuStrip();
         var loadSubtitleItem = new ToolStripMenuItem(L("Indlæs undertekstfil", "Load subtitle file"))
@@ -18915,7 +18973,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        menu.Show(_subtitleButton, new Point(0, _subtitleButton.Height));
+        menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
     }
 
 
@@ -19005,7 +19063,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ShowAudioMenu()
+    private void ShowAudioMenu(Control anchor)
     {
         var menu = CreateContextMenuStrip();
         if (_audioTracks.Count == 0)
@@ -19028,7 +19086,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        menu.Show(_audioButton, new Point(0, _audioButton.Height));
+        menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
     }
 
     private static bool TryParseXmltvTime(string value, out DateTime utc)
@@ -19312,6 +19370,7 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_subtitleButton, () => L("Undertekster", "Subtitles"));
         AttachPlaybackHoverMenu(_audioButton, () => L("Lydspor", "Audio tracks"));
         AttachPlaybackHoverMenu(_castButton, () => L("Cast", "Cast"));
+        AttachPlaybackHoverMenu(_playbackSettingsButton, () => L("Indstillinger", "Settings"));
         AttachPlaybackHoverMenu(_recordButton, () => IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record"));
         AttachPlaybackHoverMenu(_vlcButton, () => _vlcButton.AccessibleName ?? _vlcButton.Text);
         ConfigureHeaderButtonHoverMenus();
@@ -20503,8 +20562,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var buttons = new[]
         {
-            _seeLiveButton, _playPauseButton, _stopPlaybackButton, _episodesButton, _muteButton, _subtitleButton, _audioButton,
-            _fullscreenButton, _castButton, _recordButton, _vlcButton
+            _seeLiveButton, _playPauseButton, _stopPlaybackButton, _muteButton,
+            _fullscreenButton, _castButton, _playbackSettingsButton
         };
         var naturalWidths = buttons.ToDictionary(button => button, GetNaturalPlaybackButtonWidth);
         var totalNaturalWidth = naturalWidths.Sum(pair => pair.Value + pair.Key.Margin.Horizontal) + _volumeSlider.Width + 80;
@@ -20590,8 +20649,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var indicatorWidth = _recordButtonIndicatorLabel.Visible ? _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal : 0;
         return _castButton.Width + _castButton.Margin.Horizontal
-            + _vlcButton.Width + _vlcButton.Margin.Horizontal
-            + _recordButton.Width + _recordButton.Margin.Horizontal
+            + _playbackSettingsButton.Width + _playbackSettingsButton.Margin.Horizontal
             + indicatorWidth
             + 16;
     }
@@ -20603,21 +20661,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PositionRightPlaybackButtons(int containerWidth, int buttonTop)
     {
-        var x = Math.Max(8, containerWidth - 8 - _episodesButton.Width);
+        var x = Math.Max(8, containerWidth - 8 - _playbackSettingsButton.Width);
         var y = buttonTop;
-        SetControlLocationIfChanged(_episodesButton, new Point(x, y));
-
-        x -= _recordButton.Width + _recordButton.Margin.Horizontal;
-        SetControlLocationIfChanged(_recordButton, new Point(Math.Max(8, x), y));
+        SetControlLocationIfChanged(_playbackSettingsButton, new Point(x, y));
 
         if (_recordButtonIndicatorLabel.Visible)
         {
             x -= _recordButtonIndicatorLabel.Width + _recordButtonIndicatorLabel.Margin.Horizontal;
             SetControlLocationIfChanged(_recordButtonIndicatorLabel, new Point(Math.Max(8, x), Math.Max(0, buttonTop + ((PlaybackIconButtonSize.Height - _recordButtonIndicatorLabel.Height) / 2))));
         }
-
-        x -= _vlcButton.Width + _vlcButton.Margin.Horizontal;
-        SetControlLocationIfChanged(_vlcButton, new Point(Math.Max(8, x), y));
 
         x -= _castButton.Width + _castButton.Margin.Horizontal;
         SetControlLocationIfChanged(_castButton, new Point(Math.Max(8, x), y));
@@ -20657,12 +20709,8 @@ public sealed class MainForm : Form, IMessageFilter
             _muteButton,
             _volumePanel,
             _fullscreenButton,
-            _subtitleButton,
-            _audioButton,
             _castButton,
-            _vlcButton,
-            _recordButton,
-            _episodesButton,
+            _playbackSettingsButton,
             _recordButtonIndicatorLabel
         };
 
@@ -20678,9 +20726,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void MoveRightPlaybackButtonsToFlow()
     {
         MoveControlToPlaybackFlow(_castButton);
-        MoveControlToPlaybackFlow(_vlcButton);
-        MoveControlToPlaybackFlow(_recordButton);
-        MoveControlToPlaybackFlow(_episodesButton);
+        MoveControlToPlaybackFlow(_playbackSettingsButton);
         MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
     }
 
@@ -20688,14 +20734,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         MoveControlToPlaybackFlow(_fullscreenButton);
         MoveControlToPlaybackContainer(_castButton);
-        MoveControlToPlaybackContainer(_vlcButton);
-        MoveControlToPlaybackContainer(_recordButton);
-        MoveControlToPlaybackContainer(_episodesButton);
+        MoveControlToPlaybackContainer(_playbackSettingsButton);
         MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
         _castButton.BringToFront();
-        _vlcButton.BringToFront();
-        _recordButton.BringToFront();
-        _episodesButton.BringToFront();
+        _playbackSettingsButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
     }
 
@@ -20755,6 +20797,7 @@ public sealed class MainForm : Form, IMessageFilter
         _recordButton.Visible = false;
         _recordButtonIndicatorLabel.Visible = false;
         _vlcButton.Visible = false;
+        _playbackSettingsButton.Visible = false;
         _tvGuideButton.Visible = false;
         _seeLiveButton.Visible = false;
         MoveControlToPlaybackFlow(_castButton);
@@ -20809,6 +20852,7 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         _recordButton.Visible = true;
+        _playbackSettingsButton.Visible = true;
         foreach (Control child in _playerControls.Controls)
         {
             child.Visible = true;
@@ -22613,6 +22657,7 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadButton.Text = L("Download", "Download");
         _subtitleButton.Text = L("Undertekster", "Subtitles");
         _audioButton.Text = L("Lydspor", "Audio tracks");
+        _playbackSettingsButton.Text = L("Indstillinger", "Settings");
         _recordButton.Text = _recordButton.Text == "Stop optagelse" || _recordButton.Text == "Stop recording"
             ? L("Stop optagelse", "Stop recording")
             : L("Optag", "Record");
@@ -22628,6 +22673,8 @@ public sealed class MainForm : Form, IMessageFilter
         _stopPlaybackButton.Text = L("Stop", "Stop");
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
+        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"));
+        UpdatePlaybackSettingsMenuItems();
         UpdateRecordButtonIcon();
         UpdateRecordButtonContextMenuText();
         ConfigureTvGuideButton();
@@ -24930,7 +24977,7 @@ public sealed class MainForm : Form, IMessageFilter
         _episodesButton.Enabled = canOpenEpisodes;
     }
 
-    private async Task ShowEpisodesMenuAsync()
+    private async Task ShowEpisodesMenuAsync(Control anchor)
     {
         if (_currentPlayingItem?.ItemType != PlaylistItemType.Series)
         {
@@ -24976,7 +25023,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyContextMenuTheme(_episodesContextMenu);
         _episodesContextMenu.Renderer = new EpisodesContextMenuRenderer();
-        _episodesContextMenu.Show(_episodesButton, new Point(0, -_episodesContextMenu.GetPreferredSize(Size.Empty).Height));
+        _episodesContextMenu.Show(anchor, new Point(0, -_episodesContextMenu.GetPreferredSize(Size.Empty).Height));
         await Task.CompletedTask;
     }
 
@@ -26486,10 +26533,8 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _stopPlaybackButton;
         yield return _muteButton;
         yield return _fullscreenButton;
-        yield return _subtitleButton;
-        yield return _audioButton;
         yield return _castButton;
-        yield return _vlcButton;
+        yield return _playbackSettingsButton;
         yield return _seeLiveButton;
     }
 
@@ -26534,10 +26579,8 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _stopPlaybackButton;
         yield return _muteButton;
         yield return _fullscreenButton;
-        yield return _subtitleButton;
-        yield return _audioButton;
         yield return _castButton;
-        yield return _vlcButton;
+        yield return _playbackSettingsButton;
         yield return _seeLiveButton;
     }
 
@@ -27295,6 +27338,11 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     ConfigurePlaybackControlButton(b);
                     ApplyCastButtonVisualState();
+                }
+                else if (ReferenceEquals(b, _playbackSettingsButton))
+                {
+                    ConfigurePlaybackControlButton(b);
+                    ApplyPlaybackButtonImage(b, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"));
                 }
                 else if (ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
                 {
