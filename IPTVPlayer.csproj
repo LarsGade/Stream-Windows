@@ -31,9 +31,11 @@
     <Content Include="stop.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stop.png')" />
     <Content Include="download.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('download.png')" />
     <Content Include="lydlos.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydlos.png')" />
+    <Content Include="lydlidt.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydlidt.png')" />
     <Content Include="lyd.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lyd.png')" />
     <Content Include="undertekster.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('undertekster.png')" />
     <Content Include="lydspor.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydspor.png')" />
+    <Content Include="settings.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('settings.png')" />
     <Content Include="fuld.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('fuld.png')" />
     <Content Include="lukfuld.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukfuld.png')" />
     <Content Include="cast2.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast2.png')" />
