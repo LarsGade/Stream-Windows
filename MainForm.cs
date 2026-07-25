@@ -805,13 +805,12 @@ public sealed class MainForm : Form, IMessageFilter
     private const int MediaPlayerVolumeMaximum = 200;
     private const int DefaultVolumePercent = 50;
     private const int PlaybackControlButtonMinWidth = 86;
-    private const int PlaybackControlButtonHeight = 48;
     private const int PlaybackControlButtonGap = 6;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
     private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
-    private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, PlaybackControlButtonHeight);
+    private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
