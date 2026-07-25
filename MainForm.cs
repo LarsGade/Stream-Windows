@@ -18893,7 +18893,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _playbackSettingsButton.Text = L("Indstillinger", "Settings");
         ConfigurePlaybackControlButton(_playbackSettingsButton);
-        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"));
+        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
         _playbackSettingsButton.Click += (_, _) => ShowPlaybackSettingsMenu();
 
         _playbackSubtitlesMenuItem.Click += (_, _) => ShowSubtitleMenu(_playbackSettingsButton);
@@ -20359,9 +20359,9 @@ public sealed class MainForm : Form, IMessageFilter
         return image;
     }
 
-    private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText)
+    private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText, bool allowImageInSimpleMode = false)
     {
-        if (_simpleMode)
+        if (_simpleMode && !allowImageInSimpleMode)
         {
             button.Image = null;
             button.AccessibleName = accessibleText;
@@ -20373,7 +20373,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var image = GetCenteredButtonImage(imageFileName, PlaybackIconButtonSize);
+        var image = GetCenteredButtonImage(imageFileName, PlaybackIconButtonSize, allowInSimpleMode: allowImageInSimpleMode);
         button.Image = image;
         button.AccessibleName = accessibleText;
         button.Text = image is null ? accessibleText : string.Empty;
@@ -22673,7 +22673,7 @@ public sealed class MainForm : Form, IMessageFilter
         _stopPlaybackButton.Text = L("Stop", "Stop");
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
-        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"));
+        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
         UpdatePlaybackSettingsMenuItems();
         UpdateRecordButtonIcon();
         UpdateRecordButtonContextMenuText();
@@ -27342,7 +27342,7 @@ public sealed class MainForm : Form, IMessageFilter
                 else if (ReferenceEquals(b, _playbackSettingsButton))
                 {
                     ConfigurePlaybackControlButton(b);
-                    ApplyPlaybackButtonImage(b, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"));
+                    ApplyPlaybackButtonImage(b, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
                 }
                 else if (ReferenceEquals(b, _subtitleButton) || ReferenceEquals(b, _audioButton))
                 {
