@@ -3033,6 +3033,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_clearCacheButton);
         _settingsMenu.DropDownItems.Add(_resetAppButton);
         _menu.Items.Add(_settingsMenu);
+        KeepSettingsOpenForCheckItems(_settingsMenu);
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
@@ -3047,6 +3048,32 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistItemToolTip.ReshowDelay = 100;
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
+    }
+
+    private static void KeepSettingsOpenForCheckItems(ToolStripDropDownItem menu)
+    {
+        var keepOpen = false;
+        menu.DropDown.ItemClicked += (_, e) =>
+        {
+            keepOpen = e.ClickedItem is ToolStripMenuItem { CheckOnClick: true };
+        };
+        menu.DropDown.Closing += (_, e) =>
+        {
+            if (keepOpen && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked)
+            {
+                e.Cancel = true;
+            }
+
+            keepOpen = false;
+        };
+
+        foreach (ToolStripItem item in menu.DropDownItems)
+        {
+            if (item is ToolStripDropDownItem childMenu)
+            {
+                KeepSettingsOpenForCheckItems(childMenu);
+            }
+        }
     }
 
     private void ConfigureDotsMenu()
