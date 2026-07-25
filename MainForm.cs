@@ -17012,34 +17012,11 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task DownloadItemToFileAsync(HttpClient client, PlaylistItem target, string outputPath, CancellationToken cancellationToken, string statusText, DownloadListEntry entry)
     {
         ShowDownloadProgress(0, "0%", statusText, entry);
+        var progress = new Progress<(int Percent, string Text)>(update =>
+            ShowDownloadProgress(update.Percent, update.Text, statusText, entry));
         try
         {
-            await WaitForConflictingPlaybackAsync(target, cancellationToken, entry);
-            using var response = await client.GetAsync(target.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var totalBytes = response.Content.Headers.ContentLength;
-            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var output = File.Create(outputPath);
-            var buffer = new byte[1024 * 1024];
-            long writtenBytes = 0;
-            var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            while (bytesRead > 0)
-            {
-                await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-                writtenBytes += bytesRead;
-                if (totalBytes.HasValue && totalBytes.Value > 0)
-                {
-                    var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
-                    ShowDownloadProgress(percent, $"{percent}%", statusText, entry);
-                }
-                else
-                {
-                    ShowDownloadProgress(0, $"{writtenBytes / (1024d * 1024d):0.0} MB", statusText, entry);
-                }
-
-                await WaitWhileDownloadPausedAsync(cancellationToken);
-                bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            }
+            await DownloadFileContentAsync(client, target.Url, outputPath, progress, cancellationToken);
 
             ShowDownloadProgress(100, "100%", statusText, entry);
             UpdateDownloadListEntry(entry, 100, "100%", "Færdig");
@@ -17056,22 +17033,43 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task WaitForConflictingPlaybackAsync(PlaylistItem downloadTarget, CancellationToken cancellationToken, DownloadListEntry entry)
+    private async Task DownloadFileContentAsync(
+        HttpClient client,
+        string url,
+        string outputPath,
+        IProgress<(int Percent, string Text)> progress,
+        CancellationToken cancellationToken)
     {
-        const string waitingStatus = "Venter på at afspilningen stopper";
-        while (IsDownloadTargetCurrentlyPlaying(downloadTarget))
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var totalBytes = response.Content.Headers.ContentLength;
+        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var output = File.Create(outputPath);
+        var buffer = new byte[1024 * 1024];
+        long writtenBytes = 0;
+        var lastReportedPercent = -1;
+        var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+        while (bytesRead > 0)
         {
-            ShowDownloadProgress(0, "Venter", waitingStatus, entry);
-            await Task.Delay(250, cancellationToken);
-        }
-    }
+            await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+            writtenBytes += bytesRead;
+            if (totalBytes.HasValue && totalBytes.Value > 0)
+            {
+                var percent = (int)Math.Max(0, Math.Min(100, Math.Round(writtenBytes * 100d / totalBytes.Value)));
+                if (percent != lastReportedPercent)
+                {
+                    progress.Report((percent, $"{percent}%"));
+                    lastReportedPercent = percent;
+                }
+            }
+            else
+            {
+                progress.Report((0, $"{writtenBytes / (1024d * 1024d):0.0} MB"));
+            }
 
-    private bool IsDownloadTargetCurrentlyPlaying(PlaylistItem downloadTarget)
-    {
-        var playbackItem = _vlcPlaybackItem ?? _currentPlayingItem;
-        return playbackItem is not null
-            && !string.IsNullOrWhiteSpace(downloadTarget.Url)
-            && string.Equals(playbackItem.Url, downloadTarget.Url, StringComparison.OrdinalIgnoreCase);
+            await WaitWhileDownloadPausedAsync(cancellationToken).ConfigureAwait(false);
+            bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private PlaylistItem? SelectSeriesEpisode(IReadOnlyList<PlaylistItem> episodes)
