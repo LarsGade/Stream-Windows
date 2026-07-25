@@ -16928,7 +16928,30 @@ public sealed class MainForm : Form, IMessageFilter
             ClearVlcPlaybackState();
         }
 
-        await StopPlaybackForRestartAsync(updatePlaybackUi: true);
+        if (_currentPlayingItem is null && !_mediaPlayer.IsPlaying && !_mediaPlayer.CanPause)
+        {
+            return;
+        }
+
+        var playbackStopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler stoppedHandler = (_, _) => playbackStopped.TrySetResult(true);
+        _mediaPlayer.Stopped += stoppedHandler;
+        try
+        {
+            StopPlaybackFromButton();
+            TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
+            await Task.WhenAny(playbackStopped.Task, Task.Delay(2000));
+        }
+        finally
+        {
+            _mediaPlayer.Stopped -= stoppedHandler;
+        }
+
+        TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
+        _activeRendererName = null;
+        UpdatePlayPauseButtonText();
+        _progressSlider.Value = 0;
+        await Task.Delay(200);
     }
 
     private async Task CancelDownloadsBeforePlaybackAsync()
