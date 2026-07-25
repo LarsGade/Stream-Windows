@@ -16926,9 +16926,11 @@ public sealed class MainForm : Form, IMessageFilter
         _mediaPlayer.Stopped += stoppedHandler;
         try
         {
-            StopPlaybackFromButton();
+            SuppressLiveAutoRestart();
+            _stopRequestedByUser = true;
             TryPlaybackRestartOperation(() => _mediaPlayer.Stop());
             await Task.WhenAny(playbackStopped.Task, Task.Delay(2000));
+            StopPlaybackFromButton();
         }
         finally
         {
@@ -16936,9 +16938,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         TryPlaybackRestartOperation(() => _mediaPlayer.SetRenderer(null));
+        TryPlaybackRestartOperation(() => _mediaPlayer.Media = null);
         _activeRendererName = null;
         UpdatePlayPauseButtonText();
         _progressSlider.Value = 0;
+        await WaitForPlaybackToStopForRestartAsync();
         await Task.Delay(200);
     }
 
