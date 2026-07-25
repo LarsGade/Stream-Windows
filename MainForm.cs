@@ -825,7 +825,10 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchClearButtonRightAlignmentInset = 0;
     private const int SearchBoxHeight = 32;
     private const int ListFrameBorderThickness = 1;
+    private const int WmNcLButtonDown = 0x00A1;
+    private const int WmNcLButtonDoubleClick = 0x00A3;
     private const int WmSysCommand = 0x0112;
+    private const int HtCaption = 2;
     private const int ScMaximize = 0xF030;
     private const int ScRestore = 0xF120;
     private const int SearchControlsTopMargin = 16;
@@ -27556,23 +27559,28 @@ public sealed class MainForm : Form, IMessageFilter
 
     protected override void WndProc(ref Message m)
     {
+        if (_sidebarHidden
+            && (m.Msg == WmNcLButtonDown || m.Msg == WmNcLButtonDoubleClick)
+            && m.WParam.ToInt32() == HtCaption)
+        {
+            // The sidebar-hidden view is fixed at its maximized size. Ignore title
+            // bar dragging and double-clicking before Windows starts a move/restore.
+            return;
+        }
+
         if (m.Msg == WmSysCommand)
         {
             var command = m.WParam.ToInt32() & 0xFFF0;
             // Keep the sidebar-hidden view maximized, including after it has been
-            // minimized from the taskbar. Handling SC_RESTORE here prevents Windows
-            // from restoring it to a normal-sized window.
-            if (_sidebarHidden && command == ScRestore)
+            // minimized from the taskbar. Handling restore/maximize here prevents
+            // Windows from applying a normal-sized restore window.
+            if (_sidebarHidden && (command == ScRestore || command == ScMaximize))
             {
                 // WindowState can already report Normal by the time Windows sends
                 // this message, so always reapply Maximized rather than relying on
                 // the state observed during the restore transition.
+                ApplyMaximizedWorkingArea();
                 WindowState = FormWindowState.Maximized;
-                return;
-            }
-
-            if (_sidebarHidden && command == ScMaximize)
-            {
                 return;
             }
 
@@ -27590,6 +27598,14 @@ public sealed class MainForm : Form, IMessageFilter
     {
         base.OnResize(e);
         ApplyMaximizedWorkingArea();
+        if (_sidebarHidden && WindowState == FormWindowState.Normal)
+        {
+            // Some Windows restore paths briefly bypass SC_RESTORE. Correct any
+            // such transition before normal-window sizing can be applied.
+            WindowState = FormWindowState.Maximized;
+            return;
+        }
+
         if (WindowState == FormWindowState.Minimized && (_minimizeCloseToTray || _trayOnly))
         {
             HideToNotificationArea();
