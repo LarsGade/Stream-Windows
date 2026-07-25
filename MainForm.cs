@@ -11282,12 +11282,21 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_downloadQueueProcessing || _downloadQueue.Count > 0)
         {
-            ShowAppMessage(
-                "En video kan ikke afspilles, mens en download er i gang. Annuller downloadet, eller vent til det er færdigt.",
+            var result = ShowDarkTwoOptionDialog(
                 "Afspilning ikke mulig",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return;
+                "En video kan ikke afspilles, mens en download er i gang. Annuller downloadet, eller vent til det er færdigt.",
+                "Annuller download og start afspilningen",
+                "OK");
+            if (result != DialogResult.OK)
+            {
+                return;
+            }
+
+            await CancelDownloadsBeforePlaybackAsync();
+            if (_downloadQueueProcessing || _downloadQueue.Count > 0)
+            {
+                return;
+            }
         }
 
         CancelNextEpisodeCountdown();
@@ -16911,6 +16920,41 @@ public sealed class MainForm : Form, IMessageFilter
         return _currentPlayingItem is not null || _mediaPlayer.IsPlaying || IsVlcPlaybackActive();
     }
 
+    private void StopPlaybackBeforeDownload()
+    {
+        if (IsVlcPlaybackActive())
+        {
+            StopVlcPlaybackProcess();
+            ClearVlcPlaybackState();
+        }
+
+        if (_currentPlayingItem is not null || _mediaPlayer.IsPlaying)
+        {
+            StopPlaybackFromButton();
+        }
+    }
+
+    private async Task CancelDownloadsBeforePlaybackAsync()
+    {
+        foreach (var queued in _downloadQueue)
+        {
+            queued.Entry.CancelRequested = true;
+            UpdateDownloadListEntry(queued.Entry, queued.Entry.ProgressValue, queued.Entry.PercentText, "Annulleret");
+        }
+
+        if (_activeDownloadEntry is not null)
+        {
+            _activeDownloadEntry.CancelRequested = true;
+            UpdateDownloadListEntry(_activeDownloadEntry, _activeDownloadEntry.ProgressValue, _activeDownloadEntry.PercentText, "Annulleret");
+            CancelActiveDownloadImmediately();
+        }
+
+        while (_downloadQueueProcessing && !_isClosing && !_appShutdownCancellation.IsCancellationRequested)
+        {
+            await Task.Delay(50);
+        }
+    }
+
     private async Task DownloadItemsAsync(IReadOnlyList<PlaylistItem> targets)
     {
         if (targets.Count == 0)
@@ -16920,12 +16964,17 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (IsPlaybackActiveForDownload())
         {
-            ShowAppMessage(
-                "En video kan ikke downloades, mens der afspilles. Stop afspilningen, og prøv igen.",
+            var result = ShowDarkTwoOptionDialog(
                 "Download ikke mulig",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return;
+                "En video kan ikke downloades, mens der afspilles. Stop afspilningen, og prøv igen.",
+                "Stop afspilningen og start download",
+                "OK");
+            if (result != DialogResult.OK)
+            {
+                return;
+            }
+
+            StopPlaybackBeforeDownload();
         }
 
         _downloadDialogHiddenByUser = false;
@@ -24742,8 +24791,14 @@ public sealed class MainForm : Form, IMessageFilter
             Padding = new Padding(8),
             WrapContents = false
         };
-        var primaryButton = new Button { Text = primaryText, Width = 130, Height = 32, DialogResult = DialogResult.OK };
-        var secondaryButton = new Button { Text = secondaryText, Width = 150, Height = 32, DialogResult = DialogResult.No, Visible = showSecondaryButton };
+        var primaryWidth = Math.Max(130, TextRenderer.MeasureText(primaryText, Font).Width + 28);
+        var secondaryWidth = Math.Max(150, TextRenderer.MeasureText(secondaryText, Font).Width + 28);
+        var primaryButton = new Button { Text = primaryText, Width = primaryWidth, Height = 32, DialogResult = DialogResult.OK };
+        var secondaryButton = new Button { Text = secondaryText, Width = secondaryWidth, Height = 32, DialogResult = DialogResult.No, Visible = showSecondaryButton };
+        if (showSecondaryButton)
+        {
+            dialog.Width = Math.Max(dialog.Width, primaryWidth + secondaryWidth + 56);
+        }
 
         buttons.Controls.Add(primaryButton);
         if (showSecondaryButton)
