@@ -11280,6 +11280,16 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (_downloadQueueProcessing || _downloadQueue.Count > 0)
+        {
+            ShowAppMessage(
+                "En video kan ikke afspilles, mens en download er i gang. Annuller downloadet, eller vent til det er færdigt.",
+                "Afspilning ikke mulig",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
         CancelNextEpisodeCountdown();
 
         if (GetActiveRecordingCount() > 0
@@ -16896,10 +16906,25 @@ public sealed class MainForm : Form, IMessageFilter
         return (await XtreamClient.ResolveSeriesEpisodesAsync(profile.ServerUrl, profile.Username, profile.Password, selectedSeries, _appShutdownCancellation.Token)).ToList();
     }
 
+    private bool IsPlaybackActiveForDownload()
+    {
+        return _currentPlayingItem is not null || _mediaPlayer.IsPlaying || IsVlcPlaybackActive();
+    }
+
     private async Task DownloadItemsAsync(IReadOnlyList<PlaylistItem> targets)
     {
         if (targets.Count == 0)
         {
+            return;
+        }
+
+        if (IsPlaybackActiveForDownload())
+        {
+            ShowAppMessage(
+                "En video kan ikke downloades, mens der afspilles. Stop afspilningen, og prøv igen.",
+                "Download ikke mulig",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
             return;
         }
 
