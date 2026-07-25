@@ -16533,6 +16533,15 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var result = ShowConfirmationDialog(
+            "Vil du nulstille alle sete titler og al gemt afspilningsfremdrift?",
+            "Nulstil sete",
+            MessageBoxButtons.YesNo);
+        if (result != DialogResult.Yes)
+        {
+            return;
+        }
+
         _watchedEpisodeKeys.Clear();
         _episodePlaybackPositions.Clear();
         SaveState();
