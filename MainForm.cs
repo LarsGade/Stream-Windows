@@ -18935,6 +18935,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackRecordMenuItem,
             _playbackEpisodesMenuItem
         ]);
+        ScalePlaybackSettingsMenuContent();
         _playbackSettingsMenu.Opening += (_, _) => UpdatePlaybackSettingsMenuItems();
         UpdatePlaybackSettingsMenuItems();
     }
@@ -18967,22 +18968,23 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
         _playbackEpisodesMenuItem.Visible = _currentPlayingItem?.ItemType == PlaylistItemType.Series;
-        ScalePlaybackSettingsMenuItems();
     }
 
-    private void ScalePlaybackSettingsMenuItems()
+    private void ScalePlaybackSettingsMenuContent()
     {
+        var imageSize = _playbackSettingsMenu.ImageScalingSize;
+        _playbackSettingsMenu.ImageScalingSize = new Size(
+            Math.Max(1, (int)Math.Round(imageSize.Width * PlaybackSettingsMenuItemScale)),
+            Math.Max(1, (int)Math.Round(imageSize.Height * PlaybackSettingsMenuItemScale)));
+
         foreach (ToolStripItem item in _playbackSettingsMenu.Items)
         {
-            item.AutoSize = true;
-            var preferredSize = item.GetPreferredSize(Size.Empty);
-            item.AutoSize = false;
-            item.Size = new Size(
-                Math.Max(1, (int)Math.Round(preferredSize.Width * PlaybackSettingsMenuItemScale)),
-                Math.Max(1, (int)Math.Round(preferredSize.Height * PlaybackSettingsMenuItemScale)));
+            item.Font = new Font(
+                item.Font.FontFamily,
+                item.Font.Size * PlaybackSettingsMenuItemScale,
+                item.Font.Style,
+                item.Font.Unit);
         }
-
-        _playbackSettingsMenu.PerformLayout();
     }
 
     private void ShowSubtitleMenu(Control anchor)
