@@ -3765,7 +3765,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (ToolStripMenuItem item in menu.Items)
             {
-                item.Checked = item.Tag is int scope && scope == _selectedTvListScope;
+                if (item.Tag is int scope)
+                {
+                    item.Checked = false;
+                    item.Text = GetTvListScopeMenuText(scope);
+                    item.ShortcutKeyDisplayString = scope == _selectedTvListScope ? "✓" : string.Empty;
+                }
             }
 
             ApplyListScopeMenuTheme(menu);
@@ -3780,7 +3785,8 @@ public sealed class MainForm : Form, IMessageFilter
         var item = new ToolStripMenuItem(text, GetListScopeMenuImage(imageFileName))
         {
             Tag = scope,
-            CheckOnClick = false
+            CheckOnClick = false,
+            ShowShortcutKeys = true
         };
         item.Click += (_, _) =>
         {
@@ -3799,6 +3805,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         showAllChannels();
+    }
+
+    private string GetTvListScopeMenuText(int scope)
+    {
+        return scope switch
+        {
+            1 => L("Favoritliste 1", "Favorite list 1"),
+            2 => L("Favoritliste 2", "Favorite list 2"),
+            _ => L("Alle TV-kanaler", "All TV channels")
+        };
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
