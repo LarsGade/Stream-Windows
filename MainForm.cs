@@ -3852,7 +3852,18 @@ public sealed class MainForm : Form, IMessageFilter
         var checkImage = GetSelectedListCheckImage();
         var x = Math.Max(0, item.Width - checkImage.Width - 8);
         var y = Math.Max(0, (item.Height - checkImage.Height) / 2);
-        graphics.DrawImage(checkImage, x, y, checkImage.Width, checkImage.Height);
+        var graphicsState = graphics.Save();
+        try
+        {
+            // ToolStrip limits an item's Paint event to its normal text/image region.
+            // Replace that clip with the complete item so the dedicated right column is paintable.
+            graphics.SetClip(new Rectangle(Point.Empty, item.Size), CombineMode.Replace);
+            graphics.DrawImage(checkImage, x, y, checkImage.Width, checkImage.Height);
+        }
+        finally
+        {
+            graphics.Restore(graphicsState);
+        }
     }
 
     private Image GetSelectedListCheckImage()
