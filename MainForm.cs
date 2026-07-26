@@ -24471,8 +24471,7 @@ public sealed class MainForm : Form, IMessageFilter
         Directory.CreateDirectory(_recordingsFolderPath);
         var safeChannel = SanitizeFileName(channel.Name);
         var safeTitle = SanitizeFileName(entry.Title);
-        var ext = string.IsNullOrWhiteSpace(channel.ContainerExtension) ? "ts" : channel.ContainerExtension!;
-        var fileName = $"{safeChannel} - {GetEpgDisplayTime(startUtc):yyyy-MM-dd HH-mm} - {safeTitle}.{ext}";
+        var fileName = $"{safeChannel} - {GetEpgDisplayTime(startUtc):yyyy-MM-dd HH-mm} - {safeTitle}.mp4";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
         var cancellation = new CancellationTokenSource();
         var scheduledRecording = new ScheduledRecording(cancellation, outputPath, entry.Title, channel, startUtc, endUtc);
@@ -24527,7 +24526,7 @@ public sealed class MainForm : Form, IMessageFilter
                     UpdateRecordingUi();
                 });
 
-                await RecordStreamToFileAsync(channel.Url, outputPath, cancellation.Token, endUtc);
+                await RecordStreamToMp4Async(channel.Url, outputPath, cancellation.Token);
 
                 BeginInvokeIfReady(() => _statusLabel.Text = $"Optagelse færdig: {entry.Title}");
             }
@@ -24649,8 +24648,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         Directory.CreateDirectory(_recordingsFolderPath);
-        var ext = string.IsNullOrWhiteSpace(_currentPlayingItem.ContainerExtension) ? "ts" : _currentPlayingItem.ContainerExtension!;
-        var fileName = $"{SanitizeFileName(_currentPlayingItem.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{SanitizeFileName(recordingTitle)}.{ext}";
+        var fileName = $"{SanitizeFileName(_currentPlayingItem.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{SanitizeFileName(recordingTitle)}.mp4";
         var outputPath = Path.Combine(_recordingsFolderPath, fileName);
         var cancellation = new CancellationTokenSource();
         var sourceUrl = _currentPlayingItem.Url;
@@ -24669,7 +24667,7 @@ public sealed class MainForm : Form, IMessageFilter
                     }
                 }
 
-                await RecordStreamToFileAsync(sourceUrl, outputPath, cancellation.Token, recordingEndUtc);
+                await RecordStreamToMp4Async(sourceUrl, outputPath, cancellation.Token);
             }
             catch (OperationCanceledException)
             {
@@ -24705,45 +24703,34 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
 
-    private static async Task RecordStreamToFileAsync(string sourceUrl, string outputPath, CancellationToken cancellationToken, DateTime? endUtc)
+    private async Task RecordStreamToMp4Async(string sourceUrl, string outputPath, CancellationToken cancellationToken)
     {
-        var buffer = new byte[81920];
-        await using var output = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.Read);
-        while (!cancellationToken.IsCancellationRequested && (endUtc is null || DateTime.UtcNow < endUtc.Value))
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var media = new Media(_libVlc, new Uri(sourceUrl));
+        var escapedOutputPath = outputPath.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal);
+
+        media.AddOption($":sout=#transcode{{vcodec=h264,acodec=mp4a,ab=192,channels=2}}:standard{{access=file,mux=mp4,dst=\"{escapedOutputPath}\"}}");
+        media.AddOption(":sout-keep");
+        using var recordingPlayer = new MediaPlayer(media);
+        recordingPlayer.EndReached += (_, _) => completion.TrySetResult();
+        recordingPlayer.EncounteredError += (_, _) => completion.TrySetException(
+            new InvalidOperationException("Videostrømmen kunne ikke gemmes som MP4."));
+
+        using var cancellationRegistration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!recordingPlayer.Play())
         {
-            try
-            {
-                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                using var response = await client.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                response.EnsureSuccessStatusCode();
-                await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-                while (!cancellationToken.IsCancellationRequested && (endUtc is null || DateTime.UtcNow < endUtc.Value))
-                {
-                    var bytesRead = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-                    if (bytesRead <= 0)
-                    {
-                        break;
-                    }
+            throw new InvalidOperationException("MP4-optagelsen kunne ikke startes.");
+        }
 
-                    await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-                }
-
-                if (endUtc is null || DateTime.UtcNow >= endUtc.Value)
-                {
-                    break;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-
-            if (endUtc is null)
-            {
-                break;
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+        try
+        {
+            await completion.Task;
+        }
+        finally
+        {
+            recordingPlayer.Stop();
         }
     }
 
