@@ -22033,7 +22033,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyFooterResponsiveVisibility()
     {
-        var showFooter = WindowState == FormWindowState.Maximized;
+        var showFooter = WindowState == FormWindowState.Maximized && !_sidebarHidden;
         _footerPanel.Visible = showFooter;
         _developerLabel.Visible = showFooter;
         if (_rootLayout.RowStyles.Count > 2)
