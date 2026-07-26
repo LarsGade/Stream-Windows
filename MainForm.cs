@@ -18142,7 +18142,6 @@ public sealed class MainForm : Form, IMessageFilter
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
-        ApplyPlaybackControlsBackground();
         _fullscreenControlsLastShownUtc = DateTime.UtcNow;
         ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
@@ -18189,7 +18188,6 @@ public sealed class MainForm : Form, IMessageFilter
         RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
-        ApplyPlaybackControlsBackground();
         _playerControls.Visible = true;
         PositionNextEpisodeCountdownLabel();
         _nextEpisodeCountdownPanel.BringToFront();
@@ -18213,18 +18211,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         KeepMainWindowInForegroundAfterFullscreen();
-    }
-
-    private void ApplyPlaybackControlsBackground()
-    {
-        var isFullscreen = _fullscreenForm is not null;
-        var nestedBackground = isFullscreen ? Color.Transparent : Color.Black;
-        _playerControls.BackColor = isFullscreen ? Color.FromArgb(128, Color.Black) : Color.Black;
-        _playerControlsLayout.BackColor = nestedBackground;
-        _progressRow.BackColor = nestedBackground;
-        _playbackButtonsContainer.BackColor = nestedBackground;
-        _playbackButtonsFlow.BackColor = nestedBackground;
-        _playerControls.Invalidate(invalidateChildren: true);
     }
 
     private void KeepMainWindowInForegroundAfterFullscreen()
@@ -19746,8 +19732,7 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
         _tvGuideButton.Padding = Padding.Empty;
         _tvGuideButton.Margin = Padding.Empty;
-        var parentBackColor = _tvGuideButton.Parent?.BackColor ?? _playbackButtonsContainer.BackColor;
-        var transparentButtonBackColor = parentBackColor.A == byte.MaxValue ? parentBackColor : Color.Black;
+        var transparentButtonBackColor = _tvGuideButton.Parent?.BackColor ?? _playbackButtonsContainer.BackColor;
         _tvGuideButton.FlatAppearance.BorderSize = 0;
         _tvGuideButton.FlatAppearance.BorderColor = transparentButtonBackColor;
         _tvGuideButton.FlatAppearance.MouseOverBackColor = transparentButtonBackColor;
@@ -27650,16 +27635,8 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
-                panel.BackColor = _fullscreenForm is null ? Color.Black : Color.FromArgb(128, Color.Black);
+                panel.BackColor = Color.Black;
                 panel.ForeColor = fore;
-            }
-            else if (ReferenceEquals(c, _playerControlsLayout)
-                || ReferenceEquals(c, _progressRow)
-                || ReferenceEquals(c, _playbackButtonsContainer)
-                || ReferenceEquals(c, _playbackButtonsFlow))
-            {
-                c.BackColor = _fullscreenForm is null ? Color.Black : Color.Transparent;
-                c.ForeColor = fore;
             }
             else
             {
@@ -28711,8 +28688,7 @@ public sealed class MainForm : Form, IMessageFilter
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint
                 | ControlStyles.OptimizedDoubleBuffer
-                | ControlStyles.ResizeRedraw
-                | ControlStyles.SupportsTransparentBackColor,
+                | ControlStyles.ResizeRedraw,
                 true);
         }
     }
@@ -28725,8 +28701,7 @@ public sealed class MainForm : Form, IMessageFilter
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint
                 | ControlStyles.OptimizedDoubleBuffer
-                | ControlStyles.ResizeRedraw
-                | ControlStyles.SupportsTransparentBackColor,
+                | ControlStyles.ResizeRedraw,
                 true);
         }
     }
