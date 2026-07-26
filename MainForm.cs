@@ -810,7 +810,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlButtonGap = 6;
     private const float PlaybackControlBarIconScale = 1.2f;
     private const float PlaybackSettingsMenuItemScale = 1.2f;
-    private const int FullscreenControlsAutoHideMilliseconds = 4000;
+    private const int FullscreenControlsAutoHideMilliseconds = 3000;
     private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
