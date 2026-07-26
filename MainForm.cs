@@ -19406,7 +19406,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenuLabel.BackColor = Color.Black;
         _playbackHoverMenuLabel.ForeColor = Color.White;
         _playbackHoverMenuLabel.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
-        _playbackHoverMenuLabel.Padding = new Padding(10, 0, 10, 0);
+        _playbackHoverMenuLabel.Padding = new Padding(10, 2, 10, 2);
         _playbackHoverMenuLabel.TextAlign = ContentAlignment.MiddleCenter;
         if (!_playbackHoverMenu.Controls.Contains(_playbackHoverMenuLabel))
         {
@@ -19510,6 +19510,13 @@ public sealed class MainForm : Form, IMessageFilter
             : ShouldShowHoverMenuRightOfIcon(control)
                 ? control.PointToScreen(new Point(control.Width + 8, Math.Max(0, (control.Height - preferredSize.Height) / 2)))
                 : control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height));
+        if (!showBelowIcon
+            && !ShouldShowHoverMenuRightOfIcon(control)
+            && _playerControls.Contains(control))
+        {
+            screenLocation.Y = _playerControls.PointToScreen(Point.Empty).Y;
+        }
+
         if (showBelowIcon)
         {
             var workingArea = Screen.FromControl(control).WorkingArea;
