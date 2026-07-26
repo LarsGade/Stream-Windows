@@ -476,6 +476,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<DateTimePicker> _darkDateTimePickers = [];
     private readonly HashSet<ListView> _darkListViews = [];
     private readonly HashSet<ContextMenuStrip> _registeredContextMenus = [];
+    private readonly HashSet<ToolStrip> _menuCursorHandlersAttached = [];
+    private readonly HashSet<ToolStripDropDownItem> _menuDropDownCursorHandlersAttached = [];
     private readonly ToolStripMenuItem _openStreamTrayButton = new("Åbn Stream");
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
@@ -26017,24 +26019,39 @@ public sealed class MainForm : Form, IMessageFilter
     {
         menu.BackColor = DarkPanel;
         menu.ForeColor = DarkText;
-        menu.Cursor = Cursors.Hand;
         menu.Renderer = new DarkContextMenuRenderer();
-        ApplyHandCursorToSubMenus(menu.Items);
+        ConfigureMenuCursors(menu);
         StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items, forceDark: true);
     }
 
-    private static void ApplyHandCursorToSubMenus(ToolStripItemCollection items)
+    private void ConfigureMenuCursors(ToolStrip menu)
     {
-        foreach (ToolStripItem item in items)
+        menu.Cursor = Cursors.Default;
+        if (_menuCursorHandlersAttached.Add(menu))
+        {
+            menu.MouseMove += (_, e) =>
+            {
+                var hoveredItem = menu.GetItemAt(e.Location);
+                menu.Cursor = hoveredItem is ToolStripMenuItem { Enabled: true }
+                    ? Cursors.Hand
+                    : Cursors.Default;
+            };
+            menu.MouseLeave += (_, _) => menu.Cursor = Cursors.Default;
+        }
+
+        foreach (ToolStripItem item in menu.Items)
         {
             if (item is not ToolStripDropDownItem dropDownItem)
             {
                 continue;
             }
 
-            dropDownItem.DropDown.Cursor = Cursors.Hand;
-            ApplyHandCursorToSubMenus(dropDownItem.DropDownItems);
+            ConfigureMenuCursors(dropDownItem.DropDown);
+            if (_menuDropDownCursorHandlersAttached.Add(dropDownItem))
+            {
+                dropDownItem.DropDownOpening += (_, _) => ConfigureMenuCursors(dropDownItem.DropDown);
+            }
         }
     }
 
