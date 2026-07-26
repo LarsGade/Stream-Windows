@@ -3768,8 +3768,8 @@ public sealed class MainForm : Form, IMessageFilter
                 if (item.Tag is int scope)
                 {
                     item.Checked = false;
-                    item.Text = GetTvListScopeMenuText(scope);
-                    item.ShortcutKeyDisplayString = scope == _selectedTvListScope ? "✓" : string.Empty;
+                    var text = GetTvListScopeMenuText(scope);
+                    item.Text = scope == _selectedTvListScope ? $"{text}  ✓" : text;
                 }
             }
 
@@ -3785,8 +3785,7 @@ public sealed class MainForm : Form, IMessageFilter
         var item = new ToolStripMenuItem(text, GetListScopeMenuImage(imageFileName))
         {
             Tag = scope,
-            CheckOnClick = false,
-            ShowShortcutKeys = true
+            CheckOnClick = false
         };
         item.Click += (_, _) =>
         {
