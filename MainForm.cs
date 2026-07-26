@@ -529,6 +529,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string _favoritesSubTab = "Kanaler";
     private string _startupFavoritesSubTab = "Kanaler";
     private int _activeChannelFavoriteList = 1;
+    private int _selectedTvListScope;
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
@@ -3752,18 +3753,52 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var menu = CreateContextMenuStrip();
         menu.ImageScalingSize = new Size(20, 20);
-        menu.Items.Add(new ToolStripMenuItem(L("Favoritliste 1", "Favorite list 1"), GetListScopeMenuImage(SidebarFavoriteTabImageFileName), (_, _) => SelectChannelFavoriteList(1)));
-        menu.Items.Add(new ToolStripMenuItem(L("Favoritliste 2", "Favorite list 2"), GetListScopeMenuImage(SidebarFavoriteTabImageFileName), (_, _) => SelectChannelFavoriteList(2)));
-        menu.Items.Add(new ToolStripMenuItem(L("Alle TV-kanaler", "All TV channels"), GetListScopeMenuImage("list.png"), (_, _) => showAllChannels()));
+        menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 1", "Favorite list 1"), SidebarFavoriteTabImageFileName, 1, showAllChannels));
+        menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 2", "Favorite list 2"), SidebarFavoriteTabImageFileName, 2, showAllChannels));
+        menu.Items.Add(CreateTvListScopeMenuItem(L("Alle TV-kanaler", "All TV channels"), "list.png", 0, showAllChannels));
         foreach (ToolStripItem item in menu.Items)
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
 
-        menu.Opening += (_, _) => ApplyListScopeMenuTheme(menu);
+        menu.Opening += (_, _) =>
+        {
+            foreach (ToolStripMenuItem item in menu.Items)
+            {
+                item.Checked = item.Tag is int scope && scope == _selectedTvListScope;
+            }
+
+            ApplyListScopeMenuTheme(menu);
+        };
         ApplyListScopeMenuTheme(menu);
         button.ContextMenuStrip = menu;
-        button.Click += (_, _) => showAllChannels();
+        button.Click += (_, _) => ShowSelectedTvList(showAllChannels);
+    }
+
+    private ToolStripMenuItem CreateTvListScopeMenuItem(string text, string imageFileName, int scope, Action showAllChannels)
+    {
+        var item = new ToolStripMenuItem(text, GetListScopeMenuImage(imageFileName))
+        {
+            Tag = scope,
+            CheckOnClick = false
+        };
+        item.Click += (_, _) =>
+        {
+            _selectedTvListScope = scope;
+            ShowSelectedTvList(showAllChannels);
+        };
+        return item;
+    }
+
+    private void ShowSelectedTvList(Action showAllChannels)
+    {
+        if (_selectedTvListScope is 1 or 2)
+        {
+            SelectChannelFavoriteList(_selectedTvListScope);
+            return;
+        }
+
+        showAllChannels();
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
