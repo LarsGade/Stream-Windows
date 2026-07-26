@@ -3760,6 +3760,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
+        menu.MinimumSize = new Size(menu.GetPreferredSize(Size.Empty).Width + 28, 0);
 
         menu.Opening += (_, _) =>
         {
@@ -3769,7 +3770,8 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     item.Checked = false;
                     var text = GetTvListScopeMenuText(scope);
-                    item.Text = scope == _selectedTvListScope ? $"{text}  ✓" : text;
+                    var selectionMark = scope == _selectedTvListScope ? "✓" : "\u00A0";
+                    item.Text = $"{text}  {selectionMark}";
                 }
             }
 
@@ -3782,7 +3784,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private ToolStripMenuItem CreateTvListScopeMenuItem(string text, string imageFileName, int scope, Action showAllChannels)
     {
-        var item = new ToolStripMenuItem(text, GetListScopeMenuImage(imageFileName))
+        var item = new ToolStripMenuItem($"{text}  \u00A0", GetListScopeMenuImage(imageFileName))
         {
             Tag = scope,
             CheckOnClick = false
