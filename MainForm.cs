@@ -29784,9 +29784,19 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            var x = Math.Max(0, e.Item.Width - _checkImage.Width - 8);
-            var y = Math.Max(0, (e.Item.Height - _checkImage.Height) / 2);
-            e.Graphics.DrawImage(_checkImage, x, y, _checkImage.Width, _checkImage.Height);
+            var localX = Math.Max(0, e.Item.Width - _checkImage.Width - 8);
+            var localY = Math.Max(0, (e.Item.Height - _checkImage.Height) / 2);
+            e.Graphics.DrawImage(_checkImage, localX, localY, _checkImage.Width, _checkImage.Height);
+
+            // ToolStrip renderers use ToolStrip-relative item bounds on some Windows versions
+            // and an item-local graphics origin on others. Draw at the bounds-relative
+            // position as well; clipping ensures that only the applicable position is visible.
+            var boundsX = e.Item.Bounds.Right - _checkImage.Width - 8;
+            var boundsY = e.Item.Bounds.Top + Math.Max(0, (e.Item.Bounds.Height - _checkImage.Height) / 2);
+            if (boundsX != localX || boundsY != localY)
+            {
+                e.Graphics.DrawImage(_checkImage, boundsX, boundsY, _checkImage.Width, _checkImage.Height);
+            }
         }
     }
 
