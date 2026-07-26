@@ -3828,7 +3828,7 @@ public sealed class MainForm : Form, IMessageFilter
             DarkInput,
             GetListFrameBorderColor(),
             _selectedTvListScope,
-            GetListScopeMenuImage(SelectedListCheckImageFileName));
+            GetButtonImage(SelectedListCheckImageFileName, 0.75f, allowInSimpleMode: true));
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
