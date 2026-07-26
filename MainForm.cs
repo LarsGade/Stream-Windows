@@ -808,7 +808,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlButtonMinWidth = 86;
     private const int PlaybackControlBarButtonHeight = 44;
     private const int PlaybackControlButtonGap = 6;
-    private const float PlaybackSettingsMenuItemScale = 1.2f;
+    private const float PlaybackSettingsMenuItemScale = 1.1f;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
     private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
