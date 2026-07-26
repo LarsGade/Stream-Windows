@@ -430,6 +430,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _seeLiveButton = new ReadableDisabledButton();
     private readonly Button _playPauseButton = new ReadableDisabledButton();
     private readonly Dictionary<string, Image> _buttonImages = new(StringComparer.OrdinalIgnoreCase);
+    private Image? _selectedListCheckImage;
+    private bool _ownsSelectedListCheckImage;
     private readonly Button _stopPlaybackButton = new ReadableDisabledButton();
     private readonly Button _episodesButton = new ReadableDisabledButton();
     private readonly Button _fullscreenButton = new ReadableDisabledButton();
@@ -3829,7 +3831,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyTvListScopeMenuTheme(ContextMenuStrip menu)
     {
         ApplyListScopeMenuTheme(menu);
-        var checkImage = GetButtonImage(SelectedListCheckImageFileName, 0.75f, allowInSimpleMode: true);
+        var checkImage = GetSelectedListCheckImage();
         foreach (ToolStripItem item in menu.Items)
         {
             item.Padding = checkImage is null
@@ -3842,6 +3844,24 @@ public sealed class MainForm : Form, IMessageFilter
             GetListFrameBorderColor(),
             _selectedTvListScope,
             checkImage);
+    }
+
+    private Image GetSelectedListCheckImage()
+    {
+        if (_selectedListCheckImage is not null)
+        {
+            return _selectedListCheckImage;
+        }
+
+        _selectedListCheckImage = GetButtonImage(SelectedListCheckImageFileName, 0.75f, allowInSimpleMode: true);
+        if (_selectedListCheckImage is not null)
+        {
+            return _selectedListCheckImage;
+        }
+
+        _selectedListCheckImage = CreateSelectedListCheckFallbackImage();
+        _ownsSelectedListCheckImage = true;
+        return _selectedListCheckImage;
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
@@ -20540,6 +20560,27 @@ public sealed class MainForm : Form, IMessageFilter
         return image;
     }
 
+    private static Image CreateSelectedListCheckFallbackImage()
+    {
+        const int imageSize = 24;
+        var image = new Bitmap(imageSize, imageSize);
+        using var graphics = Graphics.FromImage(image);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+        using var pen = new Pen(Color.White, 3.5f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        graphics.DrawLines(pen, [
+            new PointF(4.5f, 12.5f),
+            new PointF(10f, 18f),
+            new PointF(20f, 6f)
+        ]);
+        return image;
+    }
+
     private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText, bool allowImageInSimpleMode = false)
     {
         if (_simpleMode && !allowImageInSimpleMode)
@@ -28176,6 +28217,11 @@ public sealed class MainForm : Form, IMessageFilter
                 image.Dispose();
             }
             _buttonImages.Clear();
+            if (_ownsSelectedListCheckImage)
+            {
+                _selectedListCheckImage?.Dispose();
+            }
+            _selectedListCheckImage = null;
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -29730,9 +29776,9 @@ public sealed class MainForm : Form, IMessageFilter
             _checkImage = checkImage;
         }
 
-        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
-            base.OnRenderMenuItemBackground(e);
+            base.OnRenderItemImage(e);
             if (_checkImage is null || e.Item.Tag is not int scope || scope != _selectedScope)
             {
                 return;
