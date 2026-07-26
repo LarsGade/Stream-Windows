@@ -18600,7 +18600,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsAnySettingsMenuDropDownOpen()
     {
-        return IsDropDownOpen(_settingsMenu);
+        return IsDropDownOpen(_settingsMenu)
+            || _registeredContextMenus.Any(menu => menu.Visible && !menu.IsDisposed);
     }
 
     private static bool IsDropDownOpen(ToolStripDropDownItem item)
@@ -25996,6 +25997,8 @@ public sealed class MainForm : Form, IMessageFilter
         if (_registeredContextMenus.Add(menu))
         {
             menu.Opening += (_, _) => ApplyContextMenuTheme(menu);
+            menu.Opened += (_, _) => SuppressPlaybackPointerInputBriefly();
+            menu.Closed += (_, _) => SuppressPlaybackPointerInputBriefly();
         }
 
         ApplyContextMenuTheme(menu);
@@ -26005,9 +26008,25 @@ public sealed class MainForm : Form, IMessageFilter
     {
         menu.BackColor = DarkPanel;
         menu.ForeColor = DarkText;
+        menu.Cursor = Cursors.Hand;
         menu.Renderer = new DarkContextMenuRenderer();
+        ApplyHandCursorToSubMenus(menu.Items);
         StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items, forceDark: true);
+    }
+
+    private static void ApplyHandCursorToSubMenus(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (item is not ToolStripDropDownItem dropDownItem)
+            {
+                continue;
+            }
+
+            dropDownItem.DropDown.Cursor = Cursors.Hand;
+            ApplyHandCursorToSubMenus(dropDownItem.DropDownItems);
+        }
     }
 
     private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
