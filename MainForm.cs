@@ -29776,9 +29776,9 @@ public sealed class MainForm : Form, IMessageFilter
             _checkImage = checkImage;
         }
 
-        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            base.OnRenderItemImage(e);
+            base.OnRenderMenuItemBackground(e);
             if (_checkImage is null || e.Item.Tag is not int scope || scope != _selectedScope)
             {
                 return;
