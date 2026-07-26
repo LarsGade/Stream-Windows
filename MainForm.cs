@@ -95,6 +95,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarLocalVideosImageFileName = "lokal.png";
     private const string SidebarLocalVideosSelectedImageFileName = "lokavalgt.png";
     private const string SidebarFavoriteTabImageFileName = "fav.png";
+    private const string SelectedListCheckImageFileName = "check.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -3760,8 +3761,6 @@ public sealed class MainForm : Form, IMessageFilter
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
-        menu.MinimumSize = new Size(menu.GetPreferredSize(Size.Empty).Width + 28, 0);
-
         menu.Opening += (_, _) =>
         {
             foreach (ToolStripMenuItem item in menu.Items)
@@ -3769,9 +3768,10 @@ public sealed class MainForm : Form, IMessageFilter
                 if (item.Tag is int scope)
                 {
                     item.Checked = false;
-                    var text = GetTvListScopeMenuText(scope);
-                    var selectionMark = scope == _selectedTvListScope ? "✓" : "\u00A0";
-                    item.Text = $"{text}  {selectionMark}";
+                    item.Text = GetTvListScopeMenuText(scope);
+                    item.Image = GetListScopeMenuImage(scope == _selectedTvListScope
+                        ? SelectedListCheckImageFileName
+                        : GetTvListScopeImageFileName(scope));
                 }
             }
 
@@ -3784,7 +3784,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private ToolStripMenuItem CreateTvListScopeMenuItem(string text, string imageFileName, int scope, Action showAllChannels)
     {
-        var item = new ToolStripMenuItem($"{text}  \u00A0", GetListScopeMenuImage(imageFileName))
+        var item = new ToolStripMenuItem(text, GetListScopeMenuImage(imageFileName))
         {
             Tag = scope,
             CheckOnClick = false
@@ -3817,6 +3817,10 @@ public sealed class MainForm : Form, IMessageFilter
             _ => L("Alle TV-kanaler", "All TV channels")
         };
     }
+
+    private static string GetTvListScopeImageFileName(int scope) => scope is 1 or 2
+        ? SidebarFavoriteTabImageFileName
+        : "list.png";
 
     private void ShowFavoriteSidebarTab(string tabName)
     {
