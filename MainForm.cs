@@ -808,7 +808,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlBarButtonHeight = 44;
     private const int PlaybackControlButtonGap = 6;
     private const float PlaybackSettingsMenuItemScale = 1.2f;
-    private const int PlaybackControlBottomSafePadding = 14;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
     private const int NextEpisodeCountdownStartSeconds = 9;
     private const int DownloadProgressBarWidth = 220;
@@ -20586,10 +20585,9 @@ public sealed class MainForm : Form, IMessageFilter
             var availableCenterWidth = Math.Max(80, containerWidth - leftReserved - rightReserved - 8);
             _playbackButtonsFlow.MaximumSize = new Size(availableCenterWidth, 0);
             var preferredSize = _playbackButtonsFlow.GetPreferredSize(new Size(availableCenterWidth, 0));
-            var progressHeight = _progressRow.Visible ? _progressRow.Height : 0;
-            var targetHeight = Math.Max(_playerControls.MinimumSize.Height, _playerControls.Height > 0 ? _playerControls.Height : 96);
-            var containerHeight = Math.Max(PlaybackControlBarButtonSize.Height + 8, targetHeight - progressHeight - PlaybackControlBottomSafePadding);
-            var topPadding = Math.Max(0, ((containerHeight - preferredSize.Height) / 2) - (PlaybackControlBottomSafePadding / 2));
+            var containerHeight = Math.Max(PlaybackControlBarButtonSize.Height + 8, _playbackButtonsContainer.ClientSize.Height);
+            var contentHeight = Math.Max(1, preferredSize.Height - _playbackButtonsFlow.Padding.Vertical);
+            var topPadding = Math.Max(0, (containerHeight - contentHeight) / 2);
             var measuredControlsWidth = GetVisiblePlaybackFlowControlsWidth();
             if (measuredControlsWidth <= 0)
             {
