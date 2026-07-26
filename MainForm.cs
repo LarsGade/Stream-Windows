@@ -807,6 +807,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlButtonMinWidth = 86;
     private const int PlaybackControlBarButtonHeight = 44;
     private const int PlaybackControlButtonGap = 6;
+    private const float PlaybackSettingsMenuItemScale = 1.2f;
     private const int PlaybackControlBottomSafePadding = 14;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
     private const int NextEpisodeCountdownStartSeconds = 9;
@@ -18966,6 +18967,22 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
         _playbackEpisodesMenuItem.Visible = _currentPlayingItem?.ItemType == PlaylistItemType.Series;
+        ScalePlaybackSettingsMenuItems();
+    }
+
+    private void ScalePlaybackSettingsMenuItems()
+    {
+        foreach (ToolStripItem item in _playbackSettingsMenu.Items)
+        {
+            item.AutoSize = true;
+            var preferredSize = item.GetPreferredSize(Size.Empty);
+            item.AutoSize = false;
+            item.Size = new Size(
+                Math.Max(1, (int)Math.Round(preferredSize.Width * PlaybackSettingsMenuItemScale)),
+                Math.Max(1, (int)Math.Round(preferredSize.Height * PlaybackSettingsMenuItemScale)));
+        }
+
+        _playbackSettingsMenu.PerformLayout();
     }
 
     private void ShowSubtitleMenu(Control anchor)
