@@ -2177,7 +2177,7 @@ public sealed class MainForm : Form, IMessageFilter
         _activeRecordingsStatusDot.Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold);
         _activeRecordingsStatusDot.ForeColor = Color.Red;
         _activeRecordingsStatusDot.BackColor = Color.Transparent;
-        _activeRecordingsStatusDot.Margin = new Padding(0, 0, 4, 0);
+        _activeRecordingsStatusDot.Margin = Padding.Empty;
         _activeRecordingsStatusDot.Click += (_, _) => ShowActiveRecordingsDialog();
 
         _activeRecordingsStatusLink.AutoSize = true;
@@ -19406,7 +19406,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenuLabel.BackColor = Color.Black;
         _playbackHoverMenuLabel.ForeColor = Color.White;
         _playbackHoverMenuLabel.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
-        _playbackHoverMenuLabel.Padding = new Padding(10, 6, 10, 6);
+        _playbackHoverMenuLabel.Padding = new Padding(10, 2, 10, 2);
         _playbackHoverMenuLabel.TextAlign = ContentAlignment.MiddleCenter;
         if (!_playbackHoverMenu.Controls.Contains(_playbackHoverMenuLabel))
         {
@@ -22826,7 +22826,7 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateFrontSearchBoxVerticalPadding();
         UpdateClearSearchIconVisibility();
         ApplySearchButtonImage(_clearSearchButton, ClearSearchButtonImageFileName, L("Ryd", "Clear"));
-        _activeRecordingsStatusLink.Text = L("Optagelse i gang", "Recording in progress");
+        UpdateActiveRecordingsIndicator();
         if (_channelsTabPage is not null) _channelsTabPage.Text = L("Kanaler", "Channels");
         if (_moviesTabPage is not null) _moviesTabPage.Text = L("Film", "Movies");
         if (_seriesTabPage is not null) _seriesTabPage.Text = L("Serier", "Series");
@@ -24861,10 +24861,25 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateActiveRecordingsIndicator()
     {
         var hasActiveRecordings = GetActiveRecordingCount() > 0;
+        _activeRecordingsStatusLink.Text = GetActiveRecordingStatusText();
         _activeRecordingsStatusPanel.Visible = hasActiveRecordings;
         PositionActiveRecordingsStatusPanel();
         _channelsList.Invalidate();
         _favoritesSimpleList.Invalidate();
+    }
+
+    private string GetActiveRecordingStatusText()
+    {
+        var channelName = _activeLiveRecordings
+            .Select(recording => recording.Channel.Name)
+            .Concat(_scheduledRecordings.Values
+                .Where(recording => recording.HasStarted)
+                .Select(recording => recording.Channel.Name))
+            .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name));
+
+        return string.IsNullOrWhiteSpace(channelName)
+            ? L("Optagelse i gang", "Recording in progress")
+            : $"{L("Optagelse i gang på", "Recording in progress on")} {channelName}";
     }
 
 
