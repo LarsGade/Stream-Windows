@@ -18960,32 +18960,33 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdatePlaybackSettingsMenuItems()
     {
         _playbackSubtitlesMenuItem.Text = L("Undertekster", "Subtitles");
-        _playbackSubtitlesMenuItem.Image = GetButtonImage(SubtitlesButtonImageFileName);
+        _playbackSubtitlesMenuItem.Image = GetButtonImage(SubtitlesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackSubtitlesMenuItem.Enabled = _subtitleButton.Enabled;
         _playbackAudioMenuItem.Text = L("Lydspor", "Audio tracks");
-        _playbackAudioMenuItem.Image = GetButtonImage(AudioTrackButtonImageFileName);
+        _playbackAudioMenuItem.Image = GetButtonImage(AudioTrackButtonImageFileName, PlaybackControlBarIconScale);
         _playbackAudioMenuItem.Enabled = _audioButton.Enabled;
         _playbackVlcMenuItem.Text = IsVlcPlaybackActive()
             ? L("Afspil i Stream", "Play in Stream")
             : L("Åbn i VLC", "Open in VLC");
-        _playbackVlcMenuItem.Image = GetButtonImage(IsVlcPlaybackActive() ? StreamButtonImageFileName : VlcButtonImageFileName);
+        _playbackVlcMenuItem.Image = GetButtonImage(IsVlcPlaybackActive() ? StreamButtonImageFileName : VlcButtonImageFileName, PlaybackControlBarIconScale);
         _playbackVlcMenuItem.Enabled = _vlcButton.Enabled;
         _playbackRecordMenuItem.Text = IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record");
-        _playbackRecordMenuItem.Image = GetButtonImage(IsRecordButtonStopMode() ? StopRecordButtonImageFileName : RecordButtonImageFileName);
+        _playbackRecordMenuItem.Image = GetButtonImage(IsRecordButtonStopMode() ? StopRecordButtonImageFileName : RecordButtonImageFileName, PlaybackControlBarIconScale);
         _playbackRecordMenuItem.Enabled = _recordButton.Enabled;
         _playbackRecordMenuItem.Visible = !_simpleMode;
         _playbackEpisodesMenuItem.Text = L("Episoder", "Episodes");
-        _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName);
+        _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
         _playbackEpisodesMenuItem.Visible = _currentPlayingItem?.ItemType == PlaylistItemType.Series;
     }
 
     private void ScalePlaybackSettingsMenuContent()
     {
-        var imageSize = _playbackSettingsMenu.ImageScalingSize;
-        _playbackSettingsMenu.ImageScalingSize = new Size(
-            Math.Max(1, (int)Math.Round(imageSize.Width * PlaybackSettingsMenuItemScale)),
-            Math.Max(1, (int)Math.Round(imageSize.Height * PlaybackSettingsMenuItemScale)));
+        var controlBarIcon = GetButtonImage(PlaybackSettingsButtonImageFileName, PlaybackControlBarIconScale, allowInSimpleMode: true);
+        if (controlBarIcon is not null)
+        {
+            _playbackSettingsMenu.ImageScalingSize = controlBarIcon.Size;
+        }
 
         foreach (ToolStripItem item in _playbackSettingsMenu.Items)
         {
