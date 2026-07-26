@@ -18217,13 +18217,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyPlaybackControlsBackground()
     {
-        _playerControls.BackColor = _fullscreenForm is null
-            ? Color.Black
-            : Color.FromArgb(128, Color.Black);
-        _playerControlsLayout.BackColor = Color.Transparent;
-        _progressRow.BackColor = Color.Transparent;
-        _playbackButtonsContainer.BackColor = Color.Transparent;
-        _playbackButtonsFlow.BackColor = Color.Transparent;
+        var isFullscreen = _fullscreenForm is not null;
+        var nestedBackground = isFullscreen ? Color.Transparent : Color.Black;
+        _playerControls.BackColor = isFullscreen ? Color.FromArgb(128, Color.Black) : Color.Black;
+        _playerControlsLayout.BackColor = nestedBackground;
+        _progressRow.BackColor = nestedBackground;
+        _playbackButtonsContainer.BackColor = nestedBackground;
+        _playbackButtonsFlow.BackColor = nestedBackground;
         _playerControls.Invalidate(invalidateChildren: true);
     }
 
@@ -19746,7 +19746,8 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuideButton.FlatStyle = FlatStyle.Flat;
         _tvGuideButton.Padding = Padding.Empty;
         _tvGuideButton.Margin = Padding.Empty;
-        var transparentButtonBackColor = _tvGuideButton.Parent?.BackColor ?? _playbackButtonsContainer.BackColor;
+        var parentBackColor = _tvGuideButton.Parent?.BackColor ?? _playbackButtonsContainer.BackColor;
+        var transparentButtonBackColor = parentBackColor.A == byte.MaxValue ? parentBackColor : Color.Black;
         _tvGuideButton.FlatAppearance.BorderSize = 0;
         _tvGuideButton.FlatAppearance.BorderColor = transparentButtonBackColor;
         _tvGuideButton.FlatAppearance.MouseOverBackColor = transparentButtonBackColor;
@@ -27657,7 +27658,7 @@ public sealed class MainForm : Form, IMessageFilter
                 || ReferenceEquals(c, _playbackButtonsContainer)
                 || ReferenceEquals(c, _playbackButtonsFlow))
             {
-                c.BackColor = Color.Transparent;
+                c.BackColor = _fullscreenForm is null ? Color.Black : Color.Transparent;
                 c.ForeColor = fore;
             }
             else
