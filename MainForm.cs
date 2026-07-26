@@ -3033,7 +3033,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
         _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
-        _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
         _settingsMenu.DropDownItems.Add(_localVideosMenu);
@@ -3045,6 +3044,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideListContextMenusButton);
         _hideMenu.DropDownItems.Add(_hideWatchedProgressButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
+        _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
@@ -26777,11 +26777,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ClearRuntimeCache();
-        _refreshAllPlaylistsOnStartup = true;
-        _refreshPlaylistOnStartupSourceKeys.Clear();
-        _refreshAllEpgOnStartup = true;
-        _refreshEpgOnStartupKeys.Clear();
-        _refreshAllOnceOnStartup = true;
         SaveState();
         _allowExitFromTray = true;
         RestartApplicationAfterCurrentProcessExits();
