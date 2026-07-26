@@ -808,6 +808,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackControlButtonMinWidth = 86;
     private const int PlaybackControlBarButtonHeight = 44;
     private const int PlaybackControlButtonGap = 6;
+    private const float PlaybackControlBarIconScale = 1.2f;
     private const float PlaybackSettingsMenuItemScale = 1.2f;
     private const int FullscreenControlsAutoHideMilliseconds = 4000;
     private const int NextEpisodeCountdownStartSeconds = 9;
@@ -6833,10 +6834,10 @@ public sealed class MainForm : Form, IMessageFilter
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        var backColor = isPlayingItem
-            ? GetNowPlayingListBackColor()
-            : selected
-                ? GetListSelectionBackColor()
+        var backColor = selected
+            ? GetListSelectionBackColor()
+            : isPlayingItem
+                ? GetNowPlayingListBackColor()
                 : list.BackColor;
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -15459,10 +15460,10 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
         var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
-        var backColor = favoriteNowPlaying
-            ? GetNowPlayingListBackColor()
-            : selected
-                ? GetFavoriteSelectionBackColor()
+        var backColor = selected
+            ? GetFavoriteSelectionBackColor()
+            : favoriteNowPlaying
+                ? GetNowPlayingListBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -19713,7 +19714,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ConfigureTvGuideButton()
     {
         ConfigurePlaybackControlButton(_tvGuideButton);
-        var image = GetButtonImage(TvGuideButtonImageFileName, SidebarIconScale);
+        var image = GetButtonImage(TvGuideButtonImageFileName, SidebarIconScale * PlaybackControlBarIconScale);
         var targetSize = image?.Size ?? new Size(SidebarNavButtonHeight, SidebarNavButtonHeight);
         _tvGuideButton.MinimumSize = targetSize;
         _tvGuideButton.Size = targetSize;
@@ -20155,6 +20156,10 @@ public sealed class MainForm : Form, IMessageFilter
         _seeLiveButton.FlatAppearance.MouseDownBackColor = Color.DarkRed;
         _seeLiveButton.BackColor = Color.Red;
         _seeLiveButton.ForeColor = Color.White;
+        if (!_seeLiveButton.Font.Bold)
+        {
+            _seeLiveButton.Font = new Font(_seeLiveButton.Font, _seeLiveButton.Font.Style | FontStyle.Bold);
+        }
         _seeLiveButton.Text = "LIVE";
         CenterButtonText(_seeLiveButton);
     }
@@ -20242,16 +20247,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null, bool allowInSimpleMode = false)
+    private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null, bool allowInSimpleMode = false, float scale = 1f)
     {
         var verticalOffset = verticalOffsetOverride ?? (string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
-        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}";
+        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}:{scale:0.##}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
         }
 
-        var image = GetButtonImage(imageFileName, allowInSimpleMode: allowInSimpleMode);
+        var image = GetButtonImage(imageFileName, scale, allowInSimpleMode);
         if (image is null)
         {
             return null;
@@ -20448,7 +20453,8 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var image = GetCenteredButtonImage(imageFileName, PlaybackControlBarButtonSize, allowInSimpleMode: allowImageInSimpleMode);
+        var scale = IsPlaybackControlBarButton(button) ? PlaybackControlBarIconScale : 1f;
+        var image = GetCenteredButtonImage(imageFileName, PlaybackControlBarButtonSize, allowInSimpleMode: allowImageInSimpleMode, scale: scale);
         button.Image = image;
         button.AccessibleName = accessibleText;
         button.Text = image is null ? accessibleText : string.Empty;
@@ -20465,6 +20471,24 @@ public sealed class MainForm : Form, IMessageFilter
             button.Size = PlaybackControlBarButtonSize;
             button.MaximumSize = PlaybackControlBarButtonSize;
         }
+    }
+
+    private bool IsPlaybackControlBarButton(Button button)
+    {
+        return ReferenceEquals(button, _playPauseButton)
+            || ReferenceEquals(button, _stopPlaybackButton)
+            || ReferenceEquals(button, _muteButton)
+            || ReferenceEquals(button, _fullscreenButton)
+            || ReferenceEquals(button, _castButton)
+            || ReferenceEquals(button, _playbackSettingsButton)
+            || ReferenceEquals(button, _recordButton)
+            || ReferenceEquals(button, _episodesButton)
+            || ReferenceEquals(button, _subtitleButton)
+            || ReferenceEquals(button, _audioButton)
+            || ReferenceEquals(button, _vlcButton)
+            || ReferenceEquals(button, _localPicturePreviousButton)
+            || ReferenceEquals(button, _localPictureNextButton)
+            || ReferenceEquals(button, _localPictureSlideshowButton);
     }
 
     private void ApplySearchButtonImage(Button button, string imageFileName, string accessibleText)
