@@ -18142,6 +18142,7 @@ public sealed class MainForm : Form, IMessageFilter
         fullscreenForm.Controls.Add(_playerControls);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
+        ApplyPlaybackControlsBackground();
         _fullscreenControlsLastShownUtc = DateTime.UtcNow;
         ShowFullscreenCursorIfHidden();
         _playerControls.Visible = true;
@@ -18188,6 +18189,7 @@ public sealed class MainForm : Form, IMessageFilter
         RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
         surfaceControl.Dock = DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
+        ApplyPlaybackControlsBackground();
         _playerControls.Visible = true;
         PositionNextEpisodeCountdownLabel();
         _nextEpisodeCountdownPanel.BringToFront();
@@ -18211,6 +18213,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         KeepMainWindowInForegroundAfterFullscreen();
+    }
+
+    private void ApplyPlaybackControlsBackground()
+    {
+        _playerControls.BackColor = _fullscreenForm is null
+            ? Color.Black
+            : Color.FromArgb(128, Color.Black);
+        _playerControlsLayout.BackColor = Color.Transparent;
+        _progressRow.BackColor = Color.Transparent;
+        _playbackButtonsContainer.BackColor = Color.Transparent;
+        _playbackButtonsFlow.BackColor = Color.Transparent;
+        _playerControls.Invalidate(invalidateChildren: true);
     }
 
     private void KeepMainWindowInForegroundAfterFullscreen()
@@ -27635,8 +27649,16 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
-                panel.BackColor = Color.Black;
+                panel.BackColor = _fullscreenForm is null ? Color.Black : Color.FromArgb(128, Color.Black);
                 panel.ForeColor = fore;
+            }
+            else if (ReferenceEquals(c, _playerControlsLayout)
+                || ReferenceEquals(c, _progressRow)
+                || ReferenceEquals(c, _playbackButtonsContainer)
+                || ReferenceEquals(c, _playbackButtonsFlow))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = fore;
             }
             else
             {
@@ -28688,7 +28710,8 @@ public sealed class MainForm : Form, IMessageFilter
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint
                 | ControlStyles.OptimizedDoubleBuffer
-                | ControlStyles.ResizeRedraw,
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.SupportsTransparentBackColor,
                 true);
         }
     }
@@ -28701,7 +28724,8 @@ public sealed class MainForm : Form, IMessageFilter
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint
                 | ControlStyles.OptimizedDoubleBuffer
-                | ControlStyles.ResizeRedraw,
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.SupportsTransparentBackColor,
                 true);
         }
     }
