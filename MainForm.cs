@@ -3761,6 +3761,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
+        menu.MinimumSize = new Size(menu.GetPreferredSize(Size.Empty).Width + 28, 0);
         menu.Opening += (_, _) =>
         {
             foreach (ToolStripMenuItem item in menu.Items)
@@ -3769,15 +3770,13 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     item.Checked = false;
                     item.Text = GetTvListScopeMenuText(scope);
-                    item.Image = GetListScopeMenuImage(scope == _selectedTvListScope
-                        ? SelectedListCheckImageFileName
-                        : GetTvListScopeImageFileName(scope));
+                    item.Image = GetListScopeMenuImage(GetTvListScopeImageFileName(scope));
                 }
             }
 
-            ApplyListScopeMenuTheme(menu);
+            ApplyTvListScopeMenuTheme(menu);
         };
-        ApplyListScopeMenuTheme(menu);
+        ApplyTvListScopeMenuTheme(menu);
         button.ContextMenuStrip = menu;
         button.Click += (_, _) => ShowSelectedTvList(showAllChannels);
     }
@@ -3821,6 +3820,16 @@ public sealed class MainForm : Form, IMessageFilter
     private static string GetTvListScopeImageFileName(int scope) => scope is 1 or 2
         ? SidebarFavoriteTabImageFileName
         : "list.png";
+
+    private void ApplyTvListScopeMenuTheme(ContextMenuStrip menu)
+    {
+        ApplyListScopeMenuTheme(menu);
+        menu.Renderer = new TvListScopeMenuRenderer(
+            DarkInput,
+            GetListFrameBorderColor(),
+            _selectedTvListScope,
+            GetListScopeMenuImage(SelectedListCheckImageFileName));
+    }
 
     private void ShowFavoriteSidebarTab(string tabName)
     {
@@ -29693,6 +29702,32 @@ public sealed class MainForm : Form, IMessageFilter
             var bounds = new Rectangle(1, 1, Math.Max(0, e.ToolStrip.Width - 3), Math.Max(0, e.ToolStrip.Height - 3));
             using var pen = new Pen(_borderColor, 1);
             e.Graphics.DrawRectangle(pen, bounds);
+        }
+    }
+
+    private sealed class TvListScopeMenuRenderer : ListScopeMenuRenderer
+    {
+        private readonly int _selectedScope;
+        private readonly Image? _checkImage;
+
+        public TvListScopeMenuRenderer(Color background, Color borderColor, int selectedScope, Image? checkImage)
+            : base(background, borderColor)
+        {
+            _selectedScope = selectedScope;
+            _checkImage = checkImage;
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            base.OnRenderItemText(e);
+            if (_checkImage is null || e.Item.Tag is not int scope || scope != _selectedScope)
+            {
+                return;
+            }
+
+            var x = Math.Max(0, e.Item.Width - _checkImage.Width - 8);
+            var y = Math.Max(0, (e.Item.Height - _checkImage.Height) / 2);
+            e.Graphics.DrawImage(_checkImage, x, y, _checkImage.Width, _checkImage.Height);
         }
     }
 
