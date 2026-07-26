@@ -3761,7 +3761,6 @@ public sealed class MainForm : Form, IMessageFilter
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
-        menu.MinimumSize = new Size(menu.GetPreferredSize(Size.Empty).Width + 28, 0);
         menu.Opening += (_, _) =>
         {
             foreach (ToolStripMenuItem item in menu.Items)
@@ -3777,7 +3776,13 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyTvListScopeMenuTheme(menu);
         };
         ApplyTvListScopeMenuTheme(menu);
-        button.ContextMenuStrip = menu;
+        button.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && !menu.Visible && button.Visible && button.Enabled)
+            {
+                menu.Show(button, new Point(0, button.Height));
+            }
+        };
         button.Click += (_, _) => ShowSelectedTvList(showAllChannels);
     }
 
@@ -3824,11 +3829,19 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyTvListScopeMenuTheme(ContextMenuStrip menu)
     {
         ApplyListScopeMenuTheme(menu);
+        var checkImage = GetButtonImage(SelectedListCheckImageFileName, 0.75f, allowInSimpleMode: true);
+        foreach (ToolStripItem item in menu.Items)
+        {
+            item.Padding = checkImage is null
+                ? Padding.Empty
+                : new Padding(0, 0, checkImage.Width + 8, 0);
+        }
+
         menu.Renderer = new TvListScopeMenuRenderer(
             DarkInput,
             GetListFrameBorderColor(),
             _selectedTvListScope,
-            GetButtonImage(SelectedListCheckImageFileName, 0.75f, allowInSimpleMode: true));
+            checkImage);
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
@@ -29717,9 +29730,9 @@ public sealed class MainForm : Form, IMessageFilter
             _checkImage = checkImage;
         }
 
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            base.OnRenderItemText(e);
+            base.OnRenderMenuItemBackground(e);
             if (_checkImage is null || e.Item.Tag is not int scope || scope != _selectedScope)
             {
                 return;
