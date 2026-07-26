@@ -3800,6 +3800,7 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedTvListScope = scope;
             ShowSelectedTvList(showAllChannels);
         };
+        item.Paint += (_, e) => DrawSelectedTvListCheck(item, e.Graphics);
         return item;
     }
 
@@ -3839,11 +3840,19 @@ public sealed class MainForm : Form, IMessageFilter
                 : new Padding(0, 0, checkImage.Width + 8, 0);
         }
 
-        menu.Renderer = new TvListScopeMenuRenderer(
-            DarkInput,
-            GetListFrameBorderColor(),
-            _selectedTvListScope,
-            checkImage);
+    }
+
+    private void DrawSelectedTvListCheck(ToolStripMenuItem item, Graphics graphics)
+    {
+        if (item.Tag is not int scope || scope != _selectedTvListScope)
+        {
+            return;
+        }
+
+        var checkImage = GetSelectedListCheckImage();
+        var x = Math.Max(0, item.Width - checkImage.Width - 8);
+        var y = Math.Max(0, (item.Height - checkImage.Height) / 2);
+        graphics.DrawImage(checkImage, x, y, checkImage.Width, checkImage.Height);
     }
 
     private Image GetSelectedListCheckImage()
@@ -29761,42 +29770,6 @@ public sealed class MainForm : Form, IMessageFilter
             var bounds = new Rectangle(1, 1, Math.Max(0, e.ToolStrip.Width - 3), Math.Max(0, e.ToolStrip.Height - 3));
             using var pen = new Pen(_borderColor, 1);
             e.Graphics.DrawRectangle(pen, bounds);
-        }
-    }
-
-    private sealed class TvListScopeMenuRenderer : ListScopeMenuRenderer
-    {
-        private readonly int _selectedScope;
-        private readonly Image? _checkImage;
-
-        public TvListScopeMenuRenderer(Color background, Color borderColor, int selectedScope, Image? checkImage)
-            : base(background, borderColor)
-        {
-            _selectedScope = selectedScope;
-            _checkImage = checkImage;
-        }
-
-        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
-        {
-            base.OnRenderMenuItemBackground(e);
-            if (_checkImage is null || e.Item.Tag is not int scope || scope != _selectedScope)
-            {
-                return;
-            }
-
-            var localX = Math.Max(0, e.Item.Width - _checkImage.Width - 8);
-            var localY = Math.Max(0, (e.Item.Height - _checkImage.Height) / 2);
-            e.Graphics.DrawImage(_checkImage, localX, localY, _checkImage.Width, _checkImage.Height);
-
-            // ToolStrip renderers use ToolStrip-relative item bounds on some Windows versions
-            // and an item-local graphics origin on others. Draw at the bounds-relative
-            // position as well; clipping ensures that only the applicable position is visible.
-            var boundsX = e.Item.Bounds.Right - _checkImage.Width - 8;
-            var boundsY = e.Item.Bounds.Top + Math.Max(0, (e.Item.Bounds.Height - _checkImage.Height) / 2);
-            if (boundsX != localX || boundsY != localY)
-            {
-                e.Graphics.DrawImage(_checkImage, boundsX, boundsY, _checkImage.Width, _checkImage.Height);
-            }
         }
     }
 
