@@ -411,6 +411,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _downloadDialogHiddenByUser;
     private bool _downloadQueueProcessing;
     private readonly Panel _playerControls = new FlickerFreePanel();
+    private readonly TableLayoutPanel _playerControlsLayout = new();
     private readonly FlowLayoutPanel _playbackButtonsFlow = new FlickerFreeFlowLayoutPanel();
     private readonly Panel _playbackButtonsContainer = new FlickerFreePanel();
     private readonly Button _subtitleButton = new ReadableDisabledButton();
@@ -4771,7 +4772,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         _playbackButtonsFlow.SizeChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
         _playbackButtonsContainer.Resize += (_, _) => SchedulePlaybackControlLayoutRefresh();
-        _progressRow.VisibleChanged += (_, _) => SchedulePlaybackControlLayoutRefresh();
+        _progressRow.VisibleChanged += (_, _) =>
+        {
+            UpdatePlayerControlsProgressRowHeight();
+            SchedulePlaybackControlLayoutRefresh();
+        };
         _videoHost.Resize += (_, _) => UpdateNormalVideoSurfaceBounds();
         _videoHost.Resize += (_, _) => PositionNextEpisodeCountdownLabel();
         _videoSurfacePanel.Resize += (_, _) => PositionNextEpisodeCountdownLabel();
@@ -5018,12 +5023,17 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigurePlaybackHoverMenus();
         ConfigureProgressHoverPreview();
 
-        var playerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0), Padding = new Padding(0) };
-        playerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        playerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        playerLayout.Controls.Add(_progressRow, 0, 0);
-        playerLayout.Controls.Add(_playbackButtonsContainer, 0, 1);
-        _playerControls.Controls.Add(playerLayout);
+        _playerControlsLayout.Dock = DockStyle.Fill;
+        _playerControlsLayout.RowCount = 2;
+        _playerControlsLayout.ColumnCount = 1;
+        _playerControlsLayout.Margin = Padding.Empty;
+        _playerControlsLayout.Padding = Padding.Empty;
+        _playerControlsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        _playerControlsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _playerControlsLayout.Controls.Add(_progressRow, 0, 0);
+        _playerControlsLayout.Controls.Add(_playbackButtonsContainer, 0, 1);
+        _playerControls.Controls.Add(_playerControlsLayout);
+        UpdatePlayerControlsProgressRowHeight();
 
         _videoView.Dock = DockStyle.Fill;
         _videoView.Margin = Padding.Empty;
@@ -20542,6 +20552,17 @@ public sealed class MainForm : Form, IMessageFilter
     {
         RestorePlaybackControlVisibility();
         _playerControls.Visible = true;
+    }
+
+    private void UpdatePlayerControlsProgressRowHeight()
+    {
+        if (_playerControlsLayout.RowStyles.Count == 0)
+        {
+            return;
+        }
+
+        _playerControlsLayout.RowStyles[0].Height = _progressRow.Visible ? _progressRow.Height : 0;
+        _playerControlsLayout.PerformLayout();
     }
 
     private void RecenterPlaybackButtons()
