@@ -14080,9 +14080,14 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            ShowTemporaryStatus("Alle indstillinger er importeret. Stream genstarter...", 3000);
-            _allowExitFromTray = true;
-            RestartApplicationAfterCurrentProcessExits();
+            // Apply the imported snapshot immediately. Restarting here made the import depend on
+            // process shutdown/startup and left parts of the already open UI with the old values.
+            LoadState();
+            ApplyLanguage();
+            ApplyTheme();
+            ApplySimpleModeUi();
+            await RefreshAllAsync();
+            ShowTemporaryStatus("Alle indstillinger er importeret og indlæst.", 5000);
             return;
         }
 
