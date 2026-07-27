@@ -13939,6 +13939,10 @@ public sealed class MainForm : Form, IMessageFilter
                 FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
                 FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
             };
+            if (!string.IsNullOrWhiteSpace(_startupSplashImagePath) && File.Exists(_startupSplashImagePath))
+            {
+                export.Settings.StartupSplashImageBase64 = Convert.ToBase64String(File.ReadAllBytes(_startupSplashImagePath));
+            }
             var json = JsonSerializer.Serialize(export, JsonWriteOptions);
             File.WriteAllText(dialog.FileName, json);
             ShowTemporaryStatus("Indstillinger eksporteret.", 5000);
@@ -13997,6 +14001,18 @@ public sealed class MainForm : Form, IMessageFilter
         var originalTvGuideSources = _tvGuideSources.ToList();
         var originalProfiles = _playlistProfiles.ToList();
         var originalActiveProfile = _activeProfile;
+
+        if (import.Settings is not null)
+        {
+            // A complete settings export is a snapshot. Replace the current configuration instead
+            // of merging it, otherwise settings and menu choices absent from the file survive import.
+            _tvGuideSources.Clear();
+            _playlistProfiles.Clear();
+            _activeProfile = null;
+            _favorites.Clear();
+            _favoriteEpgOverrides.Clear();
+            _favoriteChannelImages.Clear();
+        }
 
         ImportTvGuideSources(importedTvGuides);
         var allowedTvGuideUrls = GetSavedTvGuideUrls();
@@ -14089,6 +14105,13 @@ public sealed class MainForm : Form, IMessageFilter
         if (!string.IsNullOrWhiteSpace(directory))
         {
             Directory.CreateDirectory(directory);
+        }
+
+        if (!string.IsNullOrWhiteSpace(importedState.StartupSplashImageBase64))
+        {
+            var splashPath = Path.Combine(directory ?? AppContext.BaseDirectory, "importeret-opstartsbillede");
+            File.WriteAllBytes(splashPath, Convert.FromBase64String(importedState.StartupSplashImageBase64));
+            importedState.StartupSplashImagePath = splashPath;
         }
 
         var json = JsonSerializer.Serialize(importedState, JsonStateWriteOptions);
@@ -26395,8 +26418,8 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedTvListScope = state.SelectedTvListScope is >= 0 and <= 2
                 ? state.SelectedTvListScope
                 : 0;
-            _simpleTabs = true;
-            _simpleTabsButton.Checked = true;
+            _simpleTabs = state.SimpleTabs;
+            _simpleTabsButton.Checked = _simpleTabs;
             _sidebarHidden = state.SidebarHidden;
             ApplySavedSidebarUtilityButtons(state);
             if (_sidebarNav.RowStyles.Count > 8)
@@ -27345,7 +27368,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ShowStartupSplash = _showStartupSplash,
                 ShowAppBanner = _showAppBanner,
                 ShowLogoScreen = _showLogoScreen,
-                SimpleTabs = true,
+                SimpleTabs = _simpleTabs,
                 PlaceholderAndCreditColorArgb = _placeholderAndCreditText.ToArgb(),
                 PlayOnStartup = _playOnStartup,
                 OpenWithWindows = _openWithWindows,
@@ -29355,6 +29378,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool OpenMinimized { get; set; }
         public bool TrayOnly { get; set; }
         public string? StartupSplashImagePath { get; set; }
+        public string? StartupSplashImageBase64 { get; set; }
         public string? AppIconIcoBase64 { get; set; }
         public string? AppLogoPngBase64 { get; set; }
         public List<string>? HiddenCategoryIds { get; set; }
