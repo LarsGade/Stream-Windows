@@ -3824,6 +3824,16 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyTvListScopeMenuTheme(ContextMenuStrip menu)
     {
         ApplyListScopeMenuTheme(menu);
+        foreach (ToolStripMenuItem item in menu.Items)
+        {
+            var selected = item.Tag is int scope && scope == _selectedTvListScope;
+            var fontStyle = selected ? FontStyle.Bold : FontStyle.Regular;
+            if (item.Font.Style != fontStyle)
+            {
+                item.Font = new Font(item.Font, fontStyle);
+            }
+        }
+
         menu.Renderer = new FavoriteChannelListMenuRenderer(
             DarkInput,
             GetListFrameBorderColor(),
