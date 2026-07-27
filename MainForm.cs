@@ -13907,15 +13907,10 @@ public sealed class MainForm : Form, IMessageFilter
     private void ExportStreamingAndTvGuideSettings()
     {
         var profiles = GetPlaylistProfiles().ToList();
-        if (profiles.Count == 0 && _tvGuideSources.Count == 0 && _favorites.Count == 0)
-        {
-            ShowAppMessage("Der er ingen streamingtjenester, TV-Guides eller favoritter at eksportere.", "Eksportér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
 
         using var dialog = new SaveFileDialog
         {
-            Title = "Eksportér streamingtjenester og TV-Guide",
+            Title = "Eksportér alle indstillinger",
             Filter = "Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*",
             FileName = $"Stream-indstillinger-{DateTime.Now:yyyyMMdd-HHmm}.json",
             AddExtension = true,
@@ -13927,19 +13922,23 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var export = new StreamingSettingsExport
-        {
-            ExportedAtUtc = DateTime.UtcNow,
-            Profiles = profiles.Select(CreateSavedProfile).ToList(),
-            TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList(),
-            Favorites = _favorites.ToList(),
-            FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
-            FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
-            FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
-        };
-
         try
         {
+            SaveState();
+            var appStateJson = File.ReadAllText(_stateFilePath);
+            var appState = JsonSerializer.Deserialize<AppState>(appStateJson)
+                ?? throw new InvalidDataException("Appens indstillinger kunne ikke læses.");
+            var export = new StreamingSettingsExport
+            {
+                ExportedAtUtc = DateTime.UtcNow,
+                Settings = appState,
+                Profiles = profiles.Select(CreateSavedProfile).ToList(),
+                TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList(),
+                Favorites = _favorites.ToList(),
+                FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
+                FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
+                FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
+            };
             var json = JsonSerializer.Serialize(export, JsonWriteOptions);
             File.WriteAllText(dialog.FileName, json);
             ShowTemporaryStatus("Indstillinger eksporteret.", 5000);
@@ -13954,7 +13953,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Importér streamingtjenester og TV-Guide",
+            Title = "Importér alle indstillinger",
             Filter = "Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = false
@@ -13978,18 +13977,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         import ??= new StreamingSettingsExport();
-        var importedTvGuides = import.TvGuideSources?
+        var importedTvGuides = (import.TvGuideSources ?? import.Settings?.TvGuideSources)?
             .Select(CreateTvGuideSource)
             .Where(source => source.Urls.Count > 0)
             .ToList() ?? [];
-        var importedProfiles = import.Profiles?
+        var importedProfiles = (import.Profiles ?? import.Settings?.Profiles)?
             .Where(profile => HasImportablePlaylistCredentials(profile))
             .ToList() ?? [];
-        var importedFavorites = import.Favorites?
+        var importedFavorites = (import.Favorites ?? import.Settings?.Favorites)?
             .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !string.IsNullOrWhiteSpace(item.Url))
             .ToList() ?? [];
 
-        if (importedTvGuides.Count == 0 && importedProfiles.Count == 0 && importedFavorites.Count == 0)
+        if (import.Settings is null && importedTvGuides.Count == 0 && importedProfiles.Count == 0 && importedFavorites.Count == 0)
         {
             ShowAppMessage("Filen indeholder ingen gyldige streamingtjenester, TV-Guides eller favoritter.", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -14044,15 +14043,56 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (importedFavorites.Count > 0)
         {
-            ImportFavoritesFromExport(importedFavorites, import.FavoriteEpgOverrides, import.FavoriteEpgAssignments, import.FavoriteChannelImages);
+            ImportFavoritesFromExport(
+                importedFavorites,
+                import.FavoriteEpgOverrides ?? import.Settings?.FavoriteEpgOverrides,
+                import.FavoriteEpgAssignments,
+                import.FavoriteChannelImages ?? import.Settings?.FavoriteChannelImages);
         }
 
         SyncActiveProfile();
         ClearEpgData();
+        if (import.Settings is not null)
+        {
+            try
+            {
+                SaveImportedAppState(import.Settings);
+            }
+            catch (Exception ex)
+            {
+                ShowAppMessage($"Alle indstillinger kunne ikke importeres.\n\n{ex.Message}", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            ShowTemporaryStatus("Alle indstillinger er importeret. Stream genstarter...", 3000);
+            _allowExitFromTray = true;
+            RestartApplicationAfterCurrentProcessExits();
+            return;
+        }
+
         SaveState();
         var favoritesText = importedFavorites.Count > 0 ? $", favoritter: {importedFavorites.Count}" : string.Empty;
         ShowTemporaryStatus($"Indstillinger importeret. Tilføjet: {addedProfiles}, overskrevet: {overwrittenProfiles}, sprunget over: {skippedProfiles}{favoritesText}.", 7000);
         await RefreshAllAsync();
+    }
+
+    private void SaveImportedAppState(AppState importedState)
+    {
+        importedState.Profiles = GetPlaylistProfiles().Select(CreateSavedProfile).ToList();
+        importedState.ActiveProfile = importedState.Profiles.FirstOrDefault();
+        importedState.TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList();
+        importedState.Favorites = _favorites.ToList();
+        importedState.FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value);
+        importedState.FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value);
+
+        var directory = Path.GetDirectoryName(_stateFilePath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var json = JsonSerializer.Serialize(importedState, JsonStateWriteOptions);
+        File.WriteAllText(_stateFilePath, json);
     }
 
     private void RestoreImportedStreamingSettings(
@@ -29240,6 +29280,7 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class StreamingSettingsExport
     {
         public DateTime ExportedAtUtc { get; set; }
+        public AppState? Settings { get; set; }
         public List<SavedProfile>? Profiles { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
