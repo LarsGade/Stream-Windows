@@ -3829,7 +3829,7 @@ public sealed class MainForm : Form, IMessageFilter
             GetListFrameBorderColor(),
             _selectedTvListScope,
             DarkAccent,
-            LightFavoriteAccentHover);
+            DarkAccentHover);
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
