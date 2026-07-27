@@ -66,7 +66,6 @@
     <Content Include="lokal.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lokal.png')" />
     <Content Include="fav.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('fav.png')" />
     <Content Include="list.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('list.png')" />
-    <Content Include="check.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('check.png')" />
     <Content Include="tvfav.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('tvfav.png')" />
     <Content Include="filmfav.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('filmfav.png')" />
     <Content Include="serierfav.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('serierfav.png')" />

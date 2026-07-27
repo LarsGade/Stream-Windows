@@ -95,7 +95,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarLocalVideosImageFileName = "lokal.png";
     private const string SidebarLocalVideosSelectedImageFileName = "lokavalgt.png";
     private const string SidebarFavoriteTabImageFileName = "fav.png";
-    private const string SelectedListCheckImageFileName = "check.png";
     private const string SidebarFavoriteChannelsImageFileName = "tvfav.png";
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
@@ -260,7 +259,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupLocalVideos = new("Videoer på harddisk");
-    private readonly ToolStripMenuItem _startupFavorites = new("Favoritter");
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("TV");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
@@ -430,8 +428,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _seeLiveButton = new ReadableDisabledButton();
     private readonly Button _playPauseButton = new ReadableDisabledButton();
     private readonly Dictionary<string, Image> _buttonImages = new(StringComparer.OrdinalIgnoreCase);
-    private Image? _selectedListCheckImage;
-    private bool _ownsSelectedListCheckImage;
     private readonly Button _stopPlaybackButton = new ReadableDisabledButton();
     private readonly Button _episodesButton = new ReadableDisabledButton();
     private readonly Button _fullscreenButton = new ReadableDisabledButton();
@@ -531,6 +527,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string _startupTab = "Favoritter";
     private string _favoritesSubTab = "Kanaler";
     private string _startupFavoritesSubTab = "Kanaler";
+    private int _startupTvListScope = 1;
     private int _activeChannelFavoriteList = 1;
     private int _selectedTvListScope;
     private readonly Dictionary<string, RendererItem> _renderers = [];
@@ -2503,28 +2500,21 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateStartupTabChecks()
     {
-        _startupChannels.Checked = _startupTab == "Kanaler";
+        _startupChannels.Checked = _startupTab is "Kanaler" or "Favoritter";
         _startupMovies.Checked = _startupTab == "Film";
         _startupSeries.Checked = _startupTab == "Serier";
         _startupLocalVideos.Checked = _startupTab == "Lokale videoer";
         _startupLocalVideos.Enabled = _localVideosEnabled;
-        _startupLocalVideos.Visible = _localVideosEnabled;
-        _startupFavorites.Checked = _startupTab == "Favoritter";
-        _startupFavoritesChannels.Checked = _startupFavoritesSubTab == "Kanaler";
-        _startupFavoritesMovies.Checked = false;
-        _startupFavoritesSeries.Checked = false;
+        _startupLocalVideos.Visible = true;
+        _startupFavoritesChannels.Checked = _startupTvListScope == 1;
+        _startupFavoritesMovies.Checked = _startupTvListScope == 2;
+        _startupFavoritesSeries.Checked = _startupTvListScope == 0;
     }
 
-    private void SetStartupFavoritesSubTab(string tabName)
+    private void SetStartupTvListScope(int scope)
     {
-        _startupFavoritesSubTab = "Kanaler";
-        UpdateStartupTabChecks();
-        SaveState();
-    }
-
-    private void SetStartupFavoriteTabAndSubTab(string tabName)
-    {
-        _startupTab = "Favoritter";
+        _startupTvListScope = Math.Clamp(scope, 0, 2);
+        _startupTab = _startupTvListScope == 0 ? "Kanaler" : "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         UpdateStartupTabChecks();
         SaveState();
@@ -2543,9 +2533,11 @@ public sealed class MainForm : Form, IMessageFilter
         };
         if (page is not null)
         {
+            _selectedTvListScope = _startupTvListScope;
             _tabs.SelectedTab = page;
             if (_startupTab == "Favoritter")
             {
+                _activeChannelFavoriteList = Math.Clamp(_startupTvListScope, 1, 2);
                 _favoritesSubTab = "Kanaler";
                 foreach (TabPage favoritesPage in _favoritesSubTabs.TabPages)
                 {
@@ -2958,14 +2950,12 @@ public sealed class MainForm : Form, IMessageFilter
             }
             SaveState();
         };
-        _startupChannels.Click += (_, _) => SetStartupTab("Kanaler");
         _startupMovies.Click += (_, _) => SetStartupTab("Film");
         _startupSeries.Click += (_, _) => SetStartupTab("Serier");
         _startupLocalVideos.Click += (_, _) => SetStartupTab("Lokale videoer");
-        _startupFavorites.Click += (_, _) => SetStartupTab("Favoritter");
-        _startupFavoritesChannels.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Kanaler");
-        _startupFavoritesMovies.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Film");
-        _startupFavoritesSeries.Click += (_, _) => SetStartupFavoriteTabAndSubTab("Serier");
+        _startupFavoritesChannels.Click += (_, _) => SetStartupTvListScope(1);
+        _startupFavoritesMovies.Click += (_, _) => SetStartupTvListScope(2);
+        _startupFavoritesSeries.Click += (_, _) => SetStartupTvListScope(0);
         _startupSplashEnabledButton.CheckOnClick = true;
         _startupSplashEnabledButton.Checked = _showStartupSplash;
         _startupSplashEnabledButton.CheckedChanged += (_, _) =>
@@ -3003,8 +2993,9 @@ public sealed class MainForm : Form, IMessageFilter
         _startupTabMenu.DropDownItems.Add(_startupMovies);
         _startupTabMenu.DropDownItems.Add(_startupSeries);
         _startupTabMenu.DropDownItems.Add(_startupLocalVideos);
-        _startupTabMenu.DropDownItems.Add(_startupFavorites);
-        _startupFavorites.DropDownItems.Add(_startupFavoritesChannels);
+        _startupChannels.DropDownItems.Add(_startupFavoritesChannels);
+        _startupChannels.DropDownItems.Add(_startupFavoritesMovies);
+        _startupChannels.DropDownItems.Add(_startupFavoritesSeries);
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
 
@@ -3799,8 +3790,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _selectedTvListScope = scope;
             ShowSelectedTvList(showAllChannels);
+            SaveState();
         };
-        item.Paint += (_, e) => DrawSelectedTvListCheck(item, e.Graphics);
         return item;
     }
 
@@ -3832,56 +3823,12 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyTvListScopeMenuTheme(ContextMenuStrip menu)
     {
         ApplyListScopeMenuTheme(menu);
-        var checkImage = GetSelectedListCheckImage();
-        foreach (ToolStripItem item in menu.Items)
-        {
-            item.Padding = checkImage is null
-                ? Padding.Empty
-                : new Padding(0, 0, checkImage.Width + 8, 0);
-        }
-
-    }
-
-    private void DrawSelectedTvListCheck(ToolStripMenuItem item, Graphics graphics)
-    {
-        if (item.Tag is not int scope || scope != _selectedTvListScope)
-        {
-            return;
-        }
-
-        var checkImage = GetSelectedListCheckImage();
-        var x = Math.Max(0, item.Width - checkImage.Width - 8);
-        var y = Math.Max(0, (item.Height - checkImage.Height) / 2);
-        var graphicsState = graphics.Save();
-        try
-        {
-            // ToolStrip limits an item's Paint event to its normal text/image region.
-            // Replace that clip with the complete item so the dedicated right column is paintable.
-            graphics.SetClip(new Rectangle(Point.Empty, item.Size), CombineMode.Replace);
-            graphics.DrawImage(checkImage, x, y, checkImage.Width, checkImage.Height);
-        }
-        finally
-        {
-            graphics.Restore(graphicsState);
-        }
-    }
-
-    private Image GetSelectedListCheckImage()
-    {
-        if (_selectedListCheckImage is not null)
-        {
-            return _selectedListCheckImage;
-        }
-
-        _selectedListCheckImage = GetButtonImage(SelectedListCheckImageFileName, 0.75f, allowInSimpleMode: true);
-        if (_selectedListCheckImage is not null)
-        {
-            return _selectedListCheckImage;
-        }
-
-        _selectedListCheckImage = CreateSelectedListCheckFallbackImage();
-        _ownsSelectedListCheckImage = true;
-        return _selectedListCheckImage;
+        menu.Renderer = new FavoriteChannelListMenuRenderer(
+            DarkInput,
+            GetListFrameBorderColor(),
+            _selectedTvListScope,
+            DarkAccent,
+            LightFavoriteAccentHover);
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
@@ -20580,27 +20527,6 @@ public sealed class MainForm : Form, IMessageFilter
         return image;
     }
 
-    private static Image CreateSelectedListCheckFallbackImage()
-    {
-        const int imageSize = 24;
-        var image = new Bitmap(imageSize, imageSize);
-        using var graphics = Graphics.FromImage(image);
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.Clear(Color.Transparent);
-        using var pen = new Pen(Color.White, 3.5f)
-        {
-            StartCap = LineCap.Round,
-            EndCap = LineCap.Round,
-            LineJoin = LineJoin.Round
-        };
-        graphics.DrawLines(pen, [
-            new PointF(4.5f, 12.5f),
-            new PointF(10f, 18f),
-            new PointF(20f, 6f)
-        ]);
-        return image;
-    }
-
     private void ApplyPlaybackButtonImage(Button button, string imageFileName, string accessibleText, bool allowImageInSimpleMode = false)
     {
         if (_simpleMode && !allowImageInSimpleMode)
@@ -22886,11 +22812,10 @@ public sealed class MainForm : Form, IMessageFilter
         _startupChannels.Text = L("TV", "TV");
         _startupMovies.Text = L("Film", "Movies");
         _startupSeries.Text = L("Serier", "Series");
-        _startupLocalVideos.Text = L("Videoer på harddisk", "Hard disk videos");
-        _startupFavorites.Text = L("Favoritter", "Favorites");
-        _startupFavoritesChannels.Text = L("TV", "TV");
-        _startupFavoritesMovies.Text = L("Film", "Movies");
-        _startupFavoritesSeries.Text = L("Serier", "Series");
+        _startupLocalVideos.Text = L("Harddisk", "Hard disk");
+        _startupFavoritesChannels.Text = L("Favoritliste 1", "Favorite list 1");
+        _startupFavoritesMovies.Text = L("Favoritliste 2", "Favorite list 2");
+        _startupFavoritesSeries.Text = L("Alle TV-kanaler", "All TV channels");
         _appIconButton.Text = L("App-ikon", "App icon");
         _appLogoButton.Text = L("App-banner", "App banner");
         _dotsMenu.Text = L("Prikker", "Dots");
@@ -26350,6 +26275,9 @@ public sealed class MainForm : Form, IMessageFilter
             _darkMode = state.DarkMode;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
+            _startupTvListScope = state.StartupTvListScope is >= 0 and <= 2
+                ? state.StartupTvListScope
+                : _startupTab == "Favoritter" ? Math.Clamp(state.ActiveChannelFavoriteList, 1, 2) : 0;
             _favoritesSubTab = string.IsNullOrWhiteSpace(state.FavoritesSubTab) ? "Kanaler" : state.FavoritesSubTab;
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _appTimeZoneId = string.IsNullOrWhiteSpace(state.AppTimeZoneId) ? null : state.AppTimeZoneId;
@@ -26414,6 +26342,9 @@ public sealed class MainForm : Form, IMessageFilter
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
             _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
+            _selectedTvListScope = state.SelectedTvListScope is >= 0 and <= 2
+                ? state.SelectedTvListScope
+                : 0;
             _simpleTabs = true;
             _simpleTabsButton.Checked = true;
             _sidebarHidden = state.SidebarHidden;
@@ -27151,6 +27082,7 @@ public sealed class MainForm : Form, IMessageFilter
         _appTimeZoneLocation = "Denmark";
         _startupTab = "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
+        _startupTvListScope = 1;
         _favoritesSubTab = "Kanaler";
         _activeChannelFavoriteList = 1;
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
@@ -27306,8 +27238,10 @@ public sealed class MainForm : Form, IMessageFilter
                 DarkMode = _darkMode,
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
+                StartupTvListScope = _startupTvListScope,
                 FavoritesSubTab = _favoritesSubTab,
                 ActiveChannelFavoriteList = _activeChannelFavoriteList,
+                SelectedTvListScope = _selectedTvListScope,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 AppTimeZoneId = _appTimeZoneId,
@@ -28237,11 +28171,6 @@ public sealed class MainForm : Form, IMessageFilter
                 image.Dispose();
             }
             _buttonImages.Clear();
-            if (_ownsSelectedListCheckImage)
-            {
-                _selectedListCheckImage?.Dispose();
-            }
-            _selectedListCheckImage = null;
             _mediaPlayer.Dispose();
             _libVlc.Dispose();
         }
@@ -29318,8 +29247,10 @@ public sealed class MainForm : Form, IMessageFilter
         public string? AppTimeZoneId { get; set; }
         public string? AppTimeZoneLocation { get; set; }
         public string? StartupFavoritesSubTab { get; set; }
+        public int StartupTvListScope { get; set; } = -1;
         public string? FavoritesSubTab { get; set; }
         public int ActiveChannelFavoriteList { get; set; } = 1;
+        public int SelectedTvListScope { get; set; } = -1;
         public bool EpgEnabled { get; set; } = true;
         public bool? ShowCurrentProgramInFavorites { get; set; }
         public bool CompactFavoritesView { get; set; }
