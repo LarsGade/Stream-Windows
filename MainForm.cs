@@ -475,6 +475,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<DateTimePicker> _darkDateTimePickers = [];
     private readonly HashSet<ListView> _darkListViews = [];
     private readonly HashSet<ContextMenuStrip> _registeredContextMenus = [];
+    private readonly HashSet<ToolStripItem> _menuHoverHandlersAttached = [];
     private readonly HashSet<ToolStrip> _menuCursorHandlersAttached = [];
     private readonly HashSet<ToolStripMenuItem> _menuItemCursorHandlersAttached = [];
     private readonly HashSet<ToolStripDropDownItem> _menuDropDownCursorHandlersAttached = [];
@@ -26172,7 +26173,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (ToolStripItem item in items)
         {
-            if (item.Tag as string != "hover-bound")
+            if (_menuHoverHandlersAttached.Add(item))
             {
                 item.MouseEnter += (_, _) =>
                 {
@@ -26203,7 +26204,6 @@ public sealed class MainForm : Form, IMessageFilter
                         item.ForeColor = SystemColors.ControlText;
                     }
                 };
-                item.Tag = "hover-bound";
             }
 
             if (item is ToolStripMenuItem menuItem && menuItem.DropDownItems.Count > 0)
