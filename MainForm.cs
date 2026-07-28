@@ -424,6 +424,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _playbackAudioMenuItem = new();
     private readonly ToolStripMenuItem _playbackVlcMenuItem = new();
     private readonly ToolStripMenuItem _playbackRecordMenuItem = new();
+    private readonly ToolStripMenuItem _playbackToggleSidebarMenuItem = new();
+    private readonly ToolStripMenuItem _playbackWindowViewMenuItem = new();
     private readonly ToolStripMenuItem _playbackEpisodesMenuItem = new();
     private readonly Button _recordButton = new ReadableDisabledButton();
     private readonly Label _recordButtonIndicatorLabel = new();
@@ -1424,20 +1426,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRestoreWindowImageButtonVisibility()
     {
-        var showSidebarToggle = WindowState == FormWindowState.Maximized;
-        var showRestore = showSidebarToggle;
-        _toggleSidebarImageButton.Visible = showSidebarToggle;
-        _restoreWindowImageButton.Visible = showRestore;
+        _toggleSidebarImageButton.Visible = false;
+        _restoreWindowImageButton.Visible = false;
         _restoreWindowButton.Visible = false;
-        if (showSidebarToggle)
-        {
-            _toggleSidebarImageButton.BringToFront();
-        }
-
-        if (showRestore)
-        {
-            _restoreWindowImageButton.BringToFront();
-        }
     }
 
     private void RestoreMainWindowToPlaybackWindowSize()
@@ -1749,7 +1740,7 @@ public sealed class MainForm : Form, IMessageFilter
         _restoreWindowImageButton.Margin = Padding.Empty;
         _restoreWindowImageButton.Location = new Point(12, 16);
         _restoreWindowImageButton.Image = GetButtonImage(RestoreWindowImageFileName);
-        _restoreWindowImageButton.Visible = WindowState == FormWindowState.Maximized;
+        _restoreWindowImageButton.Visible = false;
         _restoreWindowImageButton.Click += (_, _) => RestoreMainWindowToPlaybackWindowSize();
         ConfigureHeaderButtonContextMenus();
         _restoreWindowButton.Text = "Minimer";
@@ -1979,6 +1970,7 @@ public sealed class MainForm : Form, IMessageFilter
         _toggleSidebarImageButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _toggleSidebarImageButton.Margin = Padding.Empty;
         _toggleSidebarImageButton.BackColor = Color.Transparent;
+        _toggleSidebarImageButton.Visible = false;
         _toggleSidebarImageButton.Location = new Point(12, 16);
         _toggleSidebarImageButton.Click += (_, _) => ToggleSidebarFromHeaderButton();
         UpdateToggleSidebarImageButton();
@@ -19522,12 +19514,16 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackAudioMenuItem.Click += (_, _) => ShowAudioMenu(_playbackSettingsButton);
         _playbackVlcMenuItem.Click += async (_, _) => await ToggleVlcPlaybackAsync();
         _playbackRecordMenuItem.Click += async (_, _) => await ToggleLiveRecordingAsync();
+        _playbackToggleSidebarMenuItem.Click += (_, _) => ToggleSidebarFromHeaderButton();
+        _playbackWindowViewMenuItem.Click += (_, _) => TogglePlaybackWindowView();
         _playbackEpisodesMenuItem.Click += async (_, _) => await ShowEpisodesMenuAsync(_playbackSettingsButton);
         _playbackSettingsMenu.Items.AddRange([
             _playbackSubtitlesMenuItem,
             _playbackAudioMenuItem,
             _playbackVlcMenuItem,
             _playbackRecordMenuItem,
+            _playbackToggleSidebarMenuItem,
+            _playbackWindowViewMenuItem,
             _playbackEpisodesMenuItem
         ]);
         ScalePlaybackSettingsMenuContent();
@@ -19559,10 +19555,38 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackRecordMenuItem.Image = GetButtonImage(IsRecordButtonStopMode() ? StopRecordButtonImageFileName : RecordButtonImageFileName, PlaybackControlBarIconScale);
         _playbackRecordMenuItem.Enabled = _recordButton.Enabled;
         _playbackRecordMenuItem.Visible = !_simpleMode;
+        _playbackToggleSidebarMenuItem.Text = _sidebarHidden
+            ? L("Vis sidebjælke", "Show sidebar")
+            : L("Skjul sidebjælke", "Hide sidebar");
+        _playbackToggleSidebarMenuItem.Image = GetButtonImage(
+            _sidebarHidden ? ShowSidebarImageFileName : HideSidebarImageFileName,
+            PlaybackControlBarIconScale,
+            allowInSimpleMode: true);
+        _playbackToggleSidebarMenuItem.Enabled = WindowState == FormWindowState.Maximized;
+        _playbackWindowViewMenuItem.Text = WindowState == FormWindowState.Maximized
+            ? L("Vinduesvisning", "Window view")
+            : L("Maksimer", "Maximize");
+        _playbackWindowViewMenuItem.Image = GetButtonImage(
+            WindowState == FormWindowState.Maximized ? RestoreWindowImageFileName : MaximizeMenuImageFileName,
+            PlaybackControlBarIconScale,
+            allowInSimpleMode: true);
+        _playbackWindowViewMenuItem.Enabled = true;
         _playbackEpisodesMenuItem.Text = L("Episoder", "Episodes");
         _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
         _playbackEpisodesMenuItem.Visible = _currentPlayingItem?.ItemType == PlaylistItemType.Series;
+    }
+
+    private void TogglePlaybackWindowView()
+    {
+        if (WindowState == FormWindowState.Maximized)
+        {
+            RestoreMainWindowToPlaybackWindowSize();
+        }
+        else
+        {
+            MaximizeFromHeaderButton();
+        }
     }
 
     private void ScalePlaybackSettingsMenuContent()
