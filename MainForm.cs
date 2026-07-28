@@ -7188,59 +7188,14 @@ public sealed class MainForm : Form, IMessageFilter
         using var borderPen = new Pen(GetFavoritePlayButtonBorderColor());
         graphics.FillRectangle(backBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
-        DrawOpenFolderIcon(graphics, bounds, backColor);
-    }
-
-    private static void DrawOpenFolderIcon(Graphics graphics, Rectangle bounds, Color buttonBackColor)
-    {
-        var previousSmoothingMode = graphics.SmoothingMode;
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        try
-        {
-            var height = Math.Max(12f, bounds.Height - 7f);
-            var width = Math.Min(bounds.Width - 12f, height * 1.42f);
-            var left = bounds.Left + ((bounds.Width - width) / 2f);
-            var top = bounds.Top + ((bounds.Height - height) / 2f);
-            var tabHeight = height * 0.24f;
-
-            using var backPath = new GraphicsPath();
-            backPath.AddPolygon
-            ([
-                new PointF(left, top + tabHeight),
-                new PointF(left + 2f, top),
-                new PointF(left + (width * 0.43f), top),
-                new PointF(left + (width * 0.53f), top + tabHeight),
-                new PointF(left + width, top + tabHeight),
-                new PointF(left + width, top + (height * 0.76f)),
-                new PointF(left, top + (height * 0.76f))
-            ]);
-            using var whiteBrush = new SolidBrush(Color.White);
-            graphics.FillPath(whiteBrush, backPath);
-
-            // Leave a visible opening between the folder back and its raised front flap.
-            using var openingBrush = new SolidBrush(buttonBackColor);
-            graphics.FillPolygon(openingBrush,
-            [
-                new PointF(left + (width * 0.08f), top + (height * 0.42f)),
-                new PointF(left + (width * 0.92f), top + (height * 0.42f)),
-                new PointF(left + (width * 0.84f), top + (height * 0.58f)),
-                new PointF(left + (width * 0.13f), top + (height * 0.58f))
-            ]);
-
-            using var frontPath = new GraphicsPath();
-            frontPath.AddPolygon
-            ([
-                new PointF(left + (width * 0.13f), top + (height * 0.5f)),
-                new PointF(left + width, top + (height * 0.5f)),
-                new PointF(left + (width * 0.82f), top + height),
-                new PointF(left, top + height)
-            ]);
-            graphics.FillPath(whiteBrush, frontPath);
-        }
-        finally
-        {
-            graphics.SmoothingMode = previousSmoothingMode;
-        }
+        using var buttonFont = CreateFavoritePlayButtonFont();
+        TextRenderer.DrawText(
+            graphics,
+            L("Åbn", "Open"),
+            buttonFont,
+            bounds,
+            Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
 
     private bool IsPlaylistListPlayButtonHit(ListBox list, Point location, int index)
@@ -17205,6 +17160,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task DownloadSelectedSeriesGroupAsync()
     {
+        var archiveName = GetSelectedSeriesArchiveName();
         var episodes = await ResolveSelectedSeriesEpisodesForBulkDownloadAsync();
         if (episodes.Count == 0)
         {
@@ -17213,7 +17169,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var confirm = ShowConfirmationDialog(
-            $"Download {episodes.Count} episode(r) til:\n\n{_recordingsFolderPath}",
+            $"Download {episodes.Count} episode(r) som én zip-fil til:\n\n{_recordingsFolderPath}",
             "Download alle episoder",
             MessageBoxButtons.OKCancel);
         if (confirm != DialogResult.OK)
@@ -17221,7 +17177,153 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        await DownloadItemsAsync(episodes);
+        await DownloadSeriesArchiveAsync(episodes, archiveName);
+    }
+
+    private string GetSelectedSeriesArchiveName()
+    {
+        if (_seriesList.SelectedItem is string selectedSeason)
+        {
+            var seriesName = _activeSeriesItem?.Name ?? L("Serie", "Series");
+            return $"{seriesName} - {FormatFavoriteSeasonName(selectedSeason)}";
+        }
+
+        return _seriesList.SelectedItem is PlaylistItem selectedSeries
+            ? selectedSeries.Name
+            : L("Serie", "Series");
+    }
+
+    private async Task DownloadSeriesArchiveAsync(IReadOnlyList<PlaylistItem> episodes, string archiveName)
+    {
+        if (_downloadQueueProcessing)
+        {
+            ShowAppMessage(L("Vent, til de igangværende downloads er færdige.", "Wait until the current downloads have finished."));
+            return;
+        }
+
+        if (IsPlaybackActiveForDownload())
+        {
+            var result = ShowDarkTwoOptionDialog(
+                L("Download ikke mulig", "Download unavailable"),
+                L("En video kan ikke downloades, mens der afspilles. Stop afspilningen, og prøv igen.", "A video cannot be downloaded during playback. Stop playback and try again."),
+                L("Stop afspilningen og start download", "Stop playback and start download"),
+                "OK");
+            if (result != DialogResult.OK)
+            {
+                return;
+            }
+
+            await StopPlaybackBeforeDownloadAsync();
+            if (IsPlaybackActiveForDownload())
+            {
+                return;
+            }
+        }
+
+        Directory.CreateDirectory(_recordingsFolderPath);
+        var archivePath = GetUniqueFilePath(_recordingsFolderPath, SanitizeFileName(archiveName), "zip");
+        var temporaryFolder = Path.Combine(Path.GetTempPath(), $"Stream-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(temporaryFolder);
+
+        _downloadDialogHiddenByUser = false;
+        EnsureDownloadProgressDialog();
+        var entry = AddDownloadListEntry(Path.GetFileName(archivePath));
+        RestoreDownloadProgressDialogFromArrow();
+        _downloadQueueProcessing = true;
+        _activeDownloadEntry = entry;
+        _downloadPaused = false;
+        SelectDownloadEntry(entry);
+
+        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        _downloadCancellationTokenSource = cancellationSource;
+        try
+        {
+            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            for (var index = 0; index < episodes.Count; index++)
+            {
+                cancellationSource.Token.ThrowIfCancellationRequested();
+                if (entry.CancelRequested)
+                {
+                    throw new OperationCanceledException(cancellationSource.Token);
+                }
+
+                var episode = episodes[index];
+                var extension = string.IsNullOrWhiteSpace(episode.ContainerExtension) ? "mp4" : episode.ContainerExtension!.TrimStart('.');
+                var episodePath = GetUniqueFilePath(temporaryFolder, SanitizeFileName(episode.Name), extension);
+                var episodeNumber = index + 1;
+                var completedEpisodes = index;
+                var statusText = $"Downloader {episodeNumber}/{episodes.Count}: {episode.Name}";
+                var progress = new Progress<(int Percent, string Text)>(update =>
+                {
+                    var totalPercent = (int)Math.Round(((completedEpisodes + (update.Percent / 100d)) / episodes.Count) * 100d);
+                    ShowDownloadProgress(totalPercent, $"{totalPercent}%", statusText, entry);
+                });
+                await DownloadFileContentAsync(client, episode.Url, episodePath, progress, () => entry.CancelRequested, cancellationSource.Token);
+            }
+
+            ShowDownloadProgress(99, "99%", L("Opretter zip-fil...", "Creating zip file..."), entry);
+            await Task.Run(
+                () => ZipFile.CreateFromDirectory(temporaryFolder, archivePath, CompressionLevel.NoCompression, includeBaseDirectory: false),
+                cancellationSource.Token);
+            ShowDownloadProgress(100, "100%", L("Download færdig", "Download complete"), entry);
+            UpdateDownloadListEntry(entry, 100, "100%", L("Færdig", "Complete"));
+            ShowTemporaryStatus(L("Download færdig", "Download complete"), 5000);
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, L("Annulleret", "Cancelled"));
+            if (File.Exists(archivePath))
+            {
+                File.Delete(archivePath);
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, L("Fejlede", "Failed"));
+            if (File.Exists(archivePath))
+            {
+                File.Delete(archivePath);
+            }
+            ShowAppMessage($"{L("Download fejlede.", "Download failed.")}\n\n{ex.Message}");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(temporaryFolder, recursive: true);
+            }
+            catch
+            {
+                // Temporary files are harmless and can be cleaned up by the operating system later.
+            }
+
+            _downloadQueueProcessing = false;
+            _downloadPaused = false;
+            _activeDownloadEntry = null;
+            _selectedDownloadEntry = null;
+            _downloadCancellationTokenSource = null;
+            KeepDownloadProgressDialogVisibleAfterDownload();
+        }
+    }
+
+    private static string GetUniqueFilePath(string folder, string baseName, string extension)
+    {
+        var path = Path.Combine(folder, $"{baseName}.{extension}");
+        if (!File.Exists(path))
+        {
+            return path;
+        }
+
+        for (var copy = 2; copy < 10000; copy++)
+        {
+            var candidate = Path.Combine(folder, $"{baseName} ({copy}).{extension}");
+            if (!File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return Path.Combine(folder, $"{baseName} {DateTime.Now:yyyyMMddHHmmss}.{extension}");
     }
 
     private async Task<IReadOnlyList<PlaylistItem>> ResolveSelectedSeriesEpisodesForBulkDownloadAsync()
