@@ -19217,7 +19217,8 @@ public sealed class MainForm : Form, IMessageFilter
             if (!form.Visible
                 || ReferenceEquals(form, this)
                 || ReferenceEquals(form, _fullscreenForm)
-                || ReferenceEquals(form, _playbackHoverMenu))
+                || ReferenceEquals(form, _playbackHoverMenu)
+                || ReferenceEquals(form, _progressHoverPreview))
             {
                 continue;
             }
@@ -19229,7 +19230,8 @@ public sealed class MainForm : Form, IMessageFilter
         if (activeForm is not null
             && !ReferenceEquals(activeForm, this)
             && !ReferenceEquals(activeForm, _fullscreenForm)
-            && !ReferenceEquals(activeForm, _playbackHoverMenu))
+            && !ReferenceEquals(activeForm, _playbackHoverMenu)
+            && !ReferenceEquals(activeForm, _progressHoverPreview))
         {
             return true;
         }
