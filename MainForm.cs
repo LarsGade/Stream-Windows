@@ -17160,7 +17160,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task DownloadSelectedSeriesGroupAsync()
     {
-        var archiveName = GetSelectedSeriesArchiveName();
         var episodes = await ResolveSelectedSeriesEpisodesForBulkDownloadAsync();
         if (episodes.Count == 0)
         {
@@ -17169,7 +17168,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var confirm = ShowConfirmationDialog(
-            $"Download {episodes.Count} episode(r) som én zip-fil til:\n\n{_recordingsFolderPath}",
+            $"Download {episodes.Count} episode(r) til:\n\n{_recordingsFolderPath}",
             "Download alle episoder",
             MessageBoxButtons.OKCancel);
         if (confirm != DialogResult.OK)
@@ -17177,153 +17176,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        await DownloadSeriesArchiveAsync(episodes, archiveName);
-    }
-
-    private string GetSelectedSeriesArchiveName()
-    {
-        if (_seriesList.SelectedItem is string selectedSeason)
-        {
-            var seriesName = _activeSeriesItem?.Name ?? L("Serie", "Series");
-            return $"{seriesName} - {FormatFavoriteSeasonName(selectedSeason)}";
-        }
-
-        return _seriesList.SelectedItem is PlaylistItem selectedSeries
-            ? selectedSeries.Name
-            : L("Serie", "Series");
-    }
-
-    private async Task DownloadSeriesArchiveAsync(IReadOnlyList<PlaylistItem> episodes, string archiveName)
-    {
-        if (_downloadQueueProcessing)
-        {
-            ShowAppMessage(L("Vent, til de igangværende downloads er færdige.", "Wait until the current downloads have finished."));
-            return;
-        }
-
-        if (IsPlaybackActiveForDownload())
-        {
-            var result = ShowDarkTwoOptionDialog(
-                L("Download ikke mulig", "Download unavailable"),
-                L("En video kan ikke downloades, mens der afspilles. Stop afspilningen, og prøv igen.", "A video cannot be downloaded during playback. Stop playback and try again."),
-                L("Stop afspilningen og start download", "Stop playback and start download"),
-                "OK");
-            if (result != DialogResult.OK)
-            {
-                return;
-            }
-
-            await StopPlaybackBeforeDownloadAsync();
-            if (IsPlaybackActiveForDownload())
-            {
-                return;
-            }
-        }
-
-        Directory.CreateDirectory(_recordingsFolderPath);
-        var archivePath = GetUniqueFilePath(_recordingsFolderPath, SanitizeFileName(archiveName), "zip");
-        var temporaryFolder = Path.Combine(Path.GetTempPath(), $"Stream-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(temporaryFolder);
-
-        _downloadDialogHiddenByUser = false;
-        EnsureDownloadProgressDialog();
-        var entry = AddDownloadListEntry(Path.GetFileName(archivePath));
-        RestoreDownloadProgressDialogFromArrow();
-        _downloadQueueProcessing = true;
-        _activeDownloadEntry = entry;
-        _downloadPaused = false;
-        SelectDownloadEntry(entry);
-
-        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
-        _downloadCancellationTokenSource = cancellationSource;
-        try
-        {
-            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            for (var index = 0; index < episodes.Count; index++)
-            {
-                cancellationSource.Token.ThrowIfCancellationRequested();
-                if (entry.CancelRequested)
-                {
-                    throw new OperationCanceledException(cancellationSource.Token);
-                }
-
-                var episode = episodes[index];
-                var extension = string.IsNullOrWhiteSpace(episode.ContainerExtension) ? "mp4" : episode.ContainerExtension!.TrimStart('.');
-                var episodePath = GetUniqueFilePath(temporaryFolder, SanitizeFileName(episode.Name), extension);
-                var episodeNumber = index + 1;
-                var completedEpisodes = index;
-                var statusText = $"Downloader {episodeNumber}/{episodes.Count}: {episode.Name}";
-                var progress = new Progress<(int Percent, string Text)>(update =>
-                {
-                    var totalPercent = (int)Math.Round(((completedEpisodes + (update.Percent / 100d)) / episodes.Count) * 100d);
-                    ShowDownloadProgress(totalPercent, $"{totalPercent}%", statusText, entry);
-                });
-                await DownloadFileContentAsync(client, episode.Url, episodePath, progress, () => entry.CancelRequested, cancellationSource.Token);
-            }
-
-            ShowDownloadProgress(99, "99%", L("Opretter zip-fil...", "Creating zip file..."), entry);
-            await Task.Run(
-                () => ZipFile.CreateFromDirectory(temporaryFolder, archivePath, CompressionLevel.NoCompression, includeBaseDirectory: false),
-                cancellationSource.Token);
-            ShowDownloadProgress(100, "100%", L("Download færdig", "Download complete"), entry);
-            UpdateDownloadListEntry(entry, 100, "100%", L("Færdig", "Complete"));
-            ShowTemporaryStatus(L("Download færdig", "Download complete"), 5000);
-        }
-        catch (OperationCanceledException)
-        {
-            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, L("Annulleret", "Cancelled"));
-            if (File.Exists(archivePath))
-            {
-                File.Delete(archivePath);
-            }
-        }
-        catch (Exception ex)
-        {
-            UpdateDownloadListEntry(entry, entry.ProgressValue, entry.PercentText, L("Fejlede", "Failed"));
-            if (File.Exists(archivePath))
-            {
-                File.Delete(archivePath);
-            }
-            ShowAppMessage($"{L("Download fejlede.", "Download failed.")}\n\n{ex.Message}");
-        }
-        finally
-        {
-            try
-            {
-                Directory.Delete(temporaryFolder, recursive: true);
-            }
-            catch
-            {
-                // Temporary files are harmless and can be cleaned up by the operating system later.
-            }
-
-            _downloadQueueProcessing = false;
-            _downloadPaused = false;
-            _activeDownloadEntry = null;
-            _selectedDownloadEntry = null;
-            _downloadCancellationTokenSource = null;
-            KeepDownloadProgressDialogVisibleAfterDownload();
-        }
-    }
-
-    private static string GetUniqueFilePath(string folder, string baseName, string extension)
-    {
-        var path = Path.Combine(folder, $"{baseName}.{extension}");
-        if (!File.Exists(path))
-        {
-            return path;
-        }
-
-        for (var copy = 2; copy < 10000; copy++)
-        {
-            var candidate = Path.Combine(folder, $"{baseName} ({copy}).{extension}");
-            if (!File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return Path.Combine(folder, $"{baseName} {DateTime.Now:yyyyMMddHHmmss}.{extension}");
+        await DownloadItemsAsync(episodes);
     }
 
     private async Task<IReadOnlyList<PlaylistItem>> ResolveSelectedSeriesEpisodesForBulkDownloadAsync()
