@@ -217,6 +217,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
+    private readonly ToolStripMenuItem _hideListIconsButton = new("Skjul ikoner");
     private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
     private readonly ToolStripMenuItem _hideWatchedProgressButton = new("Skjul sete");
@@ -561,6 +562,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _showCurrentProgramInFavorites = true;
     private bool _compactFavoritesView;
     private bool _hideChannelLogos;
+    private bool _hideListIcons;
     private bool _hideStreamingServiceNames;
     private bool _hideListContextMenus;
     private bool _hideWatchedProgress;
@@ -2855,6 +2857,20 @@ public sealed class MainForm : Form, IMessageFilter
                 SaveState();
             }
         };
+        _hideListIconsButton.CheckOnClick = true;
+        _hideListIconsButton.Checked = _hideListIcons;
+        _hideListIconsButton.CheckedChanged += (_, _) =>
+        {
+            _hideListIcons = _hideListIconsButton.Checked;
+            foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _localVideosList })
+            {
+                list.Invalidate();
+            }
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _hideListContextMenusButton.CheckOnClick = true;
         _hideListContextMenusButton.Checked = _hideListContextMenus;
         _hideListContextMenusButton.CheckedChanged += (_, _) =>
@@ -3045,6 +3061,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
+        _hideMenu.DropDownItems.Add(_hideListIconsButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideListContextMenusButton);
         _hideMenu.DropDownItems.Add(_hideWatchedProgressButton);
@@ -7370,11 +7387,30 @@ public sealed class MainForm : Form, IMessageFilter
     private enum PlaylistListMediaIcon
     {
         Video,
-        Folder
+        Folder,
+        Television
     }
 
     private PlaylistListMediaIcon? GetPlaylistListMediaIcon(ListBox list, object item)
     {
+        if (_hideListIcons)
+        {
+            return null;
+        }
+
+        if (ReferenceEquals(list, _channelsList))
+        {
+            if (item is CategoryListItem)
+            {
+                return PlaylistListMediaIcon.Folder;
+            }
+
+            if (_selectedTvListScope == 0 && item is PlaylistItem)
+            {
+                return PlaylistListMediaIcon.Television;
+            }
+        }
+
         if (ReferenceEquals(list, _localVideosList) && item is LocalVideoBrowserItem { IsMessage: false } localVideo)
         {
             return localVideo.IsDirectory ? PlaylistListMediaIcon.Folder : PlaylistListMediaIcon.Video;
@@ -7410,7 +7446,12 @@ public sealed class MainForm : Form, IMessageFilter
             GraphicsUnit.Pixel);
         TextRenderer.DrawText(
             graphics,
-            icon == PlaylistListMediaIcon.Folder ? "📁" : "🎬",
+            icon switch
+            {
+                PlaylistListMediaIcon.Folder => "📁",
+                PlaylistListMediaIcon.Television => "📺",
+                _ => "🎬"
+            },
             iconFont,
             bounds,
             Color.White,
@@ -23239,6 +23280,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideListContextMenusButton.Text = L("Skjul kontekstmenuer", "Hide context menus");
         _hideWatchedProgressButton.Text = L("Skjul sete", "Hide watched");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
+        _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
         _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
@@ -26781,6 +26823,8 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressLocalVideosToggle = false;
             _hideChannelLogos = state.HideChannelLogos;
             _hideChannelLogosButton.Checked = _hideChannelLogos;
+            _hideListIcons = state.HideListIcons;
+            _hideListIconsButton.Checked = _hideListIcons;
             _hideStreamingServiceNames = state.HideStreamingServiceNames;
             _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
             _hideListContextMenus = state.HideListContextMenus;
@@ -27539,6 +27583,8 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesFavoritesOnly = false;
         _localVideoFavoritesOnly = false;
         _localVideoFavoritePaths.Clear();
+        _hideListIcons = false;
+        _hideListIconsButton.Checked = false;
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
         ResetVolumeToDefault();
     }
@@ -27733,6 +27779,7 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalPicturesEnabled = false,
                 LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
+                HideListIcons = _hideListIcons,
                 HideStreamingServiceNames = _hideStreamingServiceNames,
                 HideListContextMenus = _hideListContextMenus,
                 HideWatchedProgress = _hideWatchedProgress,
@@ -29756,6 +29803,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool LocalPicturesEnabled { get; set; }
         public string? LocalPicturesFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
+        public bool HideListIcons { get; set; }
         public bool HideStreamingServiceNames { get; set; }
         public bool HideListContextMenus { get; set; }
         public bool HideWatchedProgress { get; set; }
