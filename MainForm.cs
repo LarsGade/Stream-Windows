@@ -4665,6 +4665,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (!ShouldShowPlaylistItemNameTooltip(list, list.Items[index]))
+        {
+            HidePlaylistItemTooltip(list);
+            return;
+        }
+
         if (_hoveredListIndexes.TryGetValue(list, out var hoveredIndex) && hoveredIndex == index)
         {
             return;
@@ -4679,6 +4685,19 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _playlistItemToolTip.Show(title, list, e.Location.X + 16, e.Location.Y + 18, 10000);
+    }
+
+    private bool ShouldShowPlaylistItemNameTooltip(ListBox list, object item)
+    {
+        if (item is not PlaylistItem)
+        {
+            return false;
+        }
+
+        return ReferenceEquals(list, _channelsList)
+            || ReferenceEquals(list, _moviesList)
+            || ReferenceEquals(list, _seriesEpisodesList)
+            || ReferenceEquals(list, _seriesList) && !IsPlaylistListFolderButton(list, item);
     }
 
     private bool TryShowPlaylistIndicatorTooltip(ListBox list, int index, Point location)
