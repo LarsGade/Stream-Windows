@@ -7403,37 +7403,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawPlaylistListMediaIcon(Graphics graphics, Rectangle bounds, PlaylistListMediaIcon icon)
     {
-        var size = Math.Min(18f, bounds.Height - 6f);
-        var left = bounds.Left + Math.Max(0f, (bounds.Width - size) / 2f);
-        var top = bounds.Top + Math.Max(0f, (bounds.Height - size) / 2f);
-        using var pen = new Pen(Color.White, 1.6f) { LineJoin = LineJoin.Round };
-        if (icon == PlaylistListMediaIcon.Folder)
-        {
-            var folderBounds = new RectangleF(left, top + (size * 0.18f), size, size * 0.68f);
-            using var path = new GraphicsPath();
-            path.AddPolygon
-            ([
-                new PointF(folderBounds.Left, folderBounds.Top + (size * 0.2f)),
-                new PointF(folderBounds.Left + (size * 0.08f), folderBounds.Top),
-                new PointF(folderBounds.Left + (size * 0.43f), folderBounds.Top),
-                new PointF(folderBounds.Left + (size * 0.53f), folderBounds.Top + (size * 0.2f)),
-                new PointF(folderBounds.Right, folderBounds.Top + (size * 0.2f)),
-                new PointF(folderBounds.Right, folderBounds.Bottom),
-                new PointF(folderBounds.Left, folderBounds.Bottom)
-            ]);
-            graphics.DrawPath(pen, path);
-            return;
-        }
-
-        var videoBounds = new RectangleF(left, top + (size * 0.1f), size, size * 0.8f);
-        graphics.DrawRectangle(pen, videoBounds.X, videoBounds.Y, videoBounds.Width, videoBounds.Height);
-        using var playBrush = new SolidBrush(Color.White);
-        graphics.FillPolygon(playBrush,
-        [
-            new PointF(videoBounds.Left + (size * 0.38f), videoBounds.Top + (size * 0.24f)),
-            new PointF(videoBounds.Left + (size * 0.38f), videoBounds.Bottom - (size * 0.24f)),
-            new PointF(videoBounds.Left + (size * 0.7f), videoBounds.Top + (videoBounds.Height / 2f))
-        ]);
+        using var iconFont = new Font(
+            "Segoe UI Emoji",
+            Math.Max(12f, Math.Min(18f, bounds.Height - 4f)),
+            FontStyle.Regular,
+            GraphicsUnit.Pixel);
+        TextRenderer.DrawText(
+            graphics,
+            icon == PlaylistListMediaIcon.Folder ? "📁" : "🎬",
+            iconFont,
+            bounds,
+            Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 
     private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool isHovered)
