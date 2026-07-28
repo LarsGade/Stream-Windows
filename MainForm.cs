@@ -4574,7 +4574,8 @@ public sealed class MainForm : Form, IMessageFilter
 
             var location = list.PointToClient(Cursor.Position);
             var index = list.IndexFromPoint(location);
-            if (IsPlaylistListPlayButtonHit(list, location, index))
+            if (ShouldSuppressPlaylistContextMenu(list, index)
+                || IsPlaylistListPlayButtonHit(list, location, index))
             {
                 e.Cancel = true;
             }
@@ -4588,7 +4589,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var index = list.IndexFromPoint(e.Location);
-            if (_hideListContextMenus)
+            if (_hideListContextMenus || ShouldSuppressPlaylistContextMenu(list, index))
             {
                 return;
             }
@@ -4605,6 +4606,13 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
+    private bool ShouldSuppressPlaylistContextMenu(ListBox list, int index)
+    {
+        return index >= 0
+            && index < list.Items.Count
+            && IsPlaylistListFolderButton(list, list.Items[index]);
+    }
+
     private async void PlaylistListMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left || sender is not ListBox list)
@@ -4618,7 +4626,18 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (list.Items[index] is PlaylistItem item)
+        if (IsPlaylistListFolderButton(list, list.Items[index]))
+        {
+            if (ReferenceEquals(list, _channelsList))
+            {
+                await HandleChannelsListActionAsync();
+            }
+            else if (ReferenceEquals(list, _seriesList))
+            {
+                await HandleSeriesListActionAsync();
+            }
+        }
+        else if (list.Items[index] is PlaylistItem item)
         {
             await PlayItemAsync(item);
         }
@@ -4801,11 +4820,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RedrawPlaylistPlayButton(ListBox list, int index, bool isHovered)
     {
-        if (index < 0 || index >= list.Items.Count || list.Items[index] is not PlaylistItem item)
+        if (index < 0 || index >= list.Items.Count)
         {
             return;
         }
 
+        var item = list.Items[index];
         if (!list.IsHandleCreated || !ShouldShowPlaylistListPlayButton(list, item, selected: index == list.SelectedIndex))
         {
             return;
@@ -4818,7 +4838,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         using var graphics = list.CreateGraphics();
-        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
+        DrawPlaylistListActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), IsPlaylistListFolderButton(list, item), isHovered);
     }
 
     private Color GetPlayerBackdropColor() => _darkMode ? DarkSurface : SystemColors.Control;
@@ -6942,7 +6962,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
         Rectangle? playButtonBounds = null;
-        if (ShouldShowPlaylistListPlayButton(list, playlistItem, selected))
+        if (ShouldShowPlaylistListPlayButton(list, item, selected))
         {
             playButtonBounds = GetFavoritePlayButtonBounds(e.Bounds);
             textBounds = new Rectangle(
@@ -6993,7 +7013,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (playButtonBounds is Rectangle buttonBounds)
         {
             var isPlayButtonHovered = _playlistPlayButtonHoverIndexes.TryGetValue(list, out var hoverIndex) && hoverIndex == e.Index;
-            DrawFavoriteActionButton(e.Graphics, buttonBounds, PlayIconText, isHovered: isPlayButtonHovered);
+            DrawPlaylistListActionButton(e.Graphics, buttonBounds, IsPlaylistListFolderButton(list, item), isPlayButtonHovered);
         }
     }
 
@@ -7113,12 +7133,82 @@ public sealed class MainForm : Form, IMessageFilter
             && IsChannelRecording(item);
     }
 
-    private bool ShouldShowPlaylistListPlayButton(ListBox list, PlaylistItem? item, bool selected)
+    private bool ShouldShowPlaylistListPlayButton(ListBox list, object? item, bool selected)
     {
         return selected
             && item is not null
             && !ReferenceEquals(list, _favoritesSimpleList)
-            && !IsCurrentlyPlayingListItem(item);
+            && (IsPlaylistListFolderButton(list, item)
+                || item is PlaylistItem playlistItem && !IsCurrentlyPlayingListItem(playlistItem));
+    }
+
+    private bool IsPlaylistListFolderButton(ListBox list, object item)
+    {
+        if (ReferenceEquals(list, _channelsList))
+        {
+            return _channelBrowserMode == BrowserMode.Root && item is CategoryListItem;
+        }
+
+        if (!ReferenceEquals(list, _seriesList))
+        {
+            return false;
+        }
+
+        var searchTerm = (_frontSearchBox.Text ?? string.Empty).Trim();
+        return ((_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(searchTerm))
+                && item is PlaylistItem { ItemType: PlaylistItemType.Series } series
+                && string.IsNullOrWhiteSpace(series.Url))
+            || (_seriesBrowserMode == BrowserMode.Child
+                && _activeSeriesItem is not null
+                && string.IsNullOrWhiteSpace(_activeSeriesSeason)
+                && item is string);
+    }
+
+    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool isHovered)
+    {
+        if (!showFolder)
+        {
+            DrawFavoriteActionButton(graphics, bounds, PlayIconText, isHovered: isHovered);
+            return;
+        }
+
+        using var backBrush = new SolidBrush(isHovered ? GetFavoritePlayButtonHoverColor() : GetFavoritePlayButtonBackColor());
+        using var borderPen = new Pen(GetFavoritePlayButtonBorderColor());
+        graphics.FillRectangle(backBrush, bounds);
+        graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        DrawFolderIcon(graphics, bounds);
+    }
+
+    private static void DrawFolderIcon(Graphics graphics, Rectangle bounds)
+    {
+        var previousSmoothingMode = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        try
+        {
+            var width = Math.Min(23f, bounds.Width * 0.46f);
+            var height = Math.Min(17f, bounds.Height * 0.58f);
+            var left = bounds.Left + ((bounds.Width - width) / 2f);
+            var top = bounds.Top + ((bounds.Height - height) / 2f) + 1f;
+            var tabWidth = width * 0.42f;
+            var tabHeight = height * 0.25f;
+            using var path = new GraphicsPath();
+            path.AddPolygon
+            ([
+                new PointF(left, top + tabHeight),
+                new PointF(left + 2f, top),
+                new PointF(left + tabWidth, top),
+                new PointF(left + tabWidth + 3f, top + tabHeight),
+                new PointF(left + width, top + tabHeight),
+                new PointF(left + width, top + height),
+                new PointF(left, top + height)
+            ]);
+            using var brush = new SolidBrush(Color.White);
+            graphics.FillPath(brush, path);
+        }
+        finally
+        {
+            graphics.SmoothingMode = previousSmoothingMode;
+        }
     }
 
     private bool IsPlaylistListPlayButtonHit(ListBox list, Point location, int index)
@@ -7128,8 +7218,7 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        return list.Items[index] is PlaylistItem item
-            && ShouldShowPlaylistListPlayButton(list, item, selected: true)
+        return ShouldShowPlaylistListPlayButton(list, list.Items[index], selected: true)
             && GetFavoritePlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
     }
 
