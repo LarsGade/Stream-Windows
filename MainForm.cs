@@ -531,6 +531,8 @@ public sealed class MainForm : Form, IMessageFilter
     private int _startupTvListScope = 1;
     private int _activeChannelFavoriteList = 1;
     private int _selectedTvListScope;
+    private bool _movieFavoritesOnly;
+    private bool _seriesFavoritesOnly;
     private readonly Dictionary<string, RendererItem> _renderers = [];
     private readonly List<RendererDiscoverer> _rendererDiscoverers = [];
     private readonly Dictionary<string, ScheduledRecording> _scheduledRecordings = [];
@@ -3306,22 +3308,22 @@ public sealed class MainForm : Form, IMessageFilter
                 ResetChannelsToRoot();
             }
         });
-        AttachSidebarListScopeMenu(_moviesTabButton, "Film", () =>
+        AttachMovieSeriesListScopeMenu(_moviesTabButton, movies: true, () =>
         {
             if (_moviesTabPage is not null)
             {
                 _tabs.SelectedTab = _moviesTabPage;
                 ResetMoviesToRoot();
             }
-        }, () => ShowFavoriteSidebarTab("Kanaler"), includeFavorites: false);
-        AttachSidebarListScopeMenu(_seriesTabButton, "Serier", () =>
+        });
+        AttachMovieSeriesListScopeMenu(_seriesTabButton, movies: false, () =>
         {
             if (_seriesTabPage is not null)
             {
                 _tabs.SelectedTab = _seriesTabPage;
                 ResetSeriesToRoot();
             }
-        }, () => ShowFavoriteSidebarTab("Kanaler"), includeFavorites: false);
+        });
 
         ConfigureSidebarTabButton(_favoritesTabButton, "Favoritter", SidebarFavoriteTabImageFileName, () =>
         {
@@ -3714,34 +3716,66 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void AttachSidebarListScopeMenu(Button button, string tabName, Action showAll, Action showFavorites, bool includeFavorites = true)
+    private void AttachMovieSeriesListScopeMenu(Button button, bool movies, Action showSelectedTab)
     {
         var menu = CreateContextMenuStrip();
         menu.ImageScalingSize = new Size(20, 20);
-        menu.Opening += (_, _) => ApplyListScopeMenuTheme(menu);
-        ApplyListScopeMenuTheme(menu);
-        if (includeFavorites)
+        var favoritesItem = new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
         {
-            menu.Items.Add(new ToolStripMenuItem(L("Favoritter", "Favorites"), GetListScopeMenuImage(SidebarFavoriteTabImageFileName), (_, _) => showFavorites()));
-        }
-        menu.Items.Add(new ToolStripMenuItem(L("Hele listen", "Full list"), GetListScopeMenuImage("list.png"), (_, _) => showAll()));
+            Tag = 1
+        };
+        var allItem = new ToolStripMenuItem(
+            movies ? L("Alle film", "All movies") : L("Alle serier", "All series"),
+            GetListScopeMenuImage("list.png"))
+        {
+            Tag = 0
+        };
+        menu.Items.Add(favoritesItem);
+        menu.Items.Add(allItem);
         foreach (ToolStripItem item in menu.Items)
         {
             item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
         }
-        button.Click += (_, _) =>
+
+        void SelectScope(bool favoritesOnly)
         {
-            if (_simpleMode || _simpleTabs)
+            if (movies)
             {
-                showAll();
-                return;
+                _movieFavoritesOnly = favoritesOnly;
+            }
+            else
+            {
+                _seriesFavoritesOnly = favoritesOnly;
             }
 
-            if (!menu.Visible && button.Visible && button.Enabled)
+            showSelectedTab();
+            SaveState();
+        }
+
+        favoritesItem.Click += (_, _) => SelectScope(favoritesOnly: true);
+        allItem.Click += (_, _) => SelectScope(favoritesOnly: false);
+        menu.Opening += (_, _) =>
+        {
+            var favoritesOnly = movies ? _movieFavoritesOnly : _seriesFavoritesOnly;
+            favoritesItem.Font = new Font(favoritesItem.Font, favoritesOnly ? FontStyle.Bold : FontStyle.Regular);
+            allItem.Font = new Font(allItem.Font, favoritesOnly ? FontStyle.Regular : FontStyle.Bold);
+            ApplyListScopeMenuTheme(menu);
+            menu.Renderer = new FavoriteChannelListMenuRenderer(
+                DarkInput,
+                GetListFrameBorderColor(),
+                favoritesOnly ? 1 : 0,
+                DarkAccent,
+                DarkAccentHover);
+        };
+        ApplyListScopeMenuTheme(menu);
+        button.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && !menu.Visible && button.Visible && button.Enabled)
             {
                 menu.Show(button, new Point(0, button.Height));
             }
         };
+        button.Click += (_, _) => showSelectedTab();
     }
 
     private void AttachChannelListScopeMenu(Button button, Action showAllChannels)
@@ -3964,8 +3998,10 @@ public sealed class MainForm : Form, IMessageFilter
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
         _playMovieContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
+        _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedMovieFavorite();
         _downloadContextMenu.Items.Add(_playMovieContextMenuItem);
         _downloadContextMenu.Items.Add(L("Download", "Download"), null, async (_, _) => await DownloadSelectedAsync());
+        _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
         _downloadContextMenu.Opening += (_, e) =>
         {
             if (_moviesList.SelectedItem is not PlaylistItem selectedMovie)
@@ -3976,16 +4012,22 @@ public sealed class MainForm : Form, IMessageFilter
 
             _playMovieContextMenuItem.Visible = true;
             _playMovieContextMenuItem.Enabled = true;
-            _toggleMovieFavoriteMenuItem.Visible = false;
+            _toggleMovieFavoriteMenuItem.Visible = true;
+            _toggleMovieFavoriteMenuItem.Enabled = true;
+            _toggleMovieFavoriteMenuItem.Text = IsFavorite(selectedMovie)
+                ? L("Fjern fra favoritter", "Remove from favorites")
+                : L("Tilføj til favoritter", "Add to favorites");
             _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
         _playSeriesContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
+        _toggleSeriesFavoriteMenuItem.Click += (_, _) => ToggleSelectedSeriesFavorite();
         _seriesContextMenu.Items.Add(_playSeriesContextMenuItem);
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
         _seriesDownloadAllMenuItem.Click += async (_, _) => await DownloadSelectedSeriesGroupAsync();
         _seriesContextMenu.Items.Add(_seriesDownloadMenuItem);
         _seriesContextMenu.Items.Add(_seriesDownloadAllMenuItem);
+        _seriesContextMenu.Items.Add(_toggleSeriesFavoriteMenuItem);
         _seriesContextMenu.Opening += (_, e) =>
         {
             _playSeriesContextMenuItem.Visible = false;
@@ -4015,7 +4057,11 @@ public sealed class MainForm : Form, IMessageFilter
             _toggleSeriesFavoriteMenuItem.Visible = false;
             if (selectedSeries.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(selectedSeries.Url))
             {
-                _toggleSeriesFavoriteMenuItem.Enabled = false;
+                _toggleSeriesFavoriteMenuItem.Visible = true;
+                _toggleSeriesFavoriteMenuItem.Enabled = true;
+                _toggleSeriesFavoriteMenuItem.Text = IsFavorite(selectedSeries)
+                    ? L("Fjern fra favoritter", "Remove from favorites")
+                    : L("Tilføj til favoritter", "Add to favorites");
                 _seriesDownloadMenuItem.Visible = false;
                 _seriesDownloadAllMenuItem.Visible = true;
                 _seriesDownloadAllMenuItem.Text = L("Download serie", "Download series");
@@ -10336,6 +10382,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var visibleMovies = _allMovies
             .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenMovieCategories, ExtractMovieCategory))
+            .Where(x => !_movieFavoritesOnly || IsFavorite(x))
             .ToList();
         var filteredMovies = Filter(visibleMovies, term);
         if (!string.IsNullOrWhiteSpace(term) && filteredMovies.Count == 0)
@@ -10477,6 +10524,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var visibleSeries = _allSeries
                 .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
+                .Where(x => !_seriesFavoritesOnly || IsFavorite(x))
                 .ToList();
             var filteredSeries = Filter(visibleSeries, term);
             if (!string.IsNullOrWhiteSpace(term) && filteredSeries.Count == 0)
@@ -11719,6 +11767,42 @@ public sealed class MainForm : Form, IMessageFilter
             _ = RefreshFavoritesGridAsync();
             SaveState();
         }
+    }
+
+    private void ToggleSelectedMovieFavorite()
+    {
+        if (_moviesList.SelectedItem is PlaylistItem selectedMovie)
+        {
+            ToggleMovieOrSeriesFavorite(selectedMovie);
+            RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+        }
+    }
+
+    private void ToggleSelectedSeriesFavorite()
+    {
+        if (_seriesList.SelectedItem is not PlaylistItem { ItemType: PlaylistItemType.Series } selectedSeries
+            || !string.IsNullOrWhiteSpace(selectedSeries.Url))
+        {
+            return;
+        }
+
+        ToggleMovieOrSeriesFavorite(selectedSeries);
+        ResetSeriesToRoot();
+    }
+
+    private void ToggleMovieOrSeriesFavorite(PlaylistItem selected)
+    {
+        if (IsFavorite(selected))
+        {
+            _favorites.RemoveAll(favorite => IsSamePlaylistItem(favorite, selected));
+        }
+        else
+        {
+            _favorites.Add(CreateFavoriteFromSelection(selected));
+        }
+
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
     }
 
     private IEnumerable<PlaylistItem> GetChannelsForCategory(CategoryListItem category)
@@ -26499,6 +26583,8 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedTvListScope = state.SelectedTvListScope is >= 0 and <= 2
                 ? state.SelectedTvListScope
                 : 0;
+            _movieFavoritesOnly = state.MovieFavoritesOnly;
+            _seriesFavoritesOnly = state.SeriesFavoritesOnly;
             _simpleTabs = state.SimpleTabs;
             _simpleTabsButton.Checked = _simpleTabs;
             _sidebarHidden = state.SidebarHidden;
@@ -27239,6 +27325,8 @@ public sealed class MainForm : Form, IMessageFilter
         _startupTvListScope = 1;
         _favoritesSubTab = "Kanaler";
         _activeChannelFavoriteList = 1;
+        _movieFavoritesOnly = false;
+        _seriesFavoritesOnly = false;
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
         ResetVolumeToDefault();
     }
@@ -27396,6 +27484,8 @@ public sealed class MainForm : Form, IMessageFilter
                 FavoritesSubTab = _favoritesSubTab,
                 ActiveChannelFavoriteList = _activeChannelFavoriteList,
                 SelectedTvListScope = _selectedTvListScope,
+                MovieFavoritesOnly = _movieFavoritesOnly,
+                SeriesFavoritesOnly = _seriesFavoritesOnly,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 AppTimeZoneId = _appTimeZoneId,
@@ -29406,6 +29496,8 @@ public sealed class MainForm : Form, IMessageFilter
         public string? FavoritesSubTab { get; set; }
         public int ActiveChannelFavoriteList { get; set; } = 1;
         public int SelectedTvListScope { get; set; } = -1;
+        public bool MovieFavoritesOnly { get; set; }
+        public bool SeriesFavoritesOnly { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool? ShowCurrentProgramInFavorites { get; set; }
         public bool CompactFavoritesView { get; set; }
