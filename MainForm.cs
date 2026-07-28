@@ -445,8 +445,7 @@ public sealed class MainForm : Form, IMessageFilter
         ShowFilledTrack = true,
         FilledTrackColor = Color.DodgerBlue,
         ThumbColor = Color.DodgerBlue,
-        ThumbDiameter = 21,
-        ShrinkThumbWhenNotHovered = true
+        ThumbDiameter = 21
     };
     private readonly Label _progressLabel = new();
     private readonly TableLayoutPanel _progressRow = new();
@@ -29374,7 +29373,6 @@ public sealed class MainForm : Form, IMessageFilter
         private int _minimum;
         private int _maximum = 100;
         private int _value;
-        private bool _thumbHovered;
 
         public DotSlider()
         {
@@ -29432,7 +29430,6 @@ public sealed class MainForm : Form, IMessageFilter
                 }
 
                 _value = clamped;
-                UpdateThumbHoverState(PointToClient(Cursor.Position));
                 Invalidate();
                 ValueChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -29442,7 +29439,6 @@ public sealed class MainForm : Form, IMessageFilter
         public bool ShowFilledTrack { get; set; }
         public Color FilledTrackColor { get; set; } = Color.DodgerBlue;
         public Color ThumbColor { get; set; } = Color.Empty;
-        public bool ShrinkThumbWhenNotHovered { get; set; }
 
         public int ThumbDiameter
         {
@@ -29479,7 +29475,6 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 Capture = true;
                 SetValueFromX(e.X);
-                UpdateThumbHoverState(e.Location);
                 Scroll?.Invoke(this, EventArgs.Empty);
             }
 
@@ -29494,20 +29489,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Scroll?.Invoke(this, EventArgs.Empty);
             }
 
-            UpdateThumbHoverState(e.Location);
-
             base.OnMouseMove(e);
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            if (_thumbHovered)
-            {
-                _thumbHovered = false;
-                Invalidate();
-            }
-
-            base.OnMouseLeave(e);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -29547,12 +29529,11 @@ public sealed class MainForm : Form, IMessageFilter
                 e.Graphics.DrawLine(filledPen, track.Left, centerY, thumbCenterX, centerY);
             }
 
-            var displayedThumbDiameter = GetDisplayedThumbDiameter();
-            var thumbBounds = new RectangleF(
-                thumbCenterX - (displayedThumbDiameter / 2f),
-                centerY - (displayedThumbDiameter / 2f),
-                displayedThumbDiameter,
-                displayedThumbDiameter);
+            var thumbBounds = new Rectangle(
+                thumbCenterX - ThumbDiameter / 2,
+                centerY - ThumbDiameter / 2,
+                ThumbDiameter,
+                ThumbDiameter);
             var enabledThumbColor = ThumbColor.IsEmpty ? FilledTrackColor : ThumbColor;
             using var thumbBrush = new SolidBrush(Enabled ? enabledThumbColor : Color.Gray);
             using var thumbBorder = new Pen(Color.White, 2f);
@@ -29566,39 +29547,6 @@ public sealed class MainForm : Form, IMessageFilter
             var width = Math.Max(1, ClientSize.Width - horizontalPadding * 2);
             var centerY = ClientSize.Height / 2;
             return new Rectangle(horizontalPadding, centerY - TrackHeight / 2, width, TrackHeight);
-        }
-
-        private float GetDisplayedThumbDiameter()
-        {
-            return ShrinkThumbWhenNotHovered && !_thumbHovered
-                ? Math.Max(4f, ThumbDiameter * 0.5f)
-                : ThumbDiameter;
-        }
-
-        private void UpdateThumbHoverState(Point pointerLocation)
-        {
-            if (!ShrinkThumbWhenNotHovered)
-            {
-                return;
-            }
-
-            var track = GetTrackBounds();
-            var centerX = GetThumbCenterX(track);
-            var centerY = track.Top + track.Height / 2;
-            var hoverDiameter = _thumbHovered
-                ? ThumbDiameter
-                : Math.Max(4f, ThumbDiameter * 0.5f);
-            var radius = hoverDiameter / 2d;
-            var deltaX = pointerLocation.X - centerX;
-            var deltaY = pointerLocation.Y - centerY;
-            var hovered = (deltaX * deltaX) + (deltaY * deltaY) <= radius * radius;
-            if (_thumbHovered == hovered)
-            {
-                return;
-            }
-
-            _thumbHovered = hovered;
-            Invalidate();
         }
 
         private int GetThumbCenterX(Rectangle track)
