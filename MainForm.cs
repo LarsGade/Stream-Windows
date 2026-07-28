@@ -44,6 +44,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int DtmGetMonthCal = 0x1008;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
+    private const int PlaybackSeekSeconds = 10;
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
     private const string DefaultAppIconFileName = "ikon.ico";
@@ -5172,6 +5173,21 @@ public sealed class MainForm : Form, IMessageFilter
         _progressSlider.TickStyle = TickStyle.None;
         _progressSlider.Visible = false;
         _progressSlider.TabStop = false;
+        _progressSlider.PreviewKeyDown += (_, e) =>
+        {
+            if (e.KeyCode is Keys.Left or Keys.Right)
+            {
+                e.IsInputKey = true;
+            }
+        };
+        _progressSlider.KeyDown += (_, e) =>
+        {
+            if ((e.KeyCode is Keys.Left or Keys.Right) && HandlePlaybackShortcut(e.KeyCode))
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+            }
+        };
         _progressSlider.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
@@ -18859,11 +18875,11 @@ public sealed class MainForm : Form, IMessageFilter
                     ShowFullscreenControlsTemporarily();
                     return true;
                 case Keys.Left:
-                    SeekPlaybackBy(TimeSpan.FromSeconds(-5));
+                    SeekPlaybackBy(TimeSpan.FromSeconds(-PlaybackSeekSeconds));
                     ShowFullscreenControlsTemporarily();
                     return true;
                 case Keys.Right:
-                    SeekPlaybackBy(TimeSpan.FromSeconds(5));
+                    SeekPlaybackBy(TimeSpan.FromSeconds(PlaybackSeekSeconds));
                     ShowFullscreenControlsTemporarily();
                     return true;
                 default:
@@ -18891,10 +18907,10 @@ public sealed class MainForm : Form, IMessageFilter
                 TogglePlayPause();
                 return true;
             case Keys.Left when _currentPlayingItem is not null:
-                SeekPlaybackBy(TimeSpan.FromSeconds(-5));
+                SeekPlaybackBy(TimeSpan.FromSeconds(-PlaybackSeekSeconds));
                 return true;
             case Keys.Right when _currentPlayingItem is not null:
-                SeekPlaybackBy(TimeSpan.FromSeconds(5));
+                SeekPlaybackBy(TimeSpan.FromSeconds(PlaybackSeekSeconds));
                 return true;
             default:
                 return false;
