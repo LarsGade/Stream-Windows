@@ -621,6 +621,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _suppressLocalVideosToggle;
     private string? _localVideosFolderPath;
     private string? _activeLocalVideosFolderPath;
+    private string? _localVideosFavoriteNavigationRoot;
     private bool _localPicturesEnabled;
     private bool _suppressLocalPicturesToggle;
     private string? _localPicturesFolderPath;
@@ -3809,6 +3810,7 @@ public sealed class MainForm : Form, IMessageFilter
         void SelectScope(bool favoritesOnly)
         {
             _localVideoFavoritesOnly = favoritesOnly;
+            _localVideosFavoriteNavigationRoot = null;
             if (_localVideosTabPage is not null)
             {
                 _tabs.SelectedTab = _localVideosTabPage;
@@ -5717,6 +5719,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (!_localVideosEnabled || string.IsNullOrWhiteSpace(_localVideosFolderPath) || !Directory.Exists(_localVideosFolderPath))
         {
+            _localVideosFavoriteNavigationRoot = null;
             _activeLocalVideosFolderPath = null;
             _localVideosList.Items.Clear();
             SetBackButtonAvailable(_localVideosHomeButton, false);
@@ -5725,6 +5728,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        _localVideosFavoriteNavigationRoot = null;
         _activeLocalVideosFolderPath = _localVideosFolderPath;
         _localVideosList.BeginUpdate();
         try
@@ -5822,6 +5826,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PopulateLocalVideoFavoritesList()
     {
+        _localVideosFavoriteNavigationRoot = null;
         _activeLocalVideosFolderPath = _localVideosFolderPath;
         var favorites = _localVideoFavoritePaths
             .Where(path => Directory.Exists(path) || File.Exists(path) && IsLocalVideoFile(path))
@@ -5860,6 +5865,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PopulateLocalVideosList(string directoryPath)
     {
+        if (!_localVideoFavoritesOnly)
+        {
+            _localVideosFavoriteNavigationRoot = null;
+        }
         _activeLocalVideosFolderPath = directoryPath;
         _localVideosList.BeginUpdate();
         try
@@ -5961,6 +5970,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void NavigateLocalVideosPath(string? path)
     {
+        if (_localVideoFavoritesOnly)
+        {
+            if (string.IsNullOrWhiteSpace(_localVideosFavoriteNavigationRoot)
+                || string.IsNullOrWhiteSpace(path)
+                || !IsPathWithinDirectory(path, _localVideosFavoriteNavigationRoot))
+            {
+                PopulateLocalVideoFavoritesList();
+                return;
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
         {
             PopulateLocalVideosList(path);
@@ -5977,6 +5997,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void NavigateLocalVideosRoot()
     {
+        if (_localVideoFavoritesOnly)
+        {
+            PopulateLocalVideoFavoritesList();
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(_localVideosFolderPath) && Directory.Exists(_localVideosFolderPath))
         {
             PopulateLocalVideosList(_localVideosFolderPath);
@@ -5995,6 +6021,29 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (string.IsNullOrWhiteSpace(_activeLocalVideosFolderPath) || string.IsNullOrWhiteSpace(_localVideosFolderPath))
         {
+            return;
+        }
+
+        if (_localVideoFavoritesOnly && !string.IsNullOrWhiteSpace(_localVideosFavoriteNavigationRoot))
+        {
+            var favoriteRoot = Path.GetFullPath(_localVideosFavoriteNavigationRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var favoriteCurrent = Path.GetFullPath(_activeLocalVideosFolderPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(favoriteRoot, favoriteCurrent, StringComparison.OrdinalIgnoreCase))
+            {
+                PopulateLocalVideoFavoritesList();
+                return;
+            }
+
+            var favoriteParent = Directory.GetParent(favoriteCurrent)?.FullName;
+            if (string.IsNullOrWhiteSpace(favoriteParent) || !IsPathWithinDirectory(favoriteParent, favoriteRoot))
+            {
+                PopulateLocalVideoFavoritesList();
+                return;
+            }
+
+            PopulateLocalVideosList(favoriteParent);
             return;
         }
 
@@ -6018,6 +6067,10 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (selected.IsDirectory)
         {
+            if (_localVideoFavoritesOnly && string.IsNullOrWhiteSpace(_localVideosFavoriteNavigationRoot))
+            {
+                _localVideosFavoriteNavigationRoot = selected.Path;
+            }
             PopulateLocalVideosList(selected.Path);
             return;
         }
@@ -6053,6 +6106,15 @@ public sealed class MainForm : Form, IMessageFilter
     private static bool IsLocalVideoFile(string filePath)
     {
         return Path.GetExtension(filePath).ToLowerInvariant() is ".mp4" or ".mkv" or ".avi" or ".mov" or ".wmv" or ".m4v" or ".ts" or ".webm" or ".mpg" or ".mpeg";
+    }
+
+    private static bool IsPathWithinDirectory(string path, string directory)
+    {
+        var fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullDirectory = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(fullPath, fullDirectory, StringComparison.OrdinalIgnoreCase)
+            || fullPath.StartsWith(fullDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || fullPath.StartsWith(fullDirectory + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
 
