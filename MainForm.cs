@@ -3311,7 +3311,14 @@ public sealed class MainForm : Form, IMessageFilter
             if (_localVideosTabPage is not null)
             {
                 _tabs.SelectedTab = _localVideosTabPage;
-                RefreshLocalVideosList();
+                if (_localVideoFavoritesOnly)
+                {
+                    PopulateLocalVideoFavoritesList();
+                }
+                else
+                {
+                    ResetLocalVideosToRoot();
+                }
             }
         });
         _localVideosTabButton.Visible = _localVideosEnabled;
@@ -3814,7 +3821,14 @@ public sealed class MainForm : Form, IMessageFilter
             if (_localVideosTabPage is not null)
             {
                 _tabs.SelectedTab = _localVideosTabPage;
-                RefreshLocalVideosList();
+                if (_localVideoFavoritesOnly)
+                {
+                    PopulateLocalVideoFavoritesList();
+                }
+                else
+                {
+                    ResetLocalVideosToRoot();
+                }
             }
             SaveState();
         }
