@@ -4574,8 +4574,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             var location = list.PointToClient(Cursor.Position);
             var index = list.IndexFromPoint(location);
-            if (ShouldSuppressPlaylistContextMenu(list, index)
-                || IsPlaylistListPlayButtonHit(list, location, index))
+            if (IsPlaylistListPlayButtonHit(list, location, index))
             {
                 e.Cancel = true;
             }
@@ -4589,7 +4588,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var index = list.IndexFromPoint(e.Location);
-            if (_hideListContextMenus || ShouldSuppressPlaylistContextMenu(list, index))
+            if (_hideListContextMenus)
             {
                 return;
             }
@@ -4604,13 +4603,6 @@ public sealed class MainForm : Form, IMessageFilter
                 list.SelectedIndex = index;
             }
         };
-    }
-
-    private bool ShouldSuppressPlaylistContextMenu(ListBox list, int index)
-    {
-        return index >= 0
-            && index < list.Items.Count
-            && IsPlaylistListFolderButton(list, list.Items[index]);
     }
 
     private async void PlaylistListMouseDown(object? sender, MouseEventArgs e)
