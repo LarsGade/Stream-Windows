@@ -13097,6 +13097,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         TvGuideEpgListItem? selectedRecordingItem = null;
+        var isPopulatingGuide = false;
         using var guideProgramToolTip = new ToolTip
         {
             ShowAlways = true,
@@ -13515,7 +13516,6 @@ public sealed class MainForm : Form, IMessageFilter
             contentHost.Controls.Add(scheduleHost);
         }
 
-        var isPopulatingGuide = false;
         void PopulateGuide()
         {
             if (isPopulatingGuide || dialog.IsDisposed)
