@@ -20,6 +20,7 @@ using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -508,7 +509,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<string, FavoriteChannelImage> _favoriteChannelImages = [];
     private readonly Dictionary<string, Image> _favoriteChannelImageCache = [];
     private readonly Dictionary<string, Image> _playlistChannelLogoCache = [];
-    private readonly Dictionary<string, string> _playlistChannelLogoData = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _playlistChannelLogoLoadsInProgress = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _playlistChannelLogoLock = new();
     private readonly Dictionary<string, FavoriteProgramInfo> _favoriteCurrentProgramTitleCache = [];
@@ -532,6 +532,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _splitConfigured;
     private const int MinimumVideoPanelWidth = 620;
     private readonly string _stateFilePath;
+    private readonly string _channelLogoCacheFolderPath;
     private string _startupTab = "Favoritter";
     private string _favoritesSubTab = "Kanaler";
     private string _startupFavoritesSubTab = "Kanaler";
@@ -911,6 +912,7 @@ public sealed class MainForm : Form, IMessageFilter
             appDataFolder,
             "Stream",
             "appstate.json");
+        _channelLogoCacheFolderPath = Path.Combine(appDataFolder, "Stream", "channel-logos");
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "StreetStream", "appstate.json"),
             _stateFilePath);
@@ -2373,10 +2375,10 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySearchBarResponsiveVisibility();
         ApplySimpleModeUi();
         ApplyWindowsViewStateOnStartup();
+        await LoadVisibleChannelLogosOnStartupAsync();
         ShowMainWindowImmediatelyWhenSplashIsDisabled();
 
         ApplySearchFilter();
-        await PrepareStartupDataAsync();
         if (!ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
             BeginInvokeIfReady(() => _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false));
@@ -12660,28 +12662,47 @@ public sealed class MainForm : Form, IMessageFilter
         _ = LoadPlaylistChannelLogoAsync(logoUrl);
     }
 
-    private async Task LoadPlaylistChannelLogoAsync(string logoUrl)
+    private async Task LoadPlaylistChannelLogoAsync(string logoUrl, CancellationToken cancellationToken = default, bool refreshViews = true)
     {
         try
         {
-            var bytes = await SharedHttpClient.GetByteArrayAsync(logoUrl);
+            var cachePath = GetChannelLogoCachePath(logoUrl);
+            byte[] bytes;
+            if (File.Exists(cachePath))
+            {
+                bytes = await File.ReadAllBytesAsync(cachePath, cancellationToken);
+            }
+            else
+            {
+                bytes = await SharedHttpClient.GetByteArrayAsync(logoUrl, cancellationToken);
+                try
+                {
+                    Directory.CreateDirectory(_channelLogoCacheFolderPath);
+                    await File.WriteAllBytesAsync(cachePath, bytes, cancellationToken);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Debug.WriteLine($"Channel logo could not be cached: {ex.Message}");
+                }
+            }
+
             using var stream = new MemoryStream(bytes);
             using var image = Image.FromStream(stream);
             var bitmap = new Bitmap(image);
             lock (_playlistChannelLogoLock)
             {
                 _playlistChannelLogoCache[logoUrl] = bitmap;
-                _playlistChannelLogoData[logoUrl] = Convert.ToBase64String(bytes);
             }
 
-            ScheduleStateSave();
-
-            BeginInvokeIfReady(() =>
+            if (refreshViews)
             {
-                InvalidateListWidthCache(_favoritesSimpleList);
-                UpdateListHorizontalExtent(_favoritesSimpleList);
-                _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
-            });
+                BeginInvokeIfReady(() =>
+                {
+                    InvalidateListWidthCache(_favoritesSimpleList);
+                    UpdateListHorizontalExtent(_favoritesSimpleList);
+                    _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+                });
+            }
         }
         catch
         {
@@ -12696,53 +12717,36 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task PrepareStartupDataAsync()
+    private async Task LoadVisibleChannelLogosOnStartupAsync()
     {
-        var tasks = new List<Task>();
-        if (!_hideChannelLogos)
-        {
-            var logoUrls = _allChannels
-                .Select(GetPlaylistChannelLogoUrl)
-                .Concat(_favorites.Select(GetPlaylistChannelLogoUrl))
-                .Where(url => !string.IsNullOrWhiteSpace(url))
-                .Select(url => url!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            tasks.Add(LoadStartupChannelLogosAsync(logoUrls));
-        }
-
-        // A disabled startup refresh means the saved guide is the authoritative
-        // startup data. Only fetch it when an older state file has no saved guide.
-        if (GetSelectedStartupEpgProfiles().Count == 0 && !_epgLoadedFromUrl && GetEpgLoadProfilesForKeys(null).Count > 0)
-        {
-            tasks.Add(EnsureEpgLoadedAsync());
-        }
-
-        if (tasks.Count == 0)
+        if (_hideChannelLogos)
         {
             return;
         }
 
-        try
-        {
-            await Task.WhenAll(tasks);
-            SaveState();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Startup data could not be prepared: {ex}");
-        }
-    }
-
-    private async Task LoadStartupChannelLogosAsync(IReadOnlyList<string> logoUrls)
-    {
+        var logoUrls = _allChannels
+            .Concat(_favorites)
+            .Select(GetPlaylistChannelLogoUrl)
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         using var concurrency = new SemaphoreSlim(8);
+
         async Task LoadLogoAsync(string logoUrl)
         {
             await concurrency.WaitAsync(_appShutdownCancellation.Token);
             try
             {
-                await EnsurePlaylistChannelLogoLoadedAsync(logoUrl);
+                lock (_playlistChannelLogoLock)
+                {
+                    if (_playlistChannelLogoCache.ContainsKey(logoUrl) || !_playlistChannelLogoLoadsInProgress.Add(logoUrl))
+                    {
+                        return;
+                    }
+                }
+
+                await LoadPlaylistChannelLogoAsync(logoUrl, _appShutdownCancellation.Token, refreshViews: false);
             }
             finally
             {
@@ -12751,27 +12755,14 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         await Task.WhenAll(logoUrls.Select(LoadLogoAsync));
+        InvalidateListWidthCache(_favoritesSimpleList);
+        UpdateListHorizontalExtent(_favoritesSimpleList);
     }
 
-    private Task EnsurePlaylistChannelLogoLoadedAsync(string logoUrl)
+    private string GetChannelLogoCachePath(string logoUrl)
     {
-        lock (_playlistChannelLogoLock)
-        {
-            if (_playlistChannelLogoCache.ContainsKey(logoUrl) || !_playlistChannelLogoLoadsInProgress.Add(logoUrl))
-            {
-                return Task.CompletedTask;
-            }
-        }
-
-        return LoadPlaylistChannelLogoAsync(logoUrl);
-    }
-
-    private Dictionary<string, string> GetCachedChannelLogoDataSnapshot()
-    {
-        lock (_playlistChannelLogoLock)
-        {
-            return _playlistChannelLogoData.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
-        }
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(logoUrl)));
+        return Path.Combine(_channelLogoCacheFolderPath, $"{hash}.img");
     }
 
     private void DrawFavoriteChannelImage(Graphics graphics, PlaylistItem item, Rectangle bounds)
@@ -27268,26 +27259,6 @@ public sealed class MainForm : Form, IMessageFilter
                 }
             }
 
-            _playlistChannelLogoData.Clear();
-            if (!_hideChannelLogos && state.CachedChannelLogos is not null)
-            {
-                foreach (var pair in state.CachedChannelLogos)
-                {
-                    try
-                    {
-                        var bytes = Convert.FromBase64String(pair.Value);
-                        using var stream = new MemoryStream(bytes);
-                        using var image = Image.FromStream(stream);
-                        _playlistChannelLogoCache[pair.Key] = new Bitmap(image);
-                        _playlistChannelLogoData[pair.Key] = pair.Value;
-                    }
-                    catch
-                    {
-                        // Ignore a damaged cached logo; it can be downloaded again.
-                    }
-                }
-            }
-
             _isLoadingState = false;
             if (_hideTabsShowFavoritesOnly)
             {
@@ -27833,7 +27804,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _favoriteChannelImages.Clear();
         ClearFavoriteChannelImageCache();
-        _playlistChannelLogoData.Clear();
         _appIconIcoBase64 = null;
         _appLogoPngBase64 = null;
         _startupSplashImagePath = null;
@@ -27889,7 +27859,17 @@ public sealed class MainForm : Form, IMessageFilter
         _epgLoadedFromUrl = false;
         _selectedFavoriteTimelineItem = null;
         ClearFavoriteChannelImageCache();
-        _playlistChannelLogoData.Clear();
+        try
+        {
+            if (Directory.Exists(_channelLogoCacheFolderPath))
+            {
+                Directory.Delete(_channelLogoCacheFolderPath, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine($"Channel logo cache could not be cleared: {ex.Message}");
+        }
         ClearAllPlaylistViews();
         _favoritesGrid.Rows.Clear();
         _favoritesSimpleList.Items.Clear();
@@ -28055,7 +28035,6 @@ public sealed class MainForm : Form, IMessageFilter
                 CachedEpgChannelAliases = _epgChannelAliases.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value),
-                CachedChannelLogos = GetCachedChannelLogoDataSnapshot(),
                 CachedEpgEntriesByChannel = _epgEntriesByChannel.ToDictionary(
                     pair => pair.Key,
                     pair => pair.Value
@@ -30081,7 +30060,6 @@ public sealed class MainForm : Form, IMessageFilter
         public bool CachedEpgLoadedFromUrl { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
-        public Dictionary<string, string>? CachedChannelLogos { get; set; }
     }
 
     private sealed class SavedTvGuideSource
