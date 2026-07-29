@@ -11980,9 +11980,9 @@ public sealed class MainForm : Form, IMessageFilter
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
             _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
-            SetProgressControlsVisible(_isSeekableContent);
             _progressSlider.Value = 0;
             _progressLabel.Text = "00:00 / 00:00";
+            SetProgressControlsVisible(_isSeekableContent);
             ApplyVolumeState();
             CloseSportsStreamBrowser();
             HideCastImage();
@@ -12031,6 +12031,7 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
             ResumePlaybackControlRedraw();
+            RefreshProgressControlsAfterLayout();
         }
     }
 
@@ -21680,6 +21681,19 @@ public sealed class MainForm : Form, IMessageFilter
 
         _playerControlsLayout.PerformLayout();
         _progressRow.Invalidate(invalidateChildren: true);
+    }
+
+    private void RefreshProgressControlsAfterLayout()
+    {
+        if (!_progressRow.Visible || _progressSlider.IsDisposed)
+        {
+            return;
+        }
+
+        _playerControlsLayout.PerformLayout();
+        _progressRow.PerformLayout();
+        _progressRow.Refresh();
+        _progressSlider.Refresh();
     }
 
     private void RecenterPlaybackButtons()
