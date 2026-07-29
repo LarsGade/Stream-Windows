@@ -510,6 +510,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<string, Image> _playlistChannelLogoCache = [];
     private readonly HashSet<string> _playlistChannelLogoLoadsInProgress = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _playlistChannelLogoLock = new();
+    private readonly string _playlistChannelLogoCacheFolder;
     private readonly Dictionary<string, FavoriteProgramInfo> _favoriteCurrentProgramTitleCache = [];
     private bool _epgLoadedFromUrl;
     private bool _epgRefreshInProgress;
@@ -910,6 +911,7 @@ public sealed class MainForm : Form, IMessageFilter
             appDataFolder,
             "Stream",
             "appstate.json");
+        _playlistChannelLogoCacheFolder = Path.Combine(appDataFolder, "Stream", "ChannelLogos");
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "StreetStream", "appstate.json"),
             _stateFilePath);
@@ -12628,6 +12630,22 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
+        var diskCachedLogo = TryLoadPlaylistChannelLogoFromDisk(logoUrl);
+        if (diskCachedLogo is not null)
+        {
+            lock (_playlistChannelLogoLock)
+            {
+                if (_playlistChannelLogoCache.TryGetValue(logoUrl, out var playlistLogo))
+                {
+                    diskCachedLogo.Dispose();
+                    return playlistLogo;
+                }
+
+                _playlistChannelLogoCache[logoUrl] = diskCachedLogo;
+                return diskCachedLogo;
+            }
+        }
+
         StartLoadingPlaylistChannelLogo(logoUrl);
         return null;
     }
@@ -12666,6 +12684,7 @@ public sealed class MainForm : Form, IMessageFilter
             using var stream = new MemoryStream(bytes);
             using var image = Image.FromStream(stream);
             var bitmap = new Bitmap(image);
+            TrySavePlaylistChannelLogoToDisk(logoUrl, bytes);
             lock (_playlistChannelLogoLock)
             {
                 _playlistChannelLogoCache[logoUrl] = bitmap;
@@ -12688,6 +12707,65 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _playlistChannelLogoLoadsInProgress.Remove(logoUrl);
             }
+        }
+    }
+
+    private Image? TryLoadPlaylistChannelLogoFromDisk(string logoUrl)
+    {
+        try
+        {
+            var path = GetPlaylistChannelLogoCachePath(logoUrl);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var bytes = File.ReadAllBytes(path);
+            using var stream = new MemoryStream(bytes);
+            using var image = Image.FromStream(stream);
+            return new Bitmap(image);
+        }
+        catch
+        {
+            // A corrupt or inaccessible cache entry is treated as a cache miss.
+            return null;
+        }
+    }
+
+    private void TrySavePlaylistChannelLogoToDisk(string logoUrl, byte[] bytes)
+    {
+        try
+        {
+            Directory.CreateDirectory(_playlistChannelLogoCacheFolder);
+            var path = GetPlaylistChannelLogoCachePath(logoUrl);
+            var temporaryPath = path + ".tmp";
+            File.WriteAllBytes(temporaryPath, bytes);
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        catch
+        {
+            // A disk-cache failure must not prevent the downloaded logo from being shown.
+        }
+    }
+
+    private string GetPlaylistChannelLogoCachePath(string logoUrl)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(logoUrl));
+        return Path.Combine(_playlistChannelLogoCacheFolder, Convert.ToHexString(hash) + ".img");
+    }
+
+    private void ClearPlaylistChannelLogoDiskCache()
+    {
+        try
+        {
+            if (Directory.Exists(_playlistChannelLogoCacheFolder))
+            {
+                Directory.Delete(_playlistChannelLogoCacheFolder, recursive: true);
+            }
+        }
+        catch
+        {
+            // Cache clearing should continue even if Windows temporarily locks a logo file.
         }
     }
 
@@ -27531,6 +27609,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ClearRuntimeCache();
+        ClearPlaylistChannelLogoDiskCache();
         SaveState();
         _allowExitFromTray = true;
         RestartApplicationAfterCurrentProcessExits();
