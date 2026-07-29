@@ -3001,7 +3001,7 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
         };
         _refreshAllButton.Font = new Font(_refreshAllButton.Font, FontStyle.Bold);
-        _refreshAllButton.Click += async (_, _) => await RefreshAllAsync();
+        _refreshAllButton.Click += async (_, _) => await HandleRefreshAllMenuClickAsync();
         _playOnStartupButton.CheckOnClick = true;
         _playOnStartupButton.Checked = _playOnStartup;
         _playOnStartupButton.CheckedChanged += (_, _) =>
@@ -9254,20 +9254,27 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_pendingStartupPlaylistRefresh)
+        var refreshPlaylist = _pendingStartupPlaylistRefresh;
+        var refreshEpg = _pendingStartupEpgRefresh;
+        _pendingStartupPlaylistRefresh = false;
+        _pendingStartupEpgRefresh = false;
+        _ = RefreshStartupSourcesSequentiallyAsync(refreshPlaylist, refreshEpg);
+    }
+
+    private async Task RefreshStartupSourcesSequentiallyAsync(bool refreshPlaylist, bool refreshEpg)
+    {
+        if (refreshPlaylist)
         {
-            _pendingStartupPlaylistRefresh = false;
-            _ = RefreshPlaylistAtStartupInBackgroundAsync();
+            await RefreshPlaylistAtStartupInBackgroundAsync(refreshEpgAfterwards: !refreshEpg);
         }
 
-        if (_pendingStartupEpgRefresh)
+        if (refreshEpg && !_appShutdownCancellation.IsCancellationRequested)
         {
-            _pendingStartupEpgRefresh = false;
-            _ = RefreshEpgAtStartupInBackgroundAsync();
+            await RefreshEpgAtStartupInBackgroundAsync();
         }
     }
 
-    private async Task RefreshPlaylistAtStartupInBackgroundAsync()
+    private async Task RefreshPlaylistAtStartupInBackgroundAsync(bool refreshEpgAfterwards)
     {
         var profiles = GetSelectedStartupPlaylistProfiles().ToList();
         if (profiles.Count == 0)
@@ -9293,12 +9300,12 @@ public sealed class MainForm : Form, IMessageFilter
             var refreshedSourceKeys = profiles.Count == allProfileCount
                 ? null
                 : profiles.Select(profile => profile.SourceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            BeginInvokeIfReady(async () =>
+            await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: true, refreshedSourceKeys: refreshedSourceKeys);
+            if (refreshEpgAfterwards)
             {
-                await ApplyPlaylistRefreshResultAsync(result, refreshVisibleViews: true, refreshedSourceKeys: refreshedSourceKeys);
                 QueueEpgRefreshInBackground();
-                SaveState();
-            });
+            }
+            SaveState();
         }
         catch
         {
@@ -9420,6 +9427,24 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateTabButtonStates();
             ApplySearchFilter();
             await RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
+        }
+    }
+
+    private async Task HandleRefreshAllMenuClickAsync()
+    {
+        if (_refreshAllInProgress)
+        {
+            await RefreshAllAsync();
+            return;
+        }
+
+        var result = ShowConfirmationDialog(
+            "Er du sikker på, at du ønsker at opdatere alt? Dette vil opdatere både streamingtjenester og TV-Guides",
+            "Opdatér alt",
+            MessageBoxButtons.YesNo);
+        if (result == DialogResult.Yes)
+        {
+            await RefreshAllAsync();
         }
     }
 
@@ -23733,6 +23758,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Streamingtjeneste opdateret"] = "Streaming service updated",
         ["Streamingtjeneste opdateres..."] = "Streaming service updating...",
         ["Opdatér alt"] = "Update all",
+        ["Er du sikker på, at du ønsker at opdatere alt? Dette vil opdatere både streamingtjenester og TV-Guides"] = "Are you sure you want to update all? This will update both streaming services and TV Guides",
         ["Stop opdatering af alt"] = "Stop updating all",
         ["Alt opdateres..."] = "Updating all...",
         ["Alt er opdateret"] = "All updated",
