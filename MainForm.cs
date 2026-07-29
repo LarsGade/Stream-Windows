@@ -20593,12 +20593,9 @@ public sealed class MainForm : Form, IMessageFilter
         var screen = Screen.FromControl(_progressSlider).WorkingArea;
         var left = Math.Max(screen.Left, Math.Min(screen.Right - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
         var top = Math.Max(screen.Top, sliderPoint.Y - preferredSize.Height - 8);
+        _progressHoverPreview.Location = new Point(left, top);
         if (!_progressHoverPreview.Visible)
         {
-            // Keep the preview stationary while the pointer moves across the slider.
-            // Moving a top-level window on every MouseMove repeatedly exposes and
-            // repaints the channel list below it, which is especially visible on logos.
-            _progressHoverPreview.Location = new Point(left, top);
             _progressHoverPreview.Show(this);
         }
     }
