@@ -5220,6 +5220,7 @@ public sealed class MainForm : Form, IMessageFilter
             CancelNextEpisodeCountdownForSliderPosition();
             _isScrubbing = true;
         };
+        _progressSlider.MouseEnter += (_, _) => HidePlaybackHoverMenu();
         _progressSlider.MouseMove += (_, e) => ShowProgressHoverPreview(e.X);
         _progressSlider.MouseLeave += (_, _) => HideProgressHoverPreview();
         _progressSlider.VisibleChanged += (_, _) => { if (!_progressSlider.Visible) HideProgressHoverPreview(); };
@@ -20574,6 +20575,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowProgressHoverPreview(int mouseX)
     {
+        HidePlaybackHoverMenu();
         var length = _mediaPlayer.Length;
         if (!_isSeekableContent || length <= 0 || !_progressSlider.Visible)
         {
