@@ -20394,7 +20394,8 @@ public sealed class MainForm : Form, IMessageFilter
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
     {
         _playbackHoverTextProviders[control] = textProvider;
-        control.MouseEnter += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
+        // MouseEnter can be raised when playback makes or moves a control under a
+        // stationary pointer. Require real pointer movement over the button.
         control.MouseMove += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
         control.MouseLeave += (_, _) => BeginInvokeIfReady(() =>
         {
