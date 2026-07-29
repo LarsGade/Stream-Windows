@@ -5057,11 +5057,11 @@ public sealed class MainForm : Form, IMessageFilter
             _playlistPlayButtonHoverIndexes.Remove(list);
         }
 
-        RedrawPlaylistPlayButton(list, previousHoverIndex, isHovered: false);
-        RedrawPlaylistPlayButton(list, hoverIndex, isHovered: true);
+        RedrawPlaylistPlayButton(list, previousHoverIndex);
+        RedrawPlaylistPlayButton(list, hoverIndex);
     }
 
-    private void RedrawPlaylistPlayButton(ListBox list, int index, bool isHovered)
+    private void RedrawPlaylistPlayButton(ListBox list, int index)
     {
         if (index < 0 || index >= list.Items.Count)
         {
@@ -5080,8 +5080,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        using var graphics = list.CreateGraphics();
-        DrawPlaylistListActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), IsPlaylistListFolderButton(list, item), isHovered);
+        list.Invalidate(itemBounds);
     }
 
     private Color GetPlayerBackdropColor() => _darkMode ? DarkSurface : SystemColors.Control;
@@ -17084,7 +17083,15 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (!list.IsDisposed)
             {
-                list.Invalidate();
+                for (var index = 0; index < list.Items.Count; index++)
+                {
+                    if (list.Items[index] is PlaylistItem item
+                        && (_currentPlayingItem is not null && IsSamePlaylistItem(item, _currentPlayingItem)
+                            || _lastPlaybackHighlightItem is not null && IsSamePlaylistItem(item, _lastPlaybackHighlightItem)))
+                    {
+                        list.Invalidate(list.GetItemRectangle(index));
+                    }
+                }
             }
         }
 
