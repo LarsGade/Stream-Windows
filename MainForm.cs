@@ -15630,7 +15630,7 @@ public sealed class MainForm : Form, IMessageFilter
                 box.MouseEnter += (_, _) =>
                 {
                     if (!_hideListContextMenus)
-                    {
+        var playButtonBounds = GetFavoritePlayButtonBounds(new Rectangle(0, 0, width, rowHeight), favorite);
                         _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
                     }
                 };
@@ -16383,9 +16383,16 @@ public sealed class MainForm : Form, IMessageFilter
 
         var labelText = $" {label} ";
         var labelWidth = Math.Min(TextRenderer.MeasureText(labelText, labelFont).Width, bounds.Width);
-        var labelBounds = new Rectangle(bounds.Left, bounds.Top, labelWidth, bounds.Height);
-        TextRenderer.DrawText(
-            graphics,
+    private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds, PlaylistItem? item = null)
+        var matchLogoRowMargins = item is not null && HasFavoriteChannelImage(item);
+        var defaultButtonHeight = GetFavoriteActionButtonHeight(itemBounds);
+        var verticalMargin = matchLogoRowMargins
+            ? FavoritePlayButtonRightMargin
+            : Math.Max(2, (itemBounds.Height - defaultButtonHeight) / 2);
+        var buttonHeight = matchLogoRowMargins
+            ? Math.Max(20, itemBounds.Height - (verticalMargin * 2))
+            : defaultButtonHeight;
+            itemBounds.Top + verticalMargin,
             labelText,
             labelFont,
             labelBounds,
@@ -16558,7 +16565,7 @@ public sealed class MainForm : Form, IMessageFilter
         var border = GetFavoritePlayButtonBorderColor();
 
         using var fillBrush = new SolidBrush(fill);
-        using var borderPen = new Pen(border);
+                GetFavoritePlayButtonBounds(bounds, item),
         graphics.FillRectangle(fillBrush, bounds);
         graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
         DrawFavoritePlayIcon(graphics, bounds);
@@ -16643,7 +16650,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (IsCurrentlyPlayingFavorite(item))
         {
-            return;
+        return ShouldShowFavoritesSimplePlayButton(item) && GetFavoritePlayButtonBounds(bounds, item).Contains(location)
         }
 
         if (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item))
@@ -17404,7 +17411,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (IsWithinDragThreshold(_favoritesSimpleDragStartPoint, e.Location))
+        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds, item), PlayIconText, isHovered: isHovered);
         {
             return;
         }
