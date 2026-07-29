@@ -478,6 +478,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Label _progressHoverPreviewLabel = new();
     private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
     private readonly HashSet<Control> _playbackHoverParents = new();
+    private Control? _activePlaybackHoverControl;
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
     private DateTime _notifyIconMenuLastShownUtc = DateTime.MinValue;
@@ -20394,8 +20395,20 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverTextProviders[control] = textProvider;
         control.MouseEnter += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
         control.MouseMove += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
-        control.MouseLeave += (_, _) => HidePlaybackHoverMenu();
-        control.VisibleChanged += (_, _) => { if (!control.Visible) HidePlaybackHoverMenu(); };
+        control.MouseLeave += (_, _) => BeginInvokeIfReady(() =>
+        {
+            if (!IsPointerOverControl(control))
+            {
+                HidePlaybackHoverMenu(control);
+            }
+        });
+        control.VisibleChanged += (_, _) =>
+        {
+            if (!control.Visible)
+            {
+                HidePlaybackHoverMenu(control);
+            }
+        };
         control.ParentChanged += (_, _) => RegisterPlaybackHoverParent(control.Parent);
         RegisterPlaybackHoverParent(control.Parent);
     }
@@ -20408,7 +20421,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         parent.MouseMove += HandlePlaybackHoverParentMouseMove;
-        parent.MouseLeave += (_, _) => HidePlaybackHoverMenu();
+        parent.MouseLeave += (_, _) => BeginInvokeIfReady(() =>
+        {
+            if (_activePlaybackHoverControl is not null && !IsPointerOverControl(_activePlaybackHoverControl))
+            {
+                HidePlaybackHoverMenu(_activePlaybackHoverControl);
+            }
+        });
     }
 
     private void HandlePlaybackHoverParentMouseMove(object? sender, MouseEventArgs e)
@@ -20435,12 +20454,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowPlaybackHoverMenu(Control control, string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || !control.Visible)
+        if (string.IsNullOrWhiteSpace(text) || !control.Visible || !IsPointerOverControl(control))
         {
-            HidePlaybackHoverMenu();
+            HidePlaybackHoverMenu(control);
             return;
         }
 
+        _activePlaybackHoverControl = control;
         if (_playerControls.Contains(control))
         {
             _playbackHoverMenu.Hide();
@@ -20504,8 +20524,25 @@ public sealed class MainForm : Form, IMessageFilter
         return ReferenceEquals(control, _headerMenuButton) && WindowState != FormWindowState.Maximized;
     }
 
-    private void HidePlaybackHoverMenu()
+    private static bool IsPointerOverControl(Control control)
     {
+        if (control.IsDisposed || !control.Visible || !control.IsHandleCreated)
+        {
+            return false;
+        }
+
+        var pointer = control.PointToClient(Cursor.Position);
+        return control.ClientRectangle.Contains(pointer);
+    }
+
+    private void HidePlaybackHoverMenu(Control? control = null)
+    {
+        if (control is not null && !ReferenceEquals(control, _activePlaybackHoverControl))
+        {
+            return;
+        }
+
+        _activePlaybackHoverControl = null;
         _playbackControlHoverLabel.Visible = false;
         if (_playbackHoverMenu.Visible)
         {
