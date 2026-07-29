@@ -20197,7 +20197,9 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenu.ShowInTaskbar = false;
         _playbackHoverMenu.StartPosition = FormStartPosition.Manual;
         _playbackHoverMenu.TopMost = true;
-        _playbackHoverMenu.Opacity = 0.5;
+        // An opaque, non-owned tool window can be composed without forcing the
+        // owner-drawn channel list to repaint whenever a control tooltip appears.
+        _playbackHoverMenu.Opacity = 1;
         _playbackHoverMenu.BackColor = Color.Black;
         _playbackHoverMenu.Padding = Padding.Empty;
 
@@ -20325,7 +20327,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenu.Location = screenLocation;
         if (!_playbackHoverMenu.Visible)
         {
-            _playbackHoverMenu.Show(this);
+            _playbackHoverMenu.Show();
         }
     }
 
