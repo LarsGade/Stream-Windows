@@ -25407,6 +25407,7 @@ public sealed class MainForm : Form, IMessageFilter
             text = mainForm.TranslateUiText(text);
             caption = mainForm.TranslateUiText(caption);
         }
+        text = EnsureTextEndsWithPunctuation(text);
 
         using var dialog = new Form
         {
@@ -27263,8 +27264,38 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyTitleBarTheme(dialog, dialogDarkMode);
         ApplyNativeScrollBarTheme(dialog, dialogDarkMode);
         ApplyLanguageRecursive(dialog);
+        EnsureDialogLabelPunctuation(dialog);
         ApplyThemeRecursive(dialog, back, fore, forceDark: dialogDarkMode);
         ApplyContextMenuThemesRecursive(dialog);
+    }
+
+    private static void EnsureDialogLabelPunctuation(Control parent)
+    {
+        foreach (Control control in parent.Controls)
+        {
+            if (control is Label && !string.IsNullOrWhiteSpace(control.Text))
+            {
+                control.Text = EnsureTextEndsWithPunctuation(control.Text);
+            }
+
+            EnsureDialogLabelPunctuation(control);
+        }
+    }
+
+    private static string EnsureTextEndsWithPunctuation(string text)
+    {
+        var lastContentIndex = text.Length - 1;
+        while (lastContentIndex >= 0 && char.IsWhiteSpace(text[lastContentIndex]))
+        {
+            lastContentIndex--;
+        }
+
+        if (lastContentIndex < 0 || !char.IsLetterOrDigit(text[lastContentIndex]))
+        {
+            return text;
+        }
+
+        return text.Insert(lastContentIndex + 1, ".");
     }
 
     private void ApplyDynamicDialogContentTheme(Control content)
