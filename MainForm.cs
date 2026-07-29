@@ -22057,8 +22057,12 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackSettingsButton.Visible = true;
         foreach (Control child in _playerControls.Controls)
         {
-            child.Visible = true;
+            if (!ReferenceEquals(child, _playbackControlHoverLabel))
+            {
+                child.Visible = true;
+            }
         }
+        _playbackControlHoverLabel.Visible = false;
 
         foreach (Control child in _playbackButtonsFlow.Controls)
         {
