@@ -12692,9 +12692,11 @@ public sealed class MainForm : Form, IMessageFilter
 
             BeginInvokeIfReady(() =>
             {
-                InvalidateListWidthCache(_favoritesSimpleList);
-                UpdateListHorizontalExtent(_favoritesSimpleList);
-                _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+                // The row already reserves space for a playlist logo from its URL.
+                // Repaint the existing controls instead of rebuilding every row for
+                // each completed download, which causes visible flashing.
+                _favoritesSimpleList.Invalidate();
+                _epgChannelRows.Invalidate(invalidateChildren: true);
             });
         }
         catch
