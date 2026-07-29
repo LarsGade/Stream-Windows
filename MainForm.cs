@@ -12693,10 +12693,9 @@ public sealed class MainForm : Form, IMessageFilter
             BeginInvokeIfReady(() =>
             {
                 // The row already reserves space for a playlist logo from its URL.
-                // Repaint the existing controls instead of rebuilding every row for
-                // each completed download, which causes visible flashing.
-                _favoritesSimpleList.Invalidate();
-                _epgChannelRows.Invalidate(invalidateChildren: true);
+                // Repaint only rows that use this logo. Invalidating the complete
+                // list for every download makes all visible channel rows flash.
+                InvalidatePlaylistChannelLogoRows(logoUrl);
             });
         }
         catch
@@ -12708,6 +12707,27 @@ public sealed class MainForm : Form, IMessageFilter
             lock (_playlistChannelLogoLock)
             {
                 _playlistChannelLogoLoadsInProgress.Remove(logoUrl);
+            }
+        }
+    }
+
+    private void InvalidatePlaylistChannelLogoRows(string logoUrl)
+    {
+        for (var index = 0; index < _favoritesSimpleList.Items.Count; index++)
+        {
+            if (_favoritesSimpleList.Items[index] is PlaylistItem item
+                && string.Equals(GetPlaylistChannelLogoUrl(item), logoUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(index));
+            }
+        }
+
+        foreach (Control channelRow in _epgChannelRows.Controls)
+        {
+            if (channelRow.Tag is PlaylistItem item
+                && string.Equals(GetPlaylistChannelLogoUrl(item), logoUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                channelRow.Invalidate(invalidateChildren: true);
             }
         }
     }
@@ -20336,7 +20356,7 @@ public sealed class MainForm : Form, IMessageFilter
         _progressHoverPreview.ShowInTaskbar = false;
         _progressHoverPreview.StartPosition = FormStartPosition.Manual;
         _progressHoverPreview.TopMost = true;
-        _progressHoverPreview.Opacity = 0.85;
+        _progressHoverPreview.Opacity = 1;
         _progressHoverPreview.BackColor = Color.Black;
         _progressHoverPreview.Padding = Padding.Empty;
 
@@ -20373,9 +20393,12 @@ public sealed class MainForm : Form, IMessageFilter
         var screen = Screen.FromControl(_progressSlider).WorkingArea;
         var left = Math.Max(screen.Left, Math.Min(screen.Right - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
         var top = Math.Max(screen.Top, sliderPoint.Y - preferredSize.Height - 8);
-        _progressHoverPreview.Location = new Point(left, top);
         if (!_progressHoverPreview.Visible)
         {
+            // Keep the preview stationary while the pointer moves across the slider.
+            // Moving a top-level window on every MouseMove repeatedly exposes and
+            // repaints the channel list below it, which is especially visible on logos.
+            _progressHoverPreview.Location = new Point(left, top);
             _progressHoverPreview.Show(this);
         }
     }
