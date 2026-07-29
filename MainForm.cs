@@ -228,7 +228,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideTvGuideMenuItem = new("Skjul TV-Guide-knap");
     private readonly ToolStripMenuItem _hideStatusFieldButton = new("Skjul beskedfelt");
     private readonly ToolStripMenuItem _hideCreditTextButton = new("Skjul krediteringstekst");
-    private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
+    private readonly ToolStripMenuItem _showLogoScreenButton = new("Skjul logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
@@ -251,8 +251,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
     private readonly ToolStripMenuItem _playOnStartupButton = new("Afspil seneste ved opstart");
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
-    private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Vis opstartsbillede");
-    private readonly ToolStripMenuItem _showAppBannerButton = new("Vis banner");
+    private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Skjul opstartsbillede");
+    private readonly ToolStripMenuItem _showAppBannerButton = new("Skjul bannerlogo");
     private readonly ToolStripMenuItem _startupSplashImageButton = new("Vælg billede...");
     private readonly ToolStripMenuItem _startupSplashUseDefaultButton = new("Brug standard");
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
@@ -2942,7 +2942,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         };
         _showLogoScreenButton.CheckOnClick = true;
-        _showLogoScreenButton.Checked = _showLogoScreen;
+        _showLogoScreenButton.Checked = !_showLogoScreen;
         _showLogoScreenButton.CheckedChanged += (_, _) =>
         {
             if (_isLoadingState)
@@ -2950,7 +2950,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _showLogoScreen = _showLogoScreenButton.Checked;
+            _showLogoScreen = !_showLogoScreenButton.Checked;
             if (!_showLogoScreen)
             {
                 HideStartupScreenImage();
@@ -3025,7 +3025,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesMovies.Click += (_, _) => SetStartupTvListScope(2);
         _startupFavoritesSeries.Click += (_, _) => SetStartupTvListScope(0);
         _startupSplashEnabledButton.CheckOnClick = true;
-        _startupSplashEnabledButton.Checked = _showStartupSplash;
+        _startupSplashEnabledButton.Checked = !_showStartupSplash;
         _startupSplashEnabledButton.CheckedChanged += (_, _) =>
         {
             if (_isLoadingState)
@@ -3033,11 +3033,11 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _showStartupSplash = _startupSplashEnabledButton.Checked;
+            _showStartupSplash = !_startupSplashEnabledButton.Checked;
             SaveState();
         };
         _showAppBannerButton.CheckOnClick = true;
-        _showAppBannerButton.Checked = _showAppBanner;
+        _showAppBannerButton.Checked = !_showAppBanner;
         _showAppBannerButton.CheckedChanged += (_, _) =>
         {
             if (_isLoadingState)
@@ -3045,7 +3045,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _showAppBanner = _showAppBannerButton.Checked;
+            _showAppBanner = !_showAppBannerButton.Checked;
             ApplyAppLogoVisibility();
             SaveState();
         };
@@ -3113,6 +3113,9 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideTvGuideMenuItem);
         _hideMenu.DropDownItems.Add(_hideStatusFieldButton);
         _hideMenu.DropDownItems.Add(_hideCreditTextButton);
+        _hideMenu.DropDownItems.Add(_startupSplashEnabledButton);
+        _hideMenu.DropDownItems.Add(_showAppBannerButton);
+        _hideMenu.DropDownItems.Add(_showLogoScreenButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -3131,9 +3134,6 @@ public sealed class MainForm : Form, IMessageFilter
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
         ApplyDestructiveSettingsMenuTextColors();
-        _settingsMenu.DropDownItems.Add(_startupSplashEnabledButton);
-        _settingsMenu.DropDownItems.Add(_showAppBannerButton);
-        _settingsMenu.DropDownItems.Add(_showLogoScreenButton);
         _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         ConfigureDotsMenu();
         _settingsMenu.DropDownItems.Add(_dotsMenu);
@@ -23595,7 +23595,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateStartupSplashModeChecks()
     {
-        _startupSplashEnabledButton.Checked = _showStartupSplash;
+        _startupSplashEnabledButton.Checked = !_showStartupSplash;
         var useDefaultSplash = string.IsNullOrWhiteSpace(_startupSplashImagePath) || !File.Exists(_startupSplashImagePath);
         _startupSplashUseDefaultButton.Checked = useDefaultSplash;
         _startupSplashImageButton.Checked = !useDefaultSplash;
@@ -23683,6 +23683,9 @@ public sealed class MainForm : Form, IMessageFilter
         ["Vis opstartsbillede"] = "Show startup image",
         ["Vis banner"] = "Show banner",
         ["Vis logoskærm"] = "Show logo screen",
+        ["Skjul opstartsbillede"] = "Hide startup image",
+        ["Skjul bannerlogo"] = "Hide banner logo",
+        ["Skjul logoskærm"] = "Hide logo screen",
         ["Simple faner"] = "Simple tabs",
         ["Vælg billede..."] = "Choose image...",
         ["Brug standard"] = "Use default",
@@ -24037,9 +24040,9 @@ public sealed class MainForm : Form, IMessageFilter
         _inProgressDotInfoButton.Text = L("Påbegyndt afspilning", "Started playback");
         _watchedDotInfoButton.Text = L("Set", "Watched");
         _startupSplashMenu.Text = L("Opstartsskærm", "Startup screen");
-        _startupSplashEnabledButton.Text = L("Vis opstartsbillede", "Show startup image");
-        _showAppBannerButton.Text = L("Vis banner", "Show banner");
-        _showLogoScreenButton.Text = L("Vis logoskærm", "Show logo screen");
+        _startupSplashEnabledButton.Text = L("Skjul opstartsbillede", "Hide startup image");
+        _showAppBannerButton.Text = L("Skjul bannerlogo", "Hide banner logo");
+        _showLogoScreenButton.Text = L("Skjul logoskærm", "Hide logo screen");
         _simpleTabsButton.Text = L("Simple faner", "Simple tabs");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
@@ -27610,7 +27613,7 @@ public sealed class MainForm : Form, IMessageFilter
             _statusLabel.Visible = !_hideStatusField;
             ApplyFooterResponsiveVisibility();
             _showLogoScreen = state.ShowLogoScreen ?? true;
-            _showLogoScreenButton.Checked = _showLogoScreen;
+            _showLogoScreenButton.Checked = !_showLogoScreen;
             _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
             _selectedTvListScope = state.SelectedTvListScope is >= 0 and <= 2
                 ? state.SelectedTvListScope
@@ -27631,7 +27634,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : state.RecordingsFolderPath;
             _showStartupSplash = state.ShowStartupSplash;
             _showAppBanner = state.ShowAppBanner ?? true;
-            _showAppBannerButton.Checked = _showAppBanner;
+            _showAppBannerButton.Checked = !_showAppBanner;
             _placeholderAndCreditText = state.PlaceholderAndCreditColorArgb.HasValue
                 ? Color.FromArgb(state.PlaceholderAndCreditColorArgb.Value)
                 : PlaceholderAndCreditText;
@@ -28391,6 +28394,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashImagePath = null;
         _showStartupSplash = true;
         _showAppBanner = true;
+        _showLogoScreen = true;
         _placeholderAndCreditText = PlaceholderAndCreditText;
         ApplyPlaceholderAndCreditColor();
         _hideChannelLogos = false;
@@ -28406,8 +28410,9 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateFavoriteProgramDisplayModeChecks();
         _autoPlayNextEpisodeButton.Checked = true;
         _playOnStartupButton.Checked = true;
-        _startupSplashEnabledButton.Checked = true;
-        _showAppBannerButton.Checked = true;
+        _startupSplashEnabledButton.Checked = false;
+        _showAppBannerButton.Checked = false;
+        _showLogoScreenButton.Checked = false;
         _hideChannelLogosButton.Checked = false;
         _hideListContextMenusButton.Checked = false;
         _hideWatchedProgressButton.Checked = false;
