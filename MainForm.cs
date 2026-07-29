@@ -809,6 +809,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
     private const string CurrentEpisodeMenuItemTag = "current-episode-menu-item";
+    private const string CurrentEpgProgramAccessibleName = "current-epg-program";
     private const int FavoritePlayButtonWidth = 55;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
@@ -13096,6 +13097,13 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         TvGuideEpgListItem? selectedRecordingItem = null;
+        using var guideProgramToolTip = new ToolTip
+        {
+            ShowAlways = true,
+            AutoPopDelay = 10000,
+            InitialDelay = 250,
+            ReshowDelay = 100
+        };
         var recordingMenu = CreateContextMenuStrip();
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
         {
@@ -13159,8 +13167,13 @@ public sealed class MainForm : Form, IMessageFilter
                 ForeColor = DarkText,
                 ContextMenuStrip = recordingMenu
             };
-            ConfigureTvGuideRecordingListBox(list, item => item is TvGuideEpgListItem tvGuideItem
-                && IsEpgEntryRecordingOrScheduled(tvGuideItem.Channel, tvGuideItem.Entry, tvGuideItem.StartUtc, tvGuideItem.EndUtc));
+            ConfigureTvGuideRecordingListBox(
+                list,
+                item => item is TvGuideEpgListItem tvGuideItem
+                    && IsEpgEntryRecordingOrScheduled(tvGuideItem.Channel, tvGuideItem.Entry, tvGuideItem.StartUtc, tvGuideItem.EndUtc),
+                item => item is TvGuideEpgListItem tvGuideItem
+                    && tvGuideItem.StartUtc <= DateTime.UtcNow
+                    && tvGuideItem.EndUtc > DateTime.UtcNow);
             list.MouseDown += (_, e) =>
             {
                 if (e.Button != MouseButtons.Right)
@@ -13180,6 +13193,29 @@ public sealed class MainForm : Form, IMessageFilter
                 }
             };
             list.SelectedIndexChanged += (_, _) => selectedRecordingItem = list.SelectedItem as TvGuideEpgListItem;
+            var hoveredProgrammeIndex = -1;
+            list.MouseMove += (_, e) =>
+            {
+                var index = list.IndexFromPoint(e.Location);
+                if (index == hoveredProgrammeIndex)
+                {
+                    return;
+                }
+
+                hoveredProgrammeIndex = index;
+                guideProgramToolTip.Hide(list);
+                if (!_hideListContextMenus && index >= 0 && list.Items[index] is TvGuideEpgListItem programme)
+                {
+                    var start = GetEpgDisplayTime(programme.StartUtc);
+                    var end = GetEpgDisplayTime(programme.EndUtc);
+                    guideProgramToolTip.Show($"{start:HH:mm}-{end:HH:mm}  {programme.Entry.Title}", list, e.X + 16, e.Y + 18, 10000);
+                }
+            };
+            list.MouseLeave += (_, _) =>
+            {
+                hoveredProgrammeIndex = -1;
+                guideProgramToolTip.Hide(list);
+            };
 
             var entries = GetUpcomingEpgEntries(channel, 48);
             if (entries.Count == 0)
@@ -13379,6 +13415,7 @@ public sealed class MainForm : Form, IMessageFilter
 
                     var width = Math.Max(120, Math.Max(1, endMinutes - startMinutes) * pixelsPerMinute);
                     var item = CreateTvGuideListItem(channel, entry, showChannelName: false);
+                    var isCurrentProgram = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow;
                     var program = new Panel
                     {
                         Width = width,
@@ -13386,9 +13423,8 @@ public sealed class MainForm : Form, IMessageFilter
                         Margin = Padding.Empty,
                         Padding = new Padding(4, 3, 4, 3),
                         BorderStyle = BorderStyle.FixedSingle,
-                        BackColor = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow
-                            ? Color.FromArgb(19, 76, 34)
-                            : DarkInput,
+                        BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : DarkInput,
+                        AccessibleName = isCurrentProgram ? CurrentEpgProgramAccessibleName : null,
                         Tag = item,
                         ContextMenuStrip = recordingMenu
                     };
@@ -13418,6 +13454,10 @@ public sealed class MainForm : Form, IMessageFilter
                         Text = entry.Title,
                         ContextMenuStrip = recordingMenu
                     };
+                    var programHoverText = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm}  {entry.Title}";
+                    guideProgramToolTip.SetToolTip(program, programHoverText);
+                    guideProgramToolTip.SetToolTip(timeLabel, programHoverText);
+                    guideProgramToolTip.SetToolTip(titleLabel, programHoverText);
                     void SelectProgramForRecording() => selectedRecordingItem = program.Tag as TvGuideEpgListItem;
                     program.MouseDown += (_, e) =>
                     {
@@ -13475,28 +13515,51 @@ public sealed class MainForm : Form, IMessageFilter
             contentHost.Controls.Add(scheduleHost);
         }
 
+        var isPopulatingGuide = false;
         void PopulateGuide()
         {
-            selectedRecordingItem = null;
-            selectedPlaybackChannelControl = null;
-            if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
+            if (isPopulatingGuide || dialog.IsDisposed)
             {
-                selectedPlaybackChannelInlineButton.Visible = false;
-            }
-            selectedPlaybackChannelInlineButton = null;
-            playSelectedChannelButton.Visible = false;
-            playSelectedChannelButton.Enabled = false;
-            contentHost.Controls.Clear();
-            if (channelSelector.SelectedItem is TvGuideSelectorItem { ShowAllChannels: false, Channel: { } selectedChannel })
-            {
-                ShowChannelList(selectedChannel);
-            }
-            else
-            {
-                ShowAllChannelsSchedule();
+                return;
             }
 
-            ApplyDynamicDialogContentTheme(contentHost);
+            isPopulatingGuide = true;
+            contentHost.SuspendLayout();
+            try
+            {
+                var previousContent = contentHost.Controls.Cast<Control>().ToArray();
+                selectedRecordingItem = null;
+                selectedPlaybackChannel = null;
+                selectedPlaybackChannelControl = null;
+                if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
+                {
+                    selectedPlaybackChannelInlineButton.Visible = false;
+                }
+                selectedPlaybackChannelInlineButton = null;
+                playSelectedChannelButton.Visible = false;
+                playSelectedChannelButton.Enabled = false;
+                contentHost.Controls.Clear();
+                foreach (var control in previousContent)
+                {
+                    control.Dispose();
+                }
+
+                if (channelSelector.SelectedItem is TvGuideSelectorItem { ShowAllChannels: false, Channel: { } selectedChannel })
+                {
+                    ShowChannelList(selectedChannel);
+                }
+                else
+                {
+                    ShowAllChannelsSchedule();
+                }
+
+                ApplyDynamicDialogContentTheme(contentHost);
+            }
+            finally
+            {
+                contentHost.ResumeLayout(performLayout: true);
+                isPopulatingGuide = false;
+            }
         }
 
         root.Controls.Add(headerPanel, 0, 0);
@@ -13574,7 +13637,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
-    private void ConfigureTvGuideRecordingListBox(ListBox list, Func<object, bool> isRecording)
+    private void ConfigureTvGuideRecordingListBox(ListBox list, Func<object, bool> isRecording, Func<object, bool>? isCurrent = null)
     {
         list.DrawMode = DrawMode.OwnerDrawFixed;
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
@@ -13587,9 +13650,18 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            e.DrawBackground();
             var item = list.Items[e.Index];
             var bounds = e.Bounds;
+            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            if (isCurrent?.Invoke(item) == true && !selected)
+            {
+                using var currentProgramBrush = new SolidBrush(Color.FromArgb(19, 76, 34));
+                e.Graphics.FillRectangle(currentProgramBrush, bounds);
+            }
+            else
+            {
+                e.DrawBackground();
+            }
             var foreColor = (e.State & DrawItemState.Selected) == DrawItemState.Selected
                 ? SystemColors.HighlightText
                 : list.ForeColor;
@@ -28594,6 +28666,17 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 panel.BackColor = Color.Black;
                 panel.ForeColor = fore;
+            }
+            else if (string.Equals(c.AccessibleName, CurrentEpgProgramAccessibleName, StringComparison.Ordinal))
+            {
+                c.BackColor = Color.FromArgb(19, 76, 34);
+                c.ForeColor = DarkText;
+            }
+            else if (c.Parent is not null
+                && string.Equals(c.Parent.AccessibleName, CurrentEpgProgramAccessibleName, StringComparison.Ordinal))
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = DarkText;
             }
             else
             {
