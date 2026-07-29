@@ -40,7 +40,25 @@ dotnet restore "%PROJECT_PATH%" > "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
 
 echo [3/5] Publishing Windows EXE (folder publish for better LibVLC compatibility)...
+tasklist /FI "IMAGENAME eq Stream.exe" 2>nul | find /I "Stream.exe" >nul
+if not errorlevel 1 (
+  echo Stream koerer og lukkes, saa EXE-filerne kan erstattes...
+  taskkill /F /IM "Stream.exe" >nul 2>&1
+  if errorlevel 1 (
+    echo ERROR: Stream kunne ikke lukkes. Luk appen manuelt og proev igen.
+    popd
+    exit /b 1
+  )
+  timeout /t 1 /nobreak >nul
+)
+
 if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%"
+if exist "%OUT_DIR%" (
+  echo ERROR: Den gamle output-mappe kunne ikke slettes: %OUT_DIR%
+  echo Luk Stream og eventuelle Stifinder-vinduer i mappen, og proev igen.
+  popd
+  exit /b 1
+)
 
 dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 --self-contained true -o "%OUT_DIR%" >> "%LOG_PATH%" 2>&1
 if errorlevel 1 goto :error
