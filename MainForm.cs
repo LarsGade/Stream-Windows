@@ -677,6 +677,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly CancellationTokenSource _appShutdownCancellation = new();
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
     private PlaylistItem? _currentPlayingItem;
+    private PlaylistItem? _lastPlaybackHighlightItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
     private long _vlcPlaybackStartTimeMs;
@@ -5017,6 +5018,9 @@ public sealed class MainForm : Form, IMessageFilter
         _playerControls.Height = 96;
         _playerControls.MinimumSize = new Size(0, 88);
         _playerControls.Padding = new Padding(0);
+        EnableDoubleBuffering(_playerControls);
+        EnableDoubleBuffering(_playbackButtonsContainer);
+        EnableDoubleBuffering(_playbackButtonsFlow);
 
         _playbackButtonsFlow.Dock = DockStyle.None;
         _playbackButtonsFlow.FlowDirection = FlowDirection.LeftToRight;
@@ -16814,7 +16818,6 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesSeasonsList,
             _seriesEpisodesList,
             _channelCategoriesList,
-            _favoritesSimpleList,
             _localVideosList
         })
         {
@@ -16823,6 +16826,21 @@ public sealed class MainForm : Form, IMessageFilter
                 list.Invalidate();
             }
         }
+
+        if (!_favoritesSimpleList.IsDisposed)
+        {
+            for (var index = 0; index < _favoritesSimpleList.Items.Count; index++)
+            {
+                if (_favoritesSimpleList.Items[index] is PlaylistItem item
+                    && (_currentPlayingItem is not null && IsSamePlaylistItem(item, _currentPlayingItem)
+                        || _lastPlaybackHighlightItem is not null && IsSamePlaylistItem(item, _lastPlaybackHighlightItem)))
+                {
+                    _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(index));
+                }
+            }
+        }
+
+        _lastPlaybackHighlightItem = _currentPlayingItem;
 
         if (!_favoritesGrid.IsDisposed)
         {
@@ -20084,7 +20102,16 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            await PlayItemAsync(_lastPlayableItem);
+            var itemToResume = _lastPlayableItem;
+            _pendingFavoritePlayback = _favorites.Any(item => IsSamePlaylistItem(item, itemToResume));
+            try
+            {
+                await PlayItemAsync(itemToResume);
+            }
+            finally
+            {
+                _pendingFavoritePlayback = false;
+            }
             return;
         }
 
@@ -21401,9 +21428,7 @@ public sealed class MainForm : Form, IMessageFilter
         SetControlRedraw(_playbackButtonsFlow, enabled: true);
         SetControlRedraw(_playbackButtonsContainer, enabled: true);
         SetControlRedraw(_playerControls, enabled: true);
-        _playbackButtonsFlow.Invalidate();
-        _playbackButtonsContainer.Invalidate();
-        _playerControls.Invalidate();
+        _playerControls.Invalidate(invalidateChildren: true);
     }
 
     private static void SetControlRedraw(Control control, bool enabled)
