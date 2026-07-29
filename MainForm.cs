@@ -213,6 +213,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearAllFavoritesButton = new("Alle");
     private readonly ToolStripMenuItem _compactFavoritesViewButton = new("Kompaktvisning");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
+    private readonly ToolStripMenuItem _hideCurrentProgramButton = new("Slå fra");
     private readonly ToolStripMenuItem _showCurrentProgramOnlyButton = new("Vis kun aktuel");
     private readonly ToolStripMenuItem _showCurrentAndNextProgramButton = new("Vis aktuel og næste");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeButton = new("Afspil automatisk næste episode");
@@ -2799,11 +2800,13 @@ public sealed class MainForm : Form, IMessageFilter
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
         };
         _showCurrentProgramInFavoritesButton.DropDownItems.AddRange([
+            _hideCurrentProgramButton,
             _showCurrentProgramOnlyButton,
             _showCurrentAndNextProgramButton
         ]);
-        _showCurrentProgramOnlyButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showNext: false);
-        _showCurrentAndNextProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showNext: true);
+        _hideCurrentProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: false, showNext: false);
+        _showCurrentProgramOnlyButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: true, showNext: false);
+        _showCurrentAndNextProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: true, showNext: true);
         UpdateFavoriteProgramDisplayModeChecks();
         _autoPlayNextEpisodeButton.CheckOnClick = true;
         _autoPlayNextEpisodeButton.Checked = _autoPlayNextEpisode;
@@ -16405,9 +16408,9 @@ public sealed class MainForm : Form, IMessageFilter
         return ShouldShowFavoriteNextProgramLine() ? 0.8f : 0.95f;
     }
 
-    private void SetFavoriteProgramDisplayMode(bool showNext)
+    private void SetFavoriteProgramDisplayMode(bool showCurrent, bool showNext)
     {
-        _showCurrentProgramInFavorites = true;
+        _showCurrentProgramInFavorites = showCurrent;
         _showNextProgramInFavorites = showNext;
         UpdateFavoriteProgramDisplayModeChecks();
         _favoriteCurrentProgramTitleCache.Clear();
@@ -16420,8 +16423,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateFavoriteProgramDisplayModeChecks()
     {
-        _showCurrentProgramOnlyButton.Checked = !_showNextProgramInFavorites;
-        _showCurrentAndNextProgramButton.Checked = _showNextProgramInFavorites;
+        _hideCurrentProgramButton.Checked = !_showCurrentProgramInFavorites;
+        _showCurrentProgramOnlyButton.Checked = _showCurrentProgramInFavorites && !_showNextProgramInFavorites;
+        _showCurrentAndNextProgramButton.Checked = _showCurrentProgramInFavorites && _showNextProgramInFavorites;
     }
 
     private bool IsFavoriteProgramInfoEmptyForDisplay(FavoriteProgramInfo programInfo)
@@ -23313,6 +23317,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Serier"] = "Series",
         ["Kompaktvisning"] = "Compact view",
         ["Vis aktuel udsendelse"] = "Show current program",
+        ["Slå fra"] = "Disable",
         ["Vis kun aktuel"] = "Show current only",
         ["Vis aktuel og næste"] = "Show current and next",
         ["Skjul"] = "Hide",
@@ -23601,6 +23606,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
+        _hideCurrentProgramButton.Text = L("Slå fra", "Disable");
         _showCurrentProgramOnlyButton.Text = L("Vis kun aktuel", "Show current only");
         _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste", "Show current and next");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
@@ -27095,7 +27101,7 @@ public sealed class MainForm : Form, IMessageFilter
             _appTimeZoneId = string.IsNullOrWhiteSpace(state.AppTimeZoneId) ? null : state.AppTimeZoneId;
             _appTimeZoneLocation = string.IsNullOrWhiteSpace(state.AppTimeZoneLocation) ? null : state.AppTimeZoneLocation;
             _epgEnabled = false;
-            _showCurrentProgramInFavorites = true;
+            _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites ?? true;
             _showNextProgramInFavorites = state.ShowNextProgramInFavorites ?? true;
             _compactFavoritesView = state.CompactFavoritesView;
             _compactFavoritesViewButton.Checked = _compactFavoritesView;
