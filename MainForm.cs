@@ -471,6 +471,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _inAppDialogOverlay = new();
     private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
+    private readonly System.Windows.Forms.Timer _playlistItemToolTipTimer = new();
+    private Control? _pendingPlaylistToolTipControl;
+    private string? _pendingPlaylistToolTipText;
     private readonly NonActivatingToolWindowForm _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
     private readonly Label _playbackControlHoverLabel = new();
@@ -3104,12 +3107,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         _epgProgramToolTip.ShowAlways = true;
         _epgProgramToolTip.AutoPopDelay = 10000;
-        _epgProgramToolTip.InitialDelay = 250;
+        _epgProgramToolTip.InitialDelay = 1000;
         _epgProgramToolTip.ReshowDelay = 100;
         _playlistItemToolTip.ShowAlways = true;
         _playlistItemToolTip.AutoPopDelay = 12000;
-        _playlistItemToolTip.InitialDelay = 300;
+        _playlistItemToolTip.InitialDelay = 1000;
         _playlistItemToolTip.ReshowDelay = 100;
+        _playlistItemToolTipTimer.Interval = 1000;
+        _playlistItemToolTipTimer.Tick += (_, _) => ShowPendingPlaylistItemToolTip();
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
     }
@@ -4835,7 +4840,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _playlistItemToolTip.Show(title, list, e.Location.X + 16, e.Location.Y + 18, 10000);
+        SchedulePlaylistItemToolTip(list, title);
     }
 
     private bool ShouldShowPlaylistItemNameTooltip(ListBox list, object item)
@@ -4872,7 +4877,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _hoveredListIndexes[list] = index;
-            _playlistItemToolTip.Show(GetListIndicatorText(indicators[i]), list, location.X + 16, location.Y + 18, 10000);
+            SchedulePlaylistItemToolTip(list, GetListIndicatorText(indicators[i]));
             return true;
         }
 
@@ -4905,7 +4910,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _playlistItemToolTip.Show(item.Path, list, e.Location.X + 16, e.Location.Y + 18, 10000);
+        SchedulePlaylistItemToolTip(list, item.Path);
     }
 
     private void PlaylistListMouseLeave(object? sender, EventArgs e)
@@ -4922,8 +4927,44 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void HidePlaylistItemTooltip(ListBox list)
     {
+        if (ReferenceEquals(_pendingPlaylistToolTipControl, list))
+        {
+            _playlistItemToolTipTimer.Stop();
+            _pendingPlaylistToolTipControl = null;
+            _pendingPlaylistToolTipText = null;
+        }
         _hoveredListIndexes.Remove(list);
         _playlistItemToolTip.Hide(list);
+    }
+
+    private void SchedulePlaylistItemToolTip(Control control, string text)
+    {
+        _playlistItemToolTipTimer.Stop();
+        _playlistItemToolTip.Hide(control);
+        _pendingPlaylistToolTipControl = control;
+        _pendingPlaylistToolTipText = text;
+        _playlistItemToolTipTimer.Start();
+    }
+
+    private void ShowPendingPlaylistItemToolTip()
+    {
+        _playlistItemToolTipTimer.Stop();
+        var control = _pendingPlaylistToolTipControl;
+        var text = _pendingPlaylistToolTipText;
+        _pendingPlaylistToolTipControl = null;
+        _pendingPlaylistToolTipText = null;
+        if (control is null || control.IsDisposed || !control.Visible || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var location = control.PointToClient(Cursor.Position);
+        if (!control.ClientRectangle.Contains(location))
+        {
+            return;
+        }
+
+        _playlistItemToolTip.Show(text, control, location.X + 16, location.Y + 18, 10000);
     }
 
     private void ApplyListContextMenuVisibilityPreference()
@@ -13143,8 +13184,29 @@ public sealed class MainForm : Form, IMessageFilter
         {
             ShowAlways = true,
             AutoPopDelay = 10000,
-            InitialDelay = 250,
+            InitialDelay = 1000,
             ReshowDelay = 100
+        };
+        using var guideProgramHoverTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        Control? pendingGuideToolTipControl = null;
+        string? pendingGuideToolTipText = null;
+        guideProgramHoverTimer.Tick += (_, _) =>
+        {
+            guideProgramHoverTimer.Stop();
+            var control = pendingGuideToolTipControl;
+            var text = pendingGuideToolTipText;
+            pendingGuideToolTipControl = null;
+            pendingGuideToolTipText = null;
+            if (control is null || control.IsDisposed || !control.Visible || string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            var location = control.PointToClient(Cursor.Position);
+            if (control.ClientRectangle.Contains(location))
+            {
+                guideProgramToolTip.Show(text, control, location.X + 16, location.Y + 18, 10000);
+            }
         };
         var recordingMenu = CreateContextMenuStrip();
         var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
@@ -13245,17 +13307,23 @@ public sealed class MainForm : Form, IMessageFilter
                 }
 
                 hoveredProgrammeIndex = index;
+                guideProgramHoverTimer.Stop();
                 guideProgramToolTip.Hide(list);
                 if (!_hideListContextMenus && index >= 0 && list.Items[index] is TvGuideEpgListItem programme)
                 {
                     var start = GetEpgDisplayTime(programme.StartUtc);
                     var end = GetEpgDisplayTime(programme.EndUtc);
-                    guideProgramToolTip.Show($"{start:HH:mm}-{end:HH:mm}  {programme.Entry.Title}", list, e.X + 16, e.Y + 18, 10000);
+                    pendingGuideToolTipControl = list;
+                    pendingGuideToolTipText = $"{start:HH:mm}-{end:HH:mm}  {programme.Entry.Title}";
+                    guideProgramHoverTimer.Start();
                 }
             };
             list.MouseLeave += (_, _) =>
             {
                 hoveredProgrammeIndex = -1;
+                guideProgramHoverTimer.Stop();
+                pendingGuideToolTipControl = null;
+                pendingGuideToolTipText = null;
                 guideProgramToolTip.Hide(list);
             };
 
@@ -15774,22 +15842,6 @@ public sealed class MainForm : Form, IMessageFilter
                 var tooltipText = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm} {entry.Title}";
                 _epgProgramToolTip.SetToolTip(box, tooltipText);
                 _epgProgramToolTip.SetToolTip(text, tooltipText);
-                box.MouseEnter += (_, _) =>
-                {
-                    if (!_hideListContextMenus)
-                    {
-                        _epgProgramToolTip.Show(tooltipText, box, box.Width / 2, box.Height / 2, 6000);
-                    }
-                };
-                text.MouseEnter += (_, _) =>
-                {
-                    if (!_hideListContextMenus)
-                    {
-                        _epgProgramToolTip.Show(tooltipText, text, text.Width / 2, text.Height / 2, 6000);
-                    }
-                };
-                box.MouseLeave += (_, _) => _epgProgramToolTip.Hide(box);
-                text.MouseLeave += (_, _) => _epgProgramToolTip.Hide(text);
                 box.Controls.Add(text);
                 if (IsEpgEntryRecordingOrScheduled(favorite, entry, entry.StartUtc, entry.EndUtc))
                 {
@@ -29209,6 +29261,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackLayoutRefreshTimer.Dispose();
             _localPictureFullscreenControlsHideTimer.Dispose();
             _localPictureSlideshowTimer.Dispose();
+            _playlistItemToolTipTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
             _playbackHoverMenu.Dispose();
