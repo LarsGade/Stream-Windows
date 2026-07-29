@@ -29432,6 +29432,19 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class ReadableDisabledButton : Button
     {
+        public ReadableDisabledButton()
+        {
+            // Playback controls are mouse-driven and already excluded from tab
+            // navigation. Do not let a click move focus away from the active list;
+            // that focus transition repaints both the selected row and every button.
+            SetStyle(ControlStyles.Selectable, false);
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer,
+                true);
+            TabStop = false;
+        }
+
         protected override bool ShowFocusCues => false;
 
         public override void NotifyDefault(bool value)
