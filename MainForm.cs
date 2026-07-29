@@ -15733,7 +15733,7 @@ public sealed class MainForm : Form, IMessageFilter
             Tag = favorite
         };
 
-        var playButtonBounds = GetFavoritePlayButtonBounds(new Rectangle(0, 0, width, rowHeight));
+        var playButtonBounds = GetFavoritePlayButtonBounds(new Rectangle(0, 0, width, rowHeight), favorite);
         var playButton = new Button
         {
             Text = L("Afspil", "Play"),
@@ -16496,6 +16496,21 @@ public sealed class MainForm : Form, IMessageFilter
             buttonHeight);
     }
 
+    private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds, PlaylistItem item)
+    {
+        if (!HasFavoriteChannelImage(item))
+        {
+            return GetFavoritePlayButtonBounds(itemBounds);
+        }
+
+        var verticalMargin = FavoritePlayButtonRightMargin;
+        return new Rectangle(
+            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
+            itemBounds.Top + verticalMargin,
+            FavoritePlayButtonWidth,
+            Math.Max(1, itemBounds.Height - (verticalMargin * 2)));
+    }
+
     private Font CreateFavoritePlayButtonFont()
     {
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
@@ -16661,7 +16676,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             DrawFavoriteActionButton(
                 graphics,
-                GetFavoritePlayButtonBounds(bounds),
+                GetFavoritePlayButtonBounds(bounds, item),
                 PlayIconText,
                 isHovered: _favoritesSimplePlayButtonHoverIndex == index);
         }
@@ -16746,7 +16761,7 @@ public sealed class MainForm : Form, IMessageFilter
             return FavoriteEpisodeAction.None;
         }
 
-        return ShouldShowFavoritesSimplePlayButton(item) && GetFavoritePlayButtonBounds(bounds).Contains(location)
+        return ShouldShowFavoritesSimplePlayButton(item) && GetFavoritePlayButtonBounds(bounds, item).Contains(location)
             ? FavoriteEpisodeAction.Play
             : FavoriteEpisodeAction.None;
     }
@@ -17505,7 +17520,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         using var graphics = _favoritesSimpleList.CreateGraphics();
-        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds), PlayIconText, isHovered: isHovered);
+        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds, item), PlayIconText, isHovered: isHovered);
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
