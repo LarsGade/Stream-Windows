@@ -470,6 +470,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolTip _playlistItemToolTip = new();
     private readonly NonActivatingToolWindowForm _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
+    private readonly Label _playbackControlHoverLabel = new();
     private readonly NonActivatingToolWindowForm _progressHoverPreview = new();
     private readonly Label _progressHoverPreviewLabel = new();
     private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
@@ -20214,6 +20215,18 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackHoverMenu.Controls.Add(_playbackHoverMenuLabel);
         }
 
+        _playbackControlHoverLabel.AutoSize = false;
+        _playbackControlHoverLabel.BackColor = Color.Black;
+        _playbackControlHoverLabel.ForeColor = Color.White;
+        _playbackControlHoverLabel.Font = _playbackHoverMenuLabel.Font;
+        _playbackControlHoverLabel.Padding = _playbackHoverMenuLabel.Padding;
+        _playbackControlHoverLabel.TextAlign = ContentAlignment.MiddleCenter;
+        _playbackControlHoverLabel.Visible = false;
+        if (!_playerControls.Controls.Contains(_playbackControlHoverLabel))
+        {
+            _playerControls.Controls.Add(_playbackControlHoverLabel);
+        }
+
         AttachPlaybackHoverMenu(_localPicturePreviousButton, () => L("Forrige", "Previous"));
         AttachPlaybackHoverMenu(_localPictureNextButton, () => L("Næste", "Next"));
         AttachPlaybackHoverMenu(_localPictureSlideshowButton, () => _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"));
@@ -20300,6 +20313,25 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (_playerControls.Contains(control))
+        {
+            _playbackHoverMenu.Hide();
+            _playbackControlHoverLabel.Text = text;
+            var controlLabelSize = TextRenderer.MeasureText(text, _playbackControlHoverLabel.Font)
+                + new Size(_playbackControlHoverLabel.Padding.Horizontal, _playbackControlHoverLabel.Padding.Vertical);
+            var controlCenter = _playerControls.PointToClient(
+                control.PointToScreen(new Point(control.Width / 2, 0))).X;
+            _playbackControlHoverLabel.Bounds = new Rectangle(
+                Math.Max(0, Math.Min(_playerControls.ClientSize.Width - controlLabelSize.Width, controlCenter - (controlLabelSize.Width / 2))),
+                0,
+                controlLabelSize.Width,
+                controlLabelSize.Height);
+            _playbackControlHoverLabel.Visible = true;
+            _playbackControlHoverLabel.BringToFront();
+            return;
+        }
+
+        _playbackControlHoverLabel.Visible = false;
         _playbackHoverMenuLabel.Text = text;
         var preferredSize = _playbackHoverMenuLabel.GetPreferredSize(Size.Empty);
         _playbackHoverMenu.ClientSize = preferredSize;
@@ -20327,7 +20359,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackHoverMenu.Location = screenLocation;
         if (!_playbackHoverMenu.Visible)
         {
-            _playbackHoverMenu.Show();
+            _playbackHoverMenu.Show(this);
         }
     }
 
@@ -20346,6 +20378,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void HidePlaybackHoverMenu()
     {
+        _playbackControlHoverLabel.Visible = false;
         if (_playbackHoverMenu.Visible)
         {
             _playbackHoverMenu.Hide();
