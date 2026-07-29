@@ -12603,8 +12603,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         using var dialog = new OpenFileDialog
         {
-            Title = "Vælg kanalbillede",
-            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Alle filer (*.*)|*.*",
+            Title = L("Vælg kanalbillede", "Choose channel image"),
+            Filter = L("Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Alle filer (*.*)|*.*", "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files (*.*)|*.*"),
             CheckFileExists = true,
             Multiselect = false
         };
@@ -14578,8 +14578,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         using var dialog = new SaveFileDialog
         {
-            Title = "Eksporter favoritter",
-            Filter = "Favoritter JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            Title = L("Eksporter favoritter", "Export favorites"),
+            Filter = L("Favoritter JSON (*.json)|*.json|Alle filer (*.*)|*.*", "Favorites JSON (*.json)|*.json|All files (*.*)|*.*"),
             FileName = $"IPTV-favoritter-{DateTime.Now:yyyyMMdd-HHmm}.json",
             AddExtension = true,
             DefaultExt = "json"
@@ -14615,8 +14615,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Importer favoritter",
-            Filter = "Favoritter JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            Title = L("Importer favoritter", "Import favorites"),
+            Filter = L("Favoritter JSON (*.json)|*.json|Alle filer (*.*)|*.*", "Favorites JSON (*.json)|*.json|All files (*.*)|*.*"),
             CheckFileExists = true,
             Multiselect = false
         };
@@ -14752,8 +14752,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         using var dialog = new SaveFileDialog
         {
-            Title = "Eksportér alle indstillinger",
-            Filter = "Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            Title = L("Eksportér alle indstillinger", "Export all settings"),
+            Filter = L("Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*", "Stream settings JSON (*.json)|*.json|All files (*.*)|*.*"),
             FileName = $"Stream-indstillinger-{DateTime.Now:yyyyMMdd-HHmm}.json",
             AddExtension = true,
             DefaultExt = "json"
@@ -14799,8 +14799,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Importér alle indstillinger",
-            Filter = "Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*",
+            Title = L("Importér alle indstillinger", "Import all settings"),
+            Filter = L("Stream indstillinger JSON (*.json)|*.json|Alle filer (*.*)|*.*", "Stream settings JSON (*.json)|*.json|All files (*.*)|*.*"),
             CheckFileExists = true,
             Multiselect = false
         };
@@ -23386,8 +23386,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new OpenFileDialog
         {
-            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp",
-            Title = "Vælg billede til loadingskærm"
+            Filter = L("Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp", "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp"),
+            Title = L("Vælg billede til loadingskærm", "Choose startup-screen image")
         };
 
         if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
@@ -23406,8 +23406,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new OpenFileDialog
         {
-            Filter = "Ikonfiler|*.ico",
-            Title = "Vælg app-ikon (.ico)",
+            Filter = L("Ikonfiler|*.ico", "Icon files|*.ico"),
+            Title = L("Vælg app-ikon (.ico)", "Choose app icon (.ico)"),
             CheckFileExists = true,
             Multiselect = false
         };
@@ -23437,8 +23437,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new OpenFileDialog
         {
-            Filter = "Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
-            Title = "Vælg app-banner",
+            Filter = L("Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif", "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif"),
+            Title = L("Vælg app-banner", "Choose app banner"),
             CheckFileExists = true,
             Multiselect = false
         };
@@ -23705,7 +23705,6 @@ public sealed class MainForm : Form, IMessageFilter
         ["Søg:"] = "Search:",
         ["Søg"] = "Search",
         ["Ryd"] = "Clear",
-        ["Optagelse i gang"] = "Recording in progress",
         ["Undertekster"] = "Subtitles",
         ["Lydspor"] = "Audio tracks",
         ["Optag"] = "Record",
@@ -23773,7 +23772,50 @@ public sealed class MainForm : Form, IMessageFilter
         ["Download annulleret."] = "Download canceled.",
         ["Optagelse gemt"] = "Recording saved",
         ["Tilbage på LIVE"] = "Back to LIVE",
-        ["Udviklet af Lars Gade"] = "Developed by Lars Gade"
+        ["Udviklet af Lars Gade"] = "Developed by Lars Gade",
+        ["Ja"] = "Yes",
+        ["Nej"] = "No",
+        ["Fejl"] = "Error",
+        ["Der findes allerede en streamingtjeneste med samme brugernavn."] = "A streaming service with the same username already exists.",
+        ["Der er ingen streamingtjeneste at redigere endnu."] = "There is no streaming service to edit yet.",
+        ["Der er ingen streamingtjeneste at slette endnu."] = "There is no streaming service to delete yet.",
+        ["Tilføj en streamingtjeneste først."] = "Add a streaming service first.",
+        ["Kunne ikke hente data fra streamingtjeneste."] = "Could not retrieve data from the streaming service.",
+        ["TV-Guide kunne ikke opdateres."] = "TV Guide could not be updated.",
+        ["Kunne ikke finde episode til serien."] = "Could not find an episode for the series.",
+        ["Afspilning fejlede."] = "Playback failed.",
+        ["Der er ingen favoritter at eksportere."] = "There are no favorites to export.",
+        ["Filen indeholder ingen gyldige favoritter."] = "The file contains no valid favorites.",
+        ["Vælg en streamingtjeneste først."] = "Select a streaming service first.",
+        ["Download understøttes kun for film og serier."] = "Downloads are only supported for movies and series.",
+        ["Der blev ikke fundet episoder til download."] = "No episodes were found for download.",
+        ["Download fejlede."] = "Download failed.",
+        ["Kan ikke optage denne kanal."] = "This channel cannot be recorded.",
+        ["Udsendelsen er allerede slut."] = "The program has already ended.",
+        ["Optagelse"] = "Recording",
+        ["Start optagelse"] = "Start recording",
+        ["Kanal:"] = "Channel:",
+        ["Udsendelse:"] = "Program:",
+        ["Der er ingen TV-Guides at redigere endnu."] = "There are no TV Guides to edit yet.",
+        ["Alt kunne ikke opdateres."] = "Not everything could be updated.",
+        ["Ingen TV-Guide de næste 48 timer for denne kanal."] = "No TV Guide for this channel for the next 48 hours.",
+        ["Favoritterne kunne ikke eksporteres."] = "The favorites could not be exported.",
+        ["Filen kunne ikke læses som en favorit-eksport."] = "The file could not be read as a favorites export.",
+        ["Indstillingerne kunne ikke eksporteres."] = "The settings could not be exported.",
+        ["Filen kunne ikke læses som en indstillingseksport."] = "The file could not be read as a settings export.",
+        ["Alle indstillinger kunne ikke importeres."] = "Not all settings could be imported.",
+        ["Der afspilles ikke noget, som kan åbnes i VLC."] = "Nothing is playing that can be opened in VLC.",
+        ["VLC er ikke installeret på computeren."] = "VLC is not installed on this computer.",
+        ["VLC kunne ikke startes."] = "VLC could not be started.",
+        ["Afspilning i appen kunne ikke genoptages efter VLC blev lukket."] = "Playback in the app could not resume after VLC was closed.",
+        ["Sport-stream kunne ikke åbnes."] = "The sports stream could not be opened.",
+        ["Mappen til optagelser og downloads kunne ikke vælges."] = "The recordings and downloads folder could not be selected.",
+        ["App-ikonet kunne ikke indlæses. Vælg en gyldig .ico-fil."] = "The app icon could not be loaded. Select a valid .ico file.",
+        ["App-banneret kunne ikke indlæses. Vælg en gyldig billedfil."] = "The app banner could not be loaded. Select a valid image file.",
+        ["Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først."] = "No categories found yet. Load a streaming service first.",
+        ["Vælg mindst én indholdstype: TV, Film eller Serier."] = "Select at least one content type: TV, Movies, or Series.",
+        ["Indtast et navn til TV-Guiden."] = "Enter a name for the TV Guide.",
+        ["Indsæt ét TV-Guide-link."] = "Enter one TV Guide link."
     };
 
     private static readonly IReadOnlyDictionary<string, string> DanishUiTranslations = EnglishUiTranslations
@@ -23795,6 +23837,18 @@ public sealed class MainForm : Form, IMessageFilter
         if (dictionary.TryGetValue(text, out var translated))
         {
             return translated;
+        }
+
+        foreach (var pair in dictionary.OrderByDescending(pair => pair.Key.Length))
+        {
+            if (text.Length <= pair.Key.Length
+                || !text.StartsWith(pair.Key, StringComparison.Ordinal)
+                || text[pair.Key.Length] is not ('\n' or ':' or ' ' or '('))
+            {
+                continue;
+            }
+
+            return pair.Value + text[pair.Key.Length..];
         }
 
         return TranslateDynamicUiText(text);
@@ -23828,7 +23882,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (Control control in parent.Controls)
         {
-            if (control is not TabPage && !string.IsNullOrEmpty(control.Text))
+            if (control is not ListControl and not ListView and not TreeView
+                && !string.IsNullOrEmpty(control.Text))
             {
                 control.Text = TranslateUiText(control.Text);
             }
@@ -25346,6 +25401,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     internal static DialogResult ShowAppMessage(IWin32Window? owner, string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon)
     {
+        var mainForm = Application.OpenForms.OfType<MainForm>().FirstOrDefault();
+        if (mainForm is not null)
+        {
+            text = mainForm.TranslateUiText(text);
+            caption = mainForm.TranslateUiText(caption);
+        }
+
         using var dialog = new Form
         {
             Text = caption,
@@ -25440,11 +25502,11 @@ public sealed class MainForm : Form, IMessageFilter
         switch (buttons)
         {
             case MessageBoxButtons.YesNo:
-                cancelButton = AddButton("Nej", DialogResult.No);
-                acceptButton = AddButton("Ja", DialogResult.Yes);
+                cancelButton = AddButton(mainForm?.L("Nej", "No") ?? "Nej", DialogResult.No);
+                acceptButton = AddButton(mainForm?.L("Ja", "Yes") ?? "Ja", DialogResult.Yes);
                 break;
             case MessageBoxButtons.OKCancel:
-                cancelButton = AddButton("Annuller", DialogResult.Cancel);
+                cancelButton = AddButton(mainForm?.L("Annuller", "Cancel") ?? "Annuller", DialogResult.Cancel);
                 acceptButton = AddButton("OK", DialogResult.OK);
                 break;
             default:
@@ -25555,7 +25617,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new Form
         {
-            Text = "Optagelse",
+            Text = L("Optagelse", "Recording"),
             StartPosition = FormStartPosition.CenterParent,
             Size = new Size(460, 210),
             MinimizeBox = false,
@@ -25570,7 +25632,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoSize = false,
             Padding = new Padding(16),
             TextAlign = ContentAlignment.MiddleLeft,
-            Text = $"{SingleRecordingPlaybackRequiredMessage}\n\nKanal: {channelName}\nUdsendelse: {title}"
+            Text = $"{L(SingleRecordingPlaybackRequiredMessage, "The channel being recorded must keep playing while recording. Therefore, only one program can be recorded at a time.")}\n\n{L("Kanal", "Channel")}: {channelName}\n{L("Udsendelse", "Program")}: {title}"
         };
 
         var buttons = new FlowLayoutPanel
@@ -25584,14 +25646,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         var startButton = new Button
         {
-            Text = startButtonText,
+            Text = TranslateUiText(startButtonText),
             DialogResult = DialogResult.OK,
             AutoSize = true,
             MinimumSize = new Size(120, 32)
         };
         var cancelButton = new Button
         {
-            Text = "Annuller optagelse",
+            Text = L("Annuller optagelse", "Cancel recording"),
             DialogResult = DialogResult.Cancel,
             AutoSize = true,
             MinimumSize = new Size(130, 32)
