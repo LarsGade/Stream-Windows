@@ -477,6 +477,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly NonActivatingToolWindowForm _progressHoverPreview = new();
     private readonly Label _progressHoverPreviewLabel = new();
     private readonly Dictionary<Control, Func<string>> _playbackHoverTextProviders = new();
+    private readonly Dictionary<Control, Point> _playbackHoverPointerPositions = new();
     private readonly HashSet<Control> _playbackHoverParents = new();
     private Control? _activePlaybackHoverControl;
     private readonly NotifyIcon _notifyIcon = new();
@@ -20394,11 +20395,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void AttachPlaybackHoverMenu(Control control, Func<string> textProvider)
     {
         _playbackHoverTextProviders[control] = textProvider;
-        // MouseEnter can be raised when playback makes or moves a control under a
-        // stationary pointer. Require real pointer movement over the button.
-        control.MouseMove += (_, _) => ShowPlaybackHoverMenu(control, textProvider());
+        control.MouseEnter += (_, _) => _playbackHoverPointerPositions[control] = Cursor.Position;
+        control.MouseMove += (_, _) =>
+        {
+            if (HasPlaybackHoverPointerMoved(control))
+            {
+                ShowPlaybackHoverMenu(control, textProvider());
+            }
+        };
         control.MouseLeave += (_, _) => BeginInvokeIfReady(() =>
         {
+            _playbackHoverPointerPositions.Remove(control);
             if (!IsPointerOverControl(control))
             {
                 HidePlaybackHoverMenu(control);
@@ -20408,6 +20415,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (!control.Visible)
             {
+                _playbackHoverPointerPositions.Remove(control);
                 HidePlaybackHoverMenu(control);
             }
         };
@@ -20447,11 +20455,27 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            ShowPlaybackHoverMenu(control, entry.Value());
+            if (HasPlaybackHoverPointerMoved(control))
+            {
+                ShowPlaybackHoverMenu(control, entry.Value());
+            }
             return;
         }
 
         HidePlaybackHoverMenu();
+    }
+
+    private bool HasPlaybackHoverPointerMoved(Control control)
+    {
+        var pointer = Cursor.Position;
+        if (!_playbackHoverPointerPositions.TryGetValue(control, out var previousPointer))
+        {
+            _playbackHoverPointerPositions[control] = pointer;
+            return false;
+        }
+
+        _playbackHoverPointerPositions[control] = pointer;
+        return pointer != previousPointer;
     }
 
     private void ShowPlaybackHoverMenu(Control control, string text)
