@@ -716,6 +716,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _refreshAllPlaylistsOnStartup;
     private bool _refreshAllEpgOnStartup = true;
     private bool _refreshAllOnceOnStartup;
+    private bool _refreshAllInProgress;
+    private bool _refreshAllCancellationRequested;
     private bool _showExpiryNotifications = true;
     private string? _startupSplashImagePath;
     private bool _startupFlowCompleted;
@@ -9340,13 +9342,35 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task RefreshAllAsync()
     {
+        if (_refreshAllInProgress)
+        {
+            _refreshAllCancellationRequested = true;
+            CancelActiveStreamingAndTvGuideLoads();
+            SetStatusLabelPlainText(L("Opdatering af alt stoppes...", "Stopping update of all..."));
+            return;
+        }
+
+        _refreshAllInProgress = true;
+        _refreshAllCancellationRequested = false;
+        UpdateRefreshAllMenuText();
         CancelActiveStreamingAndTvGuideLoads();
         await WaitForActiveStreamingAndTvGuideLoadsToStopAsync();
+        if (_refreshAllCancellationRequested)
+        {
+            _refreshAllInProgress = false;
+            _refreshAllCancellationRequested = false;
+            UpdateRefreshAllMenuText();
+            ShowTemporaryStatus(L("Opdatering af alt blev stoppet.", "Update of all was stopped."), 5000);
+            return;
+        }
 
         var profiles = GetPlaylistProfiles();
         if (profiles.Count == 0 && GetEpgLoadProfilesForKeys(null).Count == 0)
         {
             ShowTemporaryStatus("Der er ingen streamingtjenester eller TV-Guides at opdatere.", 5000);
+            _refreshAllInProgress = false;
+            _refreshAllCancellationRequested = false;
+            UpdateRefreshAllMenuText();
             return;
         }
 
@@ -9405,6 +9429,11 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
             await ShowUpdateAllCompletedStatusAsync(statusToken);
         }
+        catch (OperationCanceledException)
+        {
+            ClearExclusiveStatus();
+            ShowTemporaryStatus(L("Opdatering af alt blev stoppet.", "Update of all was stopped."), 5000);
+        }
         catch (Exception ex)
         {
             ShowAppMessage($"Alt kunne ikke opdateres.\n\n{ex.Message}", "Opdatér alt", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -9419,7 +9448,17 @@ public sealed class MainForm : Form, IMessageFilter
             _epgRefreshCancellation?.Dispose();
             _epgRefreshCancellation = null;
             _epgRefreshInProgress = false;
+            _refreshAllInProgress = false;
+            _refreshAllCancellationRequested = false;
+            UpdateRefreshAllMenuText();
         }
+    }
+
+    private void UpdateRefreshAllMenuText()
+    {
+        _refreshAllButton.Text = _refreshAllInProgress
+            ? L("Stop opdatering af alt", "Stop updating all")
+            : L("Opdatér alt", "Update all");
     }
 
     private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
@@ -11941,9 +11980,7 @@ public sealed class MainForm : Form, IMessageFilter
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
             _isSeekableContent = playable.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series;
-            _progressSlider.Visible = _isSeekableContent;
-            _progressLabel.Visible = _isSeekableContent;
-            _progressRow.Visible = _isSeekableContent;
+            SetProgressControlsVisible(_isSeekableContent);
             _progressSlider.Value = 0;
             _progressLabel.Text = "00:00 / 00:00";
             ApplyVolumeState();
@@ -18973,6 +19010,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ToggleVideoFullscreen()
     {
+        HidePlaybackHoverMenu();
+        HideProgressHoverPreview();
+        _playbackHoverPointerPositions.Clear();
         if (_fullscreenForm is null)
         {
             EnterVideoFullscreen();
@@ -21622,6 +21662,26 @@ public sealed class MainForm : Form, IMessageFilter
         _playerControlsLayout.PerformLayout();
     }
 
+    private void SetProgressControlsVisible(bool visible)
+    {
+        if (visible && _playerControlsLayout.RowStyles.Count > 0)
+        {
+            _playerControlsLayout.RowStyles[0].Height = _progressRow.Height;
+        }
+
+        _progressSlider.Visible = visible;
+        _progressLabel.Visible = visible;
+        _progressRow.Visible = visible;
+
+        if (!visible && _playerControlsLayout.RowStyles.Count > 0)
+        {
+            _playerControlsLayout.RowStyles[0].Height = 0;
+        }
+
+        _playerControlsLayout.PerformLayout();
+        _progressRow.Invalidate(invalidateChildren: true);
+    }
+
     private void RecenterPlaybackButtons()
     {
         if (_suppressPlaybackControlLayout)
@@ -23557,6 +23617,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Streamingtjeneste opdateret"] = "Streaming service updated",
         ["Streamingtjeneste opdateres..."] = "Streaming service updating...",
         ["Opdatér alt"] = "Update all",
+        ["Stop opdatering af alt"] = "Stop updating all",
         ["Alt opdateres..."] = "Updating all...",
         ["Alt er opdateret"] = "All updated",
         ["Der er ingen streamingtjenester eller TV-Guides at opdatere."] = "There are no streaming services or TV Guides to update.",
@@ -23755,7 +23816,7 @@ public sealed class MainForm : Form, IMessageFilter
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
-        _refreshAllButton.Text = L("Opdatér alt", "Update all");
+        UpdateRefreshAllMenuText();
         _startupTabMenu.Text = L("Startfane", "Startup tab");
         _playOnStartupButton.Text = L("Afspil seneste ved opstart", "Play latest on startup");
         _subtitleDefaultsMenu.Text = L("Undertekster", "Subtitles");
@@ -27879,6 +27940,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         ClearRuntimeCache();
         ClearPlaylistChannelLogoDiskCache();
+        _refreshAllOnceOnStartup = true;
         SaveState();
         _allowExitFromTray = true;
         RestartApplicationAfterCurrentProcessExits();
