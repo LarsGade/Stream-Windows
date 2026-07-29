@@ -225,6 +225,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
     private readonly ToolStripMenuItem _hideWatchedProgressButton = new("Skjul sete");
+    private readonly ToolStripMenuItem _hideTvGuideMenuItem = new("Skjul TV-Guide-knap");
+    private readonly ToolStripMenuItem _hideStatusFieldButton = new("Skjul beskedfelt");
+    private readonly ToolStripMenuItem _hideCreditTextButton = new("Skjul krediteringstekst");
     private readonly ToolStripMenuItem _showLogoScreenButton = new("Vis logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
@@ -580,6 +583,9 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _hideStreamingServiceNames;
     private bool _hideListContextMenus;
     private bool _hideWatchedProgress;
+    private bool _hideTvGuideButton;
+    private bool _hideStatusField;
+    private bool _hideCreditText;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -2904,6 +2910,37 @@ public sealed class MainForm : Form, IMessageFilter
                 SaveState();
             }
         };
+        _hideTvGuideMenuItem.CheckOnClick = true;
+        _hideTvGuideMenuItem.CheckedChanged += (_, _) =>
+        {
+            _hideTvGuideButton = _hideTvGuideMenuItem.Checked;
+            UpdateTvGuideButtonVisibility();
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
+        _hideStatusFieldButton.CheckOnClick = true;
+        _hideStatusFieldButton.CheckedChanged += (_, _) =>
+        {
+            _hideStatusField = _hideStatusFieldButton.Checked;
+            _statusLabel.Visible = !_hideStatusField;
+            UpdateNormalVideoSurfaceBounds();
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
+        _hideCreditTextButton.CheckOnClick = true;
+        _hideCreditTextButton.CheckedChanged += (_, _) =>
+        {
+            _hideCreditText = _hideCreditTextButton.Checked;
+            ApplyFooterResponsiveVisibility();
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _showLogoScreenButton.CheckOnClick = true;
         _showLogoScreenButton.Checked = _showLogoScreen;
         _showLogoScreenButton.CheckedChanged += (_, _) =>
@@ -3073,6 +3110,9 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideListContextMenusButton);
         _hideMenu.DropDownItems.Add(_hideWatchedProgressButton);
+        _hideMenu.DropDownItems.Add(_hideTvGuideMenuItem);
+        _hideMenu.DropDownItems.Add(_hideStatusFieldButton);
+        _hideMenu.DropDownItems.Add(_hideCreditTextButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
         _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -5295,7 +5335,8 @@ public sealed class MainForm : Form, IMessageFilter
             CancelNextEpisodeCountdownIfOutsideWindow(target, _mediaPlayer.Length);
         }
 
-        _progressLabel.AutoSize = true;
+        _progressLabel.AutoSize = false;
+        _progressLabel.AutoEllipsis = false;
         _progressLabel.Padding = new Padding(0);
         _progressLabel.Text = "00:00 / 00:00";
         _progressLabel.Visible = false;
@@ -5308,11 +5349,12 @@ public sealed class MainForm : Form, IMessageFilter
         _progressRow.Padding = new Padding(8, 0, 8, 0);
         _progressRow.ColumnStyles.Clear();
         _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        var progressTimeWidth = Math.Max(120, TextRenderer.MeasureText("00:00:00 / 00:00:00", _progressLabel.Font).Width + 8);
+        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, progressTimeWidth));
         _progressSlider.Dock = DockStyle.Fill;
         _progressSlider.Margin = new Padding(0, 0, 8, 0);
         _progressLabel.Dock = DockStyle.Fill;
-        _progressLabel.MinimumSize = new Size(120, 0);
+        _progressLabel.MinimumSize = new Size(progressTimeWidth, 0);
         _progressLabel.Margin = new Padding(0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
         ConfigurePlaybackControlButton(_localPicturePreviousButton);
@@ -22213,7 +22255,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var hasLoadedTvGuide = HasLoadedTvGuide();
-        _tvGuideButton.Visible = hasLoadedTvGuide
+        _tvGuideButton.Visible = !_hideTvGuideButton
+            && hasLoadedTvGuide
             && _fullscreenForm is null
             && WindowState == FormWindowState.Maximized
             && ShouldShowPlaybackControls();
@@ -23219,7 +23262,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyFooterResponsiveVisibility()
     {
-        var showFooter = WindowState == FormWindowState.Maximized && !_sidebarHidden;
+        var showFooter = WindowState == FormWindowState.Maximized && !_sidebarHidden && !_hideCreditText;
         _footerPanel.Visible = showFooter;
         _developerLabel.Visible = showFooter;
         if (_rootLayout.RowStyles.Count > 2)
@@ -23588,6 +23631,9 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul faner"] = "Hide tabs",
         ["Skjul kontekstmenuer"] = "Hide context menus",
         ["Skjul sete"] = "Hide watched",
+        ["Skjul TV-Guide-knap"] = "Hide TV Guide button",
+        ["Skjul beskedfelt"] = "Hide message field",
+        ["Skjul krediteringstekst"] = "Hide credit text",
         ["Skjul kanallogoer"] = "Hide channel logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis TV"] = "Show TV",
@@ -23880,6 +23926,9 @@ public sealed class MainForm : Form, IMessageFilter
         _hideTabsButton.Text = L("Skjul faner", "Hide tabs");
         _hideListContextMenusButton.Text = L("Skjul kontekstmenuer", "Hide context menus");
         _hideWatchedProgressButton.Text = L("Skjul sete", "Hide watched");
+        _hideTvGuideMenuItem.Text = L("Skjul TV-Guide-knap", "Hide TV Guide button");
+        _hideStatusFieldButton.Text = L("Skjul beskedfelt", "Hide message field");
+        _hideCreditTextButton.Text = L("Skjul krediteringstekst", "Hide credit text");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
         _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
@@ -27433,6 +27482,14 @@ public sealed class MainForm : Form, IMessageFilter
             _hideListContextMenusButton.Checked = _hideListContextMenus;
             _hideWatchedProgress = state.HideWatchedProgress;
             _hideWatchedProgressButton.Checked = _hideWatchedProgress;
+            _hideTvGuideButton = state.HideTvGuideButton;
+            _hideTvGuideMenuItem.Checked = _hideTvGuideButton;
+            _hideStatusField = state.HideStatusField;
+            _hideStatusFieldButton.Checked = _hideStatusField;
+            _hideCreditText = state.HideCreditText;
+            _hideCreditTextButton.Checked = _hideCreditText;
+            _statusLabel.Visible = !_hideStatusField;
+            ApplyFooterResponsiveVisibility();
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = _showLogoScreen;
             _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
@@ -28220,6 +28277,9 @@ public sealed class MainForm : Form, IMessageFilter
         _hideChannelLogos = false;
         _hideListContextMenus = false;
         _hideWatchedProgress = false;
+        _hideTvGuideButton = false;
+        _hideStatusField = false;
+        _hideCreditText = false;
         _showCurrentProgramInFavorites = true;
         _showNextProgramInFavorites = true;
         _autoPlayNextEpisode = true;
@@ -28232,6 +28292,11 @@ public sealed class MainForm : Form, IMessageFilter
         _hideChannelLogosButton.Checked = false;
         _hideListContextMenusButton.Checked = false;
         _hideWatchedProgressButton.Checked = false;
+        _hideTvGuideMenuItem.Checked = false;
+        _hideStatusFieldButton.Checked = false;
+        _hideCreditTextButton.Checked = false;
+        _statusLabel.Visible = true;
+        ApplyFooterResponsiveVisibility();
         DisposeAppIcon();
         DisposeAppLogoImage();
         ApplyBundledBrandingAssets();
@@ -28389,6 +28454,9 @@ public sealed class MainForm : Form, IMessageFilter
                 HideStreamingServiceNames = _hideStreamingServiceNames,
                 HideListContextMenus = _hideListContextMenus,
                 HideWatchedProgress = _hideWatchedProgress,
+                HideTvGuideButton = _hideTvGuideButton,
+                HideStatusField = _hideStatusField,
+                HideCreditText = _hideCreditText,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
@@ -30439,6 +30507,9 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideStreamingServiceNames { get; set; }
         public bool HideListContextMenus { get; set; }
         public bool HideWatchedProgress { get; set; }
+        public bool HideTvGuideButton { get; set; }
+        public bool HideStatusField { get; set; }
+        public bool HideCreditText { get; set; }
         public bool SidebarHidden { get; set; }
         public List<string>? SidebarUtilityButtonOrder { get; set; }
         public List<string>? HiddenSidebarUtilityButtons { get; set; }
