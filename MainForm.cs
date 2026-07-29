@@ -213,6 +213,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearAllFavoritesButton = new("Alle");
     private readonly ToolStripMenuItem _compactFavoritesViewButton = new("Kompaktvisning");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
+    private readonly ToolStripMenuItem _showCurrentProgramOnlyButton = new("Vis kun aktuel");
+    private readonly ToolStripMenuItem _showCurrentAndNextProgramButton = new("Vis aktuel og næste");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeButton = new("Afspil automatisk næste episode");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
@@ -565,6 +567,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PageSize = 50;
     private bool _epgEnabled = false;
     private bool _showCurrentProgramInFavorites = true;
+    private bool _showNextProgramInFavorites = true;
     private bool _compactFavoritesView;
     private bool _hideChannelLogos;
     private bool _hideListIcons;
@@ -2795,17 +2798,13 @@ public sealed class MainForm : Form, IMessageFilter
             InvalidateListWidthCache(_favoritesSimpleList);
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false, rebuildTimeline: false);
         };
-        _showCurrentProgramInFavoritesButton.CheckOnClick = true;
-        _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
-        _showCurrentProgramInFavoritesButton.CheckedChanged += (_, _) =>
-        {
-            _showCurrentProgramInFavorites = _showCurrentProgramInFavoritesButton.Checked;
-            _favoriteCurrentProgramTitleCache.Clear();
-            SaveState();
-            InvalidateListWidthCache(_favoritesSimpleList);
-            UpdateListHorizontalExtent(_favoritesSimpleList);
-            _favoritesSimpleList.Invalidate();
-        };
+        _showCurrentProgramInFavoritesButton.DropDownItems.AddRange([
+            _showCurrentProgramOnlyButton,
+            _showCurrentAndNextProgramButton
+        ]);
+        _showCurrentProgramOnlyButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showNext: false);
+        _showCurrentAndNextProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showNext: true);
+        UpdateFavoriteProgramDisplayModeChecks();
         _autoPlayNextEpisodeButton.CheckOnClick = true;
         _autoPlayNextEpisodeButton.Checked = _autoPlayNextEpisode;
         _autoPlayNextEpisodeButton.CheckedChanged += (_, _) =>
@@ -11621,8 +11620,9 @@ public sealed class MainForm : Form, IMessageFilter
                 : nameWidth + FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
-        using var labelFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, FontStyle.Bold);
-        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * 0.8f, baseFont.Style | FontStyle.Italic);
+        var programFontScale = GetFavoriteProgramFontScale();
+        using var labelFont = new Font(baseFont.FontFamily, baseFont.Size * programFontScale, FontStyle.Bold);
+        using var programFont = new Font(baseFont.FontFamily, baseFont.Size * programFontScale, baseFont.Style | FontStyle.Italic);
         var nowWidth = MeasureFavoriteProgramLineWidth("Nu:", programInfo.CurrentTitle, labelFont, programFont);
         var nextWidth = ShouldShowFavoriteNextProgramLine()
             ? MeasureFavoriteProgramLineWidth("Næste:", programInfo.NextTitle, labelFont, programFont)
@@ -14890,7 +14890,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var hasChannelImages = scopedFavorites.Any(HasFavoriteChannelImage);
-        var programLineHeight = (int)Math.Ceiling(_favoritesSimpleList.Font.Height * 0.9f);
+        var programLineHeight = (int)Math.Ceiling(_favoritesSimpleList.Font.Height * GetFavoriteProgramFontScale());
         var showProgramText = _showCurrentProgramInFavorites && ActiveFavoritesTab == "Kanaler";
         var programLineCount = ShouldShowFavoriteNextProgramLine() ? 2 : 1;
         var programHeight = showProgramText ? (programLineHeight * programLineCount) + 8 : baseHeight;
@@ -16379,8 +16379,9 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        using var labelFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, FontStyle.Bold);
-        using var programFont = new Font(nameFont.FontFamily, nameFont.Size * 0.8f, nameFont.Style | FontStyle.Italic);
+        var programFontScale = GetFavoriteProgramFontScale();
+        using var labelFont = new Font(nameFont.FontFamily, nameFont.Size * programFontScale, FontStyle.Bold);
+        using var programFont = new Font(nameFont.FontFamily, nameFont.Size * programFontScale, nameFont.Style | FontStyle.Italic);
         var lineHeight = Math.Max(labelFont.Height, programFont.Height);
         var lineCount = ShouldShowFavoriteNextProgramLine() ? 2 : 1;
         var totalHeight = lineHeight * lineCount;
@@ -16396,7 +16397,31 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoriteNextProgramLine()
     {
-        return !_hideChannelLogos;
+        return _showCurrentProgramInFavorites && _showNextProgramInFavorites;
+    }
+
+    private float GetFavoriteProgramFontScale()
+    {
+        return ShouldShowFavoriteNextProgramLine() ? 0.8f : 0.95f;
+    }
+
+    private void SetFavoriteProgramDisplayMode(bool showNext)
+    {
+        _showCurrentProgramInFavorites = true;
+        _showNextProgramInFavorites = showNext;
+        UpdateFavoriteProgramDisplayModeChecks();
+        _favoriteCurrentProgramTitleCache.Clear();
+        SaveState();
+        InvalidateListWidthCache(_favoritesSimpleList);
+        UpdateFavoritesSimpleListItemHeight(GetScopedFavorites().ToList());
+        UpdateListHorizontalExtent(_favoritesSimpleList);
+        _favoritesSimpleList.Invalidate();
+    }
+
+    private void UpdateFavoriteProgramDisplayModeChecks()
+    {
+        _showCurrentProgramOnlyButton.Checked = !_showNextProgramInFavorites;
+        _showCurrentAndNextProgramButton.Checked = _showNextProgramInFavorites;
     }
 
     private bool IsFavoriteProgramInfoEmptyForDisplay(FavoriteProgramInfo programInfo)
@@ -23288,6 +23313,8 @@ public sealed class MainForm : Form, IMessageFilter
         ["Serier"] = "Series",
         ["Kompaktvisning"] = "Compact view",
         ["Vis aktuel udsendelse"] = "Show current program",
+        ["Vis kun aktuel"] = "Show current only",
+        ["Vis aktuel og næste"] = "Show current and next",
         ["Skjul"] = "Hide",
         ["Skjul kategorier"] = "Hide categories",
         ["Skjul faner"] = "Hide tabs",
@@ -23574,6 +23601,8 @@ public sealed class MainForm : Form, IMessageFilter
         _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
+        _showCurrentProgramOnlyButton.Text = L("Vis kun aktuel", "Show current only");
+        _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste", "Show current and next");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
         _resetWatchedEpisodesButton.Text = L("Nulstil sete", "Reset watched");
         _hideMenu.Text = L("Skjul", "Hide");
@@ -27066,7 +27095,8 @@ public sealed class MainForm : Form, IMessageFilter
             _appTimeZoneId = string.IsNullOrWhiteSpace(state.AppTimeZoneId) ? null : state.AppTimeZoneId;
             _appTimeZoneLocation = string.IsNullOrWhiteSpace(state.AppTimeZoneLocation) ? null : state.AppTimeZoneLocation;
             _epgEnabled = false;
-            _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites ?? true;
+            _showCurrentProgramInFavorites = true;
+            _showNextProgramInFavorites = state.ShowNextProgramInFavorites ?? true;
             _compactFavoritesView = state.CompactFavoritesView;
             _compactFavoritesViewButton.Checked = _compactFavoritesView;
             _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
@@ -27245,7 +27275,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             _hideTabsButton.Checked = _hideTabsShowFavoritesOnly;
             _toggleSidebarButton.Checked = _sidebarHidden;
-            _showCurrentProgramInFavoritesButton.Checked = _showCurrentProgramInFavorites;
+            UpdateFavoriteProgramDisplayModeChecks();
             _expiryNotificationButton.Checked = _showExpiryNotifications;
             ApplyTabVisibility();
 
@@ -27920,9 +27950,10 @@ public sealed class MainForm : Form, IMessageFilter
         _hideListContextMenus = false;
         _hideWatchedProgress = false;
         _showCurrentProgramInFavorites = true;
+        _showNextProgramInFavorites = true;
         _autoPlayNextEpisode = true;
         _playOnStartup = true;
-        _showCurrentProgramInFavoritesButton.Checked = true;
+        UpdateFavoriteProgramDisplayModeChecks();
         _autoPlayNextEpisodeButton.Checked = true;
         _playOnStartupButton.Checked = true;
         _startupSplashEnabledButton.Checked = true;
@@ -28053,6 +28084,7 @@ public sealed class MainForm : Form, IMessageFilter
                 AppTimeZoneLocation = _appTimeZoneLocation,
                 EpgEnabled = false,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
+                ShowNextProgramInFavorites = _showNextProgramInFavorites,
                 CompactFavoritesView = _compactFavoritesView,
                 AutoPlayNextEpisode = _autoPlayNextEpisode,
                 DefaultChannelSubtitle = _defaultChannelSubtitle,
@@ -30093,6 +30125,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool SeriesFavoritesOnly { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool? ShowCurrentProgramInFavorites { get; set; }
+        public bool? ShowNextProgramInFavorites { get; set; }
         public bool CompactFavoritesView { get; set; }
         public bool? AutoPlayNextEpisode { get; set; }
         public string? DefaultChannelSubtitle { get; set; }
