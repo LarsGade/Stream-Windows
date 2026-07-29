@@ -13041,7 +13041,7 @@ public sealed class MainForm : Form, IMessageFilter
             FlatStyle = FlatStyle.Flat
         };
         ConfigureTvGuidePlayButton(playSelectedChannelButton);
-        playSelectedChannelButton.Margin = new Padding(8, 4, 0, 4);
+        playSelectedChannelButton.Margin = new Padding(8, 0, 0, 0);
         var closeTvGuideButton = new Button
         {
             Text = "Luk",
