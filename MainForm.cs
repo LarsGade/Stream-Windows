@@ -13157,9 +13157,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Task ShowTvGuideAsync()
     {
-        var favoriteChannels = _favorites
-            .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
-            .ToList();
+        var favoriteChannels = GetScopedFavorites().ToList();
         if (favoriteChannels.Count == 0)
         {
             ShowAppMessage("Ingen favoritkanaler fundet.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
