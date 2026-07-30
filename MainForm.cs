@@ -13517,10 +13517,10 @@ public sealed class MainForm : Form, IMessageFilter
                 guideProgramToolTip.Hide(list);
             };
 
-            var entries = GetUpcomingEpgEntries(channel, 48);
+            var entries = GetUpcomingEpgEntries(channel, 24);
             if (entries.Count == 0)
             {
-                list.Items.Add("Ingen TV-Guide de næste 48 timer for denne kanal");
+                list.Items.Add("Ingen TV-Guide de næste 24 timer for denne kanal");
             }
             else
             {
@@ -13536,8 +13536,8 @@ public sealed class MainForm : Form, IMessageFilter
         async Task ShowAllChannelsScheduleAsync(CancellationToken cancellationToken, bool allowCancellation)
         {
             const int rowHeight = 66;
-            const int timelineHeaderHeight = 34;
-            const int minutes = 48 * 60;
+            const int timelineHeaderHeight = 58;
+            const int minutes = 24 * 60;
             const int pixelsPerMinute = 4;
             const int channelColumnWidth = 220;
             var axisWidth = minutes * pixelsPerMinute;
@@ -13602,15 +13602,27 @@ public sealed class MainForm : Form, IMessageFilter
                 var hourLabel = new Label
                 {
                     AutoSize = false,
-                    Location = new Point(Math.Max(0, hourX - 45), 0),
-                    Size = new Size(90, timelineHeaderHeight - 8),
+                    Location = new Point(Math.Max(0, hourX - 45), 20),
+                    Size = new Size(90, timelineHeaderHeight - 28),
                     Text = hour.ToString("HH:mm"),
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = DarkText,
                     BackColor = Color.Transparent,
                     Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold)
                 };
+                var dateLabel = new Label
+                {
+                    AutoSize = false,
+                    Location = new Point(Math.Max(0, hourX - 45), 0),
+                    Size = new Size(90, 20),
+                    Text = hour.ToString("d'.' MMM", CultureInfo.GetCultureInfo("da-DK")),
+                    TextAlign = ContentAlignment.BottomCenter,
+                    ForeColor = DarkText,
+                    BackColor = Color.Transparent,
+                    Font = new Font(Font.FontFamily, Font.Size * 0.8f, FontStyle.Regular)
+                };
                 timelineHeader.Controls.Add(hourMarker);
+                timelineHeader.Controls.Add(dateLabel);
                 timelineHeader.Controls.Add(hourLabel);
             }
 
@@ -13751,7 +13763,7 @@ public sealed class MainForm : Form, IMessageFilter
                     BackColor = DarkSurface
                 };
 
-                var entries = GetUpcomingEpgEntries(channel, 48)
+                var entries = GetUpcomingEpgEntries(channel, 24)
                     .Where(entry => GetEpgDisplayTime(entry.EndUtc) > windowStart && GetEpgDisplayTime(entry.StartUtc) < windowEnd)
                     .OrderBy(entry => entry.StartUtc)
                     .ToList();
@@ -13856,7 +13868,7 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     rowHost.Controls.Add(new Label
                     {
-                        Text = "Ingen TV-Guide de næste 48 timer",
+                        Text = "Ingen TV-Guide de næste 24 timer",
                         Width = axisWidth,
                         Height = rowHeight,
                         TextAlign = ContentAlignment.MiddleLeft,
@@ -14304,13 +14316,13 @@ public sealed class MainForm : Form, IMessageFilter
             .ToList();
         if (upcoming.Count == 0)
         {
-            ShowAppMessage("Ingen TV-Guide de næste 48 timer for denne kanal.");
+            ShowAppMessage("Ingen TV-Guide de næste 24 timer for denne kanal.");
             return;
         }
 
         using var dialog = new Form
         {
-            Text = $"TV-Guide - {selected.Name} (næste 48 timer)",
+            Text = $"TV-Guide - {selected.Name} (næste 24 timer)",
             Width = 760,
             Height = 420,
             StartPosition = FormStartPosition.CenterParent,
@@ -24114,7 +24126,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Der er ikke tilføjet nogen TV-Guides endnu. Tilføj en TV-Guide under Indstillinger > TV-Guide, før du søger."] = "No TV Guides have been added yet. Add a TV Guide under Settings > TV Guide before searching.",
         ["Ingen favoritkanaler fundet."] = "No favorite channels found.",
         ["Ingen TV-Guide fundet for denne kanal."] = "No TV Guide found for this channel.",
-        ["Ingen TV-Guide de næste 48 timer for denne kanal"] = "No TV Guide for the next 48 hours for this channel",
+        ["Ingen TV-Guide de næste 24 timer for denne kanal"] = "No TV Guide for the next 24 hours for this channel",
         ["Ingen kanaler med TV-Guide fundet."] = "No channels with TV Guide found.",
         ["Klar"] = "Ready",
         ["Klar."] = "Ready.",
@@ -24170,7 +24182,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Udsendelse:"] = "Program:",
         ["Der er ingen TV-Guides at redigere endnu."] = "There are no TV Guides to edit yet.",
         ["Alt kunne ikke opdateres."] = "Not everything could be updated.",
-        ["Ingen TV-Guide de næste 48 timer for denne kanal."] = "No TV Guide for this channel for the next 48 hours.",
+        ["Ingen TV-Guide de næste 24 timer for denne kanal."] = "No TV Guide for this channel for the next 24 hours.",
         ["Favoritterne kunne ikke eksporteres."] = "The favorites could not be exported.",
         ["Filen kunne ikke læses som en favorit-eksport."] = "The file could not be read as a favorites export.",
         ["Indstillingerne kunne ikke eksporteres."] = "The settings could not be exported.",
