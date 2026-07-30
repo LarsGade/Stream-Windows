@@ -20434,7 +20434,7 @@ public sealed class MainForm : Form, IMessageFilter
             PlaybackControlBarIconScale,
             allowInSimpleMode: true);
         _playbackTvGuideViewMenuItem.Enabled = _tvGuidePlaybackViewActive
-            || _favorites.Any(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite);
+            || GetScopedFavorites().Any();
         _playbackEpisodesMenuItem.Text = L("Episoder", "Episodes");
         _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
@@ -20550,8 +20550,7 @@ public sealed class MainForm : Form, IMessageFilter
         const int channelWidth = 200;
         const int pixelsPerMinute = 4;
         const int minutes = 24 * 60;
-        var channels = _favorites
-            .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
+        var channels = GetScopedFavorites()
             .GroupBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToList();
