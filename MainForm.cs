@@ -286,14 +286,14 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly TableLayoutPanel _sidebarNav = new();
     private readonly Label _sidebarSeparator = new();
     private readonly HiddenTabControl _tabs = new();
-    private readonly ListBox _channelsList = new();
-    private readonly ListBox _moviesList = new();
-    private readonly ListBox _seriesList = new();
+    private readonly ListBox _channelsList = new FlickerFreeListBox();
+    private readonly ListBox _moviesList = new FlickerFreeListBox();
+    private readonly ListBox _seriesList = new FlickerFreeListBox();
     private readonly ListBox _favoritesSimpleList = new FlickerFreeListBox();
-    private readonly ListBox _seriesSeasonsList = new();
-    private readonly ListBox _seriesEpisodesList = new();
-    private readonly ListBox _channelCategoriesList = new();
-    private readonly ListBox _localVideosList = new();
+    private readonly ListBox _seriesSeasonsList = new FlickerFreeListBox();
+    private readonly ListBox _seriesEpisodesList = new FlickerFreeListBox();
+    private readonly ListBox _channelCategoriesList = new FlickerFreeListBox();
+    private readonly ListBox _localVideosList = new FlickerFreeListBox();
     private readonly Button _localVideosHomeButton = new();
     private readonly Button _localVideosBackButton = new();
     private readonly LinkLabel _localVideosPathLabel = new();
@@ -692,7 +692,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly CancellationTokenSource _appShutdownCancellation = new();
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
     private PlaylistItem? _currentPlayingItem;
-    private PlaylistItem? _lastPlaybackHighlightItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
     private long _vlcPlaybackStartTimeMs;
@@ -7310,11 +7309,36 @@ public sealed class MainForm : Form, IMessageFilter
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
         list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        list.MouseWheel += PreventListWheelPastBounds;
         if (!ReferenceEquals(list, _favoritesSimpleList))
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.DrawItem += DrawPlaylistListItem;
             list.MouseDown += PlaylistListMouseDown;
+        }
+    }
+
+    private static void PreventListWheelPastBounds(object? sender, MouseEventArgs e)
+    {
+        if (sender is not ListBox list || e is not HandledMouseEventArgs handled || list.Items.Count == 0)
+        {
+            return;
+        }
+
+        if (e.Delta > 0 && list.TopIndex == 0)
+        {
+            handled.Handled = true;
+            return;
+        }
+
+        if (e.Delta < 0)
+        {
+            var itemHeight = Math.Max(1, list.ItemHeight);
+            var visibleItemCount = Math.Max(1, (list.ClientSize.Height + itemHeight - 1) / itemHeight);
+            if (list.TopIndex + visibleItemCount >= list.Items.Count)
+            {
+                handled.Handled = true;
+            }
         }
     }
 
@@ -17070,46 +17094,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void InvalidatePlaybackListHighlights()
     {
-        foreach (var list in new[]
-        {
-            _channelsList,
-            _moviesList,
-            _seriesList,
-            _seriesSeasonsList,
-            _seriesEpisodesList,
-            _channelCategoriesList,
-            _localVideosList
-        })
-        {
-            if (!list.IsDisposed)
-            {
-                for (var index = 0; index < list.Items.Count; index++)
-                {
-                    if (list.Items[index] is PlaylistItem item
-                        && (_currentPlayingItem is not null && IsSamePlaylistItem(item, _currentPlayingItem)
-                            || _lastPlaybackHighlightItem is not null && IsSamePlaylistItem(item, _lastPlaybackHighlightItem)))
-                    {
-                        list.Invalidate(list.GetItemRectangle(index));
-                    }
-                }
-            }
-        }
-
-        if (!_favoritesSimpleList.IsDisposed)
-        {
-            for (var index = 0; index < _favoritesSimpleList.Items.Count; index++)
-            {
-                if (_favoritesSimpleList.Items[index] is PlaylistItem item
-                    && (_currentPlayingItem is not null && IsSamePlaylistItem(item, _currentPlayingItem)
-                        || _lastPlaybackHighlightItem is not null && IsSamePlaylistItem(item, _lastPlaybackHighlightItem)))
-                {
-                    _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(index));
-                }
-            }
-        }
-
-        _lastPlaybackHighlightItem = _currentPlayingItem;
-
+        // Keep owner-drawn lists stationary when playback starts or stops. Their
+        // playback indicators are picked up on the next natural item repaint.
         if (!_favoritesGrid.IsDisposed)
         {
             foreach (DataGridViewRow row in _favoritesGrid.Rows)
