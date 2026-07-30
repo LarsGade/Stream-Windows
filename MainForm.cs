@@ -44,6 +44,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int WmMouseHWheel = 0x020E;
     private const int WmKeyDown = 0x0100;
     private const int WmSysKeyDown = 0x0104;
+    private const int BurgerMenuKeyScanCode = 0x29;
     private const int DtmGetMonthCal = 0x1008;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
@@ -1843,8 +1844,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
-        if (m.Msg is WmKeyDown or WmSysKeyDown
-            && ((Keys)(m.WParam.ToInt32() & (int)Keys.KeyCode)) == Keys.Oemtilde)
+        if (IsBurgerMenuShortcutMessage(m))
         {
             ShowSettingsMenu();
             return true;
@@ -1865,6 +1865,19 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return false;
+    }
+
+    private static bool IsBurgerMenuShortcutMessage(Message message)
+    {
+        if (message.Msg is not (WmKeyDown or WmSysKeyDown))
+        {
+            return false;
+        }
+
+        // Scan code 0x29 is the physical key immediately below Esc and to the
+        // left of 1. On a Danish keyboard this is the ½/§ key.
+        var scanCode = (int)((message.LParam.ToInt64() >> 16) & 0xff);
+        return scanCode == BurgerMenuKeyScanCode;
     }
 
     private void ShowSettingsMenu()
@@ -24093,7 +24106,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyHeaderMenuButtonImage()
     {
-        var showMenu = WindowState == FormWindowState.Maximized && !_sidebarHidden;
+        var showMenu = WindowState == FormWindowState.Maximized && (!_sidebarHidden || _hideSearchBar);
         if (_simpleMode)
         {
             var menuImage = showMenu ? GetButtonImage(MenuButtonImageFileName) : null;
@@ -24114,12 +24127,12 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.AccessibleName = showMenu ? L("Indstillinger", "Settings") : L("Maksimer vindue", "Maximize window");
         _headerMenuButton.ImageAlign = ContentAlignment.MiddleCenter;
         _headerMenuButton.TextAlign = ContentAlignment.MiddleCenter;
-        _headerMenuButton.Visible = !_sidebarHidden || WindowState != FormWindowState.Maximized;
+        _headerMenuButton.Visible = _hideSearchBar || !_sidebarHidden || WindowState != FormWindowState.Maximized;
     }
 
     private void ApplySearchBarResponsiveVisibility()
     {
-        var floatMenuBesideList = _hideSearchBar && WindowState == FormWindowState.Maximized && !_sidebarHidden;
+        var floatMenuBesideList = _hideSearchBar && WindowState == FormWindowState.Maximized;
         var showSearchControls = WindowState == FormWindowState.Maximized && !_sidebarHidden && !_hideSearchBar;
         UpdateSearchBarAndMenuPlacement(floatMenuBesideList);
         _searchLabel.Visible = false;
@@ -24131,10 +24144,10 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Width = _simpleMode
             ? HeaderMenuIconButtonSize
             : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
-        var menuColumnWidth = _sidebarHidden
-            ? 0
-            : floatMenuBesideList
-                ? SearchExpandButtonColumnWidth
+        var menuColumnWidth = floatMenuBesideList
+            ? SearchExpandButtonColumnWidth
+            : _sidebarHidden
+                ? 0
                 : _simpleMode && showSearchControls
                     ? SearchMenuColumnWidth
                     : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
@@ -24143,7 +24156,7 @@ public sealed class MainForm : Form, IMessageFilter
             ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
             : new Padding(SearchExpandButtonLeftMargin, 10, 0, 0);
         _headerMenuButton.BackColor = _darkMode ? DarkSurface : Color.Black;
-        _headerMenuButton.Visible = !_sidebarHidden || WindowState != FormWindowState.Maximized;
+        _headerMenuButton.Visible = _hideSearchBar || !_sidebarHidden || WindowState != FormWindowState.Maximized;
         PositionHeaderImageButtons();
         _settingsMenu.ToolTipText = showSearchControls || floatMenuBesideList
             ? L("Indstillinger", "Settings")
