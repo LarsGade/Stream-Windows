@@ -17768,7 +17768,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = -1;
-        RedrawFavoritePlayButton(previousHoverIndex, isHovered: false);
+        RedrawFavoritePlayButton(previousHoverIndex);
         _favoritesSimpleList.Cursor = Cursors.Default;
         HidePlaylistItemTooltip(_favoritesSimpleList);
     }
