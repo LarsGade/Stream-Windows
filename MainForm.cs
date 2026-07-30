@@ -13264,8 +13264,8 @@ public sealed class MainForm : Form, IMessageFilter
         playSelectedChannelButton.Size = headerPlayButtonSize;
         playSelectedChannelButton.MaximumSize = headerPlayButtonSize;
         closeTvGuideButton.Click += (_, _) => dialog.Close();
-        headerActions.Controls.Add(channelSelector);
         headerActions.Controls.Add(closeTvGuideButton);
+        headerActions.Controls.Add(channelSelector);
         headerActions.Controls.Add(playSelectedChannelButton);
 
         var tvGuideClockLabel = new FlickerFreeLabel
