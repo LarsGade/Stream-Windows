@@ -13234,12 +13234,12 @@ public sealed class MainForm : Form, IMessageFilter
             Padding = new Padding(10),
             Margin = Padding.Empty
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var channelSelector = new ComboBox
         {
-            Dock = DockStyle.Left,
+            Dock = DockStyle.None,
             DropDownStyle = ComboBoxStyle.DropDownList,
             Width = 340,
             IntegralHeight = false,
@@ -13275,17 +13275,12 @@ public sealed class MainForm : Form, IMessageFilter
         headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, AppLogoClockReservedWidth));
         headerPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var headerActions = new TableLayoutPanel
+        var headerActions = new Panel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 2,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        headerActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        headerActions.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        headerActions.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         var headerButtons = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -13299,6 +13294,7 @@ public sealed class MainForm : Form, IMessageFilter
         headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         headerButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         channelSelector.Margin = Padding.Empty;
+        channelSelector.Anchor = AnchorStyles.Left;
         var playSelectedChannelButton = new Button
         {
             Text = "Afspil",
@@ -13331,10 +13327,12 @@ public sealed class MainForm : Form, IMessageFilter
         playSelectedChannelButton.Size = headerPlayButtonSize;
         playSelectedChannelButton.MaximumSize = headerPlayButtonSize;
         closeTvGuideButton.Click += (_, _) => dialog.Close();
-        headerActions.Controls.Add(channelSelector, 0, 0);
         headerButtons.Controls.Add(closeTvGuideButton, 1, 0);
         headerButtons.Controls.Add(playSelectedChannelButton, 2, 0);
-        headerActions.Controls.Add(headerButtons, 0, 1);
+        headerActions.Controls.Add(headerButtons);
+        headerActions.Controls.Add(channelSelector);
+        channelSelector.Location = new Point(0, Math.Max(0, (66 - channelSelector.Height) / 2));
+        channelSelector.BringToFront();
 
         var tvGuideClockLabel = new FlickerFreeLabel
         {
