@@ -13183,7 +13183,7 @@ public sealed class MainForm : Form, IMessageFilter
             Padding = new Padding(10),
             Margin = Padding.Empty
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, PlaybackIconButtonSize.Height + 8));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var channelSelector = new ComboBox
@@ -13213,13 +13213,24 @@ public sealed class MainForm : Form, IMessageFilter
         PlaylistItem? selectedPlaybackChannel = null;
         Control? selectedPlaybackChannelControl = null;
         Button? selectedPlaybackChannelInlineButton = null;
-        var headerPanel = new FlowLayoutPanel
+        var headerPanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, AppLogoClockReservedWidth));
+        headerPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var headerActions = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             Margin = Padding.Empty,
-            Padding = Padding.Empty
+            Padding = new Padding(0, 18, 0, 0)
         };
         var playSelectedChannelButton = new Button
         {
@@ -13250,9 +13261,53 @@ public sealed class MainForm : Form, IMessageFilter
         playSelectedChannelButton.Size = headerPlayButtonSize;
         playSelectedChannelButton.MaximumSize = headerPlayButtonSize;
         closeTvGuideButton.Click += (_, _) => dialog.Close();
-        headerPanel.Controls.Add(channelSelector);
-        headerPanel.Controls.Add(closeTvGuideButton);
-        headerPanel.Controls.Add(playSelectedChannelButton);
+        headerActions.Controls.Add(channelSelector);
+        headerActions.Controls.Add(closeTvGuideButton);
+        headerActions.Controls.Add(playSelectedChannelButton);
+
+        var tvGuideClockLabel = new FlickerFreeLabel
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopCenter,
+            Font = new Font(Font.FontFamily, Font.Size * 1.98f, FontStyle.Bold)
+        };
+        var tvGuideDateLabel = new FlickerFreeLabel
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopCenter,
+            Font = new Font(tvGuideClockLabel.Font.FontFamily, tvGuideClockLabel.Font.Size * 0.5f, FontStyle.Regular)
+        };
+        var tvGuideClockPanel = new FlickerFreeTableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            RowCount = 2,
+            ColumnCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        tvGuideClockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        tvGuideClockPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        tvGuideClockPanel.Controls.Add(tvGuideClockLabel, 0, 0);
+        tvGuideClockPanel.Controls.Add(tvGuideDateLabel, 0, 1);
+        headerPanel.Controls.Add(headerActions, 0, 0);
+        headerPanel.Controls.Add(tvGuideClockPanel, 1, 0);
+
+        void UpdateTvGuideClock()
+        {
+            var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
+            tvGuideClockLabel.Text = IsEnglish
+                ? FormatEnglishClock(now)
+                : now.ToString("HH':'mm", CultureInfo.GetCultureInfo("da-DK"));
+            tvGuideDateLabel.Text = IsEnglish
+                ? FormatEnglishDate(now)
+                : now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+        }
+
+        var tvGuideClockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        tvGuideClockTimer.Tick += (_, _) => UpdateTvGuideClock();
+        dialog.FormClosed += (_, _) => tvGuideClockTimer.Dispose();
+        UpdateTvGuideClock();
+        tvGuideClockTimer.Start();
 
         void MatchTvGuideHeaderButtonSizes()
         {
@@ -13548,7 +13603,8 @@ public sealed class MainForm : Form, IMessageFilter
                     Text = hour.ToString("HH:mm"),
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = DarkText,
-                    BackColor = Color.Transparent
+                    BackColor = Color.Transparent,
+                    Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold)
                 };
                 timelineHeader.Controls.Add(hourMarker);
                 timelineHeader.Controls.Add(hourLabel);
@@ -13735,7 +13791,7 @@ public sealed class MainForm : Form, IMessageFilter
                         BackColor = Color.Transparent,
                         TextAlign = ContentAlignment.MiddleLeft,
                         AutoEllipsis = true,
-                        Text = $"{FormatEpgDate(adjustedStart)} {adjustedStart:HH:mm}-{adjustedEnd:HH:mm}",
+                        Text = $"{adjustedStart:HH:mm}-{adjustedEnd:HH:mm}",
                         ContextMenuStrip = recordingMenu
                     };
                     var titleLabel = new Label
