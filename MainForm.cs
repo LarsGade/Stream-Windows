@@ -13337,11 +13337,9 @@ public sealed class MainForm : Form, IMessageFilter
                     Math.Max(0, (headerActions.ClientSize.Width - closeTvGuideButton.Width) / 2),
                     Math.Max(0, centerY - (closeTvGuideButton.Height / 2)));
             }
-            else if (closeTvGuideButton.Parent is { } closeButtonHost)
+            else if (closeTvGuideButton.Parent is not null)
             {
-                closeTvGuideButton.Location = new Point(
-                    Math.Max(0, (closeButtonHost.ClientSize.Width - closeTvGuideButton.Width) / 2),
-                    Math.Max(0, (closeButtonHost.ClientSize.Height - closeTvGuideButton.Height) / 2));
+                closeTvGuideButton.Location = Point.Empty;
             }
             playSelectedChannelButton.Location = new Point(
                 ReferenceEquals(closeTvGuideButton.Parent, headerButtons) ? closeTvGuideButton.Right + 8 : (headerActions.ClientSize.Width + playSelectedChannelButton.Width),
