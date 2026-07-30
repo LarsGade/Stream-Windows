@@ -393,7 +393,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _videoHost = new FlickerFreePanel();
     private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
     private readonly SplitContainer _tvGuidePlaybackSplit = new();
-    private readonly FlickerFreeListBox _tvGuidePlaybackList = new();
+    private readonly Panel _tvGuidePlaybackGuideHost = new FlickerFreePanel();
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _castImageBox = new();
@@ -20466,31 +20466,11 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuidePlaybackSplit.SplitterWidth = 5;
         _tvGuidePlaybackSplit.BackColor = DarkBorder;
 
-        _tvGuidePlaybackList.Dock = DockStyle.Fill;
-        _tvGuidePlaybackList.IntegralHeight = false;
-        _tvGuidePlaybackList.BorderStyle = BorderStyle.None;
-        _tvGuidePlaybackList.BackColor = DarkInput;
-        _tvGuidePlaybackList.ForeColor = DarkText;
-        _tvGuidePlaybackList.Font = new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Regular);
-        _tvGuidePlaybackList.Cursor = Cursors.Hand;
-        _tvGuidePlaybackList.MouseClick += async (_, e) =>
-        {
-            if (e.Button != MouseButtons.Left)
-            {
-                return;
-            }
-
-            var index = _tvGuidePlaybackList.IndexFromPoint(e.Location);
-            if (index < 0 || index >= _tvGuidePlaybackList.Items.Count
-                || _tvGuidePlaybackList.Items[index] is not TvGuidePlaybackListItem item)
-            {
-                return;
-            }
-
-            _tvGuidePlaybackList.SelectedIndex = index;
-            await PlayItemAsync(item.Channel);
-        };
-        _tvGuidePlaybackSplit.Panel2.Controls.Add(_tvGuidePlaybackList);
+        _tvGuidePlaybackGuideHost.Dock = DockStyle.Fill;
+        _tvGuidePlaybackGuideHost.Margin = Padding.Empty;
+        _tvGuidePlaybackGuideHost.Padding = Padding.Empty;
+        _tvGuidePlaybackGuideHost.BackColor = DarkSurface;
+        _tvGuidePlaybackSplit.Panel2.Controls.Add(_tvGuidePlaybackGuideHost);
     }
 
     private async Task ToggleTvGuidePlaybackViewAsync()
@@ -20510,8 +20490,8 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuidePlaybackSplit.Panel1.Controls.Add(_videoHost);
         _layout.Panel2.Controls.Add(_tvGuidePlaybackSplit);
         _tvGuidePlaybackSplit.BringToFront();
-        _tvGuidePlaybackList.Items.Clear();
-        _tvGuidePlaybackList.Items.Add(L("Henter TV-Guide...", "Loading TV Guide..."));
+        ShowTvGuidePlaybackStatus(L("Henter TV-Guide...", "Loading TV Guide..."));
+        UpdateTvGuideButtonVisibility();
         UpdatePlaybackSettingsMenuItems();
 
         BeginInvokeIfReady(() =>
@@ -20535,8 +20515,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            _tvGuidePlaybackList.Items.Clear();
-            _tvGuidePlaybackList.Items.Add($"{L("TV-Guide kunne ikke indlæses", "TV Guide could not be loaded")}: {ex.Message}");
+            ShowTvGuidePlaybackStatus($"{L("TV-Guide kunne ikke indlæses", "TV Guide could not be loaded")}: {ex.Message}");
         }
     }
 
@@ -20554,44 +20533,176 @@ public sealed class MainForm : Form, IMessageFilter
         _videoHost.BringToFront();
         _sidebarHidden = _sidebarHiddenBeforeTvGuidePlaybackView;
         ApplySidebarHiddenState();
+        UpdateTvGuideButtonVisibility();
         UpdatePlaybackSettingsMenuItems();
     }
 
     private void PopulateTvGuidePlaybackList()
     {
-        _tvGuidePlaybackList.BeginUpdate();
-        try
+        const int rowHeight = 58;
+        const int headerHeight = 46;
+        const int channelWidth = 200;
+        const int pixelsPerMinute = 2;
+        const int minutes = 24 * 60;
+        var channels = _favorites
+            .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
+            .GroupBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+        if (channels.Count == 0)
         {
-            _tvGuidePlaybackList.Items.Clear();
-            var channels = _favorites
-                .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
-                .GroupBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First())
-                .ToList();
-            var nowUtc = DateTime.UtcNow;
-            foreach (var channel in channels)
-            {
-                var entries = GetUpcomingEpgEntries(channel, 24);
-                var current = entries.FirstOrDefault(entry => entry.StartUtc <= nowUtc && entry.EndUtc > nowUtc);
-                var next = entries.FirstOrDefault(entry => entry.StartUtc > nowUtc);
-                var currentText = current is null
-                    ? L("Ingen aktuel udsendelse", "No current programme")
-                    : $"{GetEpgDisplayTime(current.StartUtc):HH:mm}-{GetEpgDisplayTime(current.EndUtc):HH:mm}  {current.Title}";
-                var nextText = next is null
-                    ? string.Empty
-                    : $"   |   {L("Næste", "Next")}: {GetEpgDisplayTime(next.StartUtc):HH:mm}  {next.Title}";
-                _tvGuidePlaybackList.Items.Add(new TvGuidePlaybackListItem(channel, $"{channel.Name}   —   {currentText}{nextText}"));
-            }
+            ShowTvGuidePlaybackStatus(L("Ingen favoritkanaler fundet.", "No favorite channels found."));
+            return;
+        }
 
-            if (_tvGuidePlaybackList.Items.Count == 0)
-            {
-                _tvGuidePlaybackList.Items.Add(L("Ingen favoritkanaler fundet.", "No favorite channels found."));
-            }
-        }
-        finally
+        var now = GetCurrentEpgTime();
+        var windowStart = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute < 30 ? 0 : 30, 0);
+        var windowEnd = windowStart.AddMinutes(minutes);
+        var axisWidth = minutes * pixelsPerMinute;
+        var rowsHeight = channels.Count * rowHeight;
+        var root = new TableLayoutPanel
         {
-            _tvGuidePlaybackList.EndUpdate();
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 2,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = DarkSurface
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelWidth));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, headerHeight));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var headerHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = DarkPanel };
+        var header = new Panel { Size = new Size(axisWidth, headerHeight), BackColor = DarkPanel };
+        headerHost.Controls.Add(header);
+        var firstHour = windowStart.Minute == 0 ? windowStart : windowStart.AddMinutes(60 - windowStart.Minute);
+        for (var hour = firstHour; hour <= windowEnd; hour = hour.AddHours(1))
+        {
+            var x = (int)Math.Round((hour - windowStart).TotalMinutes * pixelsPerMinute);
+            header.Controls.Add(new Label
+            {
+                Location = new Point(Math.Max(0, x - 45), 0),
+                Size = new Size(90, headerHeight),
+                Text = $"{hour.ToString("d'.' MMM", CultureInfo.GetCultureInfo("da-DK"))}\n{hour:HH:mm}",
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = DarkText,
+                BackColor = Color.Transparent,
+                Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold)
+            });
         }
+
+        var channelHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = DarkPanel };
+        var channelCanvas = new Panel { Size = new Size(channelWidth, rowsHeight), BackColor = DarkPanel };
+        channelHost.Controls.Add(channelCanvas);
+        var timelineScroll = new HorizontalTouchScrollPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            Margin = Padding.Empty,
+            BackColor = DarkSurface
+        };
+        var timelineCanvas = new Panel { Size = new Size(axisWidth, rowsHeight), BackColor = DarkSurface };
+        timelineScroll.Controls.Add(timelineCanvas);
+
+        async void PlayChannel(PlaylistItem channel) => await PlayItemAsync(channel);
+        for (var row = 0; row < channels.Count; row++)
+        {
+            var channel = channels[row];
+            var top = row * rowHeight;
+            var channelLabel = CreateTvGuideChannelLabel(channel, channelWidth, rowHeight);
+            channelLabel.Location = new Point(0, top);
+            channelLabel.Cursor = Cursors.Hand;
+            channelLabel.Click += (_, _) => PlayChannel(channel);
+            foreach (Control child in channelLabel.Controls)
+            {
+                child.Cursor = Cursors.Hand;
+                child.Click += (_, _) => PlayChannel(channel);
+            }
+            channelCanvas.Controls.Add(channelLabel);
+
+            var rowPanel = new Panel
+            {
+                Location = new Point(0, top),
+                Size = new Size(axisWidth, rowHeight),
+                BackColor = DarkSurface
+            };
+            var entries = GetUpcomingEpgEntries(channel, 24)
+                .Where(entry => GetEpgDisplayTime(entry.EndUtc) > windowStart && GetEpgDisplayTime(entry.StartUtc) < windowEnd)
+                .OrderBy(entry => entry.StartUtc);
+            foreach (var entry in entries)
+            {
+                var start = GetEpgDisplayTime(entry.StartUtc);
+                var end = GetEpgDisplayTime(entry.EndUtc);
+                var clippedStart = start < windowStart ? windowStart : start;
+                var clippedEnd = end > windowEnd ? windowEnd : end;
+                var x = (int)Math.Round((clippedStart - windowStart).TotalMinutes * pixelsPerMinute);
+                var width = Math.Max(2, (int)Math.Round((clippedEnd - clippedStart).TotalMinutes * pixelsPerMinute));
+                var isCurrent = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow;
+                var programme = new Label
+                {
+                    Location = new Point(x, 0),
+                    Size = new Size(width, rowHeight),
+                    Padding = new Padding(5, 3, 3, 3),
+                    BorderStyle = BorderStyle.FixedSingle,
+                    BackColor = isCurrent ? Color.FromArgb(19, 76, 34) : DarkInput,
+                    AccessibleName = isCurrent ? CurrentEpgProgramAccessibleName : null,
+                    ForeColor = DarkText,
+                    Font = new Font(Font, FontStyle.Bold),
+                    AutoEllipsis = true,
+                    Text = $"{start:HH:mm}-{end:HH:mm}\n{entry.Title}"
+                };
+                rowPanel.Controls.Add(programme);
+            }
+            timelineCanvas.Controls.Add(rowPanel);
+        }
+
+        var nowHeaderLine = new Panel { Width = 4, Height = headerHeight, BackColor = Color.Red, AccessibleName = CurrentEpgTimeLineAccessibleName };
+        var nowGuideLine = new Panel { Width = 4, Height = rowsHeight, BackColor = Color.Red, AccessibleName = CurrentEpgTimeLineAccessibleName };
+        header.Controls.Add(nowHeaderLine);
+        timelineCanvas.Controls.Add(nowGuideLine);
+        void UpdateNowLine()
+        {
+            var x = (int)Math.Round((GetCurrentEpgTime() - windowStart).TotalMinutes * pixelsPerMinute);
+            nowHeaderLine.Left = x;
+            nowGuideLine.Left = x;
+            nowHeaderLine.BringToFront();
+            nowGuideLine.BringToFront();
+        }
+        var timer = new System.Windows.Forms.Timer { Interval = 30_000 };
+        timer.Tick += (_, _) => UpdateNowLine();
+        timelineCanvas.Disposed += (_, _) => timer.Dispose();
+        UpdateNowLine();
+        timer.Start();
+
+        void SyncScroll()
+        {
+            channelCanvas.Top = -timelineScroll.VerticalScroll.Value;
+            header.Left = timelineCanvas.Left;
+        }
+        timelineScroll.Scroll += (_, _) => SyncScroll();
+        timelineCanvas.LocationChanged += (_, _) => SyncScroll();
+        root.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel }, 0, 0);
+        root.Controls.Add(headerHost, 1, 0);
+        root.Controls.Add(channelHost, 0, 1);
+        root.Controls.Add(timelineScroll, 1, 1);
+        _tvGuidePlaybackGuideHost.Controls.Clear();
+        _tvGuidePlaybackGuideHost.Controls.Add(root);
+        ApplyDynamicDialogContentTheme(root);
+    }
+
+    private void ShowTvGuidePlaybackStatus(string text)
+    {
+        _tvGuidePlaybackGuideHost.Controls.Clear();
+        _tvGuidePlaybackGuideHost.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = text,
+            TextAlign = ContentAlignment.MiddleCenter,
+            BackColor = DarkSurface,
+            ForeColor = DarkText
+        });
     }
 
     private void ScalePlaybackSettingsMenuContent()
@@ -22816,6 +22927,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var hasLoadedTvGuide = HasLoadedTvGuide();
         _tvGuideButton.Visible = !_hideTvGuideButton
+            && !_tvGuidePlaybackViewActive
             && hasLoadedTvGuide
             && _fullscreenForm is null
             && WindowState == FormWindowState.Maximized
@@ -31399,12 +31511,6 @@ public sealed class MainForm : Form, IMessageFilter
             : this(channel, channel.Name, false)
         {
         }
-    }
-
-    private sealed class TvGuidePlaybackListItem(PlaylistItem channel, string text)
-    {
-        public PlaylistItem Channel { get; } = channel;
-        public override string ToString() => text;
     }
 
     private sealed class TvGuideEpgListItem(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, DateTime startUtc, DateTime endUtc, bool showChannelName)
