@@ -55,6 +55,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string StopButtonImageFileName = "stop.png";
     private const string DownloadButtonImageFileName = "download.png";
     private const string TvGuideButtonImageFileName = "guide.png";
+    private const string TvGuideViewImageFileName = "guide2.png";
     private const string MuteButtonImageFileName = "lydlos.png";
     private const string LowVolumeButtonImageFileName = "lydlidt.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
@@ -391,6 +392,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private readonly Panel _videoHost = new FlickerFreePanel();
     private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
+    private readonly SplitContainer _tvGuidePlaybackSplit = new();
+    private readonly FlickerFreeListBox _tvGuidePlaybackList = new();
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _castImageBox = new();
@@ -433,6 +436,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _playbackToggleSidebarMenuItem = new();
     private readonly ToolStripMenuItem _playbackWindowViewMenuItem = new();
     private readonly ToolStripMenuItem _playbackEpisodesMenuItem = new();
+    private readonly ToolStripMenuItem _playbackTvGuideViewMenuItem = new();
     private readonly Button _recordButton = new ReadableDisabledButton();
     private readonly Label _recordButtonIndicatorLabel = new();
     private readonly Button _tvGuideButton = new ReadableDisabledButton();
@@ -653,6 +657,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _localPictureSlideshowActive;
     private bool _localPictureSlideshowPaused;
     private bool _sidebarHidden;
+    private bool _tvGuidePlaybackViewActive;
+    private bool _sidebarHiddenBeforeTvGuidePlaybackView;
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
     private string? _appTimeZoneLocation;
@@ -1422,6 +1428,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         BuildTabs();
         BuildVideoPanel();
+        ConfigureTvGuidePlaybackView();
 
         _layout.Panel1.Controls.Add(_tabHost);
         _layout.Panel2.Controls.Add(_videoHost);
@@ -20365,6 +20372,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackToggleSidebarMenuItem.Click += (_, _) => ToggleSidebarFromHeaderButton();
         _playbackWindowViewMenuItem.Click += (_, _) => TogglePlaybackWindowView();
         _playbackEpisodesMenuItem.Click += async (_, _) => await ShowEpisodesMenuAsync(_playbackSettingsButton);
+        _playbackTvGuideViewMenuItem.Click += async (_, _) => await ToggleTvGuidePlaybackViewAsync();
         _playbackSettingsMenu.Items.AddRange([
             _playbackSubtitlesMenuItem,
             _playbackAudioMenuItem,
@@ -20372,6 +20380,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackRecordMenuItem,
             _playbackToggleSidebarMenuItem,
             _playbackWindowViewMenuItem,
+            _playbackTvGuideViewMenuItem,
             _playbackEpisodesMenuItem
         ]);
         ScalePlaybackSettingsMenuContent();
@@ -20410,7 +20419,7 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarHidden ? ShowSidebarImageFileName : HideSidebarImageFileName,
             PlaybackControlBarIconScale,
             allowInSimpleMode: true);
-        _playbackToggleSidebarMenuItem.Enabled = WindowState == FormWindowState.Maximized;
+        _playbackToggleSidebarMenuItem.Enabled = WindowState == FormWindowState.Maximized && !_tvGuidePlaybackViewActive;
         _playbackWindowViewMenuItem.Text = WindowState == FormWindowState.Maximized
             ? L("Vinduesvisning", "Window view")
             : L("Maksimer", "Maximize");
@@ -20419,6 +20428,15 @@ public sealed class MainForm : Form, IMessageFilter
             PlaybackControlBarIconScale,
             allowInSimpleMode: true);
         _playbackWindowViewMenuItem.Enabled = true;
+        _playbackTvGuideViewMenuItem.Text = _tvGuidePlaybackViewActive
+            ? L("Luk TV-Guide-visning", "Close TV Guide view")
+            : L("TV-Guide-visning", "TV Guide view");
+        _playbackTvGuideViewMenuItem.Image = GetButtonImage(
+            TvGuideViewImageFileName,
+            PlaybackControlBarIconScale,
+            allowInSimpleMode: true);
+        _playbackTvGuideViewMenuItem.Enabled = _tvGuidePlaybackViewActive
+            || _favorites.Any(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite);
         _playbackEpisodesMenuItem.Text = L("Episoder", "Episodes");
         _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
@@ -20434,6 +20452,145 @@ public sealed class MainForm : Form, IMessageFilter
         else
         {
             MaximizeFromHeaderButton();
+        }
+    }
+
+    private void ConfigureTvGuidePlaybackView()
+    {
+        _tvGuidePlaybackSplit.Dock = DockStyle.Fill;
+        _tvGuidePlaybackSplit.Orientation = Orientation.Horizontal;
+        _tvGuidePlaybackSplit.FixedPanel = FixedPanel.Panel2;
+        _tvGuidePlaybackSplit.IsSplitterFixed = false;
+        _tvGuidePlaybackSplit.Panel1MinSize = 0;
+        _tvGuidePlaybackSplit.Panel2MinSize = 140;
+        _tvGuidePlaybackSplit.SplitterWidth = 5;
+        _tvGuidePlaybackSplit.BackColor = DarkBorder;
+
+        _tvGuidePlaybackList.Dock = DockStyle.Fill;
+        _tvGuidePlaybackList.IntegralHeight = false;
+        _tvGuidePlaybackList.BorderStyle = BorderStyle.None;
+        _tvGuidePlaybackList.BackColor = DarkInput;
+        _tvGuidePlaybackList.ForeColor = DarkText;
+        _tvGuidePlaybackList.Font = new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Regular);
+        _tvGuidePlaybackList.Cursor = Cursors.Hand;
+        _tvGuidePlaybackList.MouseClick += async (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            var index = _tvGuidePlaybackList.IndexFromPoint(e.Location);
+            if (index < 0 || index >= _tvGuidePlaybackList.Items.Count
+                || _tvGuidePlaybackList.Items[index] is not TvGuidePlaybackListItem item)
+            {
+                return;
+            }
+
+            _tvGuidePlaybackList.SelectedIndex = index;
+            await PlayItemAsync(item.Channel);
+        };
+        _tvGuidePlaybackSplit.Panel2.Controls.Add(_tvGuidePlaybackList);
+    }
+
+    private async Task ToggleTvGuidePlaybackViewAsync()
+    {
+        if (_tvGuidePlaybackViewActive)
+        {
+            CloseTvGuidePlaybackView();
+            return;
+        }
+
+        _tvGuidePlaybackViewActive = true;
+        _sidebarHiddenBeforeTvGuidePlaybackView = _sidebarHidden;
+        _sidebarHidden = true;
+        ApplySidebarHiddenState();
+
+        _layout.Panel2.Controls.Remove(_videoHost);
+        _tvGuidePlaybackSplit.Panel1.Controls.Add(_videoHost);
+        _layout.Panel2.Controls.Add(_tvGuidePlaybackSplit);
+        _tvGuidePlaybackSplit.BringToFront();
+        _tvGuidePlaybackList.Items.Clear();
+        _tvGuidePlaybackList.Items.Add(L("Henter TV-Guide...", "Loading TV Guide..."));
+        UpdatePlaybackSettingsMenuItems();
+
+        BeginInvokeIfReady(() =>
+        {
+            var availableHeight = _tvGuidePlaybackSplit.ClientSize.Height;
+            if (availableHeight <= _tvGuidePlaybackSplit.Panel2MinSize)
+            {
+                return;
+            }
+
+            var guideHeight = Math.Min(320, Math.Max(180, availableHeight / 3));
+            _tvGuidePlaybackSplit.SplitterDistance = Math.Max(
+                0,
+                availableHeight - guideHeight - _tvGuidePlaybackSplit.SplitterWidth);
+        });
+
+        try
+        {
+            await EnsureEpgLoadedAsync();
+            PopulateTvGuidePlaybackList();
+        }
+        catch (Exception ex)
+        {
+            _tvGuidePlaybackList.Items.Clear();
+            _tvGuidePlaybackList.Items.Add($"{L("TV-Guide kunne ikke indlæses", "TV Guide could not be loaded")}: {ex.Message}");
+        }
+    }
+
+    private void CloseTvGuidePlaybackView()
+    {
+        if (!_tvGuidePlaybackViewActive)
+        {
+            return;
+        }
+
+        _tvGuidePlaybackViewActive = false;
+        _tvGuidePlaybackSplit.Panel1.Controls.Remove(_videoHost);
+        _layout.Panel2.Controls.Remove(_tvGuidePlaybackSplit);
+        _layout.Panel2.Controls.Add(_videoHost);
+        _videoHost.BringToFront();
+        _sidebarHidden = _sidebarHiddenBeforeTvGuidePlaybackView;
+        ApplySidebarHiddenState();
+        UpdatePlaybackSettingsMenuItems();
+    }
+
+    private void PopulateTvGuidePlaybackList()
+    {
+        _tvGuidePlaybackList.BeginUpdate();
+        try
+        {
+            _tvGuidePlaybackList.Items.Clear();
+            var channels = _favorites
+                .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
+                .GroupBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToList();
+            var nowUtc = DateTime.UtcNow;
+            foreach (var channel in channels)
+            {
+                var entries = GetUpcomingEpgEntries(channel, 24);
+                var current = entries.FirstOrDefault(entry => entry.StartUtc <= nowUtc && entry.EndUtc > nowUtc);
+                var next = entries.FirstOrDefault(entry => entry.StartUtc > nowUtc);
+                var currentText = current is null
+                    ? L("Ingen aktuel udsendelse", "No current programme")
+                    : $"{GetEpgDisplayTime(current.StartUtc):HH:mm}-{GetEpgDisplayTime(current.EndUtc):HH:mm}  {current.Title}";
+                var nextText = next is null
+                    ? string.Empty
+                    : $"   |   {L("Næste", "Next")}: {GetEpgDisplayTime(next.StartUtc):HH:mm}  {next.Title}";
+                _tvGuidePlaybackList.Items.Add(new TvGuidePlaybackListItem(channel, $"{channel.Name}   —   {currentText}{nextText}"));
+            }
+
+            if (_tvGuidePlaybackList.Items.Count == 0)
+            {
+                _tvGuidePlaybackList.Items.Add(L("Ingen favoritkanaler fundet.", "No favorite channels found."));
+            }
+        }
+        finally
+        {
+            _tvGuidePlaybackList.EndUpdate();
         }
     }
 
@@ -31242,6 +31399,12 @@ public sealed class MainForm : Form, IMessageFilter
             : this(channel, channel.Name, false)
         {
         }
+    }
+
+    private sealed class TvGuidePlaybackListItem(PlaylistItem channel, string text)
+    {
+        public PlaylistItem Channel { get; } = channel;
+        public override string ToString() => text;
     }
 
     private sealed class TvGuideEpgListItem(PlaylistItem channel, EpgEntry entry, DateTime adjustedStartUtc, DateTime adjustedEndUtc, DateTime startUtc, DateTime endUtc, bool showChannelName)
