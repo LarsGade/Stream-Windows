@@ -13124,7 +13124,6 @@ public sealed class MainForm : Form, IMessageFilter
         };
 
         CancellationTokenSource? guidePopulationCancellation = new();
-        var openingCancelled = false;
         var openingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel };
         var openingLayout = new TableLayoutPanel
         {
@@ -13143,7 +13142,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoSize = true,
             Anchor = AnchorStyles.None,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = 1,
             BackColor = DarkPanel
         };
         var openingLabel = new Label
@@ -13159,26 +13158,7 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleCenter,
             Margin = new Padding(12)
         };
-        var cancelOpeningButton = new Button
-        {
-            Width = 110,
-            Height = 34,
-            Text = L("Annuller", "Cancel"),
-            DialogResult = DialogResult.Cancel,
-            Anchor = AnchorStyles.None,
-            Margin = new Padding(12),
-            Cursor = Cursors.Hand
-        };
-        cancelOpeningButton.Click += (_, _) =>
-        {
-            openingCancelled = true;
-            cancelOpeningButton.Enabled = false;
-            guidePopulationCancellation?.Cancel();
-            dialog.Close();
-        };
         openingContent.Controls.Add(openingLabel, 0, 0);
-        openingContent.Controls.Add(cancelOpeningButton, 0, 1);
-        dialog.CancelButton = cancelOpeningButton;
         openingLayout.Controls.Add(openingContent, 0, 1);
         openingOverlay.Controls.Add(openingLayout);
         dialog.Controls.Add(openingOverlay);
@@ -13187,10 +13167,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         void CloseOpeningOverlay()
         {
-            if (ReferenceEquals(dialog.CancelButton, cancelOpeningButton))
-            {
-                dialog.CancelButton = null;
-            }
             if (!openingOverlay.IsDisposed)
             {
                 dialog.Controls.Remove(openingOverlay);
@@ -13797,7 +13773,6 @@ public sealed class MainForm : Form, IMessageFilter
             var selectionToLoad = channelSelector.SelectedItem as TvGuideSelectorItem;
             var selectionToRestore = lastCompletedSelection;
             Panel? loadingOverlay = null;
-            Button? loadingCancelButton = null;
             guidePopulationCancellation?.Dispose();
             guidePopulationCancellation = new CancellationTokenSource();
             var cancellationToken = guidePopulationCancellation.Token;
@@ -13820,7 +13795,7 @@ public sealed class MainForm : Form, IMessageFilter
                     AutoSize = true,
                     Anchor = AnchorStyles.None,
                     ColumnCount = 1,
-                    RowCount = 2,
+                    RowCount = 1,
                     BackColor = DarkPanel
                 };
                 var loadingLabel = new Label
@@ -13836,26 +13811,7 @@ public sealed class MainForm : Form, IMessageFilter
                     TextAlign = ContentAlignment.MiddleCenter,
                     Margin = new Padding(12)
                 };
-                loadingCancelButton = new Button
-                {
-                    AutoSize = false,
-                    Width = 110,
-                    Height = 34,
-                    Text = L("Annuller", "Cancel"),
-                    DialogResult = DialogResult.Cancel,
-                    Anchor = AnchorStyles.None,
-                    Margin = new Padding(12),
-                    Cursor = Cursors.Hand
-                };
-                loadingCancelButton.Click += (_, _) =>
-                {
-                    loadingCancelButton.Enabled = false;
-                    guidePopulationCancellation?.Cancel();
-                    dialog.Close();
-                };
                 loadingContent.Controls.Add(loadingLabel, 0, 0);
-                loadingContent.Controls.Add(loadingCancelButton, 0, 1);
-                dialog.CancelButton = loadingCancelButton;
                 loadingLayout.Controls.Add(loadingContent, 0, 1);
                 loadingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel };
                 loadingOverlay.Controls.Add(loadingLayout);
@@ -13863,8 +13819,6 @@ public sealed class MainForm : Form, IMessageFilter
                 loadingOverlay.BringToFront();
                 root.Enabled = false;
                 dialog.ControlBox = false;
-                loadingCancelButton.Enabled = true;
-                loadingCancelButton.Focus();
                 ApplyDynamicDialogContentTheme(loadingOverlay);
                 loadingOverlay.Update();
             }
@@ -13903,11 +13857,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
             catch (OperationCanceledException)
             {
-                if (allowCancellation)
-                {
-                    openingCancelled = true;
-                }
-
                 var partialContent = contentHost.Controls.Cast<Control>().ToArray();
                 contentHost.Controls.Clear();
                 foreach (var control in partialContent)
@@ -13938,10 +13887,6 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 if (loadingOverlay is not null && !loadingOverlay.IsDisposed)
                 {
-                    if (ReferenceEquals(dialog.CancelButton, loadingCancelButton))
-                    {
-                        dialog.CancelButton = null;
-                    }
                     if (!dialog.IsDisposed)
                     {
                         dialog.Controls.Remove(loadingOverlay);
@@ -13976,27 +13921,12 @@ public sealed class MainForm : Form, IMessageFilter
             try
             {
                 await EnsureEpgLoadedAsync(guidePopulationCancellation?.Token ?? CancellationToken.None);
-                if (openingCancelled)
-                {
-                    if (!dialog.IsDisposed)
-                    {
-                        dialog.Close();
-                    }
-                    return;
-                }
-
                 if (dialog.IsDisposed)
                 {
                     return;
                 }
 
                 await PopulateGuideAsync(allowCancellation: true);
-                if (openingCancelled && !dialog.IsDisposed)
-                {
-                    dialog.Close();
-                    return;
-                }
-
                 if (!dialog.IsDisposed)
                 {
                     CloseOpeningOverlay();
