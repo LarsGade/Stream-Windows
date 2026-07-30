@@ -20502,7 +20502,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            var guideHeight = Math.Min(320, Math.Max(180, availableHeight / 3));
+            var guideHeight = Math.Min(480, Math.Max(270, availableHeight / 2));
             _tvGuidePlaybackSplit.SplitterDistance = Math.Max(
                 0,
                 availableHeight - guideHeight - _tvGuidePlaybackSplit.SplitterWidth);
@@ -20540,9 +20540,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void PopulateTvGuidePlaybackList()
     {
         const int rowHeight = 58;
-        const int headerHeight = 46;
+        const int headerHeight = 58;
         const int channelWidth = 200;
-        const int pixelsPerMinute = 2;
+        const int pixelsPerMinute = 4;
         const int minutes = 24 * 60;
         var channels = _favorites
             .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
@@ -20584,12 +20584,22 @@ public sealed class MainForm : Form, IMessageFilter
             header.Controls.Add(new Label
             {
                 Location = new Point(Math.Max(0, x - 45), 0),
-                Size = new Size(90, headerHeight),
-                Text = $"{hour.ToString("d'.' MMM", CultureInfo.GetCultureInfo("da-DK"))}\n{hour:HH:mm}",
+                Size = new Size(90, 20),
+                Text = hour.ToString("d'.' MMM", CultureInfo.GetCultureInfo("da-DK")),
+                TextAlign = ContentAlignment.BottomCenter,
+                ForeColor = DarkText,
+                BackColor = Color.Transparent,
+                Font = new Font(Font.FontFamily, Font.Size * 0.8f, FontStyle.Regular)
+            });
+            header.Controls.Add(new Label
+            {
+                Location = new Point(Math.Max(0, x - 45), 20),
+                Size = new Size(90, headerHeight - 20),
+                Text = hour.ToString("HH:mm"),
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = DarkText,
                 BackColor = Color.Transparent,
-                Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold)
+                Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Bold)
             });
         }
 
@@ -20606,6 +20616,28 @@ public sealed class MainForm : Form, IMessageFilter
         var timelineCanvas = new Panel { Size = new Size(axisWidth, rowsHeight), BackColor = DarkSurface };
         timelineScroll.Controls.Add(timelineCanvas);
 
+        void RelayChannelMouseWheel(object? sender, MouseEventArgs e)
+        {
+            if (!timelineScroll.VerticalScroll.Visible)
+            {
+                return;
+            }
+
+            var maximum = timelineScroll.VerticalScroll.Maximum - timelineScroll.VerticalScroll.LargeChange + 1;
+            var target = Math.Max(timelineScroll.VerticalScroll.Minimum, Math.Min(maximum, timelineScroll.VerticalScroll.Value - e.Delta));
+            timelineScroll.VerticalScroll.Value = target;
+            timelineScroll.PerformLayout();
+        }
+
+        void AttachChannelMouseWheel(Control control)
+        {
+            control.MouseWheel += RelayChannelMouseWheel;
+            foreach (Control child in control.Controls)
+            {
+                AttachChannelMouseWheel(child);
+            }
+        }
+
         async void PlayChannel(PlaylistItem channel) => await PlayItemAsync(channel);
         for (var row = 0; row < channels.Count; row++)
         {
@@ -20620,6 +20652,7 @@ public sealed class MainForm : Form, IMessageFilter
                 child.Cursor = Cursors.Hand;
                 child.Click += (_, _) => PlayChannel(channel);
             }
+            AttachChannelMouseWheel(channelLabel);
             channelCanvas.Controls.Add(channelLabel);
 
             var rowPanel = new Panel
@@ -20640,7 +20673,9 @@ public sealed class MainForm : Form, IMessageFilter
                 var x = (int)Math.Round((clippedStart - windowStart).TotalMinutes * pixelsPerMinute);
                 var width = Math.Max(2, (int)Math.Round((clippedEnd - clippedStart).TotalMinutes * pixelsPerMinute));
                 var isCurrent = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow;
-                var programme = new Label
+                var recordingKey = CreateRecordingKey(channel, entry, entry.StartUtc, entry.EndUtc);
+                var recordingMenu = CreateEpgRecordingContextMenu(channel, entry, entry.StartUtc, entry.EndUtc, recordingKey);
+                var programme = new Panel
                 {
                     Location = new Point(x, 0),
                     Size = new Size(width, rowHeight),
@@ -20648,11 +20683,33 @@ public sealed class MainForm : Form, IMessageFilter
                     BorderStyle = BorderStyle.FixedSingle,
                     BackColor = isCurrent ? Color.FromArgb(19, 76, 34) : DarkInput,
                     AccessibleName = isCurrent ? CurrentEpgProgramAccessibleName : null,
+                    ContextMenuStrip = recordingMenu
+                };
+                var timeLabel = new Label
+                {
+                    Dock = DockStyle.Top,
+                    Height = 20,
+                    Margin = Padding.Empty,
+                    Text = $"{start:HH:mm}-{end:HH:mm}",
                     ForeColor = DarkText,
+                    BackColor = Color.Transparent,
+                    Font = new Font(Font, FontStyle.Regular),
+                    AutoEllipsis = true,
+                    ContextMenuStrip = recordingMenu
+                };
+                var titleLabel = new Label
+                {
+                    Dock = DockStyle.Fill,
+                    Margin = Padding.Empty,
+                    Text = entry.Title,
+                    ForeColor = DarkText,
+                    BackColor = Color.Transparent,
                     Font = new Font(Font, FontStyle.Bold),
                     AutoEllipsis = true,
-                    Text = $"{start:HH:mm}-{end:HH:mm}\n{entry.Title}"
+                    ContextMenuStrip = recordingMenu
                 };
+                programme.Controls.Add(titleLabel);
+                programme.Controls.Add(timeLabel);
                 rowPanel.Controls.Add(programme);
             }
             timelineCanvas.Controls.Add(rowPanel);
