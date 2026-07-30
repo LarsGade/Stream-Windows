@@ -13094,7 +13094,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Cursor = Cursors.Hand;
     }
 
-    private async Task ShowTvGuideAsync()
+    private Task ShowTvGuideAsync()
     {
         var favoriteChannels = _favorites
             .Where(x => x.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite)
@@ -13102,8 +13102,18 @@ public sealed class MainForm : Form, IMessageFilter
         if (favoriteChannels.Count == 0)
         {
             ShowAppMessage("Ingen favoritkanaler fundet.", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
+            return Task.CompletedTask;
         }
+
+        using var dialog = new Form
+        {
+            Text = "TV-Guide",
+            Width = 980,
+            Height = 620,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = true
+        };
 
         CancellationTokenSource? guidePopulationCancellation = null;
         var openingCancelled = false;
@@ -13148,54 +13158,31 @@ public sealed class MainForm : Form, IMessageFilter
         {
             openingCancelled = true;
             cancelOpeningButton.Enabled = false;
-            guidePopulationCancellation?.Cancel();
+            if (guidePopulationCancellation is null)
+            {
+                dialog.Close();
+            }
+            else
+            {
+                guidePopulationCancellation.Cancel();
+            }
         };
         openingContent.Controls.Add(openingLabel);
         openingContent.Controls.Add(cancelOpeningButton);
         openingLayout.Controls.Add(openingContent, 0, 1);
         openingOverlay.Controls.Add(openingLayout);
-        Controls.Add(openingOverlay);
+        dialog.Controls.Add(openingOverlay);
         openingOverlay.BringToFront();
-        _rootLayout.Enabled = false;
         ApplyDynamicDialogContentTheme(openingOverlay);
-        openingOverlay.Update();
-        await Task.Yield();
 
         void CloseOpeningOverlay()
         {
-            _rootLayout.Enabled = true;
             if (!openingOverlay.IsDisposed)
             {
-                Controls.Remove(openingOverlay);
+                dialog.Controls.Remove(openingOverlay);
                 openingOverlay.Dispose();
             }
         }
-
-        try
-        {
-            await EnsureEpgLoadedAsync();
-        }
-        catch
-        {
-            CloseOpeningOverlay();
-            throw;
-        }
-
-        if (openingCancelled)
-        {
-            CloseOpeningOverlay();
-            return;
-        }
-
-        using var dialog = new Form
-        {
-            Text = "TV-Guide",
-            Width = 980,
-            Height = 620,
-            StartPosition = FormStartPosition.CenterParent,
-            MinimizeBox = false,
-            MaximizeBox = true
-        };
 
         var root = new TableLayoutPanel
         {
@@ -13924,23 +13911,45 @@ public sealed class MainForm : Form, IMessageFilter
                 && selectedItem is { ShowAllChannels: true };
             await PopulateGuideAsync(showLoadingOverlay);
         };
-        try
+        dialog.Shown += async (_, _) =>
         {
-            await PopulateGuideAsync(allowCancellation: true);
-        }
-        catch
-        {
-            CloseOpeningOverlay();
-            throw;
-        }
+            openingOverlay.BringToFront();
+            openingOverlay.Update();
+            await Task.Yield();
+            try
+            {
+                await EnsureEpgLoadedAsync();
+                if (openingCancelled || dialog.IsDisposed)
+                {
+                    return;
+                }
 
-        CloseOpeningOverlay();
-        if (openingCancelled)
-        {
-            return;
-        }
+                await PopulateGuideAsync(allowCancellation: true);
+                if (openingCancelled && !dialog.IsDisposed)
+                {
+                    dialog.Close();
+                    return;
+                }
 
+                if (!dialog.IsDisposed)
+                {
+                    CloseOpeningOverlay();
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!dialog.IsDisposed)
+                {
+                    CloseOpeningOverlay();
+                    ShowAppMessage($"TV-Guide kunne ikke indlæses: {ex.Message}", "TV-Guide", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    dialog.Close();
+                }
+            }
+        };
+
+        openingOverlay.BringToFront();
         ShowInMainWindowDialog(dialog);
+        return Task.CompletedTask;
     }
 
     private PlaylistItem? GetCurrentTvGuideChannel()
