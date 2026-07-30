@@ -446,7 +446,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _vlcButton = new ReadableDisabledButton();
     private readonly TableLayoutPanel _volumePanel = new();
     private readonly DotSlider _volumeSlider = new() { ShowFilledTrack = true };
-    private readonly Label _volumePercentLabel = new();
     private readonly Button _muteButton = new ReadableDisabledButton();
     private readonly DotSlider _progressSlider = new()
     {
@@ -5232,14 +5231,6 @@ public sealed class MainForm : Form, IMessageFilter
         _volumeSlider.Value = DefaultVolumePercent;
         _lastNonZeroVolume = DefaultVolumePercent;
         _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(DefaultVolumePercent);
-        _volumePercentLabel.AutoSize = false;
-        _volumePercentLabel.Width = _volumeSlider.Width;
-        _volumePercentLabel.Height = 18;
-        _volumePercentLabel.TextAlign = ContentAlignment.MiddleCenter;
-        _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
-        _volumePercentLabel.ForeColor = Color.White;
-        _volumePercentLabel.BackColor = Color.Transparent;
-        UpdateVolumePercentLabel();
         _volumeSlider.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
@@ -5378,20 +5369,18 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsFlow.Controls.Add(_stopPlaybackButton);
         _playbackButtonsFlow.Controls.Add(_muteButton);
         _volumePanel.ColumnCount = 1;
-        _volumePanel.RowCount = 2;
-        _volumePanel.AutoSize = true;
-        _volumePanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _volumePanel.RowCount = 1;
+        _volumePanel.AutoSize = false;
+        _volumePanel.Size = new Size(_volumeSlider.Width, PlaybackControlBarButtonSize.Height);
+        _volumePanel.MinimumSize = _volumePanel.Size;
+        _volumePanel.MaximumSize = _volumePanel.Size;
         _volumePanel.Margin = new Padding(0, 0, PlaybackControlButtonGap, 0);
         _volumePanel.Padding = new Padding(0);
         _volumePanel.BackColor = Color.Transparent;
-        _volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _volumePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _volumePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _volumeSlider.Dock = DockStyle.Fill;
-        _volumeSlider.Margin = new Padding(0);
-        _volumePercentLabel.Dock = DockStyle.Fill;
-        _volumePercentLabel.Margin = new Padding(0, 2, 0, 0);
+        _volumeSlider.Margin = new Padding(0, (PlaybackControlBarButtonSize.Height - _volumeSlider.Height) / 2, 0, (PlaybackControlBarButtonSize.Height - _volumeSlider.Height) / 2);
         _volumePanel.Controls.Add(_volumeSlider, 0, 0);
-        _volumePanel.Controls.Add(_volumePercentLabel, 0, 1);
         _playbackButtonsFlow.Controls.Add(_volumePanel);
         _playbackButtonsFlow.Controls.Add(_fullscreenButton);
         _playbackButtonsFlow.Controls.Add(_castButton);
@@ -20478,6 +20467,7 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_stopPlaybackButton, () => L("Stop", "Stop"));
         AttachPlaybackHoverMenu(_episodesButton, () => L("Episoder", "Episodes"));
         AttachPlaybackHoverMenu(_muteButton, () => _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on"));
+        AttachPlaybackHoverMenu(_volumeSlider, () => $"{_volumeSlider.Value}%");
         AttachPlaybackHoverMenu(_fullscreenButton, () => _fullscreenForm is null ? L("Fuld skærm", "Fullscreen") : L("Luk fuld skærm", "Exit fullscreen"));
         AttachPlaybackHoverMenu(_subtitleButton, () => L("Undertekster", "Subtitles"));
         AttachPlaybackHoverMenu(_audioButton, () => L("Lydspor", "Audio tracks"));
@@ -20603,8 +20593,11 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackControlHoverLabel.Text = text;
             var controlLabelSize = TextRenderer.MeasureText(text, _playbackControlHoverLabel.Font)
                 + new Size(_playbackControlHoverLabel.Padding.Horizontal, _playbackControlHoverLabel.Padding.Vertical);
+            var anchorX = ReferenceEquals(control, _volumeSlider)
+                ? _volumeSlider.ThumbCenterX
+                : control.Width / 2;
             var controlCenter = _playerControls.PointToClient(
-                control.PointToScreen(new Point(control.Width / 2, 0))).X;
+                control.PointToScreen(new Point(anchorX, 0))).X;
             _playbackControlHoverLabel.Bounds = new Rectangle(
                 Math.Max(0, Math.Min(_playerControls.ClientSize.Width - controlLabelSize.Width, controlCenter - (controlLabelSize.Width / 2))),
                 0,
@@ -20944,7 +20937,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (_volumeSlider.Value != 0)
             {
                 _volumeSlider.Value = 0;
-                UpdateVolumePercentLabel();
+                UpdateVolumeHoverLabel();
             }
 
             ApplyVolumeState();
@@ -20955,7 +20948,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (_volumeSlider.Value == 0)
         {
             _volumeSlider.Value = Math.Max(1, Math.Min(VolumePercentMaximum, _lastNonZeroVolume));
-            UpdateVolumePercentLabel();
+            UpdateVolumeHoverLabel();
         }
 
         ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
@@ -22468,14 +22461,17 @@ public sealed class MainForm : Form, IMessageFilter
         slider.SetValueFromX(mouseX);
     }
 
-    private void UpdateVolumePercentLabel()
+    private void UpdateVolumeHoverLabel()
     {
-        _volumePercentLabel.Text = $"{_volumeSlider.Value}%";
+        if (IsPointerOverControl(_volumeSlider))
+        {
+            ShowPlaybackHoverMenu(_volumeSlider, $"{_volumeSlider.Value}%");
+        }
     }
 
     private void ApplyVolumeSliderChange(bool unmuteWhenVolumeAboveZero = false)
     {
-        UpdateVolumePercentLabel();
+        UpdateVolumeHoverLabel();
         ApplyVolumeState(unmuteWhenVolumeAboveZero);
     }
 
@@ -28331,7 +28327,7 @@ public sealed class MainForm : Form, IMessageFilter
             _volumeSlider.Value = DefaultVolumePercent;
         }
 
-        UpdateVolumePercentLabel();
+        UpdateVolumeHoverLabel();
         ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
     }
 
@@ -28670,12 +28666,7 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            if (ReferenceEquals(c, _volumePercentLabel))
-            {
-                c.BackColor = Color.Transparent;
-                c.ForeColor = _darkMode ? Color.White : SystemColors.ControlText;
-            }
-            else if (ReferenceEquals(c, _searchLabel))
+            if (ReferenceEquals(c, _searchLabel))
             {
                 c.BackColor = back;
                 c.ForeColor = Color.White;
@@ -30255,6 +30246,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool ShowFilledTrack { get; set; }
         public Color FilledTrackColor { get; set; } = Color.DodgerBlue;
         public Color ThumbColor { get; set; } = Color.Empty;
+        public int ThumbCenterX => GetThumbCenterX(GetTrackBounds());
 
         public int ThumbDiameter
         {
