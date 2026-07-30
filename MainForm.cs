@@ -16516,13 +16516,19 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        using var buffer = BufferedGraphicsManager.Current.Allocate(e.Graphics, e.Bounds);
-        var bufferedArgs = new DrawItemEventArgs(buffer.Graphics, e.Font, e.Bounds, e.Index, e.State, e.ForeColor, e.BackColor);
-        DrawFavoritesSimpleListItem(bufferedArgs);
-        buffer.Render(e.Graphics);
+        using var rowBitmap = new Bitmap(e.Bounds.Width, e.Bounds.Height, PixelFormat.Format32bppPArgb);
+        using (var rowGraphics = Graphics.FromImage(rowBitmap))
+        {
+            var localBounds = new Rectangle(Point.Empty, e.Bounds.Size);
+            var bufferedArgs = new DrawItemEventArgs(rowGraphics, e.Font, localBounds, e.Index, e.State, e.ForeColor, e.BackColor);
+            var drawTopSeparator = e.Bounds.Top <= _favoritesSimpleList.ClientRectangle.Top + 2;
+            DrawFavoritesSimpleListItem(bufferedArgs, drawTopSeparator);
+        }
+
+        e.Graphics.DrawImageUnscaled(rowBitmap, e.Bounds.Location);
     }
 
-    private void DrawFavoritesSimpleListItem(DrawItemEventArgs e)
+    private void DrawFavoritesSimpleListItem(DrawItemEventArgs e, bool drawTopSeparator)
     {
         if (e.Index < 0 || e.Index >= _favoritesSimpleList.Items.Count)
         {
@@ -16543,7 +16549,10 @@ public sealed class MainForm : Form, IMessageFilter
             e.Graphics.FillRectangle(backBrush, e.Bounds);
         }
 
-        DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, _favoritesSimpleList, e.Bounds);
+        if (drawTopSeparator)
+        {
+            DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, _favoritesSimpleList, e.Bounds);
+        }
 
         var foreColor = selected ? Color.White : (_darkMode ? DarkText : SystemColors.ControlText);
         if (_compactFavoritesView)
