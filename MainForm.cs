@@ -30152,8 +30152,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class FlickerFreeListBox : ListBox
     {
-        private const int WsExComposited = 0x02000000;
-
         public FlickerFreeListBox()
         {
             DoubleBuffered = true;
@@ -30162,16 +30160,6 @@ public sealed class MainForm : Form, IMessageFilter
                 | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw,
                 true);
-        }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                var createParams = base.CreateParams;
-                createParams.ExStyle |= WsExComposited;
-                return createParams;
-            }
         }
     }
 
