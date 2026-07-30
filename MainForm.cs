@@ -13232,6 +13232,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         TvGuideEpgListItem? selectedRecordingItem = null;
         var isPopulatingGuide = false;
+        CancellationTokenSource? guidePopulationCancellation = null;
+        TvGuideSelectorItem? lastCompletedSelection = channelSelector.SelectedItem as TvGuideSelectorItem;
         using var guideProgramToolTip = new ToolTip
         {
             ShowAlways = true,
@@ -13261,7 +13263,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
         };
         var recordingMenu = CreateContextMenuStrip();
-        var recordMenuItem = recordingMenu.Items.Add("Optag", null, (_, _) =>
+        var recordMenuItem = recordingMenu.Items.Add("Optag", null, async (_, _) =>
         {
             if (selectedRecordingItem is null)
             {
@@ -13279,12 +13281,12 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     CancelScheduledRecording(recordingKey, selectedRecordingItem.Entry.Title);
                 }
-                PopulateGuide();
+                await PopulateGuideAsync();
                 return;
             }
 
             ScheduleEpgRecording(selectedRecordingItem.Channel, selectedRecordingItem.Entry, selectedRecordingItem.StartUtc, selectedRecordingItem.EndUtc, recordingKey);
-            PopulateGuide();
+            await PopulateGuideAsync();
         });
         recordingMenu.Opening += (_, e) =>
         {
@@ -13395,7 +13397,7 @@ public sealed class MainForm : Form, IMessageFilter
             contentHost.Controls.Add(list);
         }
 
-        void ShowAllChannelsSchedule()
+        async Task ShowAllChannelsScheduleAsync(CancellationToken cancellationToken, bool allowCancellation)
         {
             const int rowHeight = 66;
             const int minutes = 48 * 60;
@@ -13426,6 +13428,7 @@ public sealed class MainForm : Form, IMessageFilter
             scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelColumnWidth));
             scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             scheduleHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            contentHost.Controls.Add(scheduleHost);
 
             var frozenChannelPanel = new Panel
             {
@@ -13498,6 +13501,13 @@ public sealed class MainForm : Form, IMessageFilter
 
             for (var row = 0; row < favoriteChannels.Count; row++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (allowCancellation)
+                {
+                    await Task.Yield();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 var channel = favoriteChannels[row];
                 var rowTop = row * rowHeight;
                 var channelLabel = CreateTvGuideChannelLabel(channel, channelColumnWidth, rowHeight);
@@ -13674,10 +13684,9 @@ public sealed class MainForm : Form, IMessageFilter
 
             scheduleHost.Controls.Add(frozenChannelPanel, 0, 0);
             scheduleHost.Controls.Add(timelineScroll, 1, 0);
-            contentHost.Controls.Add(scheduleHost);
         }
 
-        void PopulateGuide()
+        async Task PopulateGuideAsync(bool showLoadingOverlay = false)
         {
             if (isPopulatingGuide || dialog.IsDisposed)
             {
@@ -13685,6 +13694,72 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             isPopulatingGuide = true;
+            var selectionToLoad = channelSelector.SelectedItem as TvGuideSelectorItem;
+            var selectionToRestore = lastCompletedSelection;
+            Panel? loadingOverlay = null;
+            guidePopulationCancellation?.Dispose();
+            guidePopulationCancellation = new CancellationTokenSource();
+            var cancellationToken = guidePopulationCancellation.Token;
+            if (showLoadingOverlay)
+            {
+                var loadingLayout = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    ColumnCount = 1,
+                    RowCount = 3,
+                    BackColor = DarkPanel,
+                    Padding = new Padding(20)
+                };
+                loadingLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                loadingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                loadingLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                loadingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                var loadingContent = new FlowLayoutPanel
+                {
+                    AutoSize = true,
+                    Anchor = AnchorStyles.None,
+                    FlowDirection = FlowDirection.TopDown,
+                    WrapContents = false,
+                    BackColor = DarkPanel
+                };
+                var loadingLabel = new Label
+                {
+                    AutoSize = true,
+                    Text = L("Henter TV-Guide", "Loading TV Guide"),
+                    ForeColor = DarkText,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Margin = new Padding(12)
+                };
+                var cancelLoadingButton = new Button
+                {
+                    AutoSize = false,
+                    Width = 110,
+                    Height = 34,
+                    Text = L("Annuller", "Cancel"),
+                    Anchor = AnchorStyles.None,
+                    Margin = new Padding(12),
+                    Cursor = Cursors.Hand
+                };
+                cancelLoadingButton.Click += (_, _) =>
+                {
+                    cancelLoadingButton.Enabled = false;
+                    guidePopulationCancellation?.Cancel();
+                };
+                loadingContent.Controls.Add(loadingLabel);
+                loadingContent.Controls.Add(cancelLoadingButton);
+                loadingLayout.Controls.Add(loadingContent, 0, 1);
+                loadingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel };
+                loadingOverlay.Controls.Add(loadingLayout);
+                dialog.Controls.Add(loadingOverlay);
+                loadingOverlay.BringToFront();
+                root.Enabled = false;
+                dialog.ControlBox = false;
+                cancelLoadingButton.Enabled = true;
+                cancelLoadingButton.Focus();
+                ApplyDynamicDialogContentTheme(loadingOverlay);
+                loadingOverlay.Update();
+            }
+
             contentHost.SuspendLayout();
             try
             {
@@ -13711,14 +13786,40 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else
                 {
-                    ShowAllChannelsSchedule();
+                    await ShowAllChannelsScheduleAsync(cancellationToken, showLoadingOverlay);
                 }
 
                 ApplyDynamicDialogContentTheme(contentHost);
+                lastCompletedSelection = selectionToLoad;
+            }
+            catch (OperationCanceledException)
+            {
+                var partialContent = contentHost.Controls.Cast<Control>().ToArray();
+                contentHost.Controls.Clear();
+                foreach (var control in partialContent)
+                {
+                    control.Dispose();
+                }
+
+                if (selectionToRestore is { ShowAllChannels: false, Channel: { } restoredChannel })
+                {
+                    channelSelector.SelectedItem = selectionToRestore;
+                    ShowChannelList(restoredChannel);
+                    ApplyDynamicDialogContentTheme(contentHost);
+                }
             }
             finally
             {
                 contentHost.ResumeLayout(performLayout: true);
+                root.Enabled = true;
+                dialog.ControlBox = true;
+                if (loadingOverlay is not null)
+                {
+                    dialog.Controls.Remove(loadingOverlay);
+                    loadingOverlay.Dispose();
+                }
+                guidePopulationCancellation?.Dispose();
+                guidePopulationCancellation = null;
                 isPopulatingGuide = false;
             }
         }
@@ -13729,8 +13830,14 @@ public sealed class MainForm : Form, IMessageFilter
         CenterButtonTextRecursive(dialog);
         ApplyDialogTheme(dialog);
 
-        channelSelector.SelectedIndexChanged += (_, _) => PopulateGuide();
-        PopulateGuide();
+        channelSelector.SelectedIndexChanged += async (_, _) =>
+        {
+            var selectedItem = channelSelector.SelectedItem as TvGuideSelectorItem;
+            var showLoadingOverlay = lastCompletedSelection is { ShowAllChannels: false }
+                && selectedItem is { ShowAllChannels: true };
+            await PopulateGuideAsync(showLoadingOverlay);
+        };
+        await PopulateGuideAsync();
         ShowInMainWindowDialog(dialog);
     }
 
