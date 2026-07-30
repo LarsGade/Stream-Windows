@@ -13281,18 +13281,12 @@ public sealed class MainForm : Form, IMessageFilter
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        var headerButtons = new TableLayoutPanel
+        var headerButtons = new Panel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
-        headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        headerButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         channelSelector.Margin = Padding.Empty;
         channelSelector.Anchor = AnchorStyles.Left;
         var playSelectedChannelButton = new Button
@@ -13327,12 +13321,28 @@ public sealed class MainForm : Form, IMessageFilter
         playSelectedChannelButton.Size = headerPlayButtonSize;
         playSelectedChannelButton.MaximumSize = headerPlayButtonSize;
         closeTvGuideButton.Click += (_, _) => dialog.Close();
-        headerButtons.Controls.Add(closeTvGuideButton, 1, 0);
-        headerButtons.Controls.Add(playSelectedChannelButton, 2, 0);
+        headerButtons.Controls.Add(closeTvGuideButton);
+        headerButtons.Controls.Add(playSelectedChannelButton);
         headerActions.Controls.Add(headerButtons);
         headerActions.Controls.Add(channelSelector);
-        channelSelector.Location = new Point(0, Math.Max(0, (66 - channelSelector.Height) / 2));
         channelSelector.BringToFront();
+
+        void PositionTvGuideHeaderControls()
+        {
+            var centerY = headerActions.ClientSize.Height / 2;
+            channelSelector.Location = new Point(0, Math.Max(0, centerY - (channelSelector.Height / 2)));
+            closeTvGuideButton.Location = new Point(
+                Math.Max(0, (headerActions.ClientSize.Width - closeTvGuideButton.Width) / 2),
+                Math.Max(0, centerY - (closeTvGuideButton.Height / 2)));
+            playSelectedChannelButton.Location = new Point(
+                closeTvGuideButton.Right + 8,
+                Math.Max(0, centerY - (playSelectedChannelButton.Height / 2)));
+        }
+
+        headerActions.Resize += (_, _) => PositionTvGuideHeaderControls();
+        channelSelector.SizeChanged += (_, _) => PositionTvGuideHeaderControls();
+        closeTvGuideButton.SizeChanged += (_, _) => PositionTvGuideHeaderControls();
+        playSelectedChannelButton.SizeChanged += (_, _) => PositionTvGuideHeaderControls();
 
         var tvGuideClockLabel = new FlickerFreeLabel
         {
@@ -13391,6 +13401,7 @@ public sealed class MainForm : Form, IMessageFilter
             playSelectedChannelButton.MinimumSize = matchingSize;
             playSelectedChannelButton.MaximumSize = matchingSize;
             playSelectedChannelButton.Size = matchingSize;
+            PositionTvGuideHeaderControls();
         }
 
         void SelectPlaybackChannel(PlaylistItem channel, Control? markerControl = null, Button? inlinePlayButton = null)
