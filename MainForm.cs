@@ -13655,6 +13655,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 Dock = DockStyle.Fill,
                 AutoScroll = true,
+                VerticalScrollStep = rowHeight,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
                 BackColor = DarkPanel
@@ -13671,7 +13672,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             void SyncFrozenChannels()
             {
-                channelStack.Location = new Point(0, -timelineScroll.VerticalScroll.Value);
+                channelStack.Location = new Point(0, timelineCanvas.Top);
                 timelineHeader.Left = timelineCanvas.Left;
             }
 
@@ -13682,11 +13683,7 @@ public sealed class MainForm : Form, IMessageFilter
                     return;
                 }
 
-                var target = timelineScroll.VerticalScroll.Value - e.Delta;
-                target = Math.Max(timelineScroll.VerticalScroll.Minimum, Math.Min(timelineScroll.VerticalScroll.Maximum - timelineScroll.VerticalScroll.LargeChange + 1, target));
-                timelineScroll.VerticalScroll.Value = target;
-                timelineScroll.PerformLayout();
-                SyncFrozenChannels();
+                timelineScroll.ScrollVerticallySmooth(e.Delta);
             }
 
             void AttachFrozenChannelMouseWheelRelay(Control control)
@@ -20619,6 +20616,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
+            VerticalScrollStep = rowHeight,
             Margin = Padding.Empty,
             BackColor = DarkSurface
         };
@@ -20632,10 +20630,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            var maximum = timelineScroll.VerticalScroll.Maximum - timelineScroll.VerticalScroll.LargeChange + 1;
-            var target = Math.Max(timelineScroll.VerticalScroll.Minimum, Math.Min(maximum, timelineScroll.VerticalScroll.Value - e.Delta));
-            timelineScroll.VerticalScroll.Value = target;
-            timelineScroll.PerformLayout();
+            timelineScroll.ScrollVerticallySmooth(e.Delta);
         }
 
         void AttachChannelMouseWheel(Control control)
@@ -20748,7 +20743,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         void SyncScroll()
         {
-            channelCanvas.Top = -timelineScroll.VerticalScroll.Value;
+            channelCanvas.Top = timelineCanvas.Top;
             header.Left = timelineCanvas.Left;
         }
         timelineScroll.Scroll += (_, _) => SyncScroll();
@@ -31840,6 +31835,78 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class HorizontalTouchScrollPanel : Panel
     {
         private const int WmMouseHWheel = 0x020E;
+        private readonly System.Windows.Forms.Timer _smoothScrollTimer;
+        private int _smoothScrollTarget;
+
+        public HorizontalTouchScrollPanel()
+        {
+            _smoothScrollTimer = new System.Windows.Forms.Timer { Interval = 15 };
+            _smoothScrollTimer.Tick += (_, _) => AdvanceSmoothVerticalScroll();
+        }
+
+        public int VerticalScrollStep { get; set; } = 58;
+
+        public void ScrollVerticallySmooth(int wheelDelta)
+        {
+            if (!VerticalScroll.Visible || wheelDelta == 0)
+            {
+                return;
+            }
+
+            var maximum = Math.Max(VerticalScroll.Minimum, VerticalScroll.Maximum - VerticalScroll.LargeChange + 1);
+            if (!_smoothScrollTimer.Enabled)
+            {
+                _smoothScrollTarget = VerticalScroll.Value;
+            }
+
+            var direction = wheelDelta > 0 ? -1 : 1;
+            _smoothScrollTarget = Math.Max(
+                VerticalScroll.Minimum,
+                Math.Min(maximum, _smoothScrollTarget + (direction * Math.Max(1, VerticalScrollStep))));
+            _smoothScrollTimer.Start();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (VerticalScroll.Visible)
+            {
+                ScrollVerticallySmooth(e.Delta);
+                return;
+            }
+
+            base.OnMouseWheel(e);
+        }
+
+        private void AdvanceSmoothVerticalScroll()
+        {
+            if (!VerticalScroll.Visible)
+            {
+                _smoothScrollTimer.Stop();
+                return;
+            }
+
+            var current = VerticalScroll.Value;
+            var difference = _smoothScrollTarget - current;
+            if (difference == 0)
+            {
+                _smoothScrollTimer.Stop();
+                return;
+            }
+
+            var increment = Math.Sign(difference) * Math.Min(Math.Abs(difference), Math.Max(2, Math.Abs(difference) / 4));
+            VerticalScroll.Value = current + increment;
+            PerformLayout();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _smoothScrollTimer.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
 
         protected override void WndProc(ref Message m)
         {
