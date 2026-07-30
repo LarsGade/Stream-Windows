@@ -38,6 +38,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int DwmwaTextColor = 36;
     private const int WmSetRedraw = 0x000B;
     private const int EmSetRect = 0x00B3;
+    private const int WmKeyDown = 0x0100;
+    private const int SectionSignKeyScanCode = 0x29;
     private const int WmLButtonDown = 0x0201;
     private const int WmRButtonDown = 0x0204;
     private const int WmMButtonDown = 0x0207;
@@ -1577,16 +1579,7 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.FlatAppearance.MouseOverBackColor = _headerMenuButton.BackColor;
         _headerMenuButton.FlatAppearance.MouseDownBackColor = _headerMenuButton.BackColor;
         ApplyHeaderMenuButtonImage();
-        _headerMenuButton.Click += (_, _) =>
-        {
-            if (WindowState != FormWindowState.Maximized)
-            {
-                MaximizeFromHeaderButton();
-                return;
-            }
-
-            _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
-        };
+        _headerMenuButton.Click += (_, _) => OpenSettingsMenu();
         panel.Controls.Add(_headerMenuButton, 0, 0);
 
         _searchLabel.Image = null;
@@ -1841,6 +1834,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
+        if (m.Msg == WmKeyDown
+            && ((m.LParam.ToInt64() >> 16) & 0xff) == SectionSignKeyScanCode
+            && ModifierKeys == Keys.None)
+        {
+            OpenSettingsMenu();
+            return true;
+        }
+
         if (m.Msg == WmMouseHWheel)
         {
             var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
@@ -24051,7 +24052,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         _toggleSidebarButton.Checked = _sidebarHidden;
         _tabHost.PerformLayout();
-        ApplySearchBarResponsiveVisibility();
     }
 
     private int GetNavigationRowHeight()
@@ -24282,6 +24282,19 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySidebarHiddenState();
         ApplySearchBarResponsiveVisibility();
         EnsureVideoPanelFullyVisible();
+    }
+
+    private void OpenSettingsMenu()
+    {
+        if (WindowState != FormWindowState.Maximized)
+        {
+            MaximizeFromHeaderButton();
+        }
+
+        if (!_settingsMenu.DropDown.Visible)
+        {
+            _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
+        }
     }
 
     private void ChooseRecordingFolder()
