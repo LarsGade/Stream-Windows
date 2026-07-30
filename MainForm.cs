@@ -3146,10 +3146,12 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateRecordingFolderMenuText();
 
         _epgProgramToolTip.ShowAlways = true;
+        _epgProgramToolTip.ForeColor = Color.Black;
         _epgProgramToolTip.AutoPopDelay = 10000;
         _epgProgramToolTip.InitialDelay = 1000;
         _epgProgramToolTip.ReshowDelay = 100;
         _playlistItemToolTip.ShowAlways = true;
+        _playlistItemToolTip.ForeColor = Color.Black;
         _playlistItemToolTip.AutoPopDelay = 12000;
         _playlistItemToolTip.InitialDelay = 1000;
         _playlistItemToolTip.ReshowDelay = 100;
@@ -13370,6 +13372,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var guideProgramToolTip = new ToolTip
         {
             ShowAlways = true,
+            ForeColor = Color.Black,
             AutoPopDelay = 10000,
             InitialDelay = 1000,
             ReshowDelay = 100
