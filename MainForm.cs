@@ -289,7 +289,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ListBox _channelsList = new FlickerFreeListBox();
     private readonly ListBox _moviesList = new FlickerFreeListBox();
     private readonly ListBox _seriesList = new FlickerFreeListBox();
-    private readonly ListBox _favoritesSimpleList = new FlickerFreeListBox();
+    private readonly FlickerFreeListBox _favoritesSimpleList = new();
     private readonly ListBox _seriesSeasonsList = new FlickerFreeListBox();
     private readonly ListBox _seriesEpisodesList = new FlickerFreeListBox();
     private readonly ListBox _channelCategoriesList = new FlickerFreeListBox();
@@ -690,6 +690,7 @@ public sealed class MainForm : Form, IMessageFilter
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private readonly CancellationTokenSource _appShutdownCancellation = new();
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
+    private HashSet<string> _lastRecordingChannelUrls = new(StringComparer.OrdinalIgnoreCase);
     private PlaylistItem? _currentPlayingItem;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
@@ -7989,6 +7990,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
+        _favoritesSimpleList.ScrollOneItemPerWheel = () => ActiveFavoritesTab == "Kanaler" && !_hideChannelLogos;
         UpdateFavoritesSimpleListItemHeight([]);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
         _favoritesSimpleList.Cursor = Cursors.Default;
@@ -26233,8 +26235,36 @@ public sealed class MainForm : Form, IMessageFilter
         _activeRecordingsStatusLink.Text = GetActiveRecordingStatusText();
         _activeRecordingsStatusPanel.Visible = hasActiveRecordings;
         PositionActiveRecordingsStatusPanel();
-        _channelsList.Invalidate();
-        _favoritesSimpleList.Invalidate();
+
+        var recordingChannelUrls = _activeLiveRecordings
+            .Select(recording => recording.Channel.Url)
+            .Concat(_scheduledRecordings.Values
+                .Where(recording => recording.HasStarted)
+                .Select(recording => recording.Channel.Url))
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (_lastRecordingChannelUrls.SetEquals(recordingChannelUrls))
+        {
+            return;
+        }
+
+        var changedChannelUrls = new HashSet<string>(_lastRecordingChannelUrls, StringComparer.OrdinalIgnoreCase);
+        changedChannelUrls.SymmetricExceptWith(recordingChannelUrls);
+        _lastRecordingChannelUrls = recordingChannelUrls;
+        InvalidateRecordingRows(_channelsList, changedChannelUrls);
+        InvalidateRecordingRows(_favoritesSimpleList, changedChannelUrls);
+    }
+
+    private static void InvalidateRecordingRows(ListBox list, HashSet<string> changedChannelUrls)
+    {
+        for (var index = 0; index < list.Items.Count; index++)
+        {
+            if (list.Items[index] is PlaylistItem item
+                && changedChannelUrls.Contains(item.Url))
+            {
+                list.Invalidate(list.GetItemRectangle(index));
+            }
+        }
     }
 
     private string GetActiveRecordingStatusText()
@@ -30272,6 +30302,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class FlickerFreeListBox : ListBox
     {
+        public Func<bool>? ScrollOneItemPerWheel { get; set; }
+
         public FlickerFreeListBox()
         {
             DoubleBuffered = true;
@@ -30291,14 +30323,27 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
+            if (ScrollOneItemPerWheel?.Invoke() == true)
+            {
+                var direction = e.Delta > 0 ? -1 : 1;
+                var visibleItemCount = GetVisibleItemCount();
+                var maximumTopIndex = Math.Max(0, Items.Count - visibleItemCount);
+                TopIndex = Math.Max(0, Math.Min(maximumTopIndex, TopIndex + direction));
+                return;
+            }
+
             base.OnMouseWheel(e);
         }
 
         private bool IsAtBottom()
         {
+            return TopIndex + GetVisibleItemCount() >= Items.Count;
+        }
+
+        private int GetVisibleItemCount()
+        {
             var itemHeight = Math.Max(1, ItemHeight);
-            var visibleItemCount = Math.Max(1, (ClientSize.Height + itemHeight - 1) / itemHeight);
-            return TopIndex + visibleItemCount >= Items.Count;
+            return Math.Max(1, (ClientSize.Height + itemHeight - 1) / itemHeight);
         }
     }
 
