@@ -27,6 +27,7 @@
     <Content Include="cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast.png')" />
     <Content Include="play.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('play.png')" />
     <Content Include="guide.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('guide.png')" />
+    <Content Include="guide2.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('guide2.png')" />
     <Content Include="pause.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('pause.png')" />
     <Content Include="stop.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stop.png')" />
     <Content Include="download.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('download.png')" />
