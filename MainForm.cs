@@ -13105,7 +13105,87 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        await EnsureEpgLoadedAsync();
+        CancellationTokenSource? guidePopulationCancellation = null;
+        var openingCancelled = false;
+        var openingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel };
+        var openingLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            BackColor = DarkPanel,
+            Padding = new Padding(20)
+        };
+        openingLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        openingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        openingLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        openingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        var openingContent = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.None,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = DarkPanel
+        };
+        var openingLabel = new Label
+        {
+            AutoSize = true,
+            Text = L("Henter TV-Guide", "Loading TV Guide"),
+            ForeColor = DarkText,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Margin = new Padding(12)
+        };
+        var cancelOpeningButton = new Button
+        {
+            Width = 110,
+            Height = 34,
+            Text = L("Annuller", "Cancel"),
+            Margin = new Padding(12),
+            Cursor = Cursors.Hand
+        };
+        cancelOpeningButton.Click += (_, _) =>
+        {
+            openingCancelled = true;
+            cancelOpeningButton.Enabled = false;
+            guidePopulationCancellation?.Cancel();
+        };
+        openingContent.Controls.Add(openingLabel);
+        openingContent.Controls.Add(cancelOpeningButton);
+        openingLayout.Controls.Add(openingContent, 0, 1);
+        openingOverlay.Controls.Add(openingLayout);
+        Controls.Add(openingOverlay);
+        openingOverlay.BringToFront();
+        _rootLayout.Enabled = false;
+        ApplyDynamicDialogContentTheme(openingOverlay);
+        openingOverlay.Update();
+        await Task.Yield();
+
+        void CloseOpeningOverlay()
+        {
+            _rootLayout.Enabled = true;
+            if (!openingOverlay.IsDisposed)
+            {
+                Controls.Remove(openingOverlay);
+                openingOverlay.Dispose();
+            }
+        }
+
+        try
+        {
+            await EnsureEpgLoadedAsync();
+        }
+        catch
+        {
+            CloseOpeningOverlay();
+            throw;
+        }
+
+        if (openingCancelled)
+        {
+            CloseOpeningOverlay();
+            return;
+        }
 
         using var dialog = new Form
         {
@@ -13235,7 +13315,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         TvGuideEpgListItem? selectedRecordingItem = null;
         var isPopulatingGuide = false;
-        CancellationTokenSource? guidePopulationCancellation = null;
         TvGuideSelectorItem? lastCompletedSelection = channelSelector.SelectedItem as TvGuideSelectorItem;
         using var guideProgramToolTip = new ToolTip
         {
@@ -13689,7 +13768,7 @@ public sealed class MainForm : Form, IMessageFilter
             scheduleHost.Controls.Add(timelineScroll, 1, 0);
         }
 
-        async Task PopulateGuideAsync(bool showLoadingOverlay = false)
+        async Task PopulateGuideAsync(bool showLoadingOverlay = false, bool allowCancellation = false)
         {
             if (isPopulatingGuide || dialog.IsDisposed)
             {
@@ -13789,7 +13868,7 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 else
                 {
-                    await ShowAllChannelsScheduleAsync(cancellationToken, showLoadingOverlay);
+                    await ShowAllChannelsScheduleAsync(cancellationToken, showLoadingOverlay || allowCancellation);
                 }
 
                 ApplyDynamicDialogContentTheme(contentHost);
@@ -13797,6 +13876,11 @@ public sealed class MainForm : Form, IMessageFilter
             }
             catch (OperationCanceledException)
             {
+                if (allowCancellation)
+                {
+                    openingCancelled = true;
+                }
+
                 var partialContent = contentHost.Controls.Cast<Control>().ToArray();
                 contentHost.Controls.Clear();
                 foreach (var control in partialContent)
@@ -13840,7 +13924,22 @@ public sealed class MainForm : Form, IMessageFilter
                 && selectedItem is { ShowAllChannels: true };
             await PopulateGuideAsync(showLoadingOverlay);
         };
-        await PopulateGuideAsync();
+        try
+        {
+            await PopulateGuideAsync(allowCancellation: true);
+        }
+        catch
+        {
+            CloseOpeningOverlay();
+            throw;
+        }
+
+        CloseOpeningOverlay();
+        if (openingCancelled)
+        {
+            return;
+        }
+
         ShowInMainWindowDialog(dialog);
     }
 
