@@ -477,6 +477,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _inAppDialogOverlay = new();
     private readonly Panel _inAppDialogHost = new();
     private readonly ToolTip _playlistItemToolTip = new();
+    private readonly ToolTip _tvGuidePlaybackToolTip = new();
     private readonly System.Windows.Forms.Timer _playlistItemToolTipTimer = new();
     private Control? _pendingPlaylistToolTipControl;
     private string? _pendingPlaylistToolTipText;
@@ -20471,6 +20472,11 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuidePlaybackGuideHost.Padding = Padding.Empty;
         _tvGuidePlaybackGuideHost.BackColor = DarkSurface;
         _tvGuidePlaybackSplit.Panel2.Controls.Add(_tvGuidePlaybackGuideHost);
+        _tvGuidePlaybackToolTip.ShowAlways = true;
+        _tvGuidePlaybackToolTip.ForeColor = Color.Black;
+        _tvGuidePlaybackToolTip.InitialDelay = 1000;
+        _tvGuidePlaybackToolTip.ReshowDelay = 100;
+        _tvGuidePlaybackToolTip.AutoPopDelay = 10000;
     }
 
     private async Task ToggleTvGuidePlaybackViewAsync()
@@ -20527,6 +20533,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _tvGuidePlaybackViewActive = false;
+        _tvGuidePlaybackToolTip.Hide(_tvGuidePlaybackGuideHost);
+        _tvGuidePlaybackToolTip.RemoveAll();
         _tvGuidePlaybackSplit.Panel1.Controls.Remove(_videoHost);
         _layout.Panel2.Controls.Remove(_tvGuidePlaybackSplit);
         _layout.Panel2.Controls.Add(_videoHost);
@@ -20539,6 +20547,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void PopulateTvGuidePlaybackList()
     {
+        _tvGuidePlaybackToolTip.RemoveAll();
         const int rowHeight = 58;
         const int headerHeight = 58;
         const int channelWidth = 200;
@@ -20710,6 +20719,10 @@ public sealed class MainForm : Form, IMessageFilter
                 };
                 programme.Controls.Add(titleLabel);
                 programme.Controls.Add(timeLabel);
+                var hoverText = $"{start:HH:mm}-{end:HH:mm}  {entry.Title}";
+                _tvGuidePlaybackToolTip.SetToolTip(programme, hoverText);
+                _tvGuidePlaybackToolTip.SetToolTip(timeLabel, hoverText);
+                _tvGuidePlaybackToolTip.SetToolTip(titleLabel, hoverText);
                 rowPanel.Controls.Add(programme);
             }
             timelineCanvas.Controls.Add(rowPanel);
@@ -30191,6 +30204,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playlistItemToolTipTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
+            _tvGuidePlaybackToolTip.Dispose();
             _playbackHoverMenu.Dispose();
             _progressHoverPreview.Dispose();
             HideLocalPictureViewer();
