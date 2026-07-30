@@ -13173,6 +13173,7 @@ public sealed class MainForm : Form, IMessageFilter
             openingCancelled = true;
             cancelOpeningButton.Enabled = false;
             guidePopulationCancellation?.Cancel();
+            dialog.Close();
         };
         openingContent.Controls.Add(openingLabel, 0, 0);
         openingContent.Controls.Add(cancelOpeningButton, 0, 1);
@@ -13269,6 +13270,19 @@ public sealed class MainForm : Form, IMessageFilter
         headerPanel.Controls.Add(channelSelector);
         headerPanel.Controls.Add(closeTvGuideButton);
         headerPanel.Controls.Add(playSelectedChannelButton);
+
+        void MatchTvGuideHeaderButtonSizes()
+        {
+            var matchingSize = new Size(
+                Math.Max(closeTvGuideButton.Width, playSelectedChannelButton.Width),
+                Math.Max(closeTvGuideButton.Height, playSelectedChannelButton.Height));
+            closeTvGuideButton.MinimumSize = matchingSize;
+            closeTvGuideButton.MaximumSize = matchingSize;
+            closeTvGuideButton.Size = matchingSize;
+            playSelectedChannelButton.MinimumSize = matchingSize;
+            playSelectedChannelButton.MaximumSize = matchingSize;
+            playSelectedChannelButton.Size = matchingSize;
+        }
 
         void SelectPlaybackChannel(PlaylistItem channel, Control? markerControl = null, Button? inlinePlayButton = null)
         {
@@ -13900,12 +13914,24 @@ public sealed class MainForm : Form, IMessageFilter
             }
             finally
             {
-                contentHost.ResumeLayout(performLayout: true);
-                root.Enabled = true;
-                dialog.ControlBox = true;
-                if (loadingOverlay is not null)
+                if (!contentHost.IsDisposed)
                 {
-                    dialog.Controls.Remove(loadingOverlay);
+                    contentHost.ResumeLayout(performLayout: true);
+                }
+                if (!root.IsDisposed)
+                {
+                    root.Enabled = true;
+                }
+                if (!dialog.IsDisposed)
+                {
+                    dialog.ControlBox = true;
+                }
+                if (loadingOverlay is not null && !loadingOverlay.IsDisposed)
+                {
+                    if (!dialog.IsDisposed)
+                    {
+                        dialog.Controls.Remove(loadingOverlay);
+                    }
                     loadingOverlay.Dispose();
                 }
                 guidePopulationCancellation?.Dispose();
@@ -13929,6 +13955,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         dialog.Shown += async (_, _) =>
         {
+            MatchTvGuideHeaderButtonSizes();
             openingOverlay.BringToFront();
             openingOverlay.Update();
             await Task.Yield();
