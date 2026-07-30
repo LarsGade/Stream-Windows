@@ -17785,11 +17785,11 @@ public sealed class MainForm : Form, IMessageFilter
         var previousHoverIndex = _favoritesSimplePlayButtonHoverIndex;
         _favoritesSimplePlayButtonHoverIndex = hoverIndex;
         _favoritesSimpleList.Cursor = hoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
-        RedrawFavoritePlayButton(previousHoverIndex, isHovered: false);
-        RedrawFavoritePlayButton(hoverIndex, isHovered: true);
+        RedrawFavoritePlayButton(previousHoverIndex);
+        RedrawFavoritePlayButton(hoverIndex);
     }
 
-    private void RedrawFavoritePlayButton(int index, bool isHovered)
+    private void RedrawFavoritePlayButton(int index)
     {
         if (index < 0 || index >= _favoritesSimpleList.Items.Count)
         {
@@ -17814,8 +17814,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        using var graphics = _favoritesSimpleList.CreateGraphics();
-        DrawFavoriteActionButton(graphics, GetFavoritePlayButtonBounds(itemBounds, item), PlayIconText, isHovered: isHovered);
+        _favoritesSimpleList.Invalidate(GetFavoritePlayButtonBounds(itemBounds, item));
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
@@ -30153,6 +30152,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class FlickerFreeListBox : ListBox
     {
+        private const int WsExComposited = 0x02000000;
+
         public FlickerFreeListBox()
         {
             DoubleBuffered = true;
@@ -30161,6 +30162,16 @@ public sealed class MainForm : Form, IMessageFilter
                 | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw,
                 true);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var createParams = base.CreateParams;
+                createParams.ExStyle |= WsExComposited;
+                return createParams;
+            }
         }
     }
 
