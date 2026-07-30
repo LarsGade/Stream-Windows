@@ -13652,7 +13652,7 @@ public sealed class MainForm : Form, IMessageFilter
             void SyncFrozenChannels()
             {
                 channelStack.Location = new Point(0, -timelineScroll.VerticalScroll.Value);
-                timelineHeader.Left = -timelineScroll.HorizontalScroll.Value;
+                timelineHeader.Left = timelineCanvas.Left;
             }
 
             void RelayFrozenChannelMouseWheel(object? sender, MouseEventArgs e)
@@ -13681,6 +13681,7 @@ public sealed class MainForm : Form, IMessageFilter
             timelineScroll.Scroll += (_, _) => SyncFrozenChannels();
             timelineScroll.MouseWheel += (_, _) => SyncFrozenChannels();
             timelineScroll.Resize += (_, _) => SyncFrozenChannels();
+            timelineCanvas.LocationChanged += (_, _) => SyncFrozenChannels();
             frozenChannelPanel.MouseWheel += RelayFrozenChannelMouseWheel;
             channelStack.MouseWheel += RelayFrozenChannelMouseWheel;
 
