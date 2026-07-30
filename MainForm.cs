@@ -42,6 +42,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const int WmRButtonDown = 0x0204;
     private const int WmMButtonDown = 0x0207;
     private const int WmMouseHWheel = 0x020E;
+    private const int WmKeyDown = 0x0100;
+    private const int WmSysKeyDown = 0x0104;
     private const int DtmGetMonthCal = 0x1008;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
@@ -1585,7 +1587,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
+            ShowSettingsMenu();
         };
         panel.Controls.Add(_headerMenuButton, 0, 0);
 
@@ -1841,6 +1843,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
+        if (m.Msg is WmKeyDown or WmSysKeyDown
+            && ((Keys)(m.WParam.ToInt32() & (int)Keys.KeyCode)) == Keys.Oemtilde)
+        {
+            ShowSettingsMenu();
+            return true;
+        }
+
         if (m.Msg == WmMouseHWheel)
         {
             var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
@@ -1856,6 +1865,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return false;
+    }
+
+    private void ShowSettingsMenu()
+    {
+        if (WindowState != FormWindowState.Maximized)
+        {
+            MaximizeFromHeaderButton();
+        }
+
+        ApplySearchBarResponsiveVisibility();
+        _headerMenuButton.BringToFront();
+        _settingsMenu.DropDown.Show(_headerMenuButton, new Point(0, _headerMenuButton.Height));
     }
 
     private bool TryScrollTvGuideTimelineHorizontally(IntPtr sourceHandle, int delta)
@@ -24110,11 +24131,13 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Width = _simpleMode
             ? HeaderMenuIconButtonSize
             : showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
-        var menuColumnWidth = floatMenuBesideList || _sidebarHidden
+        var menuColumnWidth = _sidebarHidden
             ? 0
-            : _simpleMode && showSearchControls
-                ? SearchMenuColumnWidth
-                : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
+            : floatMenuBesideList
+                ? SearchExpandButtonColumnWidth
+                : _simpleMode && showSearchControls
+                    ? SearchMenuColumnWidth
+                    : showSearchControls ? SearchMenuColumnWidth : SearchExpandButtonColumnWidth;
         _headerMenuButton.Height = showSearchControls ? HeaderMenuIconButtonSize : PlaybackIconButtonSize.Height;
         _headerMenuButton.Margin = showSearchControls
             ? new Padding(GetHeaderMenuButtonLeftMargin(_headerMenuButton.Width), 12, 0, 2)
@@ -24171,14 +24194,13 @@ public sealed class MainForm : Form, IMessageFilter
                 PositionHiddenSearchHeader();
             }
 
-            if (!ReferenceEquals(_headerMenuButton.Parent, _appLogoHost))
+            if (!ReferenceEquals(_headerMenuButton.Parent, searchLayout))
             {
                 _headerMenuButton.Parent?.Controls.Remove(_headerMenuButton);
-                _appLogoHost.Controls.Add(_headerMenuButton);
+                searchLayout.Controls.Add(_headerMenuButton, 0, 0);
             }
             _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             _headerMenuButton.Margin = new Padding(4, 0, 4, 0);
-            PositionFloatingHeaderMenuButton();
             _headerMenuButton.BringToFront();
             _searchBar.BringToFront();
             return;
@@ -24201,16 +24223,6 @@ public sealed class MainForm : Form, IMessageFilter
             searchLayout.Controls.Add(_headerMenuButton, 0, 0);
         }
         _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-    }
-
-    private void PositionFloatingHeaderMenuButton()
-    {
-        if (!_hideSearchBar || !ReferenceEquals(_headerMenuButton.Parent, _appLogoHost))
-        {
-            return;
-        }
-
-        _headerMenuButton.Location = new Point(4, 10);
     }
 
     private void BringHiddenSearchHeaderToFront()
