@@ -13149,8 +13149,12 @@ public sealed class MainForm : Form, IMessageFilter
         var openingLabel = new Label
         {
             AutoSize = true,
-            Text = L("Henter TV-Guide", "Loading TV Guide"),
+            Text = L("Henter TV-Guide...", "Loading TV Guide..."),
             ForeColor = DarkText,
+            Font = new Font(
+                (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily,
+                (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).Size * 1.5f,
+                FontStyle.Regular),
             TextAlign = ContentAlignment.MiddleCenter,
             Margin = new Padding(12)
         };
@@ -13802,8 +13806,12 @@ public sealed class MainForm : Form, IMessageFilter
                 var loadingLabel = new Label
                 {
                     AutoSize = true,
-                    Text = L("Henter TV-Guide", "Loading TV Guide"),
+                    Text = L("Henter TV-Guide...", "Loading TV Guide..."),
                     ForeColor = DarkText,
+                    Font = new Font(
+                        (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily,
+                        (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).Size * 1.5f,
+                        FontStyle.Regular),
                     TextAlign = ContentAlignment.MiddleCenter,
                     Margin = new Padding(12)
                 };
