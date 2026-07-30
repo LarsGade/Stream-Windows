@@ -10274,9 +10274,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyHideTabsMode()
     {
         UpdateTabButtonStates();
-        UpdateFavoritesViewMode();
         SaveState();
-        _ = HandleTabChangedSafelyAsync();
     }
 
     private void SelectFavoritesSubTab(string tabName, bool refresh = true)
