@@ -743,6 +743,7 @@ public sealed class MainForm : Form, IMessageFilter
     private DateTime _lastEpisodeProgressSaveUtc = DateTime.MinValue;
     private bool _pendingFavoritePlayback;
     private bool _currentPlaybackFromFavorites;
+    private PlaylistItem? _lastHighlightedFavoriteListItem;
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
     private bool _autoPlayNextEpisode = true;
@@ -16541,10 +16542,10 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
         var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
-        var backColor = selected
-            ? GetFavoriteSelectionBackColor()
-            : favoriteNowPlaying
-                ? GetNowPlayingListBackColor()
+        var backColor = favoriteNowPlaying
+            ? GetNowPlayingListBackColor()
+            : selected
+                ? GetFavoriteSelectionBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -17171,8 +17172,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void InvalidatePlaybackListHighlights()
     {
-        // Keep owner-drawn lists stationary when playback starts or stops. Their
-        // playback indicators are picked up on the next natural item repaint.
+        InvalidateFavoritePlaybackHighlightRows();
+
         if (!_favoritesGrid.IsDisposed)
         {
             foreach (DataGridViewRow row in _favoritesGrid.Rows)
@@ -17187,6 +17188,32 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _epgTimelineScroll.Invalidate();
         }
+    }
+
+    private void InvalidateFavoritePlaybackHighlightRows()
+    {
+        var currentFavorite = _currentPlayingItem is not null && _currentPlaybackFromFavorites
+            ? _currentPlayingItem
+            : null;
+        for (var index = 0; index < _favoritesSimpleList.Items.Count; index++)
+        {
+            if (_favoritesSimpleList.Items[index] is not PlaylistItem item)
+            {
+                continue;
+            }
+
+            var matchesCurrent = currentFavorite is not null && IsSamePlaylistItem(item, currentFavorite);
+            var matchesPrevious = _lastHighlightedFavoriteListItem is not null
+                && IsSamePlaylistItem(item, _lastHighlightedFavoriteListItem);
+            if (!matchesCurrent && !matchesPrevious)
+            {
+                continue;
+            }
+
+            _favoritesSimpleList.Invalidate(_favoritesSimpleList.GetItemRectangle(index));
+        }
+
+        _lastHighlightedFavoriteListItem = currentFavorite;
     }
 
     private void ApplyFavoritesGridRowNowPlayingStyle(DataGridViewRow row)
@@ -30302,6 +30329,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class FlickerFreeListBox : ListBox
     {
+        private const int SingleItemWheelIntervalMilliseconds = 140;
+        private long _lastSingleItemWheelScrollTick;
+
         public Func<bool>? ScrollOneItemPerWheel { get; set; }
 
         public FlickerFreeListBox()
@@ -30325,6 +30355,14 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (ScrollOneItemPerWheel?.Invoke() == true)
             {
+                var currentTick = Environment.TickCount64;
+                if (_lastSingleItemWheelScrollTick > 0
+                    && currentTick - _lastSingleItemWheelScrollTick < SingleItemWheelIntervalMilliseconds)
+                {
+                    return;
+                }
+
+                _lastSingleItemWheelScrollTick = currentTick;
                 var direction = e.Delta > 0 ? -1 : 1;
                 var visibleItemCount = GetVisibleItemCount();
                 var maximumTopIndex = Math.Max(0, Items.Count - visibleItemCount);
