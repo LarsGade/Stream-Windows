@@ -16517,7 +16517,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         using var buffer = BufferedGraphicsManager.Current.Allocate(e.Graphics, e.Bounds);
-        buffer.Graphics.TranslateTransform(-e.Bounds.Left, -e.Bounds.Top);
         var bufferedArgs = new DrawItemEventArgs(buffer.Graphics, e.Font, e.Bounds, e.Index, e.State, e.ForeColor, e.BackColor);
         DrawFavoritesSimpleListItem(bufferedArgs);
         buffer.Render(e.Graphics);
@@ -30264,8 +30263,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class FlickerFreeListBox : ListBox
     {
-        private const int WmEraseBackground = 0x0014;
-
         public FlickerFreeListBox()
         {
             DoubleBuffered = true;
@@ -30286,17 +30283,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnMouseWheel(e);
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == WmEraseBackground)
-            {
-                m.Result = new IntPtr(1);
-                return;
-            }
-
-            base.WndProc(ref m);
         }
 
         private bool IsAtBottom()
