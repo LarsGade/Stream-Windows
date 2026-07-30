@@ -41,6 +41,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int WmLButtonDown = 0x0201;
     private const int WmRButtonDown = 0x0204;
     private const int WmMButtonDown = 0x0207;
+    private const int WmMouseHWheel = 0x020E;
     private const int DtmGetMonthCal = 0x1008;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
@@ -394,6 +395,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
     private readonly SplitContainer _tvGuidePlaybackSplit = new();
     private readonly Panel _tvGuidePlaybackGuideHost = new FlickerFreePanel();
+    private HorizontalTouchScrollPanel? _tvGuidePlaybackTimelineScroll;
+    private Control? _tvGuidePlaybackChannelHost;
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _castImageBox = new();
@@ -1832,6 +1835,20 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
+        if (m.Msg == WmMouseHWheel
+            && _tvGuidePlaybackViewActive
+            && _tvGuidePlaybackTimelineScroll is { IsDisposed: false } timelineScroll
+            && _tvGuidePlaybackChannelHost is { IsDisposed: false } channelHost)
+        {
+            var source = Control.FromHandle(m.HWnd);
+            if (source is not null && (ReferenceEquals(source, channelHost) || channelHost.Contains(source)))
+            {
+                var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
+                timelineScroll.ScrollHorizontally(delta);
+                return true;
+            }
+        }
+
         if (m.Msg is WmLButtonDown or WmRButtonDown or WmMButtonDown)
         {
             RestoreSearchPlaceholderIfClickOutsideSearch(m.HWnd);
@@ -20530,6 +20547,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _tvGuidePlaybackViewActive = false;
+        _tvGuidePlaybackTimelineScroll = null;
+        _tvGuidePlaybackChannelHost = null;
         _tvGuidePlaybackToolTip.Hide(_tvGuidePlaybackGuideHost);
         _tvGuidePlaybackToolTip.RemoveAll();
         _tvGuidePlaybackSplit.Panel1.Controls.Remove(_videoHost);
@@ -20621,9 +20640,17 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var timelineCanvas = new Panel { Size = new Size(axisWidth, rowsHeight), BackColor = DarkSurface };
         timelineScroll.Controls.Add(timelineCanvas);
+        _tvGuidePlaybackTimelineScroll = timelineScroll;
+        _tvGuidePlaybackChannelHost = channelHost;
 
         void RelayChannelMouseWheel(object? sender, MouseEventArgs e)
         {
+            if ((ModifierKeys & Keys.Shift) == Keys.Shift)
+            {
+                timelineScroll.ScrollHorizontally(e.Delta);
+                return;
+            }
+
             if (!timelineScroll.VerticalScroll.Visible)
             {
                 return;
@@ -31845,6 +31872,19 @@ public sealed class MainForm : Form, IMessageFilter
 
         public int VerticalScrollStep { get; set; } = 58;
 
+        public void ScrollHorizontally(int delta)
+        {
+            if (!HorizontalScroll.Visible || delta == 0)
+            {
+                return;
+            }
+
+            var maximum = Math.Max(HorizontalScroll.Minimum, HorizontalScroll.Maximum - HorizontalScroll.LargeChange + 1);
+            var target = Math.Max(HorizontalScroll.Minimum, Math.Min(maximum, HorizontalScroll.Value + delta));
+            HorizontalScroll.Value = target;
+            PerformLayout();
+        }
+
         public void ScrollVerticallySmooth(int wheelDelta)
         {
             if (!VerticalScroll.Visible || wheelDelta == 0)
@@ -31912,10 +31952,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (m.Msg == WmMouseHWheel && HorizontalScroll.Visible)
             {
                 var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
-                var target = HorizontalScroll.Value + delta;
-                target = Math.Max(HorizontalScroll.Minimum, Math.Min(HorizontalScroll.Maximum - HorizontalScroll.LargeChange + 1, target));
-                HorizontalScroll.Value = target;
-                PerformLayout();
+                ScrollHorizontally(delta);
                 return;
             }
 
