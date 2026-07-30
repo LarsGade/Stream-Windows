@@ -24099,7 +24099,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplySearchBarResponsiveVisibility()
     {
         var floatMenuBesideList = _hideSearchBar && WindowState == FormWindowState.Maximized && !_sidebarHidden;
-        var showSearchControls = WindowState == FormWindowState.Maximized && !_sidebarHidden && !_hideSearchBar;
+        var showSearchControls = !_hideSearchBar;
         UpdateSearchBarAndMenuPlacement(floatMenuBesideList);
         _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
