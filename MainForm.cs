@@ -24207,15 +24207,16 @@ public sealed class MainForm : Form, IMessageFilter
                 PositionHiddenSearchHeader();
             }
 
-            if (!ReferenceEquals(_headerMenuButton.Parent, searchLayout))
+            if (!ReferenceEquals(_headerMenuButton.Parent, _layout.Panel2))
             {
                 _headerMenuButton.Parent?.Controls.Remove(_headerMenuButton);
-                searchLayout.Controls.Add(_headerMenuButton, 0, 0);
+                _layout.Panel2.Controls.Add(_headerMenuButton);
             }
             _headerMenuButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             _headerMenuButton.Margin = new Padding(4, 0, 4, 0);
-            _headerMenuButton.BringToFront();
+            _headerMenuButton.Location = new Point(SearchExpandButtonLeftMargin, 10);
             _searchBar.BringToFront();
+            _headerMenuButton.BringToFront();
             return;
         }
 
@@ -24244,6 +24245,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             PositionHiddenSearchHeader();
             _searchBar.BringToFront();
+            if (ReferenceEquals(_headerMenuButton.Parent, _layout.Panel2))
+            {
+                _headerMenuButton.BringToFront();
+            }
         }
     }
 
