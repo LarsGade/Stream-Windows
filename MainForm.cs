@@ -8031,7 +8031,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesSimpleList.MouseDown += FavoritesSimpleListMouseDown;
         _favoritesSimpleList.MouseMove += FavoritesSimpleListMouseMove;
         _favoritesSimpleList.MouseLeave += FavoritesSimpleListMouseLeave;
-        _favoritesSimpleList.MouseWheel += HandleFavoritesSimpleListMouseWheel;
         _favoritesSimpleList.DragOver += FavoritesSimpleListDragOver;
         _favoritesSimpleList.DragDrop += FavoritesSimpleListDragDrop;
         _favoritesSimpleList.DragLeave += (_, _) => ClearFavoritesSimpleDropIndicator();
@@ -16388,27 +16387,6 @@ public sealed class MainForm : Form, IMessageFilter
         if (next != firstDisplayed)
         {
             _favoritesGrid.FirstDisplayedScrollingRowIndex = next;
-        }
-    }
-
-    private void HandleFavoritesSimpleListMouseWheel(object? sender, MouseEventArgs e)
-    {
-        if (_favoritesSimpleList.Items.Count == 0)
-        {
-            return;
-        }
-
-        if (e is HandledMouseEventArgs handled)
-        {
-            handled.Handled = true;
-        }
-
-        var direction = e.Delta > 0 ? -1 : 1;
-        var maxTopIndex = Math.Max(0, _favoritesSimpleList.Items.Count - 1);
-        var nextTopIndex = Math.Max(0, Math.Min(maxTopIndex, _favoritesSimpleList.TopIndex + direction));
-        if (nextTopIndex != _favoritesSimpleList.TopIndex)
-        {
-            _favoritesSimpleList.TopIndex = nextTopIndex;
         }
     }
 
