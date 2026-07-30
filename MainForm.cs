@@ -24326,7 +24326,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDeveloperCreditTextColor()
     {
-        _developerLabel.ForeColor = GetListFrameBorderColor();
+        _developerLabel.ForeColor = _placeholderAndCreditText;
     }
 
     private void ChooseStartupSplashImage()
