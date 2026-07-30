@@ -24184,9 +24184,9 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (ReferenceEquals(_searchBar.Parent, _layout.Panel2))
+        if (!ReferenceEquals(_searchBar.Parent, _rootLayout))
         {
-            _layout.Panel2.Controls.Remove(_searchBar);
+            _searchBar.Parent?.Controls.Remove(_searchBar);
             _layout.Panel2.Padding = Padding.Empty;
             _rootLayout.Controls.Remove(_layout);
             _rootLayout.Controls.Add(_searchBar, 0, 0);
