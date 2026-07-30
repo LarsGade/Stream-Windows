@@ -13476,6 +13476,7 @@ public sealed class MainForm : Form, IMessageFilter
         async Task ShowAllChannelsScheduleAsync(CancellationToken cancellationToken, bool allowCancellation)
         {
             const int rowHeight = 66;
+            const int timelineHeaderHeight = 34;
             const int minutes = 48 * 60;
             const int pixelsPerMinute = 4;
             const int channelColumnWidth = 220;
@@ -13496,15 +13497,61 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
-                RowCount = 1,
+                RowCount = 2,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
                 BackColor = DarkPanel
             };
             scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, channelColumnWidth));
             scheduleHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            scheduleHost.RowStyles.Add(new RowStyle(SizeType.Absolute, timelineHeaderHeight));
             scheduleHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             contentHost.Controls.Add(scheduleHost);
+
+            var timelineCorner = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                BackColor = DarkPanel
+            };
+            var timelineHeaderHost = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                BackColor = DarkPanel
+            };
+            var timelineHeader = new Panel
+            {
+                Width = axisWidth,
+                Height = timelineHeaderHeight,
+                Margin = Padding.Empty,
+                BackColor = DarkPanel
+            };
+            timelineHeaderHost.Controls.Add(timelineHeader);
+
+            var firstHour = windowStart.Minute == 0 ? windowStart : windowStart.AddHours(1).AddMinutes(-windowStart.Minute);
+            for (var hour = firstHour; hour <= windowEnd; hour = hour.AddHours(1))
+            {
+                var hourX = (int)Math.Round((hour - windowStart).TotalMinutes * pixelsPerMinute);
+                var hourMarker = new Panel
+                {
+                    Location = new Point(hourX, timelineHeaderHeight - 8),
+                    Size = new Size(1, 8),
+                    BackColor = DarkText
+                };
+                var hourLabel = new Label
+                {
+                    AutoSize = false,
+                    Location = new Point(Math.Max(0, hourX - 30), 0),
+                    Size = new Size(60, timelineHeaderHeight - 8),
+                    Text = hour.ToString("HH:mm"),
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    ForeColor = DarkText,
+                    BackColor = Color.Transparent
+                };
+                timelineHeader.Controls.Add(hourMarker);
+                timelineHeader.Controls.Add(hourLabel);
+            }
 
             var frozenChannelPanel = new Panel
             {
@@ -13544,6 +13591,7 @@ public sealed class MainForm : Form, IMessageFilter
             void SyncFrozenChannels()
             {
                 channelStack.Location = new Point(0, -timelineScroll.VerticalScroll.Value);
+                timelineHeader.Left = -timelineScroll.HorizontalScroll.Value;
             }
 
             void RelayFrozenChannelMouseWheel(object? sender, MouseEventArgs e)
@@ -13661,7 +13709,7 @@ public sealed class MainForm : Form, IMessageFilter
                         currentX += gap;
                     }
 
-                    var width = Math.Max(120, Math.Max(1, endMinutes - startMinutes) * pixelsPerMinute);
+                    var width = Math.Max(1, endMinutes - startMinutes) * pixelsPerMinute;
                     var item = CreateTvGuideListItem(channel, entry, showChannelName: false);
                     var isCurrentProgram = entry.StartUtc <= DateTime.UtcNow && entry.EndUtc > DateTime.UtcNow;
                     var program = new Panel
@@ -13758,8 +13806,49 @@ public sealed class MainForm : Form, IMessageFilter
                 timelineCanvas.Controls.Add(rowHost);
             }
 
-            scheduleHost.Controls.Add(frozenChannelPanel, 0, 0);
-            scheduleHost.Controls.Add(timelineScroll, 1, 0);
+            var currentTimeHeaderLine = new Panel
+            {
+                Width = 2,
+                Height = timelineHeaderHeight,
+                BackColor = Color.Red
+            };
+            var currentTimeGuideLine = new Panel
+            {
+                Width = 2,
+                Height = totalHeight,
+                BackColor = Color.Red
+            };
+            timelineHeader.Controls.Add(currentTimeHeaderLine);
+            timelineCanvas.Controls.Add(currentTimeGuideLine);
+
+            void UpdateCurrentTimeLine()
+            {
+                var currentTime = GetCurrentEpgTime();
+                var currentX = (int)Math.Round((currentTime - windowStart).TotalMinutes * pixelsPerMinute);
+                var visible = currentX >= 0 && currentX <= axisWidth;
+                currentTimeHeaderLine.Visible = visible;
+                currentTimeGuideLine.Visible = visible;
+                if (!visible)
+                {
+                    return;
+                }
+
+                currentTimeHeaderLine.Left = currentX;
+                currentTimeGuideLine.Left = currentX;
+                currentTimeHeaderLine.BringToFront();
+                currentTimeGuideLine.BringToFront();
+            }
+
+            var currentTimeTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
+            currentTimeTimer.Tick += (_, _) => UpdateCurrentTimeLine();
+            timelineCanvas.Disposed += (_, _) => currentTimeTimer.Dispose();
+            UpdateCurrentTimeLine();
+            currentTimeTimer.Start();
+
+            scheduleHost.Controls.Add(timelineCorner, 0, 0);
+            scheduleHost.Controls.Add(timelineHeaderHost, 1, 0);
+            scheduleHost.Controls.Add(frozenChannelPanel, 0, 1);
+            scheduleHost.Controls.Add(timelineScroll, 1, 1);
         }
 
         async Task PopulateGuideAsync(bool showLoadingOverlay = false, bool allowCancellation = false)
