@@ -397,6 +397,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _tvGuidePlaybackGuideHost = new FlickerFreePanel();
     private HorizontalTouchScrollPanel? _tvGuidePlaybackTimelineScroll;
     private Control? _tvGuidePlaybackChannelHost;
+    private HorizontalTouchScrollPanel? _tvGuideDialogTimelineScroll;
+    private Control? _tvGuideDialogChannelHost;
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _castImageBox = new();
@@ -1835,16 +1837,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
-        if (m.Msg == WmMouseHWheel
-            && _tvGuidePlaybackViewActive
-            && _tvGuidePlaybackTimelineScroll is { IsDisposed: false } timelineScroll
-            && _tvGuidePlaybackChannelHost is { IsDisposed: false } channelHost)
+        if (m.Msg == WmMouseHWheel)
         {
-            var source = Control.FromHandle(m.HWnd);
-            if (source is not null && (ReferenceEquals(source, channelHost) || channelHost.Contains(source)))
+            var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
+            if (TryScrollTvGuideTimelineHorizontally(m.HWnd, delta))
             {
-                var delta = (short)((m.WParam.ToInt64() >> 16) & 0xffff);
-                timelineScroll.ScrollHorizontally(delta);
                 return true;
             }
         }
@@ -1852,6 +1849,34 @@ public sealed class MainForm : Form, IMessageFilter
         if (m.Msg is WmLButtonDown or WmRButtonDown or WmMButtonDown)
         {
             RestoreSearchPlaceholderIfClickOutsideSearch(m.HWnd);
+        }
+
+        return false;
+    }
+
+    private bool TryScrollTvGuideTimelineHorizontally(IntPtr sourceHandle, int delta)
+    {
+        var source = Control.FromHandle(sourceHandle);
+        if (source is null)
+        {
+            return false;
+        }
+
+        if (_tvGuidePlaybackViewActive
+            && _tvGuidePlaybackTimelineScroll is { IsDisposed: false } playbackScroll
+            && _tvGuidePlaybackChannelHost is { IsDisposed: false } playbackChannels
+            && (ReferenceEquals(source, playbackChannels) || playbackChannels.Contains(source)))
+        {
+            playbackScroll.ScrollHorizontally(delta);
+            return true;
+        }
+
+        if (_tvGuideDialogTimelineScroll is { IsDisposed: false } dialogScroll
+            && _tvGuideDialogChannelHost is { IsDisposed: false } dialogChannels
+            && (ReferenceEquals(source, dialogChannels) || dialogChannels.Contains(source)))
+        {
+            dialogScroll.ScrollHorizontally(delta);
+            return true;
         }
 
         return false;
@@ -13177,7 +13202,7 @@ public sealed class MainForm : Form, IMessageFilter
         var openingLabel = new Label
         {
             AutoSize = true,
-            Text = L("Henter TV-Guide...", "Loading TV Guide..."),
+            Text = L("Indlæser TV-Guide...", "Loading TV Guide..."),
             ForeColor = DarkText,
             Font = new Font(
                 (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily,
@@ -13686,6 +13711,16 @@ public sealed class MainForm : Form, IMessageFilter
                 BackColor = DarkSurface
             };
             timelineScroll.Controls.Add(timelineCanvas);
+            _tvGuideDialogTimelineScroll = timelineScroll;
+            _tvGuideDialogChannelHost = frozenChannelPanel;
+            scheduleHost.Disposed += (_, _) =>
+            {
+                if (ReferenceEquals(_tvGuideDialogTimelineScroll, timelineScroll))
+                {
+                    _tvGuideDialogTimelineScroll = null;
+                    _tvGuideDialogChannelHost = null;
+                }
+            };
 
             void SyncFrozenChannels()
             {
@@ -13695,6 +13730,12 @@ public sealed class MainForm : Form, IMessageFilter
 
             void RelayFrozenChannelMouseWheel(object? sender, MouseEventArgs e)
             {
+                if ((ModifierKeys & Keys.Shift) == Keys.Shift)
+                {
+                    timelineScroll.ScrollHorizontally(e.Delta);
+                    return;
+                }
+
                 if (!timelineScroll.VerticalScroll.Visible)
                 {
                     return;
@@ -13988,7 +14029,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var loadingLabel = new Label
                 {
                     AutoSize = true,
-                    Text = L("Henter TV-Guide...", "Loading TV Guide..."),
+                    Text = L("Indlæser TV-Guide...", "Loading TV Guide..."),
                     ForeColor = DarkText,
                     Font = new Font(
                         (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily,
@@ -20510,7 +20551,7 @@ public sealed class MainForm : Form, IMessageFilter
         _tvGuidePlaybackSplit.Panel1.Controls.Add(_videoHost);
         _layout.Panel2.Controls.Add(_tvGuidePlaybackSplit);
         _tvGuidePlaybackSplit.BringToFront();
-        ShowTvGuidePlaybackStatus(L("Henter TV-Guide...", "Loading TV Guide..."));
+        ShowTvGuidePlaybackStatus(L("Indlæser TV-Guide...", "Loading TV Guide..."));
         UpdateTvGuideButtonVisibility();
         UpdatePlaybackSettingsMenuItems();
 
