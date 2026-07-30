@@ -7991,7 +7991,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
-        _favoritesSimpleList.ScrollOneItemPerWheel = () => ActiveFavoritesTab == "Kanaler" && !_hideChannelLogos;
+        _favoritesSimpleList.SlowSingleItemWheel = () => ActiveFavoritesTab == "Kanaler" && !_hideChannelLogos;
         UpdateFavoritesSimpleListItemHeight([]);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
         _favoritesSimpleList.Cursor = Cursors.Default;
@@ -13088,6 +13088,14 @@ public sealed class MainForm : Form, IMessageFilter
     {
         ConfigurePlaybackControlButton(button);
         ApplyPlaybackButtonImage(button, PlayButtonImageFileName, L("Afspil", "Play"));
+        var favoriteLogoRowHeight = (int)Math.Ceiling((FavoriteChannelImageSize + 8) * 1.2);
+        var favoritePlayButtonSize = new Size(
+            FavoritePlayButtonWidth,
+            favoriteLogoRowHeight - (FavoritePlayButtonRightMargin * 2));
+        button.MinimumSize = favoritePlayButtonSize;
+        button.Size = favoritePlayButtonSize;
+        button.MaximumSize = favoritePlayButtonSize;
+        button.Padding = Padding.Empty;
         button.UseVisualStyleBackColor = false;
         button.FlatStyle = FlatStyle.Flat;
         ApplyStandardPlaybackButtonColors(button);
@@ -13385,7 +13393,7 @@ public sealed class MainForm : Form, IMessageFilter
         void ShowChannelList(PlaylistItem channel)
         {
             SelectPlaybackChannel(channel);
-            var list = new ListBox
+            var list = new FlickerFreeListBox
             {
                 Dock = DockStyle.Fill,
                 Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular),
@@ -14161,7 +14169,7 @@ public sealed class MainForm : Form, IMessageFilter
             MaximizeBox = false
         };
 
-        var list = new ListBox
+        var list = new FlickerFreeListBox
         {
             Dock = DockStyle.Fill,
             Font = new Font(Font.FontFamily, Font.Size + 1f, FontStyle.Regular)
@@ -18547,7 +18555,7 @@ public sealed class MainForm : Form, IMessageFilter
             MaximizeBox = false
         };
 
-        var list = new ListBox { Dock = DockStyle.Fill };
+        var list = new FlickerFreeListBox { Dock = DockStyle.Fill };
         list.Items.AddRange(episodes.Cast<object>().ToArray());
         if (list.Items.Count > 0)
         {
@@ -18640,7 +18648,7 @@ public sealed class MainForm : Form, IMessageFilter
             MinimizeBox = false,
             MaximizeBox = false
         };
-        var list = new ListBox { Dock = DockStyle.Fill };
+        var list = new FlickerFreeListBox { Dock = DockStyle.Fill };
         list.Items.AddRange(channels.Cast<object>().ToArray());
         if (list.Items.Count > 0)
         {
@@ -25127,7 +25135,7 @@ public sealed class MainForm : Form, IMessageFilter
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
         var searchBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = L("Søg tidszone", "Search time zone") };
-        var timeZoneList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
+        var timeZoneList = new FlickerFreeListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
         timeZoneList.DrawMode = DrawMode.OwnerDrawFixed;
         timeZoneList.ItemHeight = Math.Max(timeZoneList.ItemHeight, (int)Math.Ceiling(timeZoneList.Font.GetHeight()) + 8);
         timeZoneList.DrawItem += (_, e) => DrawTimeZoneListItem(timeZoneList, e);
@@ -26546,7 +26554,7 @@ public sealed class MainForm : Form, IMessageFilter
             ShowIcon = false
         };
 
-        var list = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var list = new FlickerFreeListBox { Dock = DockStyle.Fill, IntegralHeight = false };
         var buttons = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
@@ -30440,7 +30448,7 @@ public sealed class MainForm : Form, IMessageFilter
         private const int SingleItemWheelIntervalMilliseconds = 250;
         private long _lastSingleItemWheelScrollTick;
 
-        public Func<bool>? ScrollOneItemPerWheel { get; set; }
+        public Func<bool>? SlowSingleItemWheel { get; set; }
 
         public FlickerFreeListBox()
         {
@@ -30461,7 +30469,7 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            if (ScrollOneItemPerWheel?.Invoke() == true)
+            if (SlowSingleItemWheel?.Invoke() == true)
             {
                 var currentTick = Environment.TickCount64;
                 if (_lastSingleItemWheelScrollTick > 0
@@ -30471,14 +30479,12 @@ public sealed class MainForm : Form, IMessageFilter
                 }
 
                 _lastSingleItemWheelScrollTick = currentTick;
-                var direction = e.Delta > 0 ? -1 : 1;
-                var visibleItemCount = GetVisibleItemCount();
-                var maximumTopIndex = Math.Max(0, Items.Count - visibleItemCount);
-                TopIndex = Math.Max(0, Math.Min(maximumTopIndex, TopIndex + direction));
-                return;
             }
 
-            base.OnMouseWheel(e);
+            var direction = e.Delta > 0 ? -1 : 1;
+            var visibleItemCount = GetVisibleItemCount();
+            var maximumTopIndex = Math.Max(0, Items.Count - visibleItemCount);
+            TopIndex = Math.Max(0, Math.Min(maximumTopIndex, TopIndex + direction));
         }
 
         private bool IsAtBottom()
