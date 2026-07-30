@@ -13331,11 +13331,20 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var centerY = headerActions.ClientSize.Height / 2;
             channelSelector.Location = new Point(0, Math.Max(0, centerY - (channelSelector.Height / 2)));
-            closeTvGuideButton.Location = new Point(
-                Math.Max(0, (headerActions.ClientSize.Width - closeTvGuideButton.Width) / 2),
-                Math.Max(0, centerY - (closeTvGuideButton.Height / 2)));
+            if (ReferenceEquals(closeTvGuideButton.Parent, headerButtons))
+            {
+                closeTvGuideButton.Location = new Point(
+                    Math.Max(0, (headerActions.ClientSize.Width - closeTvGuideButton.Width) / 2),
+                    Math.Max(0, centerY - (closeTvGuideButton.Height / 2)));
+            }
+            else if (closeTvGuideButton.Parent is { } closeButtonHost)
+            {
+                closeTvGuideButton.Location = new Point(
+                    Math.Max(0, (closeButtonHost.ClientSize.Width - closeTvGuideButton.Width) / 2),
+                    Math.Max(0, (closeButtonHost.ClientSize.Height - closeTvGuideButton.Height) / 2));
+            }
             playSelectedChannelButton.Location = new Point(
-                closeTvGuideButton.Right + 8,
+                ReferenceEquals(closeTvGuideButton.Parent, headerButtons) ? closeTvGuideButton.Right + 8 : (headerActions.ClientSize.Width + playSelectedChannelButton.Width),
                 Math.Max(0, centerY - (playSelectedChannelButton.Height / 2)));
         }
 
@@ -13653,6 +13662,11 @@ public sealed class MainForm : Form, IMessageFilter
                 Margin = Padding.Empty,
                 BackColor = DarkPanel
             };
+            closeTvGuideButton.Parent?.Controls.Remove(closeTvGuideButton);
+            timelineCorner.Controls.Add(closeTvGuideButton);
+            closeTvGuideButton.BringToFront();
+            timelineCorner.Resize += (_, _) => PositionTvGuideHeaderControls();
+            PositionTvGuideHeaderControls();
             var timelineHeaderHost = new Panel
             {
                 Dock = DockStyle.Fill,
@@ -14083,6 +14097,14 @@ public sealed class MainForm : Form, IMessageFilter
             contentHost.SuspendLayout();
             try
             {
+                if (!ReferenceEquals(closeTvGuideButton.Parent, headerButtons))
+                {
+                    closeTvGuideButton.Parent?.Controls.Remove(closeTvGuideButton);
+                    headerButtons.Controls.Add(closeTvGuideButton);
+                    closeTvGuideButton.BringToFront();
+                    PositionTvGuideHeaderControls();
+                }
+
                 var previousContent = contentHost.Controls.Cast<Control>().ToArray();
                 selectedRecordingItem = null;
                 selectedPlaybackChannel = null;
