@@ -397,7 +397,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
     private readonly Button _sportsBrowserCloseButton = new();
-    private readonly RichTextBox _statusLabel = new NonSelectableStatusRichTextBox();
+    private readonly NonSelectableStatusRichTextBox _statusLabel = new();
     private readonly ProgressBar _downloadProgressBar = new();
     private readonly Label _downloadProgressLabel = new();
     private readonly Button _cancelDownloadButton = new();
@@ -7309,36 +7309,11 @@ public sealed class MainForm : Form, IMessageFilter
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
         list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
-        list.MouseWheel += PreventListWheelPastBounds;
         if (!ReferenceEquals(list, _favoritesSimpleList))
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.DrawItem += DrawPlaylistListItem;
             list.MouseDown += PlaylistListMouseDown;
-        }
-    }
-
-    private static void PreventListWheelPastBounds(object? sender, MouseEventArgs e)
-    {
-        if (sender is not ListBox list || e is not HandledMouseEventArgs handled || list.Items.Count == 0)
-        {
-            return;
-        }
-
-        if (e.Delta > 0 && list.TopIndex == 0)
-        {
-            handled.Handled = true;
-            return;
-        }
-
-        if (e.Delta < 0)
-        {
-            var itemHeight = Math.Max(1, list.ItemHeight);
-            var visibleItemCount = Math.Max(1, (list.ClientSize.Height + itemHeight - 1) / itemHeight);
-            if (list.TopIndex + visibleItemCount >= list.Items.Count)
-            {
-                handled.Handled = true;
-            }
         }
     }
 
@@ -19088,6 +19063,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _videoSurfacePanel.Bounds = targetBounds;
         }
+        _statusLabel.ContentLeftInset = targetBounds.Left;
 
         if (_videoHost.Controls.GetChildIndex(_videoSurfacePanel) != _videoHost.Controls.Count - 1)
         {
@@ -30002,6 +29978,23 @@ public sealed class MainForm : Form, IMessageFilter
         private const int WmMouseActivate = 0x0021;
         private const int WmLButtonDblClk = 0x0203;
         private static readonly IntPtr MouseActivateNoActivate = new(3);
+        private int _contentLeftInset;
+
+        public int ContentLeftInset
+        {
+            get => _contentLeftInset;
+            set
+            {
+                var inset = Math.Max(0, value);
+                if (_contentLeftInset == inset)
+                {
+                    return;
+                }
+
+                _contentLeftInset = inset;
+                ApplyVerticalTextRect();
+            }
+        }
 
         public NonSelectableStatusRichTextBox()
         {
@@ -30102,7 +30095,7 @@ public sealed class MainForm : Form, IMessageFilter
             var top = Math.Max(0, (ClientSize.Height - textHeight) / 2);
             var rect = new NativeRect
             {
-                Left = 0,
+                Left = Math.Min(_contentLeftInset, Math.Max(0, ClientSize.Width - 1)),
                 Top = top,
                 Right = Math.Max(1, ClientSize.Width),
                 Bottom = Math.Max(top + textHeight, ClientSize.Height)
@@ -30160,6 +30153,25 @@ public sealed class MainForm : Form, IMessageFilter
                 | ControlStyles.OptimizedDoubleBuffer
                 | ControlStyles.ResizeRedraw,
                 true);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (Items.Count == 0
+                || (e.Delta > 0 && TopIndex == 0)
+                || (e.Delta < 0 && IsAtBottom()))
+            {
+                return;
+            }
+
+            base.OnMouseWheel(e);
+        }
+
+        private bool IsAtBottom()
+        {
+            var itemHeight = Math.Max(1, ItemHeight);
+            var visibleItemCount = Math.Max(1, (ClientSize.Height + itemHeight - 1) / itemHeight);
+            return TopIndex + visibleItemCount >= Items.Count;
         }
     }
 
