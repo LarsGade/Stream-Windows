@@ -2923,8 +2923,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusFieldButton.CheckedChanged += (_, _) =>
         {
             _hideStatusField = _hideStatusFieldButton.Checked;
-            _statusLabel.Visible = !_hideStatusField;
-            UpdateNormalVideoSurfaceBounds();
+            _statusLabel.ContentHidden = _hideStatusField;
             if (!_isLoadingState)
             {
                 SaveState();
@@ -27561,7 +27560,7 @@ public sealed class MainForm : Form, IMessageFilter
             _hideStatusFieldButton.Checked = _hideStatusField;
             _hideCreditText = state.HideCreditText;
             _hideCreditTextButton.Checked = _hideCreditText;
-            _statusLabel.Visible = !_hideStatusField;
+            _statusLabel.ContentHidden = _hideStatusField;
             ApplyFooterResponsiveVisibility();
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = !_showLogoScreen;
@@ -28370,7 +28369,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideTvGuideMenuItem.Checked = false;
         _hideStatusFieldButton.Checked = false;
         _hideCreditTextButton.Checked = false;
-        _statusLabel.Visible = true;
+        _statusLabel.ContentHidden = false;
         ApplyFooterResponsiveVisibility();
         DisposeAppIcon();
         DisposeAppLogoImage();
@@ -29957,11 +29956,28 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class NonSelectableStatusRichTextBox : RichTextBox
     {
+        private const int WmPaint = 0x000F;
         private const int WmSetFocus = 0x0007;
         private const int WmMouseActivate = 0x0021;
         private const int WmLButtonDblClk = 0x0203;
         private static readonly IntPtr MouseActivateNoActivate = new(3);
         private int _contentLeftInset;
+        private bool _contentHidden;
+
+        public bool ContentHidden
+        {
+            get => _contentHidden;
+            set
+            {
+                if (_contentHidden == value)
+                {
+                    return;
+                }
+
+                _contentHidden = value;
+                Invalidate();
+            }
+        }
 
         public int ContentLeftInset
         {
@@ -30034,6 +30050,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         protected override void WndProc(ref Message m)
         {
+            if (_contentHidden && m.Msg == WmPaint)
+            {
+                base.WndProc(ref m);
+                using var graphics = Graphics.FromHwnd(Handle);
+                graphics.Clear(BackColor);
+                return;
+            }
+
             if (m.Msg == WmMouseActivate)
             {
                 m.Result = MouseActivateNoActivate;
