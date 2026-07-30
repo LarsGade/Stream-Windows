@@ -13309,9 +13309,9 @@ public sealed class MainForm : Form, IMessageFilter
         var closeTvGuideButton = new Button
         {
             Text = L("Luk TV-Guide", "Close TV Guide"),
-            Width = 60,
-            Height = 23,
-            Font = new Font(Font.FontFamily, Font.Size * 0.75f, FontStyle.Bold),
+            Width = 90,
+            Height = 35,
+            Font = new Font(Font.FontFamily, Font.Size * 1.125f, FontStyle.Bold),
             Anchor = AnchorStyles.None,
             Margin = Padding.Empty,
             Cursor = Cursors.Hand
