@@ -13234,7 +13234,7 @@ public sealed class MainForm : Form, IMessageFilter
             Padding = new Padding(10),
             Margin = Padding.Empty
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var channelSelector = new ComboBox
@@ -13285,15 +13285,19 @@ public sealed class MainForm : Form, IMessageFilter
         };
         headerActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         headerActions.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        headerActions.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        var headerButtons = new FlowLayoutPanel
+        headerActions.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        var headerButtons = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            ColumnCount = 3,
+            RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
+        headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        headerButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        headerButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         channelSelector.Margin = Padding.Empty;
         var playSelectedChannelButton = new Button
         {
@@ -13310,12 +13314,15 @@ public sealed class MainForm : Form, IMessageFilter
             FlatStyle = FlatStyle.Flat
         };
         ConfigureTvGuidePlayButton(playSelectedChannelButton);
+        playSelectedChannelButton.Anchor = AnchorStyles.Left;
         playSelectedChannelButton.Margin = new Padding(8, 0, 0, 0);
         var closeTvGuideButton = new Button
         {
-            Text = "Luk",
-            Width = 80,
-            Height = 30,
+            Text = L("Luk TV-Guide", "Close TV Guide"),
+            Width = 120,
+            Height = 45,
+            Font = new Font(Font.FontFamily, Font.Size * 1.5f, FontStyle.Regular),
+            Anchor = AnchorStyles.None,
             Margin = Padding.Empty,
             Cursor = Cursors.Hand
         };
@@ -13325,8 +13332,8 @@ public sealed class MainForm : Form, IMessageFilter
         playSelectedChannelButton.MaximumSize = headerPlayButtonSize;
         closeTvGuideButton.Click += (_, _) => dialog.Close();
         headerActions.Controls.Add(channelSelector, 0, 0);
-        headerButtons.Controls.Add(closeTvGuideButton);
-        headerButtons.Controls.Add(playSelectedChannelButton);
+        headerButtons.Controls.Add(closeTvGuideButton, 1, 0);
+        headerButtons.Controls.Add(playSelectedChannelButton, 2, 0);
         headerActions.Controls.Add(headerButtons, 0, 1);
 
         var tvGuideClockLabel = new FlickerFreeLabel
@@ -13354,7 +13361,9 @@ public sealed class MainForm : Form, IMessageFilter
         tvGuideClockPanel.Controls.Add(tvGuideClockLabel, 0, 0);
         tvGuideClockPanel.Controls.Add(tvGuideDateLabel, 0, 1);
         headerPanel.Controls.Add(headerActions, 0, 0);
+        headerPanel.SetColumnSpan(headerActions, 2);
         headerPanel.Controls.Add(tvGuideClockPanel, 1, 0);
+        tvGuideClockPanel.BringToFront();
 
         void UpdateTvGuideClock()
         {
