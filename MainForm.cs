@@ -24133,7 +24133,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplySearchBarResponsiveVisibility()
     {
         var floatMenuBesideList = _hideSearchBar && WindowState == FormWindowState.Maximized;
-        var showSearchControls = WindowState == FormWindowState.Maximized && !_sidebarHidden && !_hideSearchBar;
+        var showSearchControls = WindowState == FormWindowState.Maximized && !_hideSearchBar;
         UpdateSearchBarAndMenuPlacement(floatMenuBesideList);
         _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
@@ -24226,9 +24226,14 @@ public sealed class MainForm : Form, IMessageFilter
             _layout.Panel2.Padding = Padding.Empty;
             _rootLayout.Controls.Remove(_layout);
             _rootLayout.Controls.Add(_searchBar, 0, 0);
+            _rootLayout.SetCellPosition(_searchBar, new TableLayoutPanelCellPosition(0, 0));
             _searchBar.Dock = DockStyle.Fill;
+            _searchBar.Visible = true;
             _rootLayout.Controls.Add(_layout, 0, 1);
+            _rootLayout.SetCellPosition(_layout, new TableLayoutPanelCellPosition(0, 1));
             _rootLayout.SetRowSpan(_layout, 1);
+            _rootLayout.PerformLayout();
+            _searchBar.BringToFront();
         }
 
         if (!ReferenceEquals(_headerMenuButton.Parent, searchLayout))
