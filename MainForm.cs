@@ -13164,6 +13164,7 @@ public sealed class MainForm : Form, IMessageFilter
             Width = 110,
             Height = 34,
             Text = L("Annuller", "Cancel"),
+            DialogResult = DialogResult.Cancel,
             Anchor = AnchorStyles.None,
             Margin = new Padding(12),
             Cursor = Cursors.Hand
@@ -13177,6 +13178,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         openingContent.Controls.Add(openingLabel, 0, 0);
         openingContent.Controls.Add(cancelOpeningButton, 0, 1);
+        dialog.CancelButton = cancelOpeningButton;
         openingLayout.Controls.Add(openingContent, 0, 1);
         openingOverlay.Controls.Add(openingLayout);
         dialog.Controls.Add(openingOverlay);
@@ -13185,6 +13187,10 @@ public sealed class MainForm : Form, IMessageFilter
 
         void CloseOpeningOverlay()
         {
+            if (ReferenceEquals(dialog.CancelButton, cancelOpeningButton))
+            {
+                dialog.CancelButton = null;
+            }
             if (!openingOverlay.IsDisposed)
             {
                 dialog.Controls.Remove(openingOverlay);
@@ -13791,6 +13797,7 @@ public sealed class MainForm : Form, IMessageFilter
             var selectionToLoad = channelSelector.SelectedItem as TvGuideSelectorItem;
             var selectionToRestore = lastCompletedSelection;
             Panel? loadingOverlay = null;
+            Button? loadingCancelButton = null;
             guidePopulationCancellation?.Dispose();
             guidePopulationCancellation = new CancellationTokenSource();
             var cancellationToken = guidePopulationCancellation.Token;
@@ -13829,23 +13836,26 @@ public sealed class MainForm : Form, IMessageFilter
                     TextAlign = ContentAlignment.MiddleCenter,
                     Margin = new Padding(12)
                 };
-                var cancelLoadingButton = new Button
+                loadingCancelButton = new Button
                 {
                     AutoSize = false,
                     Width = 110,
                     Height = 34,
                     Text = L("Annuller", "Cancel"),
+                    DialogResult = DialogResult.Cancel,
                     Anchor = AnchorStyles.None,
                     Margin = new Padding(12),
                     Cursor = Cursors.Hand
                 };
-                cancelLoadingButton.Click += (_, _) =>
+                loadingCancelButton.Click += (_, _) =>
                 {
-                    cancelLoadingButton.Enabled = false;
+                    loadingCancelButton.Enabled = false;
                     guidePopulationCancellation?.Cancel();
+                    dialog.Close();
                 };
                 loadingContent.Controls.Add(loadingLabel, 0, 0);
-                loadingContent.Controls.Add(cancelLoadingButton, 0, 1);
+                loadingContent.Controls.Add(loadingCancelButton, 0, 1);
+                dialog.CancelButton = loadingCancelButton;
                 loadingLayout.Controls.Add(loadingContent, 0, 1);
                 loadingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel };
                 loadingOverlay.Controls.Add(loadingLayout);
@@ -13853,8 +13863,8 @@ public sealed class MainForm : Form, IMessageFilter
                 loadingOverlay.BringToFront();
                 root.Enabled = false;
                 dialog.ControlBox = false;
-                cancelLoadingButton.Enabled = true;
-                cancelLoadingButton.Focus();
+                loadingCancelButton.Enabled = true;
+                loadingCancelButton.Focus();
                 ApplyDynamicDialogContentTheme(loadingOverlay);
                 loadingOverlay.Update();
             }
@@ -13928,6 +13938,10 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 if (loadingOverlay is not null && !loadingOverlay.IsDisposed)
                 {
+                    if (ReferenceEquals(dialog.CancelButton, loadingCancelButton))
+                    {
+                        dialog.CancelButton = null;
+                    }
                     if (!dialog.IsDisposed)
                     {
                         dialog.Controls.Remove(loadingOverlay);
