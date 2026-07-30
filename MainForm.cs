@@ -13121,7 +13121,8 @@ public sealed class MainForm : Form, IMessageFilter
             Height = 620,
             StartPosition = FormStartPosition.CenterParent,
             MinimizeBox = false,
-            MaximizeBox = true
+            MaximizeBox = true,
+            WindowState = FormWindowState.Maximized
         };
 
         CancellationTokenSource? guidePopulationCancellation = new();
@@ -13598,8 +13599,8 @@ public sealed class MainForm : Form, IMessageFilter
                 var hourLabel = new Label
                 {
                     AutoSize = false,
-                    Location = new Point(Math.Max(0, hourX - 30), 0),
-                    Size = new Size(60, timelineHeaderHeight - 8),
+                    Location = new Point(Math.Max(0, hourX - 45), 0),
+                    Size = new Size(90, timelineHeaderHeight - 8),
                     Text = hour.ToString("HH:mm"),
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = DarkText,
