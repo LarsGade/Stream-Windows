@@ -13138,12 +13138,12 @@ public sealed class MainForm : Form, IMessageFilter
         openingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         openingLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         openingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        var openingContent = new FlowLayoutPanel
+        var openingContent = new TableLayoutPanel
         {
             AutoSize = true,
             Anchor = AnchorStyles.None,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
+            ColumnCount = 1,
+            RowCount = 2,
             BackColor = DarkPanel
         };
         var openingLabel = new Label
@@ -13155,6 +13155,7 @@ public sealed class MainForm : Form, IMessageFilter
                 (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily,
                 (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).Size * 1.5f,
                 FontStyle.Regular),
+            Anchor = AnchorStyles.None,
             TextAlign = ContentAlignment.MiddleCenter,
             Margin = new Padding(12)
         };
@@ -13163,6 +13164,7 @@ public sealed class MainForm : Form, IMessageFilter
             Width = 110,
             Height = 34,
             Text = L("Annuller", "Cancel"),
+            Anchor = AnchorStyles.None,
             Margin = new Padding(12),
             Cursor = Cursors.Hand
         };
@@ -13179,8 +13181,8 @@ public sealed class MainForm : Form, IMessageFilter
                 guidePopulationCancellation.Cancel();
             }
         };
-        openingContent.Controls.Add(openingLabel);
-        openingContent.Controls.Add(cancelOpeningButton);
+        openingContent.Controls.Add(openingLabel, 0, 0);
+        openingContent.Controls.Add(cancelOpeningButton, 0, 1);
         openingLayout.Controls.Add(openingContent, 0, 1);
         openingOverlay.Controls.Add(openingLayout);
         dialog.Controls.Add(openingOverlay);
@@ -13266,6 +13268,10 @@ public sealed class MainForm : Form, IMessageFilter
             Margin = new Padding(8, 0, 0, 0),
             Cursor = Cursors.Hand
         };
+        var headerPlayButtonSize = new Size(playSelectedChannelButton.Width, closeTvGuideButton.Height);
+        playSelectedChannelButton.MinimumSize = headerPlayButtonSize;
+        playSelectedChannelButton.Size = headerPlayButtonSize;
+        playSelectedChannelButton.MaximumSize = headerPlayButtonSize;
         closeTvGuideButton.Click += (_, _) => dialog.Close();
         headerPanel.Controls.Add(channelSelector);
         headerPanel.Controls.Add(closeTvGuideButton);
@@ -13795,12 +13801,12 @@ public sealed class MainForm : Form, IMessageFilter
                 loadingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
                 loadingLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 loadingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-                var loadingContent = new FlowLayoutPanel
+                var loadingContent = new TableLayoutPanel
                 {
                     AutoSize = true,
                     Anchor = AnchorStyles.None,
-                    FlowDirection = FlowDirection.TopDown,
-                    WrapContents = false,
+                    ColumnCount = 1,
+                    RowCount = 2,
                     BackColor = DarkPanel
                 };
                 var loadingLabel = new Label
@@ -13812,6 +13818,7 @@ public sealed class MainForm : Form, IMessageFilter
                         (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily,
                         (SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).Size * 1.5f,
                         FontStyle.Regular),
+                    Anchor = AnchorStyles.None,
                     TextAlign = ContentAlignment.MiddleCenter,
                     Margin = new Padding(12)
                 };
@@ -13830,8 +13837,8 @@ public sealed class MainForm : Form, IMessageFilter
                     cancelLoadingButton.Enabled = false;
                     guidePopulationCancellation?.Cancel();
                 };
-                loadingContent.Controls.Add(loadingLabel);
-                loadingContent.Controls.Add(cancelLoadingButton);
+                loadingContent.Controls.Add(loadingLabel, 0, 0);
+                loadingContent.Controls.Add(cancelLoadingButton, 0, 1);
                 loadingLayout.Controls.Add(loadingContent, 0, 1);
                 loadingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = DarkPanel };
                 loadingOverlay.Controls.Add(loadingLayout);
