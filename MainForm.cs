@@ -15092,8 +15092,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var form = new Form
         {
             Text = title,
-            Width = 420,
-            Height = 150,
+            ClientSize = new Size(420, 160),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
             MaximizeBox = false,
@@ -15103,13 +15102,19 @@ public sealed class MainForm : Form, IMessageFilter
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Padding = new Padding(10) };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
         var lbl = new Label { Text = label, Dock = DockStyle.Fill, AutoSize = true };
         var txt = new TextBox { Text = initial, Dock = DockStyle.Fill };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 90 };
-        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90 };
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(0, 8, 0, 0),
+            WrapContents = false
+        };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 90, Height = 32 };
+        var cancel = new Button { Text = "Annuller", DialogResult = DialogResult.Cancel, Width = 90, Height = 32 };
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
 
