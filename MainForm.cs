@@ -823,6 +823,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string ListTopSeparatorTag = "list-top-separator";
     private const string CurrentEpisodeMenuItemTag = "current-episode-menu-item";
     private const string CurrentEpgProgramAccessibleName = "current-epg-program";
+    private const string CurrentEpgTimeLineAccessibleName = "current-epg-time-line";
     private const int FavoritePlayButtonWidth = 55;
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
@@ -13808,15 +13809,17 @@ public sealed class MainForm : Form, IMessageFilter
 
             var currentTimeHeaderLine = new Panel
             {
-                Width = 2,
+                Width = 4,
                 Height = timelineHeaderHeight,
-                BackColor = Color.Red
+                BackColor = Color.Red,
+                AccessibleName = CurrentEpgTimeLineAccessibleName
             };
             var currentTimeGuideLine = new Panel
             {
-                Width = 2,
+                Width = 4,
                 Height = totalHeight,
-                BackColor = Color.Red
+                BackColor = Color.Red,
+                AccessibleName = CurrentEpgTimeLineAccessibleName
             };
             timelineHeader.Controls.Add(currentTimeHeaderLine);
             timelineCanvas.Controls.Add(currentTimeGuideLine);
@@ -29379,6 +29382,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 panel.BackColor = Color.Black;
                 panel.ForeColor = fore;
+            }
+            else if (string.Equals(c.AccessibleName, CurrentEpgTimeLineAccessibleName, StringComparison.Ordinal))
+            {
+                c.BackColor = Color.Red;
+                c.ForeColor = Color.Red;
             }
             else if (string.Equals(c.AccessibleName, CurrentEpgProgramAccessibleName, StringComparison.Ordinal))
             {
