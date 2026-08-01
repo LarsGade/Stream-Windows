@@ -21818,6 +21818,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (!_simpleMode)
         {
             _muteButton.Padding = Padding.Empty;
+            _muteButton.Margin = Padding.Empty;
             _muteButton.MinimumSize = MuteButtonIconSize;
             _muteButton.Size = MuteButtonIconSize;
             _muteButton.MaximumSize = MuteButtonIconSize;
