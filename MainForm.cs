@@ -5315,13 +5315,6 @@ public sealed class MainForm : Form, IMessageFilter
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
             UpdateVolumeHoverLabel();
         };
-        _volumeSlider.MouseMove += (_, e) =>
-        {
-            if (_volumeSliderDragging && (e.Button & MouseButtons.Left) == MouseButtons.Left)
-            {
-                UpdateVolumeHoverLabel();
-            }
-        };
         _volumeSlider.MouseUp += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
@@ -21433,6 +21426,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (HasPlaybackHoverPointerMoved(control))
             {
+                if (ReferenceEquals(control, _volumeSlider) && _volumeSliderDragging)
+                {
+                    return;
+                }
+
                 ShowPlaybackHoverMenu(control, textProvider());
             }
         };
