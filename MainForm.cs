@@ -489,6 +489,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _playlistItemToolTipTimer = new();
     private Control? _pendingPlaylistToolTipControl;
     private string? _pendingPlaylistToolTipText;
+    private Control? _activePlaylistToolTipControl;
+    private string? _activePlaylistToolTipText;
     private readonly NonActivatingToolWindowForm _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
     private readonly Label _playbackControlHoverLabel = new();
@@ -4979,7 +4981,23 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        var textBounds = GetPlaylistListTextBounds(list, list.GetItemRectangle(index));
+        var itemBounds = list.GetItemRectangle(index);
+        var textBounds = GetPlaylistListTextBounds(list, itemBounds);
+        if (GetPlaylistListMediaIcon(list, item) is not null)
+        {
+            textBounds = new Rectangle(textBounds.Left + 30, textBounds.Top, Math.Max(0, textBounds.Width - 30), textBounds.Height);
+        }
+
+        if (ShouldShowPlaylistListPlayButton(list, item, selected: index == list.SelectedIndex))
+        {
+            var playButtonBounds = GetFavoritePlayButtonBounds(itemBounds);
+            textBounds = new Rectangle(
+                textBounds.Left,
+                textBounds.Top,
+                Math.Max(0, playButtonBounds.Left - textBounds.Left - FavoritePlayButtonHorizontalMargin),
+                textBounds.Height);
+        }
+
         for (var i = 0; i < indicators.Count; i++)
         {
             if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
@@ -5044,14 +5062,29 @@ public sealed class MainForm : Form, IMessageFilter
             _pendingPlaylistToolTipControl = null;
             _pendingPlaylistToolTipText = null;
         }
+        if (ReferenceEquals(_activePlaylistToolTipControl, list))
+        {
+            _activePlaylistToolTipControl = null;
+            _activePlaylistToolTipText = null;
+        }
         _hoveredListIndexes.Remove(list);
         _playlistItemToolTip.Hide(list);
     }
 
     private void SchedulePlaylistItemToolTip(Control control, string text)
     {
+        if ((ReferenceEquals(_pendingPlaylistToolTipControl, control)
+                && string.Equals(_pendingPlaylistToolTipText, text, StringComparison.Ordinal))
+            || (ReferenceEquals(_activePlaylistToolTipControl, control)
+                && string.Equals(_activePlaylistToolTipText, text, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
         _playlistItemToolTipTimer.Stop();
         _playlistItemToolTip.Hide(control);
+        _activePlaylistToolTipControl = null;
+        _activePlaylistToolTipText = null;
         _pendingPlaylistToolTipControl = control;
         _pendingPlaylistToolTipText = text;
         _playlistItemToolTipTimer.Start();
@@ -5076,6 +5109,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _playlistItemToolTip.Show(text, control, location.X + 16, location.Y + 18, 10000);
+        _activePlaylistToolTipControl = control;
+        _activePlaylistToolTipText = text;
     }
 
     private void ApplyListContextMenuVisibilityPreference()
@@ -17021,14 +17056,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         var showActionButtons = ShouldShowFavoritesSimpleActionButtons(selected, item);
         var actionButtonWidth = showActionButtons ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
-        var textBounds = showActionButtons
+        var itemContentBounds = showActionButtons
             ? new Rectangle(
                 e.Bounds.Left,
                 e.Bounds.Top,
                 Math.Max(0, e.Bounds.Width - actionButtonWidth),
                 e.Bounds.Height)
             : e.Bounds;
-        textBounds = GetListTextBounds(textBounds);
+        var textBounds = GetListTextBounds(itemContentBounds);
         if (item is not null && HasFavoriteChannelImage(item))
         {
             var imageBounds = new Rectangle(
@@ -17044,7 +17079,7 @@ public sealed class MainForm : Form, IMessageFilter
         var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
         var favoriteIndicators = GetFavoriteListIndicators(item, isCurrentlyPlaying);
         var emphasizeProgress = isCurrentlyPlaying;
-        var indicatorTextBounds = GetListTextBounds(e.Bounds);
+        var indicatorTextBounds = GetListTextBounds(itemContentBounds);
         if (favoriteIndicators.Count > 0)
         {
             var indicatorWidth = (ListIndicatorWidth * favoriteIndicators.Count) + (ListIndicatorGap * favoriteIndicators.Count);
@@ -18289,7 +18324,17 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        var textBounds = GetListTextBounds(_favoritesSimpleList.GetItemRectangle(index));
+        var itemBounds = _favoritesSimpleList.GetItemRectangle(index);
+        var showActionButtons = ShouldShowFavoritesSimpleActionButtons(index == _favoritesSimpleList.SelectedIndex, item);
+        var actionButtonWidth = showActionButtons ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
+        var itemContentBounds = showActionButtons
+            ? new Rectangle(
+                itemBounds.Left,
+                itemBounds.Top,
+                Math.Max(0, itemBounds.Width - actionButtonWidth),
+                itemBounds.Height)
+            : itemBounds;
+        var textBounds = GetListTextBounds(itemContentBounds);
         for (var i = 0; i < indicators.Count; i++)
         {
             if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
@@ -18297,7 +18342,7 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            _playlistItemToolTip.Show(GetListIndicatorText(indicators[i]), _favoritesSimpleList, location.X + 16, location.Y + 18, 10000);
+            SchedulePlaylistItemToolTip(_favoritesSimpleList, GetListIndicatorText(indicators[i]));
             return true;
         }
 
