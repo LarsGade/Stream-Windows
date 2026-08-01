@@ -5312,6 +5312,13 @@ public sealed class MainForm : Form, IMessageFilter
             }
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
         };
+        _volumeSlider.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && !IsPointerOverControl(_volumeSlider))
+            {
+                HidePlaybackHoverMenu(_volumeSlider);
+            }
+        };
         _volumeSlider.ValueChanged += (_, _) => ApplyVolumeSliderChange(unmuteWhenVolumeAboveZero: true);
         _volumeSlider.PreviewKeyDown += (_, e) => e.IsInputKey = false;
         _volumeSlider.KeyDown += (_, e) =>
@@ -21416,7 +21423,7 @@ public sealed class MainForm : Form, IMessageFilter
         control.MouseLeave += (_, _) => BeginInvokeIfReady(() =>
         {
             _playbackHoverPointerPositions.Remove(control);
-            if (!IsPointerOverControl(control))
+            if (!control.Capture && !IsPointerOverControl(control))
             {
                 HidePlaybackHoverMenu(control);
             }
@@ -21488,9 +21495,11 @@ public sealed class MainForm : Form, IMessageFilter
         return pointer != previousPointer;
     }
 
-    private void ShowPlaybackHoverMenu(Control control, string text)
+    private void ShowPlaybackHoverMenu(Control control, string text, bool allowPointerOutside = false)
     {
-        if (string.IsNullOrWhiteSpace(text) || !control.Visible || !IsPointerOverControl(control))
+        if (string.IsNullOrWhiteSpace(text)
+            || !control.Visible
+            || (!allowPointerOutside && !IsPointerOverControl(control)))
         {
             HidePlaybackHoverMenu(control);
             return;
@@ -21846,6 +21855,10 @@ public sealed class MainForm : Form, IMessageFilter
             _muteButton.Text = image is null ? accessibleText : string.Empty;
         }
         ApplyMuteButtonVisualState();
+        if (ReferenceEquals(_activePlaybackHoverControl, _muteButton))
+        {
+            ShowPlaybackHoverMenu(_muteButton, accessibleText);
+        }
     }
 
     private void ApplyMuteButtonVisualState()
@@ -23400,9 +23413,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateVolumeHoverLabel()
     {
-        if (IsPointerOverControl(_volumeSlider))
+        var isDragging = _volumeSlider.Capture;
+        if (isDragging || IsPointerOverControl(_volumeSlider))
         {
-            ShowPlaybackHoverMenu(_volumeSlider, $"{_volumeSlider.Value}%");
+            ShowPlaybackHoverMenu(_volumeSlider, $"{_volumeSlider.Value}%", allowPointerOutside: isDragging);
         }
     }
 
