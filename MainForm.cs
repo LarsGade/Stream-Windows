@@ -870,6 +870,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int DownloadProgressBarWidth = 220;
     private static readonly Size PlaybackIconButtonSize = new(PlaybackControlButtonMinWidth, 40);
     private static readonly Size PlaybackControlBarButtonSize = new(PlaybackControlButtonMinWidth, PlaybackControlBarButtonHeight);
+    private static readonly Size MuteButtonIconSize = new(PlaybackControlBarButtonHeight, PlaybackControlBarButtonHeight);
     private static readonly Size AppLogoDisplaySize = new(360, 60);
     private const int AppLogoClockReservedWidth = 120;
     private const int AppLogoHorizontalPadding = 16;
@@ -21814,6 +21815,13 @@ public sealed class MainForm : Form, IMessageFilter
         _muteButton.ImageAlign = ContentAlignment.MiddleCenter;
         _muteButton.TextImageRelation = TextImageRelation.Overlay;
         _muteButton.AutoEllipsis = false;
+        if (!_simpleMode)
+        {
+            _muteButton.Padding = Padding.Empty;
+            _muteButton.MinimumSize = MuteButtonIconSize;
+            _muteButton.Size = MuteButtonIconSize;
+            _muteButton.MaximumSize = MuteButtonIconSize;
+        }
         UpdateMuteButtonIcon();
     }
 
@@ -21824,13 +21832,29 @@ public sealed class MainForm : Form, IMessageFilter
             : _volumeSlider.Value is >= 1 and <= 50
                 ? LowVolumeButtonImageFileName
                 : SoundOnButtonImageFileName;
-        ApplyPlaybackButtonImage(_muteButton, imageFileName, _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on"));
+        var accessibleText = _isMuted ? L("Lydløs", "Mute") : L("Lyd til", "Sound on");
+        if (_simpleMode)
+        {
+            ApplyPlaybackButtonImage(_muteButton, imageFileName, accessibleText);
+        }
+        else
+        {
+            var image = GetCenteredButtonImage(imageFileName, MuteButtonIconSize, scale: PlaybackControlBarIconScale);
+            _muteButton.Image = image;
+            _muteButton.AccessibleName = accessibleText;
+            _muteButton.Text = image is null ? accessibleText : string.Empty;
+        }
         ApplyMuteButtonVisualState();
     }
 
     private void ApplyMuteButtonVisualState()
     {
-        ApplyStandardPlaybackButtonColors(_muteButton);
+        var backColor = _muteButton.Parent?.BackColor ?? _playbackButtonsFlow.BackColor;
+        _muteButton.FlatAppearance.BorderSize = 0;
+        _muteButton.FlatAppearance.BorderColor = backColor;
+        _muteButton.FlatAppearance.MouseOverBackColor = backColor;
+        _muteButton.FlatAppearance.MouseDownBackColor = backColor;
+        _muteButton.BackColor = backColor;
     }
 
     private void ToggleMuteFromButton()
@@ -22777,7 +22801,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetNaturalPlaybackButtonWidth(Button button)
     {
-        return PlaybackControlBarButtonSize.Width;
+        return ReferenceEquals(button, _muteButton)
+            ? MuteButtonIconSize.Width
+            : PlaybackControlBarButtonSize.Width;
     }
 
     private int GetVisiblePlaybackFlowControlsWidth() => GetPlaybackFlowControlsWidth(includeHidden: false);
@@ -29027,6 +29053,12 @@ public sealed class MainForm : Form, IMessageFilter
     {
         foreach (var button in GetSimpleModePlaybackButtons())
         {
+            if (ReferenceEquals(button, _muteButton))
+            {
+                ApplyMuteButtonVisualState();
+                continue;
+            }
+
             button.FlatStyle = FlatStyle.Flat;
             button.FlatAppearance.BorderSize = 1;
             ApplyStandardPlaybackButtonColors(button);
