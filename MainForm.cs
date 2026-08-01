@@ -23438,6 +23438,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         UpdateVolumeHoverLabel();
         ApplyVolumeState(unmuteWhenVolumeAboveZero);
+        if (!_isLoadingState)
+        {
+            ScheduleStateSave();
+        }
     }
 
     private static int MapVolumePercentToPlayerVolume(int volumePercent)
@@ -28674,6 +28678,15 @@ public sealed class MainForm : Form, IMessageFilter
                 LayoutSidebarUtilityButtons();
             }
             _bufferSizePreset = state.BufferSizePreset;
+            var savedVolumePercent = Math.Clamp(
+                state.VolumePercent ?? DefaultVolumePercent,
+                VolumePercentMinimum,
+                VolumePercentMaximum);
+            _lastNonZeroVolume = savedVolumePercent > 0
+                ? savedVolumePercent
+                : DefaultVolumePercent;
+            _volumeSlider.Value = savedVolumePercent;
+            ApplyVolumeState(unmuteWhenVolumeAboveZero: savedVolumePercent > 0);
             _recordingsFolderPath = string.IsNullOrWhiteSpace(state.RecordingsFolderPath)
                 ? _recordingsFolderPath
                 : state.RecordingsFolderPath;
@@ -29639,6 +29652,7 @@ public sealed class MainForm : Form, IMessageFilter
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
                 BufferSizePreset = _bufferSizePreset,
+                VolumePercent = _volumeSlider.Value,
                 RefreshPlaylistOnStartup = _refreshAllPlaylistsOnStartup || _refreshPlaylistOnStartupSourceKeys.Count > 0,
                 RefreshPlaylistEvery24Hours = _refreshAllPlaylistsOnStartup || _refreshPlaylistOnStartupSourceKeys.Count > 0,
                 RefreshAllPlaylistsOnStartup = _refreshAllPlaylistsOnStartup,
@@ -31780,6 +31794,7 @@ public sealed class MainForm : Form, IMessageFilter
         public List<string>? SidebarUtilityButtonOrder { get; set; }
         public List<string>? HiddenSidebarUtilityButtons { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
+        public int? VolumePercent { get; set; }
         public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
         public bool? RefreshAllPlaylistsOnStartup { get; set; }
