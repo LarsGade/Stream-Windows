@@ -17592,6 +17592,22 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void InvalidatePlaybackListHighlights()
     {
+        foreach (var list in new[]
+        {
+            _channelsList,
+            _moviesList,
+            _seriesList,
+            _seriesSeasonsList,
+            _seriesEpisodesList,
+            _localVideosList
+        })
+        {
+            if (!list.IsDisposed)
+            {
+                list.Invalidate();
+            }
+        }
+
         InvalidateFavoritePlaybackHighlightRows();
 
         if (!_favoritesGrid.IsDisposed)
