@@ -498,6 +498,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<Control, Point> _playbackHoverPointerPositions = new();
     private readonly HashSet<Control> _playbackHoverParents = new();
     private Control? _activePlaybackHoverControl;
+    private bool _volumeSliderDragging;
     private readonly NotifyIcon _notifyIcon = new();
     private readonly ContextMenuStrip _notifyIconMenu = new();
     private DateTime _notifyIconMenuLastShownUtc = DateTime.MinValue;
@@ -5310,11 +5311,26 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 return;
             }
+            _volumeSliderDragging = true;
             SetTrackBarValueFromMousePosition(_volumeSlider, e.X);
+            UpdateVolumeHoverLabel();
+        };
+        _volumeSlider.MouseMove += (_, e) =>
+        {
+            if (_volumeSliderDragging && (e.Button & MouseButtons.Left) == MouseButtons.Left)
+            {
+                UpdateVolumeHoverLabel();
+            }
         };
         _volumeSlider.MouseUp += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left && !IsPointerOverControl(_volumeSlider))
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            _volumeSliderDragging = false;
+            if (!IsPointerOverControl(_volumeSlider))
             {
                 HidePlaybackHoverMenu(_volumeSlider);
             }
@@ -23413,7 +23429,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateVolumeHoverLabel()
     {
-        var isDragging = _volumeSlider.Capture;
+        var isDragging = _volumeSliderDragging;
         if (isDragging || IsPointerOverControl(_volumeSlider))
         {
             ShowPlaybackHoverMenu(_volumeSlider, $"{_volumeSlider.Value}%", allowPointerOutside: isDragging);
