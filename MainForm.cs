@@ -716,6 +716,7 @@ public sealed class MainForm : Form, IMessageFilter
     private long _vlcPlaybackStartTimeMs;
     private readonly Stopwatch _vlcPlaybackStopwatch = new();
     private bool _suppressPlaybackControlLayout;
+    private bool _playbackWindowResizeRedrawSuspended;
     private int _playbackControlRedrawSuspendCount;
     private PlaylistItem? _lastPlayedItemFromState;
     private PlaylistItem? _lastPlayableItem;
@@ -986,10 +987,13 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackLayoutRefreshTimer.Tick += (_, _) =>
         {
             _playbackLayoutRefreshTimer.Stop();
-            EnsurePlaybackControlsVisible();
-            if (WindowState == FormWindowState.Maximized)
+            try
             {
-                BeginInvokeIfReady(EnsurePlaybackControlsVisible);
+                EnsurePlaybackControlsVisible();
+            }
+            finally
+            {
+                ResumePlaybackControlsAfterWindowResize();
             }
         };
 
@@ -22973,6 +22977,32 @@ public sealed class MainForm : Form, IMessageFilter
         SetControlRedraw(_playbackButtonsFlow, enabled: false);
     }
 
+    private void SuspendPlaybackControlsForWindowResize()
+    {
+        if (_playbackWindowResizeRedrawSuspended
+            || _isClosing
+            || IsDisposed
+            || !_playerControls.IsHandleCreated
+            || _playerControls.Parent is null)
+        {
+            return;
+        }
+
+        _playbackWindowResizeRedrawSuspended = true;
+        SuspendPlaybackControlRedraw();
+    }
+
+    private void ResumePlaybackControlsAfterWindowResize()
+    {
+        if (!_playbackWindowResizeRedrawSuspended)
+        {
+            return;
+        }
+
+        _playbackWindowResizeRedrawSuspended = false;
+        ResumePlaybackControlRedraw();
+    }
+
     private void ResumePlaybackControlRedraw()
     {
         if (_playbackControlRedrawSuspendCount <= 0)
@@ -30530,6 +30560,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     protected override void OnResize(EventArgs e)
     {
+        SuspendPlaybackControlsForWindowResize();
         base.OnResize(e);
         ApplyMaximizedWorkingArea();
         if (WindowState == FormWindowState.Minimized && (_minimizeCloseToTray || _trayOnly))
