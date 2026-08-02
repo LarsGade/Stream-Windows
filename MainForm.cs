@@ -847,6 +847,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
+    private const int ListPlaybackIconVerticalOffset = 2;
     private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -16656,7 +16657,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
             playButton.TextImageRelation = TextImageRelation.Overlay;
-            playButton.Padding = Padding.Empty;
+            playButton.Padding = new Padding(0, ListPlaybackIconVerticalOffset, 0, 0);
         }
 
         playButton.Click += async (_, _) =>
@@ -17489,7 +17490,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth,
+            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
             itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
             FavoritePlayButtonWidth,
             buttonHeight);
@@ -17504,7 +17505,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var verticalMargin = FavoritePlayButtonRightMargin;
         return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth,
+            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
             itemBounds.Top + verticalMargin,
             FavoritePlayButtonWidth,
             Math.Max(1, itemBounds.Height - (verticalMargin * 2)));
@@ -17582,7 +17583,7 @@ public sealed class MainForm : Form, IMessageFilter
         var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds);
+            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconVerticalOffset);
         }
     }
 
@@ -17644,7 +17645,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
         {
-            return FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin;
+            return FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
@@ -17653,7 +17654,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return ShouldShowFavoritesSimplePlayButton(item)
-            ? FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin
+            ? FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2)
             : 0;
     }
 
@@ -17661,7 +17662,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         var buttonWidth = buttonIndexFromRight == 1 ? FavoriteRestartButtonWidth : FavoritePlayButtonWidth;
-        var right = itemBounds.Right;
+        var right = itemBounds.Right - FavoritePlayButtonRightMargin;
         if (buttonIndexFromRight > 0)
         {
             right -= FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin;
@@ -17737,7 +17738,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
                 if (playImage is not null)
                 {
-                    DrawCenteredImage(graphics, playImage, bounds);
+                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconVerticalOffset);
                 }
                 else
                 {
