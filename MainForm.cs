@@ -489,6 +489,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _playlistItemToolTipTimer = new();
     private Control? _pendingPlaylistToolTipControl;
     private string? _pendingPlaylistToolTipText;
+    private Control? _activePlaylistToolTipControl;
+    private string? _activePlaylistToolTipText;
     private readonly NonActivatingToolWindowForm _playbackHoverMenu = new();
     private readonly Label _playbackHoverMenuLabel = new();
     private readonly Label _playbackControlHoverLabel = new();
@@ -1856,9 +1858,56 @@ public sealed class MainForm : Form, IMessageFilter
         if (m.Msg is WmLButtonDown or WmRButtonDown or WmMButtonDown)
         {
             RestoreSearchPlaceholderIfClickOutsideSearch(m.HWnd);
+            ClearListSelectionsForAppClick(m.HWnd);
         }
 
         return false;
+    }
+
+    private void ClearListSelectionsForAppClick(IntPtr sourceHandle)
+    {
+        var source = Control.FromHandle(sourceHandle);
+        foreach (var list in new ListBox[]
+        {
+            _channelsList,
+            _moviesList,
+            _seriesList,
+            _seriesSeasonsList,
+            _seriesEpisodesList,
+            _channelCategoriesList,
+            _localVideosList,
+            _localPicturesList,
+            _favoritesSimpleList
+        })
+        {
+            if (!ShouldKeepListSelectionForClick(list, source))
+            {
+                list.ClearSelected();
+            }
+        }
+
+        if (source is null || (!ReferenceEquals(source, _favoritesGrid) && !_favoritesGrid.Contains(source)))
+        {
+            _favoritesGrid.ClearSelection();
+        }
+
+        if (_selectedFavoriteTimelineItem is not null
+            && (source is null || (!ReferenceEquals(source, _epgChannelRows) && !_epgChannelRows.Contains(source))))
+        {
+            _selectedFavoriteTimelineItem = null;
+            UpdateFavoriteTimelineChannelSelection();
+        }
+    }
+
+    private static bool ShouldKeepListSelectionForClick(ListBox list, Control? source)
+    {
+        if (source is null || (!ReferenceEquals(source, list) && !list.Contains(source)))
+        {
+            return false;
+        }
+
+        var location = list.PointToClient(Cursor.Position);
+        return list.ClientRectangle.Contains(location) && list.IndexFromPoint(location) >= 0;
     }
 
     private bool TryScrollTvGuideTimelineHorizontally(IntPtr sourceHandle, int delta)
@@ -4979,7 +5028,23 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        var textBounds = GetPlaylistListTextBounds(list, list.GetItemRectangle(index));
+        var itemBounds = list.GetItemRectangle(index);
+        var textBounds = GetPlaylistListTextBounds(list, itemBounds);
+        if (GetPlaylistListMediaIcon(list, item) is not null)
+        {
+            textBounds = new Rectangle(textBounds.Left + 30, textBounds.Top, Math.Max(0, textBounds.Width - 30), textBounds.Height);
+        }
+
+        if (ShouldShowPlaylistListPlayButton(list, item, selected: index == list.SelectedIndex))
+        {
+            var playButtonBounds = GetFavoritePlayButtonBounds(itemBounds);
+            textBounds = new Rectangle(
+                textBounds.Left,
+                textBounds.Top,
+                Math.Max(0, playButtonBounds.Left - textBounds.Left - FavoritePlayButtonHorizontalMargin),
+                textBounds.Height);
+        }
+
         for (var i = 0; i < indicators.Count; i++)
         {
             if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
@@ -5036,22 +5101,40 @@ public sealed class MainForm : Form, IMessageFilter
         list.Cursor = Cursors.Default;
     }
 
-    private void HidePlaylistItemTooltip(ListBox list)
+    private void HidePlaylistItemTooltip(Control control)
     {
-        if (ReferenceEquals(_pendingPlaylistToolTipControl, list))
+        if (ReferenceEquals(_pendingPlaylistToolTipControl, control))
         {
             _playlistItemToolTipTimer.Stop();
             _pendingPlaylistToolTipControl = null;
             _pendingPlaylistToolTipText = null;
         }
-        _hoveredListIndexes.Remove(list);
-        _playlistItemToolTip.Hide(list);
+        if (ReferenceEquals(_activePlaylistToolTipControl, control))
+        {
+            _activePlaylistToolTipControl = null;
+            _activePlaylistToolTipText = null;
+        }
+        if (control is ListBox list)
+        {
+            _hoveredListIndexes.Remove(list);
+        }
+        _playlistItemToolTip.Hide(control);
     }
 
     private void SchedulePlaylistItemToolTip(Control control, string text)
     {
+        if ((ReferenceEquals(_pendingPlaylistToolTipControl, control)
+                && string.Equals(_pendingPlaylistToolTipText, text, StringComparison.Ordinal))
+            || (ReferenceEquals(_activePlaylistToolTipControl, control)
+                && string.Equals(_activePlaylistToolTipText, text, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
         _playlistItemToolTipTimer.Stop();
         _playlistItemToolTip.Hide(control);
+        _activePlaylistToolTipControl = null;
+        _activePlaylistToolTipText = null;
         _pendingPlaylistToolTipControl = control;
         _pendingPlaylistToolTipText = text;
         _playlistItemToolTipTimer.Start();
@@ -5076,6 +5159,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _playlistItemToolTip.Show(text, control, location.X + 16, location.Y + 18, 10000);
+        _activePlaylistToolTipControl = control;
+        _activePlaylistToolTipText = text;
     }
 
     private void ApplyListContextMenuVisibilityPreference()
@@ -5103,6 +5188,15 @@ public sealed class MainForm : Form, IMessageFilter
         })
         {
             HidePlaylistItemTooltip(list);
+        }
+
+        if (_pendingPlaylistToolTipControl is Control pendingControl)
+        {
+            HidePlaylistItemTooltip(pendingControl);
+        }
+        if (_activePlaylistToolTipControl is Control activeControl)
+        {
+            HidePlaylistItemTooltip(activeControl);
         }
     }
 
@@ -7374,6 +7468,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private const int ListIndicatorWidth = 28;
     private const int ListIndicatorGap = 4;
+    private const string FavoriteTimelineNowPlayingIndicatorName = "FavoriteTimelineNowPlayingIndicator";
 
     private void ConfigureCleanListBox(ListBox list)
     {
@@ -16563,6 +16658,30 @@ public sealed class MainForm : Form, IMessageFilter
             AutoEllipsis = false
         };
 
+        var nowPlayingIndicator = new Panel
+        {
+            Name = FavoriteTimelineNowPlayingIndicatorName,
+            Dock = DockStyle.Right,
+            Width = ListIndicatorWidth,
+            Margin = Padding.Empty,
+            Cursor = Cursors.Default,
+            ContextMenuStrip = _favoriteTimelineContextMenu,
+            Visible = false
+        };
+        nowPlayingIndicator.Paint += (_, e) =>
+            DrawNowPlayingIndicator(e.Graphics, nowPlayingIndicator.ClientRectangle);
+        nowPlayingIndicator.MouseMove += (_, _) =>
+        {
+            if (_hideListContextMenus)
+            {
+                HidePlaylistItemTooltip(nowPlayingIndicator);
+                return;
+            }
+
+            SchedulePlaylistItemToolTip(nowPlayingIndicator, GetListIndicatorText(ListIndicatorKind.NowPlaying));
+        };
+        nowPlayingIndicator.MouseLeave += (_, _) => HidePlaylistItemTooltip(nowPlayingIndicator);
+
         Panel? imagePanel = null;
         if (HasFavoriteChannelImage(favorite))
         {
@@ -16591,9 +16710,12 @@ public sealed class MainForm : Form, IMessageFilter
             labelHost.Controls.Add(imagePanel);
         }
         labelHost.Controls.Add(playButton);
+        labelHost.Controls.Add(nowPlayingIndicator);
         playButton.BringToFront();
+        nowPlayingIndicator.BringToFront();
         BindFavoriteSelection(labelHost, favorite);
         BindFavoriteSelection(channelName, favorite);
+        BindFavoriteSelection(nowPlayingIndicator, favorite);
         if (imagePanel is not null)
         {
             BindFavoriteSelection(imagePanel, favorite);
@@ -16659,10 +16781,18 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 button.BackColor = GetFavoritePlayButtonBackColor();
                 button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
-                button.Visible = selected;
+                button.Visible = selected && !isNowPlaying;
                 button.FlatAppearance.BorderColor = GetFavoritePlayButtonBorderColor();
                 button.FlatAppearance.MouseOverBackColor = GetFavoritePlayButtonHoverColor();
                 button.FlatAppearance.MouseDownBackColor = GetFavoritePlayButtonBackColor();
+                continue;
+            }
+
+            if (string.Equals(child.Name, FavoriteTimelineNowPlayingIndicatorName, StringComparison.Ordinal))
+            {
+                child.BackColor = backColor;
+                child.Visible = isNowPlaying;
+                child.Invalidate();
                 continue;
             }
 
@@ -17021,14 +17151,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         var showActionButtons = ShouldShowFavoritesSimpleActionButtons(selected, item);
         var actionButtonWidth = showActionButtons ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
-        var textBounds = showActionButtons
+        var itemContentBounds = showActionButtons
             ? new Rectangle(
                 e.Bounds.Left,
                 e.Bounds.Top,
                 Math.Max(0, e.Bounds.Width - actionButtonWidth),
                 e.Bounds.Height)
             : e.Bounds;
-        textBounds = GetListTextBounds(textBounds);
+        var textBounds = GetListTextBounds(itemContentBounds);
         if (item is not null && HasFavoriteChannelImage(item))
         {
             var imageBounds = new Rectangle(
@@ -17044,7 +17174,7 @@ public sealed class MainForm : Form, IMessageFilter
         var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
         var favoriteIndicators = GetFavoriteListIndicators(item, isCurrentlyPlaying);
         var emphasizeProgress = isCurrentlyPlaying;
-        var indicatorTextBounds = GetListTextBounds(e.Bounds);
+        var indicatorTextBounds = GetListTextBounds(itemContentBounds);
         if (favoriteIndicators.Count > 0)
         {
             var indicatorWidth = (ListIndicatorWidth * favoriteIndicators.Count) + (ListIndicatorGap * favoriteIndicators.Count);
@@ -17592,6 +17722,22 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void InvalidatePlaybackListHighlights()
     {
+        foreach (var list in new[]
+        {
+            _channelsList,
+            _moviesList,
+            _seriesList,
+            _seriesSeasonsList,
+            _seriesEpisodesList,
+            _localVideosList
+        })
+        {
+            if (!list.IsDisposed)
+            {
+                list.Invalidate();
+            }
+        }
+
         InvalidateFavoritePlaybackHighlightRows();
 
         if (!_favoritesGrid.IsDisposed)
@@ -17606,6 +17752,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (!_epgTimelineScroll.IsDisposed)
         {
+            UpdateFavoriteTimelineChannelSelection();
             _epgTimelineScroll.Invalidate();
         }
     }
@@ -18273,7 +18420,17 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        var textBounds = GetListTextBounds(_favoritesSimpleList.GetItemRectangle(index));
+        var itemBounds = _favoritesSimpleList.GetItemRectangle(index);
+        var showActionButtons = ShouldShowFavoritesSimpleActionButtons(index == _favoritesSimpleList.SelectedIndex, item);
+        var actionButtonWidth = showActionButtons ? GetFavoritesSimpleSelectedButtonsWidth(item) : 0;
+        var itemContentBounds = showActionButtons
+            ? new Rectangle(
+                itemBounds.Left,
+                itemBounds.Top,
+                Math.Max(0, itemBounds.Width - actionButtonWidth),
+                itemBounds.Height)
+            : itemBounds;
+        var textBounds = GetListTextBounds(itemContentBounds);
         for (var i = 0; i < indicators.Count; i++)
         {
             if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
@@ -18281,7 +18438,7 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            _playlistItemToolTip.Show(GetListIndicatorText(indicators[i]), _favoritesSimpleList, location.X + 16, location.Y + 18, 10000);
+            SchedulePlaylistItemToolTip(_favoritesSimpleList, GetListIndicatorText(indicators[i]));
             return true;
         }
 
@@ -31094,6 +31251,7 @@ public sealed class MainForm : Form, IMessageFilter
                 }
 
                 _contentHidden = value;
+                Enabled = !value;
                 Invalidate();
             }
         }
