@@ -4926,6 +4926,13 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if ((list.Items[index] is PlaylistItem currentPlaylistItem && IsCurrentlyPlayingListItem(currentPlaylistItem))
+            || (list.Items[index] is LocalVideoBrowserItem currentLocalVideo && IsCurrentlyPlayingLocalVideoItem(currentLocalVideo)))
+        {
+            TogglePlayPause();
+            return;
+        }
+
         if (IsPlaylistListFolderButton(list, list.Items[index]))
         {
             if (ReferenceEquals(list, _channelsList))
@@ -7577,7 +7584,12 @@ public sealed class MainForm : Form, IMessageFilter
         if (playButtonBounds is Rectangle buttonBounds)
         {
             var isPlayButtonHovered = _playlistPlayButtonHoverIndexes.TryGetValue(list, out var hoverIndex) && hoverIndex == e.Index;
-            DrawPlaylistListActionButton(e.Graphics, buttonBounds, IsPlaylistListFolderButton(list, item), isPlayButtonHovered);
+            DrawPlaylistListActionButton(
+                e.Graphics,
+                buttonBounds,
+                IsPlaylistListFolderButton(list, item),
+                isPlayingItem && _mediaPlayer.IsPlaying,
+                isPlayButtonHovered);
         }
     }
 
@@ -7703,9 +7715,8 @@ public sealed class MainForm : Form, IMessageFilter
             && item is not null
             && !ReferenceEquals(list, _favoritesSimpleList)
             && (IsPlaylistListFolderButton(list, item)
-                || item is PlaylistItem playlistItem && !IsCurrentlyPlayingListItem(playlistItem)
-                || item is LocalVideoBrowserItem { IsDirectory: false, IsMessage: false } localVideo
-                    && !IsCurrentlyPlayingLocalVideoItem(localVideo));
+                || item is PlaylistItem
+                || item is LocalVideoBrowserItem { IsDirectory: false, IsMessage: false });
     }
 
     private bool IsPlaylistListFolderButton(ListBox list, object item)
@@ -7809,11 +7820,11 @@ public sealed class MainForm : Form, IMessageFilter
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 
-    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool isHovered)
+    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool showPause, bool isHovered)
     {
         if (!showFolder)
         {
-            DrawFavoriteActionButton(graphics, bounds, PlayIconText, isHovered: isHovered);
+            DrawFavoriteActionButton(graphics, bounds, PlayIconText, showPause: showPause, isHovered: isHovered);
             return;
         }
 
@@ -16642,7 +16653,14 @@ public sealed class MainForm : Form, IMessageFilter
         playButton.Click += async (_, _) =>
         {
             SelectFavoriteTimelineItem(favorite);
-            await PlayFavoriteAsync(favorite);
+            if (IsCurrentlyPlayingChannel(favorite))
+            {
+                TogglePlayPause();
+            }
+            else
+            {
+                await PlayFavoriteAsync(favorite);
+            }
         };
 
         var channelName = new Label
@@ -16779,9 +16797,22 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (child is Button button)
             {
+                var buttonBounds = GetFavoritePlayButtonBounds(control.ClientRectangle, favorite);
+                if (isNowPlaying)
+                {
+                    buttonBounds.X -= ListIndicatorWidth + ListIndicatorGap;
+                }
+
+                var showPause = isNowPlaying && _mediaPlayer.IsPlaying;
+                button.Bounds = buttonBounds;
+                button.Image = showPause
+                    ? GetButtonImage(PauseButtonImageFileName, 0.75f, allowInSimpleMode: true)
+                    : GetFavoritePlayButtonImage(button.Size);
+                button.AccessibleName = showPause ? L("Pause", "Pause") : L("Afspil", "Play");
+                button.Text = button.Image is null ? button.AccessibleName : string.Empty;
                 button.BackColor = GetFavoritePlayButtonBackColor();
                 button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
-                button.Visible = selected && !isNowPlaying;
+                button.Visible = selected;
                 button.FlatAppearance.BorderColor = GetFavoritePlayButtonBorderColor();
                 button.FlatAppearance.MouseOverBackColor = GetFavoritePlayButtonHoverColor();
                 button.FlatAppearance.MouseDownBackColor = GetFavoritePlayButtonBackColor();
@@ -17174,7 +17205,7 @@ public sealed class MainForm : Form, IMessageFilter
         var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
         var favoriteIndicators = GetFavoriteListIndicators(item, isCurrentlyPlaying);
         var emphasizeProgress = isCurrentlyPlaying;
-        var indicatorTextBounds = GetListTextBounds(itemContentBounds);
+        var indicatorTextBounds = GetListTextBounds(isCurrentlyPlaying ? e.Bounds : itemContentBounds);
         if (favoriteIndicators.Count > 0)
         {
             var indicatorWidth = (ListIndicatorWidth * favoriteIndicators.Count) + (ListIndicatorGap * favoriteIndicators.Count);
@@ -17510,6 +17541,15 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private void DrawFavoritePauseIcon(Graphics graphics, Rectangle bounds)
+    {
+        var pauseImage = GetButtonImage(PauseButtonImageFileName, 0.75f, allowInSimpleMode: true);
+        if (pauseImage is not null)
+        {
+            DrawCenteredImage(graphics, pauseImage, bounds);
+        }
+    }
+
     private void DrawFavoritePlayButton(Graphics graphics, Rectangle bounds)
     {
         var fill = GetFavoritePlayButtonBackColor();
@@ -17526,6 +17566,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         None,
         Play,
+        TogglePlayback,
         Resume,
         Restart
     }
@@ -17547,7 +17588,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoritesSimpleActionButtons(bool selected, PlaylistItem? item)
     {
-        if (_compactFavoritesView || IsCurrentlyPlayingFavorite(item))
+        if (_compactFavoritesView)
         {
             return false;
         }
@@ -17565,6 +17606,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private int GetFavoritesSimpleSelectedButtonsWidth(object? item)
     {
+        if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
+        {
+            return FavoritePlayButtonWidth
+                + (FavoritePlayButtonHorizontalMargin * 2)
+                + ListIndicatorWidth
+                + ListIndicatorGap;
+        }
+
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
         {
             return FavoritePlayButtonWidth + FavoriteRestartButtonWidth + (FavoritePlayButtonHorizontalMargin * 3);
@@ -17592,6 +17641,13 @@ public sealed class MainForm : Form, IMessageFilter
             buttonHeight);
     }
 
+    private Rectangle GetFavoritePlaybackToggleButtonBounds(Rectangle itemBounds, PlaylistItem item)
+    {
+        var bounds = GetFavoritePlayButtonBounds(itemBounds, item);
+        bounds.X -= ListIndicatorWidth + ListIndicatorGap;
+        return bounds;
+    }
+
     private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item, int index)
     {
         if (item is null)
@@ -17601,6 +17657,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (IsCurrentlyPlayingFavorite(item))
         {
+            DrawFavoriteActionButton(
+                graphics,
+                GetFavoritePlaybackToggleButtonBounds(bounds, item),
+                PlayIconText,
+                showPause: _mediaPlayer.IsPlaying,
+                isHovered: _favoritesSimplePlayButtonHoverIndex == index);
             return;
         }
 
@@ -17621,7 +17683,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool isHovered = false)
+    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool showPause = false, bool isHovered = false)
     {
         var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
         using var backBrush = new SolidBrush(isNowPlaying
@@ -17635,7 +17697,14 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawRectangle(borderPen, bounds);
         if (isPlayButton)
         {
-            DrawFavoritePlayIcon(graphics, bounds);
+            if (showPause)
+            {
+                DrawFavoritePauseIcon(graphics, bounds);
+            }
+            else
+            {
+                DrawFavoritePlayIcon(graphics, bounds);
+            }
             return;
         }
 
@@ -17679,12 +17748,14 @@ public sealed class MainForm : Form, IMessageFilter
             return FavoriteEpisodeAction.None;
         }
 
+        var bounds = _favoritesSimpleList.GetItemRectangle(index);
         if (IsCurrentlyPlayingFavorite(item))
         {
-            return FavoriteEpisodeAction.None;
+            return GetFavoritePlaybackToggleButtonBounds(bounds, item).Contains(location)
+                ? FavoriteEpisodeAction.TogglePlayback
+                : FavoriteEpisodeAction.None;
         }
 
-        var bounds = _favoritesSimpleList.GetItemRectangle(index);
         if (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item))
         {
             if (GetFavoriteActionButtonBounds(bounds, 0).Contains(location))
@@ -18359,6 +18430,10 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 await PlayFavoriteEpisodeAsync(favorite, resume: false);
             }
+            else if (action == FavoriteEpisodeAction.TogglePlayback)
+            {
+                TogglePlayPause();
+            }
             else
             {
                 await PlayFavoriteAsync(favorite);
@@ -18430,7 +18505,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Math.Max(0, itemBounds.Width - actionButtonWidth),
                 itemBounds.Height)
             : itemBounds;
-        var textBounds = GetListTextBounds(itemContentBounds);
+        var textBounds = GetListTextBounds(item is not null && IsCurrentlyPlayingFavorite(item) ? itemBounds : itemContentBounds);
         for (var i = 0; i < indicators.Count; i++)
         {
             if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
@@ -18483,8 +18558,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         if (!ShouldShowFavoritesSimplePlayButton(item)
-            || IsCurrentlyPlayingFavorite(item)
-            || (HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item)))
+            || (!IsCurrentlyPlayingFavorite(item) && HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item)))
         {
             return;
         }
@@ -18495,7 +18569,10 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _favoritesSimpleList.Invalidate(GetFavoritePlayButtonBounds(itemBounds, item));
+        var buttonBounds = IsCurrentlyPlayingFavorite(item)
+            ? GetFavoritePlaybackToggleButtonBounds(itemBounds, item)
+            : GetFavoritePlayButtonBounds(itemBounds, item);
+        _favoritesSimpleList.Invalidate(buttonBounds);
     }
 
     private void FavoritesSimpleListDragOver(object? sender, DragEventArgs e)
@@ -29341,6 +29418,7 @@ public sealed class MainForm : Form, IMessageFilter
             UpdatePlaybackControlVisibility();
             RestorePlaybackStatus();
             UpdatePlayPauseButtonText();
+            InvalidatePlaybackListHighlights();
         });
     }
 
@@ -29360,6 +29438,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             UpdatePlayPauseButtonText();
+            InvalidatePlaybackListHighlights();
             EnsurePlaybackControlsVisible();
         });
     }
