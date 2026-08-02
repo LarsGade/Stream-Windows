@@ -17482,32 +17482,22 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetFavoriteActionButtonHeight(Rectangle itemBounds)
     {
-        return Math.Min(32, Math.Max(20, itemBounds.Height - 6));
+        return Math.Max(1, itemBounds.Height);
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
+            itemBounds.Right - FavoritePlayButtonWidth,
+            itemBounds.Top,
             FavoritePlayButtonWidth,
             buttonHeight);
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds, PlaylistItem item)
     {
-        if (!HasFavoriteChannelImage(item))
-        {
-            return GetFavoritePlayButtonBounds(itemBounds);
-        }
-
-        var verticalMargin = FavoritePlayButtonRightMargin;
-        return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
-            itemBounds.Top + verticalMargin,
-            FavoritePlayButtonWidth,
-            Math.Max(1, itemBounds.Height - (verticalMargin * 2)));
+        return GetFavoritePlayButtonBounds(itemBounds);
     }
 
     private Font CreateFavoritePlayButtonFont()
@@ -17644,7 +17634,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
         {
-            return FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
+            return FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin;
         }
 
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
@@ -17653,7 +17643,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return ShouldShowFavoritesSimplePlayButton(item)
-            ? FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2)
+            ? FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin
             : 0;
     }
 
@@ -17661,7 +17651,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         var buttonWidth = buttonIndexFromRight == 1 ? FavoriteRestartButtonWidth : FavoritePlayButtonWidth;
-        var right = itemBounds.Right - FavoritePlayButtonRightMargin;
+        var right = itemBounds.Right;
         if (buttonIndexFromRight > 0)
         {
             right -= FavoritePlayButtonWidth + FavoritePlayButtonHorizontalMargin;
@@ -17669,7 +17659,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         return new Rectangle(
             right - buttonWidth,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
+            itemBounds.Top,
             buttonWidth,
             buttonHeight);
     }
@@ -21911,23 +21901,16 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ConfigureProgressHoverPreview()
     {
-        _progressHoverPreview.FormBorderStyle = FormBorderStyle.None;
-        _progressHoverPreview.ShowInTaskbar = false;
-        _progressHoverPreview.StartPosition = FormStartPosition.Manual;
-        _progressHoverPreview.TopMost = true;
-        _progressHoverPreview.Opacity = 1;
-        _progressHoverPreview.BackColor = Color.Black;
-        _progressHoverPreview.Padding = Padding.Empty;
-
-        _progressHoverPreviewLabel.AutoSize = true;
+        _progressHoverPreviewLabel.AutoSize = false;
         _progressHoverPreviewLabel.BackColor = Color.Black;
         _progressHoverPreviewLabel.ForeColor = Color.White;
         _progressHoverPreviewLabel.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
         _progressHoverPreviewLabel.Padding = new Padding(10, 6, 10, 6);
         _progressHoverPreviewLabel.TextAlign = ContentAlignment.MiddleCenter;
-        if (!_progressHoverPreview.Controls.Contains(_progressHoverPreviewLabel))
+        _progressHoverPreviewLabel.Visible = false;
+        if (!_playerControls.Controls.Contains(_progressHoverPreviewLabel))
         {
-            _progressHoverPreview.Controls.Add(_progressHoverPreviewLabel);
+            _playerControls.Controls.Add(_progressHoverPreviewLabel);
         }
     }
 
@@ -21945,29 +21928,17 @@ public sealed class MainForm : Form, IMessageFilter
         var targetTime = (long)(hoverValue / 1000d * length);
         _progressHoverPreviewLabel.Text = FormatTime(targetTime);
         var preferredSize = _progressHoverPreviewLabel.GetPreferredSize(Size.Empty);
-        _progressHoverPreview.ClientSize = preferredSize;
-        _progressHoverPreviewLabel.Location = Point.Empty;
-        _progressHoverPreviewLabel.Size = preferredSize;
-
-        var sliderPoint = _progressSlider.PointToScreen(new Point(mouseX, 0));
-        var screen = Screen.FromControl(_progressSlider).WorkingArea;
-        var left = Math.Max(screen.Left, Math.Min(screen.Right - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
-        var top = Math.Max(screen.Top, sliderPoint.Y - preferredSize.Height - 8);
-        _progressHoverPreview.Location = new Point(left, top);
-        if (!_progressHoverPreview.Visible)
-        {
-            // Keep the moving preview unowned so Windows does not repeatedly repaint
-            // the owner-drawn lists behind the main window while the pointer moves.
-            _progressHoverPreview.Show();
-        }
+        var sliderPoint = _playerControls.PointToClient(_progressSlider.PointToScreen(new Point(mouseX, 0)));
+        var left = Math.Max(0, Math.Min(_playerControls.ClientSize.Width - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
+        var top = Math.Max(0, sliderPoint.Y - preferredSize.Height - 8);
+        _progressHoverPreviewLabel.Bounds = new Rectangle(left, top, preferredSize.Width, preferredSize.Height);
+        _progressHoverPreviewLabel.Visible = true;
+        _progressHoverPreviewLabel.BringToFront();
     }
 
     private void HideProgressHoverPreview()
     {
-        if (_progressHoverPreview.Visible)
-        {
-            _progressHoverPreview.Hide();
-        }
+        _progressHoverPreviewLabel.Visible = false;
     }
 
     private void ConfigureFullscreenButton()
