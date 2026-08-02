@@ -16810,7 +16810,11 @@ public sealed class MainForm : Form, IMessageFilter
                 var showPause = isNowPlaying && _mediaPlayer.IsPlaying;
                 button.Bounds = buttonBounds;
                 button.Image = showPause
-                    ? GetButtonImage(PauseButtonImageFileName, 0.75f, allowInSimpleMode: true)
+                    ? GetCenteredButtonImage(
+                        PauseButtonImageFileName,
+                        button.Size,
+                        allowInSimpleMode: true,
+                        scale: 0.75f)
                     : GetFavoritePlayButtonImage(button.Size);
                 button.AccessibleName = showPause ? L("Pause", "Pause") : L("Afspil", "Play");
                 button.Text = button.Image is null ? button.AccessibleName : string.Empty;
@@ -17517,14 +17521,6 @@ public sealed class MainForm : Form, IMessageFilter
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int verticalOffset = 0)
-    {
-        var sourceBounds = GetVisibleImageBounds(image);
-        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width) / 2);
-        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height) / 2) + verticalOffset;
-        graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
-    }
-
     private Image GetFavoritePlayButtonImage(Size targetSize)
     {
         var cacheKey = $"favorite-play:{targetSize.Width}x{targetSize.Height}";
@@ -17574,10 +17570,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void DrawFavoritePauseIcon(Graphics graphics, Rectangle bounds)
     {
-        var pauseImage = GetButtonImage(PauseButtonImageFileName, 0.75f, allowInSimpleMode: true);
+        var pauseImage = GetCenteredButtonImage(
+            PauseButtonImageFileName,
+            bounds.Size,
+            allowInSimpleMode: true,
+            scale: 0.75f);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds);
+            graphics.DrawImageUnscaled(pauseImage, bounds.Location);
         }
     }
 
