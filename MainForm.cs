@@ -5030,6 +5030,10 @@ public sealed class MainForm : Form, IMessageFilter
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         var indicators = GetPlaylistListIndicators(list, playlistItem, isPlayingItem);
+        if (index == list.SelectedIndex)
+        {
+            indicators.Remove(ListIndicatorKind.NowPlaying);
+        }
         if (indicators.Count == 0)
         {
             return false;
@@ -7544,6 +7548,10 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var indicators = GetPlaylistListIndicators(list, playlistItem, isPlayingItem);
+        if (selected)
+        {
+            indicators.Remove(ListIndicatorKind.NowPlaying);
+        }
         var indicatorTextBounds = textBounds;
         if (indicators.Count > 0)
         {
@@ -16798,11 +16806,6 @@ public sealed class MainForm : Form, IMessageFilter
             if (child is Button button)
             {
                 var buttonBounds = GetFavoritePlayButtonBounds(control.ClientRectangle, favorite);
-                if (isNowPlaying)
-                {
-                    buttonBounds.X -= ListIndicatorWidth + ListIndicatorGap;
-                }
-
                 var showPause = isNowPlaying && _mediaPlayer.IsPlaying;
                 button.Bounds = buttonBounds;
                 button.Image = showPause
@@ -16822,7 +16825,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (string.Equals(child.Name, FavoriteTimelineNowPlayingIndicatorName, StringComparison.Ordinal))
             {
                 child.BackColor = backColor;
-                child.Visible = isNowPlaying;
+                child.Visible = isNowPlaying && !selected;
                 child.Invalidate();
                 continue;
             }
@@ -17142,7 +17145,15 @@ public sealed class MainForm : Form, IMessageFilter
         if (_compactFavoritesView)
         {
             var compactFont = e.Font ?? _favoritesSimpleList.Font;
-            var compactTextBounds = GetListTextBounds(e.Bounds);
+            var showCompactPlaybackButton = selected && favoriteNowPlaying;
+            var compactContentBounds = showCompactPlaybackButton
+                ? new Rectangle(
+                    e.Bounds.Left,
+                    e.Bounds.Top,
+                    Math.Max(0, e.Bounds.Width - FavoritePlayButtonWidth - (FavoritePlayButtonHorizontalMargin * 2)),
+                    e.Bounds.Height)
+                : e.Bounds;
+            var compactTextBounds = GetListTextBounds(compactContentBounds);
             var compactTitle = item?.Name ?? _favoritesSimpleList.Items[e.Index]?.ToString() ?? string.Empty;
             var isCompactFavoriteNowPlaying = compactNowPlaying;
             using var compactTitleFont = isCompactFavoriteNowPlaying
@@ -17150,6 +17161,10 @@ public sealed class MainForm : Form, IMessageFilter
                 : null;
             var titleFont = compactTitleFont ?? compactFont;
             var compactIndicators = GetFavoriteListIndicators(item, isCompactFavoriteNowPlaying);
+            if (selected)
+            {
+                compactIndicators.Remove(ListIndicatorKind.NowPlaying);
+            }
             if (compactIndicators.Count > 0)
             {
                 var compactIndicatorTextBounds = compactTextBounds;
@@ -17176,6 +17191,16 @@ public sealed class MainForm : Form, IMessageFilter
                 compactTextBounds,
                 foreColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
+            if (showCompactPlaybackButton && item is not null)
+            {
+                DrawFavoriteActionButton(
+                    e.Graphics,
+                    GetFavoritePlayButtonBounds(e.Bounds, item),
+                    PlayIconText,
+                    showPause: _mediaPlayer.IsPlaying,
+                    isHovered: _favoritesSimplePlayButtonHoverIndex == e.Index);
+            }
 
             return;
         }
@@ -17204,8 +17229,12 @@ public sealed class MainForm : Form, IMessageFilter
 
         var isCurrentlyPlaying = IsCurrentlyPlayingFavorite(item);
         var favoriteIndicators = GetFavoriteListIndicators(item, isCurrentlyPlaying);
+        if (selected)
+        {
+            favoriteIndicators.Remove(ListIndicatorKind.NowPlaying);
+        }
         var emphasizeProgress = isCurrentlyPlaying;
-        var indicatorTextBounds = GetListTextBounds(isCurrentlyPlaying ? e.Bounds : itemContentBounds);
+        var indicatorTextBounds = GetListTextBounds(itemContentBounds);
         if (favoriteIndicators.Count > 0)
         {
             var indicatorWidth = (ListIndicatorWidth * favoriteIndicators.Count) + (ListIndicatorGap * favoriteIndicators.Count);
@@ -17608,10 +17637,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (item is PlaylistItem currentItem && IsCurrentlyPlayingFavorite(currentItem))
         {
-            return FavoritePlayButtonWidth
-                + (FavoritePlayButtonHorizontalMargin * 2)
-                + ListIndicatorWidth
-                + ListIndicatorGap;
+            return FavoritePlayButtonWidth + (FavoritePlayButtonHorizontalMargin * 2);
         }
 
         if (item is PlaylistItem playlistItem && HasPartialEpisodeProgress(playlistItem) && CanShowResumeRestartButtons(playlistItem))
@@ -17643,9 +17669,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Rectangle GetFavoritePlaybackToggleButtonBounds(Rectangle itemBounds, PlaylistItem item)
     {
-        var bounds = GetFavoritePlayButtonBounds(itemBounds, item);
-        bounds.X -= ListIndicatorWidth + ListIndicatorGap;
-        return bounds;
+        return GetFavoritePlayButtonBounds(itemBounds, item);
     }
 
     private void DrawFavoritesSimpleActionButtons(Graphics graphics, Rectangle bounds, PlaylistItem? item, int index)
@@ -17723,11 +17747,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
     {
-        if (_compactFavoritesView)
-        {
-            return FavoriteEpisodeAction.None;
-        }
-
         if (index < 0 || index >= _favoritesSimpleList.Items.Count)
         {
             return FavoriteEpisodeAction.None;
@@ -17736,6 +17755,16 @@ public sealed class MainForm : Form, IMessageFilter
         if (_favoritesSimpleList.Items[index] is not PlaylistItem item)
         {
             return FavoriteEpisodeAction.None;
+        }
+
+        if (_compactFavoritesView)
+        {
+            var compactBounds = _favoritesSimpleList.GetItemRectangle(index);
+            return index == _favoritesSimpleList.SelectedIndex
+                && IsCurrentlyPlayingFavorite(item)
+                && GetFavoritePlayButtonBounds(compactBounds, item).Contains(location)
+                    ? FavoriteEpisodeAction.TogglePlayback
+                    : FavoriteEpisodeAction.None;
         }
 
         if (_simpleMode && !IsFavoriteSeriesEpisodeRow(item))
@@ -18490,6 +18519,10 @@ public sealed class MainForm : Form, IMessageFilter
 
         var item = _favoritesSimpleList.Items[index] as PlaylistItem;
         var indicators = GetFavoriteListIndicators(item, item is not null && IsCurrentlyPlayingFavorite(item));
+        if (index == _favoritesSimpleList.SelectedIndex)
+        {
+            indicators.Remove(ListIndicatorKind.NowPlaying);
+        }
         if (indicators.Count == 0)
         {
             return false;
@@ -18505,7 +18538,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Math.Max(0, itemBounds.Width - actionButtonWidth),
                 itemBounds.Height)
             : itemBounds;
-        var textBounds = GetListTextBounds(item is not null && IsCurrentlyPlayingFavorite(item) ? itemBounds : itemContentBounds);
+        var textBounds = GetListTextBounds(itemContentBounds);
         for (var i = 0; i < indicators.Count; i++)
         {
             if (!GetListIndicatorBounds(textBounds, i, indicators.Count).Contains(location))
@@ -18557,7 +18590,8 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (!ShouldShowFavoritesSimplePlayButton(item)
+        var isCompactPlaybackToggle = _compactFavoritesView && IsCurrentlyPlayingFavorite(item);
+        if ((!ShouldShowFavoritesSimplePlayButton(item) && !isCompactPlaybackToggle)
             || (!IsCurrentlyPlayingFavorite(item) && HasPartialEpisodeProgress(item) && CanShowResumeRestartButtons(item)))
         {
             return;
@@ -18569,7 +18603,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var buttonBounds = IsCurrentlyPlayingFavorite(item)
+        var buttonBounds = IsCurrentlyPlayingFavorite(item) && !_compactFavoritesView
             ? GetFavoritePlaybackToggleButtonBounds(itemBounds, item)
             : GetFavoritePlayButtonBounds(itemBounds, item);
         _favoritesSimpleList.Invalidate(buttonBounds);
