@@ -763,6 +763,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _pendingFavoritePlayback;
     private bool _currentPlaybackFromFavorites;
     private PlaylistItem? _lastHighlightedFavoriteListItem;
+    private PlaylistItem? _lastHighlightedPlaylistItem;
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
     private bool _autoPlayNextEpisode = true;
@@ -847,7 +848,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
-    private const int ListPlaybackIconVerticalOffset = 3;
     private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -16657,7 +16657,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
             playButton.TextImageRelation = TextImageRelation.Overlay;
-            playButton.Padding = new Padding(0, ListPlaybackIconVerticalOffset, 0, 0);
+            playButton.Padding = Padding.Empty;
         }
 
         playButton.Click += async (_, _) =>
@@ -17516,11 +17516,11 @@ public sealed class MainForm : Form, IMessageFilter
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int verticalOffset = 0)
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds)
     {
         var sourceBounds = GetVisibleImageBounds(image);
-        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width) / 2);
-        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height) / 2) + verticalOffset;
+        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width + 1) / 2);
+        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height + 1) / 2);
         graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
 
@@ -17583,7 +17583,7 @@ public sealed class MainForm : Form, IMessageFilter
         var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconVerticalOffset);
+            DrawCenteredImage(graphics, pauseImage, bounds);
         }
     }
 
@@ -17738,7 +17738,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
                 if (playImage is not null)
                 {
-                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconVerticalOffset);
+                    DrawCenteredImage(graphics, playImage, bounds);
                 }
                 else
                 {
@@ -17854,11 +17854,10 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosList
         })
         {
-            if (!list.IsDisposed)
-            {
-                list.Invalidate();
-            }
+            InvalidateChangedPlaybackRows(list, _currentPlayingItem, _lastHighlightedPlaylistItem);
         }
+
+        _lastHighlightedPlaylistItem = _currentPlayingItem;
 
         InvalidateFavoritePlaybackHighlightRows();
 
@@ -17876,6 +17875,53 @@ public sealed class MainForm : Form, IMessageFilter
         {
             UpdateFavoriteTimelineChannelSelection();
             _epgTimelineScroll.Invalidate();
+        }
+    }
+
+    private void InvalidateChangedPlaybackRows(ListBox list, PlaylistItem? currentItem, PlaylistItem? previousItem)
+    {
+        if (list.IsDisposed || !list.IsHandleCreated)
+        {
+            return;
+        }
+
+        for (var index = 0; index < list.Items.Count; index++)
+        {
+            var listItem = list.Items[index];
+            if (!DoesPlaybackListItemMatch(listItem, currentItem) && !DoesPlaybackListItemMatch(listItem, previousItem))
+            {
+                continue;
+            }
+
+            list.Invalidate(list.GetItemRectangle(index));
+        }
+    }
+
+    private static bool DoesPlaybackListItemMatch(object? listItem, PlaylistItem? playbackItem)
+    {
+        if (playbackItem is null)
+        {
+            return false;
+        }
+
+        if (listItem is PlaylistItem playlistItem)
+        {
+            return IsSamePlaylistItem(playlistItem, playbackItem);
+        }
+
+        if (listItem is not LocalVideoBrowserItem { IsDirectory: false, IsMessage: false } localVideo
+            || playbackItem.SourceKey != "local-videos")
+        {
+            return false;
+        }
+
+        try
+        {
+            return string.Equals(new Uri(localVideo.Path).AbsoluteUri, playbackItem.Url, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
