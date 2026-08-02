@@ -17092,10 +17092,10 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var favoriteNowPlaying = item is not null && IsCurrentlyPlayingFavorite(item);
         var compactNowPlaying = _compactFavoritesView && favoriteNowPlaying;
-        var backColor = favoriteNowPlaying
-            ? GetNowPlayingListBackColor()
-            : selected
-                ? GetFavoriteSelectionBackColor()
+        var backColor = selected
+            ? GetFavoriteSelectionBackColor()
+            : favoriteNowPlaying
+                ? GetNowPlayingListBackColor()
                 : (_darkMode ? DarkSurface : SystemColors.Control);
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -17547,7 +17547,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowFavoritesSimpleActionButtons(bool selected, PlaylistItem? item)
     {
-        if (_compactFavoritesView)
+        if (_compactFavoritesView || IsCurrentlyPlayingFavorite(item))
         {
             return false;
         }
@@ -17830,8 +17830,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool IsCurrentlyPlayingFavorite(PlaylistItem? item)
     {
         return item is not null
-            && _currentPlaybackFromFavorites
             && _currentPlayingItem is not null
+            && (item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite || _currentPlaybackFromFavorites)
             && IsSamePlaylistItem(item, _currentPlayingItem);
     }
 
