@@ -848,6 +848,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
+    private const int ListPlaybackIconVerticalOffset = 1;
     private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -16657,7 +16658,7 @@ public sealed class MainForm : Form, IMessageFilter
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
             playButton.TextImageRelation = TextImageRelation.Overlay;
-            playButton.Padding = Padding.Empty;
+            playButton.Padding = new Padding(0, ListPlaybackIconVerticalOffset, 0, 0);
         }
 
         playButton.Click += async (_, _) =>
@@ -17516,11 +17517,11 @@ public sealed class MainForm : Form, IMessageFilter
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds)
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int verticalOffset = 0)
     {
         var sourceBounds = GetVisibleImageBounds(image);
         var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width + 1) / 2);
-        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height + 1) / 2);
+        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height + 1) / 2) + verticalOffset;
         graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
 
@@ -17583,7 +17584,7 @@ public sealed class MainForm : Form, IMessageFilter
         var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds);
+            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconVerticalOffset);
         }
     }
 
@@ -17738,7 +17739,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
                 if (playImage is not null)
                 {
-                    DrawCenteredImage(graphics, playImage, bounds);
+                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconVerticalOffset);
                 }
                 else
                 {
