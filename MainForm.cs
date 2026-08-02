@@ -16650,7 +16650,7 @@ public sealed class MainForm : Form, IMessageFilter
             AutoEllipsis = false
         };
         playButton.FlatAppearance.BorderSize = 1;
-        playButton.Image = GetFavoritePlayButtonImage(playButton.Size);
+        playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName);
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
@@ -16809,9 +16809,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var buttonBounds = GetFavoritePlayButtonBounds(control.ClientRectangle, favorite);
                 var showPause = isNowPlaying && _mediaPlayer.IsPlaying;
                 button.Bounds = buttonBounds;
-                button.Image = showPause
-                    ? GetButtonImage(PauseButtonImageFileName, 0.75f, allowInSimpleMode: true)
-                    : GetFavoritePlayButtonImage(button.Size);
+                button.Image = GetListPlaybackIcon(showPause ? PauseButtonImageFileName : PlayButtonImageFileName);
                 button.AccessibleName = showPause ? L("Pause", "Pause") : L("Afspil", "Play");
                 button.Text = button.Image is null ? button.AccessibleName : string.Empty;
                 button.BackColor = GetFavoritePlayButtonBackColor();
@@ -17525,20 +17523,27 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
 
-    private Image GetFavoritePlayButtonImage(Size targetSize)
+    private Image? GetListPlaybackIcon(string imageFileName)
     {
-        var cacheKey = $"favorite-play:{targetSize.Width}x{targetSize.Height}";
+        var cacheKey = $"list-playback-icon:{imageFileName}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
         }
 
-        var image = new Bitmap(Math.Max(1, targetSize.Width), Math.Max(1, targetSize.Height));
-        using var graphics = Graphics.FromImage(image);
+        var image = GetButtonImage(imageFileName, 0.75f, allowInSimpleMode: true);
+        if (image is null)
+        {
+            return null;
+        }
+
+        var sourceBounds = GetVisibleImageBounds(image);
+        var cropped = new Bitmap(Math.Max(1, sourceBounds.Width), Math.Max(1, sourceBounds.Height));
+        using var graphics = Graphics.FromImage(cropped);
         graphics.Clear(Color.Transparent);
-        DrawFavoritePlayIcon(graphics, new Rectangle(Point.Empty, targetSize));
-        _buttonImages[cacheKey] = image;
-        return image;
+        graphics.DrawImage(image, new Rectangle(Point.Empty, cropped.Size), sourceBounds, GraphicsUnit.Pixel);
+        _buttonImages[cacheKey] = cropped;
+        return cropped;
     }
 
     private static void DrawFavoritePlayIcon(Graphics graphics, Rectangle bounds)
@@ -17574,7 +17579,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void DrawFavoritePauseIcon(Graphics graphics, Rectangle bounds)
     {
-        var pauseImage = GetButtonImage(PauseButtonImageFileName, 0.75f, allowInSimpleMode: true);
+        var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
         if (pauseImage is not null)
         {
             DrawCenteredImage(graphics, pauseImage, bounds);
@@ -17729,7 +17734,15 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else
             {
-                DrawFavoritePlayIcon(graphics, bounds);
+                var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
+                if (playImage is not null)
+                {
+                    DrawCenteredImage(graphics, playImage, bounds);
+                }
+                else
+                {
+                    DrawFavoritePlayIcon(graphics, bounds);
+                }
             }
             return;
         }
@@ -21943,7 +21956,9 @@ public sealed class MainForm : Form, IMessageFilter
         _progressHoverPreview.Location = new Point(left, top);
         if (!_progressHoverPreview.Visible)
         {
-            _progressHoverPreview.Show(this);
+            // Keep the moving preview unowned so Windows does not repeatedly repaint
+            // the owner-drawn lists behind the main window while the pointer moves.
+            _progressHoverPreview.Show();
         }
     }
 
