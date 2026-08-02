@@ -17482,7 +17482,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetFavoriteActionButtonHeight(Rectangle itemBounds)
     {
-        return Math.Max(1, itemBounds.Height);
+        return Math.Min(32, Math.Max(20, itemBounds.Height - 6));
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
@@ -17490,14 +17490,24 @@ public sealed class MainForm : Form, IMessageFilter
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         return new Rectangle(
             itemBounds.Right - FavoritePlayButtonWidth,
-            itemBounds.Top,
+            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
             FavoritePlayButtonWidth,
             buttonHeight);
     }
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds, PlaylistItem item)
     {
-        return GetFavoritePlayButtonBounds(itemBounds);
+        if (!HasFavoriteChannelImage(item))
+        {
+            return GetFavoritePlayButtonBounds(itemBounds);
+        }
+
+        var verticalMargin = FavoritePlayButtonRightMargin;
+        return new Rectangle(
+            itemBounds.Right - FavoritePlayButtonWidth,
+            itemBounds.Top + verticalMargin,
+            FavoritePlayButtonWidth,
+            Math.Max(1, itemBounds.Height - (verticalMargin * 2)));
     }
 
     private Font CreateFavoritePlayButtonFont()
@@ -17659,7 +17669,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         return new Rectangle(
             right - buttonWidth,
-            itemBounds.Top,
+            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
             buttonWidth,
             buttonHeight);
     }
