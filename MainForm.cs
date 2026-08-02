@@ -847,7 +847,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
-    private const int ListPlaybackIconVerticalOffset = 2;
+    private const int ListPlaybackIconVerticalOffset = 3;
     private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
     private const int FavoriteTimelineMinChannelLabelWidth = 160;
@@ -21919,9 +21919,10 @@ public sealed class MainForm : Form, IMessageFilter
         _progressHoverPreviewLabel.Padding = new Padding(10, 6, 10, 6);
         _progressHoverPreviewLabel.TextAlign = ContentAlignment.MiddleCenter;
         _progressHoverPreviewLabel.Visible = false;
-        if (!_playerControls.Controls.Contains(_progressHoverPreviewLabel))
+        if (!_videoHost.Controls.Contains(_progressHoverPreviewLabel))
         {
-            _playerControls.Controls.Add(_progressHoverPreviewLabel);
+            _progressHoverPreviewLabel.Parent?.Controls.Remove(_progressHoverPreviewLabel);
+            _videoHost.Controls.Add(_progressHoverPreviewLabel);
         }
     }
 
@@ -21938,9 +21939,16 @@ public sealed class MainForm : Form, IMessageFilter
         var hoverValue = _progressSlider.GetValueFromX(mouseX);
         var targetTime = (long)(hoverValue / 1000d * length);
         _progressHoverPreviewLabel.Text = FormatTime(targetTime);
-        var preferredSize = _progressHoverPreviewLabel.GetPreferredSize(Size.Empty);
-        var sliderPoint = _playerControls.PointToClient(_progressSlider.PointToScreen(new Point(mouseX, 0)));
-        var left = Math.Max(0, Math.Min(_playerControls.ClientSize.Width - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
+        var measuredText = TextRenderer.MeasureText(
+            _progressHoverPreviewLabel.Text,
+            _progressHoverPreviewLabel.Font,
+            Size.Empty,
+            TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        var preferredSize = measuredText + new Size(
+            _progressHoverPreviewLabel.Padding.Horizontal,
+            _progressHoverPreviewLabel.Padding.Vertical);
+        var sliderPoint = _videoHost.PointToClient(_progressSlider.PointToScreen(new Point(mouseX, 0)));
+        var left = Math.Max(0, Math.Min(_videoHost.ClientSize.Width - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
         var top = Math.Max(0, sliderPoint.Y - preferredSize.Height - 8);
         _progressHoverPreviewLabel.Bounds = new Rectangle(left, top, preferredSize.Width, preferredSize.Height);
         _progressHoverPreviewLabel.Visible = true;
