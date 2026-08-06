@@ -168,6 +168,7 @@ public sealed class MainForm : Form, IMessageFilter
     }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
+    private readonly ToolStripLabel _maintenanceSettingsHeader = new("Vedligeholdelse");
     private readonly ToolStripMenuItem _credentialsButton = new("Streamingtjeneste");
     private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj streamingtjeneste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér streamingtjeneste");
@@ -3257,15 +3258,8 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureWindowsViewMenu();
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
-        _settingsMenu.DropDownItems.Add(_refreshAllButton);
-        _settingsMenu.DropDownItems.Add(_credentialsButton);
-        _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
-        _settingsMenu.DropDownItems.Add(_importExportSettingsMenu);
-        _settingsMenu.DropDownItems.Add(_sportsEventsButton);
-        _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
-        _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
         _clearFavoriteList1Button.Click += (_, _) => ClearFavoritesByFavoriteList(1);
@@ -3286,7 +3280,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
-        _settingsMenu.DropDownItems.Add(_localVideosMenu);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
@@ -3302,28 +3295,45 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _hideMenu.DropDownItems.Add(_showAppBannerButton);
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
-        _settingsMenu.DropDownItems.Add(_hideMenu);
-        _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
-        _settingsMenu.DropDownItems.Add(_startupTabMenu);
-        _settingsMenu.DropDownItems.Add(_playOnStartupButton);
-        _settingsMenu.DropDownItems.Add(_autoPlayNextEpisodeButton);
-        _settingsMenu.DropDownItems.Add(_resetWatchedEpisodesButton);
-        _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
-        _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
-        _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
-        _settingsMenu.DropDownItems.Add(_linesPerPageMenu);
-        _settingsMenu.DropDownItems.Add(_notificationsMenu);
-        _settingsMenu.DropDownItems.Add(_checkExpiryButton);
-        _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
-        _settingsMenu.DropDownItems.Add(_languageMenu);
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
         ApplyDestructiveSettingsMenuTextColors();
-        _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         ConfigureDotsMenu();
-        _settingsMenu.DropDownItems.Add(_dotsMenu);
-        _settingsMenu.DropDownItems.Add(_clearCacheButton);
-        _settingsMenu.DropDownItems.Add(_resetAppButton);
+        _maintenanceSettingsHeader.Font = new Font(_maintenanceSettingsHeader.Font, FontStyle.Bold);
+        _maintenanceSettingsHeader.ForeColor = Color.White;
+        _clearCacheButton.Padding = new Padding(20, 0, 0, 0);
+        _resetAppButton.Padding = new Padding(20, 0, 0, 0);
+        _settingsMenu.DropDownItems.AddRange([
+            _playOnStartupButton,
+            _autoPlayNextEpisodeButton,
+            _resetWatchedEpisodesButton,
+            _subtitleDefaultsMenu,
+            _audioDefaultsMenu,
+            _bufferSizeMenu,
+            _linesPerPageMenu,
+            new ToolStripSeparator(),
+            _credentialsButton,
+            _refreshEpgMenu,
+            _importExportSettingsMenu,
+            _sportsEventsButton,
+            _findSportsStreamButton,
+            _recordingMenu,
+            _localVideosMenu,
+            new ToolStripSeparator(),
+            _favoritesTransferMenu,
+            _startupTabMenu,
+            _notificationsMenu,
+            _checkExpiryButton,
+            _epgTimezoneMenu,
+            new ToolStripSeparator(),
+            _languageMenu,
+            _windowsViewMenu,
+            _dotsMenu,
+            _maintenanceSettingsHeader,
+            new ToolStripSeparator(),
+            _clearCacheButton,
+            _resetAppButton
+        ]);
         _menu.Items.Add(_settingsMenu);
         KeepSettingsOpenForCheckItems(_settingsMenu);
 
@@ -25498,7 +25508,8 @@ public sealed class MainForm : Form, IMessageFilter
         _simpleTabsButton.Text = L("Simple faner", "Simple tabs");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
-        _languageMenu.Text = "App-sprog/App-language";
+        _languageMenu.Text = L("App-sprog", "App language");
+        _maintenanceSettingsHeader.Text = L("Vedligeholdelse", "Maintenance");
         _windowsViewMenu.Text = L("Windows-visning", "Windows view");
         _openWithWindowsButton.Text = L("Åbn med Windows", "Open with Windows");
         _minimizeCloseToTrayButton.Text = L("Minimer/Luk til meddelelsesområde", "Minimize/close to notification area");
