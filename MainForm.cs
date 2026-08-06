@@ -142,6 +142,14 @@ public sealed class MainForm : Form, IMessageFilter
     [DllImport("user32.dll")]
     private static extern IntPtr SetFocus(IntPtr hWnd);
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(
+        string pszPath,
+        uint dwFileAttributes,
+        ref ShellFileInfo psfi,
+        uint cbFileInfo,
+        uint uFlags);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect
     {
@@ -149,6 +157,20 @@ public sealed class MainForm : Form, IMessageFilter
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShellFileInfo
+    {
+        public IntPtr IconHandle;
+        public int IconIndex;
+        public uint Attributes;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string? DisplayName;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
+        public string? TypeName;
     }
 
 
@@ -6187,7 +6209,7 @@ public sealed class MainForm : Form, IMessageFilter
             foreach (var directory in directories)
             {
                 pending.Push(directory);
-                yield return new LocalVideoBrowserItem(directory, Path.GetFileName(directory), IsDirectory: true);
+                yield return new LocalVideoBrowserItem(directory, GetFilesystemDisplayName(directory), IsDirectory: true);
             }
 
             foreach (var file in files.Where(IsLocalVideoFile))
@@ -6229,7 +6251,7 @@ public sealed class MainForm : Form, IMessageFilter
             .Where(path => Directory.Exists(path) || File.Exists(path) && IsLocalVideoFile(path))
             .Select(path => new LocalVideoBrowserItem(
                 path,
-                Directory.Exists(path) ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path),
+                Directory.Exists(path) ? GetFilesystemDisplayName(path) : Path.GetFileNameWithoutExtension(path),
                 IsDirectory: Directory.Exists(path)))
             .OrderByDescending(item => item.IsDirectory)
             .ThenBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase)
@@ -6271,9 +6293,11 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             _localVideosList.Items.Clear();
-            foreach (var directory in Directory.EnumerateDirectories(directoryPath).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
+            foreach (var directory in Directory.EnumerateDirectories(directoryPath)
+                         .Select(path => new LocalVideoBrowserItem(path, GetFilesystemDisplayName(path), IsDirectory: true))
+                         .OrderBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase))
             {
-                _localVideosList.Items.Add(new LocalVideoBrowserItem(directory, Path.GetFileName(directory), IsDirectory: true));
+                _localVideosList.Items.Add(directory);
             }
 
             foreach (var file in Directory.EnumerateFiles(directoryPath).Where(IsLocalVideoFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase))
@@ -6304,6 +6328,22 @@ public sealed class MainForm : Form, IMessageFilter
         ScrollListToTop(_localVideosList);
     }
 
+    private static string GetFilesystemDisplayName(string path)
+    {
+        const uint shellGetDisplayName = 0x00000200;
+        var fileInfo = new ShellFileInfo();
+        var result = SHGetFileInfo(
+            path,
+            0,
+            ref fileInfo,
+            (uint)Marshal.SizeOf<ShellFileInfo>(),
+            shellGetDisplayName);
+
+        return result != IntPtr.Zero && !string.IsNullOrWhiteSpace(fileInfo.DisplayName)
+            ? fileInfo.DisplayName
+            : Path.GetFileName(path);
+    }
+
 
     private void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath, bool includeRoot = true)
     {
@@ -6318,7 +6358,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var current = Path.GetFullPath(currentPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var rootName = Path.GetFileName(root);
+        var rootName = GetFilesystemDisplayName(root);
         var parts = new List<(string Text, string Path)>();
         if (includeRoot)
         {
@@ -6332,7 +6372,7 @@ public sealed class MainForm : Form, IMessageFilter
             foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Where(segment => !string.IsNullOrWhiteSpace(segment)))
             {
                 accumulated = Path.Combine(accumulated, segment);
-                parts.Add((segment, accumulated));
+                parts.Add((GetFilesystemDisplayName(accumulated), accumulated));
             }
         }
 
