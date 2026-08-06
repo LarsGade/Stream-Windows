@@ -168,11 +168,11 @@ public sealed class MainForm : Form, IMessageFilter
     }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
-    private readonly ToolStripLabel _playbackSettingsHeader = new("Afspilning");
-    private readonly ToolStripLabel _contentSettingsHeader = new("Indhold og kilder");
-    private readonly ToolStripLabel _personalSettingsHeader = new("Personligt");
-    private readonly ToolStripLabel _appearanceSettingsHeader = new("Udseende og sprog");
-    private readonly ToolStripLabel _maintenanceSettingsHeader = new("Vedligeholdelse");
+    private readonly ToolStripMenuItem _playbackSettingsHeader = new("Afspilning");
+    private readonly ToolStripMenuItem _contentSettingsHeader = new("Indhold og kilder");
+    private readonly ToolStripMenuItem _personalSettingsHeader = new("Personligt");
+    private readonly ToolStripMenuItem _appearanceSettingsHeader = new("Udseende og sprog");
+    private readonly ToolStripMenuItem _maintenanceSettingsHeader = new("Vedligeholdelse");
     private readonly ToolStripMenuItem _credentialsButton = new("Streamingtjeneste");
     private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj streamingtjeneste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér streamingtjeneste");
@@ -3371,11 +3371,12 @@ public sealed class MainForm : Form, IMessageFilter
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
     }
 
-    private static void ConfigureSettingsSectionHeader(ToolStripLabel header)
+    private static void ConfigureSettingsSectionHeader(ToolStripMenuItem header)
     {
         header.Font = new Font(header.Font, FontStyle.Bold);
         header.ForeColor = Color.White;
         header.Tag = SettingsSectionHeaderTag;
+        header.Enabled = false;
         header.Padding = new Padding(0, 6, 0, 3);
         header.TextAlign = ContentAlignment.MiddleLeft;
     }
