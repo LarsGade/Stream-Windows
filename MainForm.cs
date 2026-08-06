@@ -281,6 +281,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _watchedDotInfoButton = new("Set");
     private readonly ToolStripMenuItem _clearCacheButton = new("Ryd cache");
     private readonly ToolStripMenuItem _refreshAllButton = new("Opdatér alt");
+    private readonly ToolStripMenuItem _refreshAllNowButton = new("Opdatér alt nu");
+    private readonly ToolStripMenuItem _refreshAllOnStartupButton = new("Opdatér alt ved opstart");
     private readonly ToolStripMenuItem _resetAppButton = new("Nulstil app");
     private readonly ToolStripMenuItem _favoriteButton = new("Tilføj favorit");
     private readonly ToolStripMenuItem _downloadButton = new("Download");
@@ -775,6 +777,7 @@ public sealed class MainForm : Form, IMessageFilter
     private AppLanguage _appLanguage = AppLanguage.Danish;
     private bool _refreshAllPlaylistsOnStartup;
     private bool _refreshAllEpgOnStartup = true;
+    private bool _refreshAllOnStartup;
     private bool _refreshAllOnceOnStartup;
     private bool _refreshAllInProgress;
     private bool _refreshAllCancellationRequested;
@@ -2932,18 +2935,18 @@ public sealed class MainForm : Form, IMessageFilter
         _editPlaylistButton.Click += async (_, _) => await EditPlaylistAsync();
         _credentialsButton.DropDownItems.Add(_addPlaylistButton);
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
-        _refreshPlaylistNowButton.Text = "Opdatér nu";
+        _refreshPlaylistNowButton.Text = "Opdatér streamingtjeneste nu";
         _refreshPlaylistNowButton.DropDownOpening += (_, _) => PopulateRefreshPlaylistNowMenu();
-        _refreshPlaylistOnStartupButton.Text = "Opdatér ved opstart";
+        _refreshPlaylistOnStartupButton.Text = "Opdatér streamingtjeneste ved opstart";
         _refreshPlaylistOnStartupButton.DropDownOpening += (_, _) => PopulateRefreshPlaylistStartupMenu();
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistNowButton);
         _refreshPlaylistMenu.DropDownItems.Add(_refreshPlaylistOnStartupButton);
 
         _addEpgSourceButton.Click += (_, _) => AddTvGuideSource();
         _editEpgSourceButton.Click += (_, _) => EditTvGuideSources();
-        _refreshEpgNowButton.Text = "Opdatér nu";
+        _refreshEpgNowButton.Text = "Opdatér TV-Guide nu";
         _refreshEpgNowButton.DropDownOpening += (_, _) => PopulateRefreshEpgNowMenu();
-        _refreshEpgOnStartupButton.Text = "Opdatér ved opstart";
+        _refreshEpgOnStartupButton.Text = "Opdatér TV-Guide ved opstart";
         _refreshEpgOnStartupButton.DropDownOpening += (_, _) => PopulateRefreshEpgStartupMenu();
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgNowButton);
         _refreshEpgRefreshMenu.DropDownItems.Add(_refreshEpgOnStartupButton);
@@ -3224,7 +3227,21 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
         };
         _refreshAllButton.Font = new Font(_refreshAllButton.Font, FontStyle.Regular);
-        _refreshAllButton.Click += async (_, _) => await HandleRefreshAllMenuClickAsync();
+        _refreshAllNowButton.Click += async (_, _) => await HandleRefreshAllMenuClickAsync();
+        _refreshAllOnStartupButton.CheckOnClick = true;
+        _refreshAllOnStartupButton.Checked = _refreshAllOnStartup;
+        _refreshAllOnStartupButton.CheckedChanged += (_, _) =>
+        {
+            if (_isLoadingState)
+            {
+                return;
+            }
+
+            _refreshAllOnStartup = _refreshAllOnStartupButton.Checked;
+            SaveState();
+        };
+        _refreshAllButton.DropDownItems.Add(_refreshAllNowButton);
+        _refreshAllButton.DropDownItems.Add(_refreshAllOnStartupButton);
         _playOnStartupButton.CheckOnClick = true;
         _playOnStartupButton.Checked = _playOnStartup;
         _playOnStartupButton.CheckedChanged += (_, _) =>
@@ -9570,7 +9587,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void QueueStartupRefreshesUntilNetworkAvailable()
     {
-        _pendingStartupRefreshAll = _refreshAllOnceOnStartup;
+        _pendingStartupRefreshAll = _refreshAllOnStartup || _refreshAllOnceOnStartup;
         _pendingStartupPlaylistRefresh = !_pendingStartupRefreshAll && GetSelectedStartupPlaylistProfiles().Count > 0;
         _pendingStartupEpgRefresh = !_pendingStartupRefreshAll && GetSelectedStartupEpgProfiles().Count > 0;
         RunPendingStartupRefreshesWhenOnline();
@@ -9913,9 +9930,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRefreshAllMenuText()
     {
-        _refreshAllButton.Text = _refreshAllInProgress
+        _refreshAllButton.Text = L("Opdatér alt", "Update all");
+        _refreshAllNowButton.Text = _refreshAllInProgress
             ? L("Stop opdatering af alt", "Stop updating all")
-            : L("Opdatér alt", "Update all");
+            : L("Opdatér alt nu", "Update all now");
+        _refreshAllOnStartupButton.Text = L("Opdatér alt ved opstart", "Update all on startup");
     }
 
     private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
@@ -25189,6 +25208,9 @@ public sealed class MainForm : Form, IMessageFilter
         ["Redigér streamingtjeneste"] = "Edit streaming service",
         ["Opdatér streamingtjeneste"] = "Update streaming service",
         ["Opdatér streamingtjeneste nu"] = "Update streaming service now",
+        ["Opdatér streamingtjeneste ved opstart"] = "Update streaming service on startup",
+        ["Opdatér alt nu"] = "Update all now",
+        ["Opdatér alt ved opstart"] = "Update all on startup",
         ["Opdatér ved opstart"] = "Update on startup",
         ["Afspil seneste ved opstart"] = "Play latest on startup",
         ["Søg i TV-Guide"] = "Search TV Guide",
@@ -25197,6 +25219,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Redigér TV-Guide"] = "Edit TV Guide",
         ["Opdatér TV-Guide"] = "Update TV Guide",
         ["Opdatér TV-Guide nu"] = "Update TV Guide now",
+        ["Opdatér TV-Guide ved opstart"] = "Update TV Guide on startup",
         ["Tidszone"] = "Time zone",
         ["Lokation..."] = "Location...",
         ["Bufferstørrelse"] = "Buffer size",
@@ -25554,14 +25577,14 @@ public sealed class MainForm : Form, IMessageFilter
         _addPlaylistButton.Text = L("Tilføj streamingtjeneste", "Add streaming service");
         _editPlaylistButton.Text = L("Redigér streamingtjeneste", "Edit streaming service");
         _refreshPlaylistMenu.Text = L("Opdatér streamingtjeneste", "Update streaming service");
-        _refreshPlaylistNowButton.Text = L("Opdatér nu", "Update now");
-        _refreshPlaylistOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
+        _refreshPlaylistNowButton.Text = L("Opdatér streamingtjeneste nu", "Update streaming service now");
+        _refreshPlaylistOnStartupButton.Text = L("Opdatér streamingtjeneste ved opstart", "Update streaming service on startup");
         _refreshEpgMenu.Text = "TV-Guide";
         _addEpgSourceButton.Text = L("Tilføj TV-Guide", "Add TV Guide");
         _editEpgSourceButton.Text = L("Redigér TV-Guide", "Edit TV Guide");
         _refreshEpgRefreshMenu.Text = L("Opdatér TV-Guide", "Update TV Guide");
-        _refreshEpgNowButton.Text = L("Opdatér nu", "Update now");
-        _refreshEpgOnStartupButton.Text = L("Opdatér ved opstart", "Update on startup");
+        _refreshEpgNowButton.Text = L("Opdatér TV-Guide nu", "Update TV Guide now");
+        _refreshEpgOnStartupButton.Text = L("Opdatér TV-Guide ved opstart", "Update TV Guide on startup");
         _sportsEventsButton.Text = L("Søg i TV-Guide", "Search TV Guide");
         _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
@@ -26194,6 +26217,9 @@ public sealed class MainForm : Form, IMessageFilter
             _refreshEpgRefreshMenu,
             _refreshEpgNowButton,
             _refreshEpgOnStartupButton,
+            _refreshAllButton,
+            _refreshAllNowButton,
+            _refreshAllOnStartupButton,
             _languageMenu,
             _languageDanishButton,
             _languageEnglishButton
@@ -29325,6 +29351,8 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _refreshAllEpgOnStartup = state.RefreshAllEpgOnStartup ?? state.RefreshEpgOnStartup;
+            _refreshAllOnStartup = state.RefreshAllOnStartup;
+            _refreshAllOnStartupButton.Checked = _refreshAllOnStartup;
             _refreshAllOnceOnStartup = state.RefreshAllOnceOnStartup;
             _refreshEpgOnStartupKeys.Clear();
             if (state.RefreshEpgOnStartupKeys is not null)
@@ -29996,6 +30024,8 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadListPanel.Controls.Clear();
         _refreshPlaylistOnStartupSourceKeys.Clear();
         _refreshEpgOnStartupKeys.Clear();
+        _refreshAllOnStartup = false;
+        _refreshAllOnStartupButton.Checked = false;
         ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
         var copenhagenTimeZone = GetCopenhagenTimeZone();
@@ -30240,6 +30270,7 @@ public sealed class MainForm : Form, IMessageFilter
                 RefreshPlaylistOnStartupSourceKeys = _refreshPlaylistOnStartupSourceKeys.ToList(),
                 RefreshEpgOnStartup = _refreshAllEpgOnStartup || _refreshEpgOnStartupKeys.Count > 0,
                 RefreshAllEpgOnStartup = _refreshAllEpgOnStartup,
+                RefreshAllOnStartup = _refreshAllOnStartup,
                 RefreshAllOnceOnStartup = _refreshAllOnceOnStartup,
                 RefreshEpgOnStartupKeys = _refreshEpgOnStartupKeys.ToList(),
                 ShowExpiryNotifications = _showExpiryNotifications,
@@ -32385,6 +32416,7 @@ public sealed class MainForm : Form, IMessageFilter
         public List<string>? RefreshPlaylistOnStartupSourceKeys { get; set; }
         public bool RefreshEpgOnStartup { get; set; } = true;
         public bool? RefreshAllEpgOnStartup { get; set; }
+        public bool RefreshAllOnStartup { get; set; }
         public bool RefreshAllOnceOnStartup { get; set; }
         public List<string>? RefreshEpgOnStartupKeys { get; set; }
         public bool ShowExpiryNotifications { get; set; } = true;
