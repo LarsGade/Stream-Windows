@@ -168,11 +168,6 @@ public sealed class MainForm : Form, IMessageFilter
     }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
-    private readonly ToolStripLabel _playbackSettingsHeader = new("Afspilning");
-    private readonly ToolStripLabel _contentSettingsHeader = new("Indhold og kilder");
-    private readonly ToolStripLabel _personalSettingsHeader = new("Personligt");
-    private readonly ToolStripLabel _appearanceSettingsHeader = new("Udseende og sprog");
-    private readonly ToolStripLabel _maintenanceSettingsHeader = new("Vedligeholdelse");
     private readonly ToolStripMenuItem _credentialsButton = new("Streamingtjeneste");
     private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj streamingtjeneste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér streamingtjeneste");
@@ -3262,8 +3257,15 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureWindowsViewMenu();
 
         _credentialsButton.DropDownItems.Add(_refreshPlaylistMenu);
+        _settingsMenu.DropDownItems.Add(_refreshAllButton);
+        _settingsMenu.DropDownItems.Add(_credentialsButton);
+        _settingsMenu.DropDownItems.Add(_refreshEpgMenu);
+        _settingsMenu.DropDownItems.Add(_importExportSettingsMenu);
+        _settingsMenu.DropDownItems.Add(_sportsEventsButton);
+        _settingsMenu.DropDownItems.Add(_findSportsStreamButton);
         _recordingMenu.DropDownItems.Add(_scheduledRecordingsButton);
         _recordingMenu.DropDownItems.Add(_recordingFolderButton);
+        _settingsMenu.DropDownItems.Add(_recordingMenu);
         _notificationsMenu.DropDownItems.Add(_expiryNotificationButton);
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
         _clearFavoriteList1Button.Click += (_, _) => ClearFavoritesByFavoriteList(1);
@@ -3284,6 +3286,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
+        _settingsMenu.DropDownItems.Add(_localVideosMenu);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
@@ -3299,54 +3302,28 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _hideMenu.DropDownItems.Add(_showAppBannerButton);
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
+        _settingsMenu.DropDownItems.Add(_hideMenu);
+        _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
+        _settingsMenu.DropDownItems.Add(_startupTabMenu);
+        _settingsMenu.DropDownItems.Add(_playOnStartupButton);
+        _settingsMenu.DropDownItems.Add(_autoPlayNextEpisodeButton);
+        _settingsMenu.DropDownItems.Add(_resetWatchedEpisodesButton);
+        _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
+        _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
+        _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
+        _settingsMenu.DropDownItems.Add(_linesPerPageMenu);
+        _settingsMenu.DropDownItems.Add(_notificationsMenu);
+        _settingsMenu.DropDownItems.Add(_checkExpiryButton);
+        _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
+        _settingsMenu.DropDownItems.Add(_languageMenu);
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
         ApplyDestructiveSettingsMenuTextColors();
+        _settingsMenu.DropDownItems.Add(_windowsViewMenu);
         ConfigureDotsMenu();
-        ConfigureSettingsSectionHeader(_playbackSettingsHeader);
-        ConfigureSettingsSectionHeader(_contentSettingsHeader);
-        ConfigureSettingsSectionHeader(_personalSettingsHeader);
-        ConfigureSettingsSectionHeader(_appearanceSettingsHeader);
-        ConfigureSettingsSectionHeader(_maintenanceSettingsHeader);
-        ConfigureSettingsMenuImages();
-        _settingsMenu.DropDownItems.AddRange([
-            _playbackSettingsHeader,
-            _playOnStartupButton,
-            _autoPlayNextEpisodeButton,
-            _resetWatchedEpisodesButton,
-            _subtitleDefaultsMenu,
-            _audioDefaultsMenu,
-            _bufferSizeMenu,
-            _linesPerPageMenu,
-            new ToolStripSeparator(),
-            _contentSettingsHeader,
-            _credentialsButton,
-            _refreshEpgMenu,
-            _importExportSettingsMenu,
-            _sportsEventsButton,
-            _findSportsStreamButton,
-            _recordingMenu,
-            _localVideosMenu,
-            new ToolStripSeparator(),
-            _personalSettingsHeader,
-            _favoritesTransferMenu,
-            _startupTabMenu,
-            _notificationsMenu,
-            _checkExpiryButton,
-            _epgTimezoneMenu,
-            new ToolStripSeparator(),
-            _appearanceSettingsHeader,
-            _hideMenu,
-            _languageMenu,
-            _windowsViewMenu,
-            _dotsMenu,
-            new ToolStripSeparator(),
-            _maintenanceSettingsHeader,
-            _refreshAllButton,
-            _clearCacheButton,
-            _resetAppButton
-        ]);
-        ConfigureSettingsMenuLayout();
+        _settingsMenu.DropDownItems.Add(_dotsMenu);
+        _settingsMenu.DropDownItems.Add(_clearCacheButton);
+        _settingsMenu.DropDownItems.Add(_resetAppButton);
         _menu.Items.Add(_settingsMenu);
         KeepSettingsOpenForCheckItems(_settingsMenu);
 
@@ -3367,65 +3344,6 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistItemToolTipTimer.Tick += (_, _) => ShowPendingPlaylistItemToolTip();
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
-    }
-
-    private static void ConfigureSettingsSectionHeader(ToolStripLabel header)
-    {
-        header.Font = new Font(header.Font, FontStyle.Bold);
-        header.ForeColor = Color.White;
-        header.Padding = new Padding(4, 8, 4, 3);
-        header.AutoSize = true;
-    }
-
-    private void ConfigureSettingsMenuLayout()
-    {
-        _settingsMenu.DropDown.MinimumSize = new Size(360, 0);
-        _settingsMenu.DropDown.ImageScalingSize = new Size(26, 26);
-        _settingsMenu.DropDown.Padding = new Padding(6);
-        foreach (ToolStripItem item in _settingsMenu.DropDownItems)
-        {
-            if (item is ToolStripMenuItem)
-            {
-                item.Font = new Font(item.Font.FontFamily, 10.5f, item.Font.Style);
-                item.Padding = new Padding(5, 3, 8, 3);
-            }
-        }
-    }
-
-    private void ConfigureSettingsMenuImages()
-    {
-        var images = new (ToolStripMenuItem Item, string Glyph)[]
-        {
-            (_playOnStartupButton, "▶"), (_autoPlayNextEpisodeButton, "↻"),
-            (_resetWatchedEpisodesButton, "⊘"), (_subtitleDefaultsMenu, "CC"),
-            (_audioDefaultsMenu, "♪"), (_bufferSizeMenu, "◌"),
-            (_linesPerPageMenu, "☰"), (_credentialsButton, "▣"),
-            (_refreshEpgMenu, "▦"), (_importExportSettingsMenu, "↕"),
-            (_sportsEventsButton, "⌕"), (_findSportsStreamButton, "◉"),
-            (_recordingMenu, "⇩"), (_localVideosMenu, "▱"),
-            (_favoritesTransferMenu, "★"), (_startupTabMenu, "◷"),
-            (_notificationsMenu, "●"), (_checkExpiryButton, "▣"),
-            (_epgTimezoneMenu, "◴"), (_hideMenu, "◉"),
-            (_languageMenu, "文"), (_windowsViewMenu, "⊞"),
-            (_dotsMenu, "•"), (_refreshAllButton, "↻"),
-            (_clearCacheButton, "⌁"), (_resetAppButton, "■")
-        };
-
-        foreach (var (item, glyph) in images)
-        {
-            item.Image = CreateSettingsGlyph(glyph);
-        }
-    }
-
-    private static Image CreateSettingsGlyph(string glyph)
-    {
-        var image = new Bitmap(28, 28);
-        using var graphics = Graphics.FromImage(image);
-        graphics.Clear(Color.Transparent);
-        using var font = new Font("Segoe UI Symbol", glyph.Length > 1 ? 9f : 15f, FontStyle.Regular, GraphicsUnit.Point);
-        TextRenderer.DrawText(graphics, glyph, font, new Rectangle(0, 0, image.Width, image.Height), Color.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-        return image;
     }
 
     private static void KeepSettingsOpenForCheckItems(ToolStripDropDownItem menu)
@@ -25498,11 +25416,6 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyLanguage()
     {
         _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
-        _playbackSettingsHeader.Text = L("Afspilning", "Playback");
-        _contentSettingsHeader.Text = L("Indhold og kilder", "Content and sources");
-        _personalSettingsHeader.Text = L("Personligt", "Personal");
-        _appearanceSettingsHeader.Text = L("Udseende og sprog", "Appearance and language");
-        _maintenanceSettingsHeader.Text = L("Vedligeholdelse", "Maintenance");
         _credentialsButton.Text = L("Streamingtjeneste", "Streaming service");
         _addPlaylistButton.Text = L("Tilføj streamingtjeneste", "Add streaming service");
         _editPlaylistButton.Text = L("Redigér streamingtjeneste", "Edit streaming service");
@@ -32897,7 +32810,6 @@ public sealed class MainForm : Form, IMessageFilter
             e.ArrowColor = DarkText;
             base.OnRenderArrow(e);
         }
-
     }
 
     private sealed class EpisodesContextMenuRenderer : ToolStripProfessionalRenderer
@@ -32935,7 +32847,6 @@ public sealed class MainForm : Form, IMessageFilter
             e.ArrowColor = DarkText;
             base.OnRenderArrow(e);
         }
-
     }
 
     private sealed class EpisodeToolStripMenuItem : ToolStripMenuItem
@@ -33052,36 +32963,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderArrow(e);
-        }
-
-        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
-        {
-            if (!IsSettingsDropDown(e.ToolStrip))
-            {
-                base.OnRenderItemCheck(e);
-                return;
-            }
-
-            var checkBounds = new Rectangle(e.Item.Width - 34, 0, 24, e.Item.Height);
-            using var checkFont = new Font(e.Item.Font.FontFamily, e.Item.Font.Size + 2, FontStyle.Bold);
-            TextRenderer.DrawText(e.Graphics, "✓", checkFont, checkBounds,
-                _darkMode ? Color.White : SystemColors.ControlText,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-        }
-
-        private bool IsSettingsDropDown(ToolStrip? toolStrip)
-        {
-            while (toolStrip is ToolStripDropDown dropDown && dropDown.OwnerItem is { } ownerItem)
-            {
-                if (ReferenceEquals(ownerItem, _plainTopLevelItem))
-                {
-                    return true;
-                }
-
-                toolStrip = ownerItem.Owner;
-            }
-
-            return false;
         }
     }
 
