@@ -194,6 +194,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
+    private readonly ToolStripMenuItem _linesPerPageMenu = new("Linjer pr. side");
+    private readonly ToolStripMenuItem _linesPerPage25Button = new("25");
+    private readonly ToolStripMenuItem _linesPerPage50Button = new("50");
+    private readonly ToolStripMenuItem _linesPerPage100Button = new("100");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
     private readonly ToolStripMenuItem _scheduledRecordingsButton = new("Planlagte optagelser");
@@ -588,7 +592,8 @@ public sealed class MainForm : Form, IMessageFilter
     private int _channelsRootPageBeforeDrilldown;
     private int _seriesRootPageBeforeDrilldown;
     private int _seriesSeasonsPageBeforeDrilldown;
-    private const int PageSize = 50;
+    private const int DefaultPageSize = 50;
+    private int _pageSize = DefaultPageSize;
     private bool _epgEnabled = false;
     private bool _showCurrentProgramInFavorites = true;
     private bool _showNextProgramInFavorites = true;
@@ -2704,6 +2709,24 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeLargeButton.Checked = _bufferSizePreset == BufferSizePreset.Large;
     }
 
+    private void SetLinesPerPage(int pageSize)
+    {
+        _pageSize = pageSize;
+        _channelsPageIndex = 0;
+        _moviesPageIndex = 0;
+        _seriesPageIndex = 0;
+        UpdateLinesPerPageChecks();
+        SaveState();
+        ApplySearchFilter();
+    }
+
+    private void UpdateLinesPerPageChecks()
+    {
+        _linesPerPage25Button.Checked = _pageSize == 25;
+        _linesPerPage50Button.Checked = _pageSize == 50;
+        _linesPerPage100Button.Checked = _pageSize == 100;
+    }
+
     private string GetBufferSizeLabel(BufferSizePreset preset)
     {
         return preset switch
@@ -2861,10 +2884,8 @@ public sealed class MainForm : Form, IMessageFilter
         _epgTimezoneLocationButton.Click += async (_, _) => await ShowTimezoneLocationDialogAsync();
         _epgTimezoneCurrentLabel.Enabled = false;
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
-        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
-        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneCurrentLabel);
         UpdateEpgTimezoneMenuText();
         _bufferSizeSmallButton.CheckOnClick = true;
@@ -2877,6 +2898,17 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeMediumButton);
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
         UpdateBufferSizeChecks();
+        foreach (var (button, pageSize) in new[]
+                 {
+                     (_linesPerPage25Button, 25),
+                     (_linesPerPage50Button, 50),
+                     (_linesPerPage100Button, 100)
+                 })
+        {
+            button.Click += (_, _) => SetLinesPerPage(pageSize);
+            _linesPerPageMenu.DropDownItems.Add(button);
+        }
+        UpdateLinesPerPageChecks();
         _toggleSidebarButton.CheckOnClick = true;
         _toggleSidebarButton.Checked = _sidebarHidden;
         _toggleSidebarButton.CheckedChanged += (_, _) =>
@@ -3220,7 +3252,6 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
-        _favoritesTransferMenu.DropDownItems.Add(new ToolStripSeparator());
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
@@ -3242,7 +3273,6 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
         _settingsMenu.DropDownItems.Add(_hideMenu);
         _settingsMenu.DropDownItems.Add(_favoritesTransferMenu);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _settingsMenu.DropDownItems.Add(_startupTabMenu);
         _settingsMenu.DropDownItems.Add(_playOnStartupButton);
         _settingsMenu.DropDownItems.Add(_autoPlayNextEpisodeButton);
@@ -3250,11 +3280,11 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownItems.Add(_subtitleDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_audioDefaultsMenu);
         _settingsMenu.DropDownItems.Add(_bufferSizeMenu);
+        _settingsMenu.DropDownItems.Add(_linesPerPageMenu);
         _settingsMenu.DropDownItems.Add(_notificationsMenu);
         _settingsMenu.DropDownItems.Add(_checkExpiryButton);
         _settingsMenu.DropDownItems.Add(_epgTimezoneMenu);
         _settingsMenu.DropDownItems.Add(_languageMenu);
-        _settingsMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
         ApplyDestructiveSettingsMenuTextColors();
@@ -11658,7 +11688,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var pageItems = GetPage(items, ref pageIndex, out var totalPages);
+        var pageItems = GetPage(items, ref pageIndex, out var totalPages, GetPageSizeForList(list));
         UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
         BindList(list, pageItems);
     }
@@ -11673,7 +11703,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var pageItems = GetPage(items, ref pageIndex, out var totalPages);
+        var pageItems = GetPage(items, ref pageIndex, out var totalPages, GetPageSizeForList(list));
         UpdatePageHeader(pageIndex, totalPages, pageLabel, prevButton, nextButton);
         BindObjectList(list, pageItems);
     }
@@ -11775,12 +11805,17 @@ public sealed class MainForm : Form, IMessageFilter
         return $"{currentPage} / {totalPages}";
     }
 
-    private static IReadOnlyList<T> GetPage<T>(IReadOnlyList<T> source, ref int pageIndex, out int totalPages)
+    private int GetPageSizeForList(ListBox list)
     {
-        totalPages = Math.Max(1, (int)Math.Ceiling(source.Count / (double)PageSize));
+        return ReferenceEquals(list, _favoritesSimpleList) ? DefaultPageSize : _pageSize;
+    }
+
+    private static IReadOnlyList<T> GetPage<T>(IReadOnlyList<T> source, ref int pageIndex, out int totalPages, int pageSize)
+    {
+        totalPages = Math.Max(1, (int)Math.Ceiling(source.Count / (double)pageSize));
         pageIndex = Math.Max(0, Math.Min(pageIndex, totalPages - 1));
-        var skip = pageIndex * PageSize;
-        return source.Skip(skip).Take(PageSize).ToList();
+        var skip = pageIndex * pageSize;
+        return source.Skip(skip).Take(pageSize).ToList();
     }
 
     private void BindList(ListBox list, IReadOnlyList<PlaylistItem> items)
@@ -21989,7 +22024,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var hoverValue = _progressSlider.GetValueFromX(mouseX);
         var targetTime = (long)(hoverValue / 1000d * length);
-        _progressHoverPreviewLabel.Text = FormatTime(targetTime);
+        _progressHoverPreviewLabel.Text = FormatProgressHoverTime(targetTime);
         var measuredText = TextRenderer.MeasureText(
             _progressHoverPreviewLabel.Text,
             _progressHoverPreviewLabel.Font,
@@ -22009,6 +22044,14 @@ public sealed class MainForm : Form, IMessageFilter
     private void HideProgressHoverPreview()
     {
         _progressHoverPreviewLabel.Visible = false;
+    }
+
+    private string FormatProgressHoverTime(long milliseconds)
+    {
+        var totalSeconds = Math.Max(0, milliseconds / 1000);
+        return L(
+            $"{totalSeconds / 60} min. {totalSeconds % 60:00} sek.",
+            $"{totalSeconds / 60} min. {totalSeconds % 60:00} sec.");
     }
 
     private void ConfigureFullscreenButton()
@@ -25364,6 +25407,7 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
         _bufferSizeLargeButton.Text = L("Stor", "Large");
+        _linesPerPageMenu.Text = L("Linjer pr. side", "Lines per page");
         _toggleSidebarButton.Text = L("Skjul sidebjælke", "Hide sidebar");
         _recordingMenu.Text = L("Optagelse og download", "Recording and download");
         _scheduledRecordingsButton.Text = L("Planlagte optagelser", "Scheduled recordings");
@@ -26000,7 +26044,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _refreshPlaylistNowButton.DropDownItems.Add(CreateMenuItem(L("Alle", "All"), async () => await RefreshAsync(profiles)));
-        _refreshPlaylistNowButton.DropDownItems.Add(new ToolStripSeparator());
         foreach (var profile in profiles)
         {
             _refreshPlaylistNowButton.DropDownItems.Add(CreateMenuItem(profile.Name, async () => await RefreshAsync(new[] { profile })));
@@ -26033,7 +26076,6 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
         };
         _refreshPlaylistOnStartupButton.DropDownItems.Add(allItem);
-        _refreshPlaylistOnStartupButton.DropDownItems.Add(new ToolStripSeparator());
 
         foreach (var profile in profiles)
         {
@@ -26076,7 +26118,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _refreshEpgNowButton.DropDownItems.Add(CreateMenuItem(L("Alle", "All"), async () => await RefreshEpgAsync(GetEpgLoadProfilesForKeys(null))));
-        _refreshEpgNowButton.DropDownItems.Add(new ToolStripSeparator());
         foreach (var item in epgItems)
         {
             _refreshEpgNowButton.DropDownItems.Add(CreateMenuItem(item.Label, async () => await RefreshEpgAsync(GetEpgLoadProfilesForKeys(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { item.Key }))));
@@ -26109,7 +26150,6 @@ public sealed class MainForm : Form, IMessageFilter
             SaveState();
         };
         _refreshEpgOnStartupButton.DropDownItems.Add(allItem);
-        _refreshEpgOnStartupButton.DropDownItems.Add(new ToolStripSeparator());
 
         foreach (var epgItem in epgItems)
         {
@@ -28305,7 +28345,7 @@ public sealed class MainForm : Form, IMessageFilter
     private int GetPageIndexForItem(IReadOnlyList<PlaylistItem> items, PlaylistItem target)
     {
         var index = items.ToList().FindIndex(item => IsSamePlaylistItem(item, target));
-        return index < 0 || _simpleMode ? 0 : index / PageSize;
+        return index < 0 || _simpleMode ? 0 : index / _pageSize;
     }
 
     private static void SelectMatchingListItem(ListBox list, PlaylistItem target)
@@ -29044,6 +29084,8 @@ public sealed class MainForm : Form, IMessageFilter
                 LayoutSidebarUtilityButtons();
             }
             _bufferSizePreset = state.BufferSizePreset;
+            _pageSize = state.PageSize is 25 or 50 or 100 ? state.PageSize : DefaultPageSize;
+            UpdateLinesPerPageChecks();
             var savedVolumePercent = Math.Clamp(
                 state.VolumePercent ?? DefaultVolumePercent,
                 VolumePercentMinimum,
@@ -30020,6 +30062,7 @@ public sealed class MainForm : Form, IMessageFilter
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
                 BufferSizePreset = _bufferSizePreset,
+                PageSize = _pageSize,
                 VolumePercent = _volumeSlider.Value,
                 RefreshPlaylistOnStartup = _refreshAllPlaylistsOnStartup || _refreshPlaylistOnStartupSourceKeys.Count > 0,
                 RefreshPlaylistEvery24Hours = _refreshAllPlaylistsOnStartup || _refreshPlaylistOnStartupSourceKeys.Count > 0,
@@ -32164,6 +32207,7 @@ public sealed class MainForm : Form, IMessageFilter
         public List<string>? SidebarUtilityButtonOrder { get; set; }
         public List<string>? HiddenSidebarUtilityButtons { get; set; }
         public BufferSizePreset BufferSizePreset { get; set; } = BufferSizePreset.Medium;
+        public int PageSize { get; set; } = DefaultPageSize;
         public int? VolumePercent { get; set; }
         public bool? RefreshPlaylistOnStartup { get; set; }
         public bool RefreshPlaylistEvery24Hours { get; set; }
