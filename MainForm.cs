@@ -22060,9 +22060,9 @@ public sealed class MainForm : Form, IMessageFilter
             _progressHoverPreviewLabel.Text,
             _progressHoverPreviewLabel.Font,
             Size.Empty,
-            TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            TextFormatFlags.SingleLine);
         var preferredSize = measuredText + new Size(
-            _progressHoverPreviewLabel.Padding.Horizontal,
+            _progressHoverPreviewLabel.Padding.Horizontal + 8,
             _progressHoverPreviewLabel.Padding.Vertical);
         var sliderPoint = _videoHost.PointToClient(_progressSlider.PointToScreen(new Point(mouseX, 0)));
         var left = Math.Max(0, Math.Min(_videoHost.ClientSize.Width - preferredSize.Width, sliderPoint.X - preferredSize.Width / 2));
