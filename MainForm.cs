@@ -3195,7 +3195,7 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyTabVisibility();
             SaveState();
         };
-        _refreshAllButton.Font = new Font(_refreshAllButton.Font, FontStyle.Bold);
+        _refreshAllButton.Font = new Font(_refreshAllButton.Font, FontStyle.Regular);
         _refreshAllButton.Click += async (_, _) => await HandleRefreshAllMenuClickAsync();
         _playOnStartupButton.CheckOnClick = true;
         _playOnStartupButton.Checked = _playOnStartup;
@@ -28931,7 +28931,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDestructiveSettingsMenuTextColors()
     {
-        _clearCacheButton.ForeColor = Color.Orange;
+        _clearCacheButton.ForeColor = Color.White;
         _resetAppButton.ForeColor = Color.Red;
     }
 
