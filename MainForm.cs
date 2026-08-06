@@ -22046,12 +22046,10 @@ public sealed class MainForm : Form, IMessageFilter
         _progressHoverPreviewLabel.Visible = false;
     }
 
-    private string FormatProgressHoverTime(long milliseconds)
+    private static string FormatProgressHoverTime(long milliseconds)
     {
         var totalSeconds = Math.Max(0, milliseconds / 1000);
-        return L(
-            $"{totalSeconds / 60} min. {totalSeconds % 60:00} sek.",
-            $"{totalSeconds / 60} min. {totalSeconds % 60:00} sec.");
+        return $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
     }
 
     private void ConfigureFullscreenButton()
