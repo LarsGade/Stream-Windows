@@ -16825,7 +16825,12 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleCenter,
             AutoEllipsis = false
         };
-        playButton.FlatAppearance.BorderSize = 1;
+        playButton.FlatAppearance.BorderSize = 0;
+        playButton.Paint += (_, e) =>
+        {
+            using var borderPen = new Pen(GetFavoritePlayButtonBorderColor());
+            DrawBorderWithoutRightEdge(e.Graphics, playButton.ClientRectangle, borderPen);
+        };
         playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName);
         if (playButton.Image is not null)
         {
@@ -17905,7 +17910,14 @@ public sealed class MainForm : Form, IMessageFilter
             ? GetFavoritePlayButtonBorderColor()
             : isPlayButton ? GetFavoritePlayButtonBorderColor() : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
-        graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        if (isPlayButton)
+        {
+            DrawBorderWithoutRightEdge(graphics, bounds, borderPen);
+        }
+        else
+        {
+            graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        }
         if (isPlayButton)
         {
             if (showPause)
@@ -17938,6 +17950,15 @@ public sealed class MainForm : Form, IMessageFilter
             bounds,
             textColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+    }
+
+    private static void DrawBorderWithoutRightEdge(Graphics graphics, Rectangle bounds, Pen pen)
+    {
+        var right = bounds.Right - 1;
+        var bottom = bounds.Bottom - 1;
+        graphics.DrawLine(pen, bounds.Left, bounds.Top, right, bounds.Top);
+        graphics.DrawLine(pen, bounds.Left, bounds.Top, bounds.Left, bottom);
+        graphics.DrawLine(pen, bounds.Left, bottom, right, bottom);
     }
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
