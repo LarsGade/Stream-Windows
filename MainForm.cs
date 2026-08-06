@@ -168,6 +168,9 @@ public sealed class MainForm : Form, IMessageFilter
     }
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
+    private readonly ToolStripLabel _playbackSettingsHeader = new("Afspilning");
+    private readonly ToolStripLabel _personalSettingsHeader = new("Personligt");
+    private readonly ToolStripLabel _appearanceSettingsHeader = new("Udseende og sprog");
     private readonly ToolStripLabel _maintenanceSettingsHeader = new("Vedligeholdelse");
     private readonly ToolStripMenuItem _credentialsButton = new("Streamingtjeneste");
     private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj streamingtjeneste");
@@ -845,6 +848,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly TimeSpan TvGuideLoadTimeout = TimeSpan.FromMinutes(3);
     private const string CleanListFrameTag = "clean-list-frame";
     private const string ListTopSeparatorTag = "list-top-separator";
+    private const string SettingsSectionHeaderTag = "settings-section-header";
     private const string CurrentEpisodeMenuItemTag = "current-episode-menu-item";
     private const string CurrentEpgProgramAccessibleName = "current-epg-program";
     private const string CurrentEpgTimeLineAccessibleName = "current-epg-time-line";
@@ -2751,6 +2755,9 @@ public sealed class MainForm : Form, IMessageFilter
         dialog.Controls.AddRange([prompt, valueInput, okButton, cancelButton]);
         dialog.AcceptButton = okButton;
         dialog.CancelButton = cancelButton;
+        dialog.BackColor = DarkSurface;
+        dialog.ForeColor = DarkText;
+        dialog.HandleCreated += (_, _) => ApplyTitleBarTheme(dialog, darkMode: true);
         ApplyThemeRecursive(dialog, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -3299,11 +3306,14 @@ public sealed class MainForm : Form, IMessageFilter
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureDotsMenu();
-        _maintenanceSettingsHeader.Font = new Font(_maintenanceSettingsHeader.Font, FontStyle.Bold);
-        _maintenanceSettingsHeader.ForeColor = Color.White;
+        ConfigureSettingsSectionHeader(_playbackSettingsHeader);
+        ConfigureSettingsSectionHeader(_personalSettingsHeader);
+        ConfigureSettingsSectionHeader(_appearanceSettingsHeader);
+        ConfigureSettingsSectionHeader(_maintenanceSettingsHeader);
         _clearCacheButton.Padding = new Padding(20, 0, 0, 0);
         _resetAppButton.Padding = new Padding(20, 0, 0, 0);
         _settingsMenu.DropDownItems.AddRange([
+            _playbackSettingsHeader,
             _playOnStartupButton,
             _autoPlayNextEpisodeButton,
             _resetWatchedEpisodesButton,
@@ -3320,17 +3330,19 @@ public sealed class MainForm : Form, IMessageFilter
             _recordingMenu,
             _localVideosMenu,
             new ToolStripSeparator(),
+            _personalSettingsHeader,
             _favoritesTransferMenu,
             _startupTabMenu,
             _notificationsMenu,
             _checkExpiryButton,
             _epgTimezoneMenu,
             new ToolStripSeparator(),
+            _appearanceSettingsHeader,
             _languageMenu,
             _windowsViewMenu,
             _dotsMenu,
-            _maintenanceSettingsHeader,
             new ToolStripSeparator(),
+            _maintenanceSettingsHeader,
             _clearCacheButton,
             _resetAppButton
         ]);
@@ -3354,6 +3366,15 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistItemToolTipTimer.Tick += (_, _) => ShowPendingPlaylistItemToolTip();
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
+    }
+
+    private static void ConfigureSettingsSectionHeader(ToolStripLabel header)
+    {
+        header.Font = new Font(header.Font, FontStyle.Bold);
+        header.ForeColor = Color.White;
+        header.Tag = SettingsSectionHeaderTag;
+        header.Padding = new Padding(0, 6, 0, 3);
+        header.TextAlign = ContentAlignment.MiddleLeft;
     }
 
     private static void KeepSettingsOpenForCheckItems(ToolStripDropDownItem menu)
@@ -25508,7 +25529,10 @@ public sealed class MainForm : Form, IMessageFilter
         _simpleTabsButton.Text = L("Simple faner", "Simple tabs");
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
-        _languageMenu.Text = L("App-sprog", "App language");
+        _playbackSettingsHeader.Text = L("Afspilning", "Playback");
+        _personalSettingsHeader.Text = L("Personligt", "Personal");
+        _appearanceSettingsHeader.Text = L("Udseende og sprog", "Appearance and language");
+        _languageMenu.Text = "App-sprog/App-Language";
         _maintenanceSettingsHeader.Text = L("Vedligeholdelse", "Maintenance");
         _windowsViewMenu.Text = L("Windows-visning", "Windows view");
         _openWithWindowsButton.Text = L("Åbn med Windows", "Open with Windows");
@@ -32815,6 +32839,7 @@ public sealed class MainForm : Form, IMessageFilter
             e.ArrowColor = DarkText;
             base.OnRenderArrow(e);
         }
+
     }
 
     private sealed class EpisodesContextMenuRenderer : ToolStripProfessionalRenderer
@@ -32968,6 +32993,23 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (Equals(e.Item.Tag, SettingsSectionHeaderTag))
+            {
+                var bounds = new Rectangle(
+                    e.ToolStrip.DisplayRectangle.Left + 4,
+                    e.Item.Bounds.Top,
+                    Math.Max(0, e.ToolStrip.DisplayRectangle.Width - 8),
+                    e.Item.Height);
+                TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, Color.White,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                return;
+            }
+
+            base.OnRenderItemText(e);
         }
     }
 
