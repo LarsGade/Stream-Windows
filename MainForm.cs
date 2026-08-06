@@ -33016,6 +33016,34 @@ public sealed class MainForm : Form, IMessageFilter
 
             base.OnRenderItemText(e);
         }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            if (IsSettingsDropDown(e.ToolStrip) && !e.Vertical)
+            {
+                var y = e.Item.Height / 2;
+                using var pen = new Pen(_darkMode ? DarkBorder : SystemColors.ControlDark);
+                e.Graphics.DrawLine(pen, 8, y, Math.Max(8, e.Item.Width - 9), y);
+                return;
+            }
+
+            base.OnRenderSeparator(e);
+        }
+
+        private bool IsSettingsDropDown(ToolStrip? toolStrip)
+        {
+            while (toolStrip is ToolStripDropDown dropDown && dropDown.OwnerItem is { } ownerItem)
+            {
+                if (ReferenceEquals(ownerItem, _plainTopLevelItem))
+                {
+                    return true;
+                }
+
+                toolStrip = ownerItem.Owner;
+            }
+
+            return false;
+        }
     }
 
     private sealed class CredentialsDialog : Form
