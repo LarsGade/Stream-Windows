@@ -33005,9 +33005,9 @@ public sealed class MainForm : Form, IMessageFilter
             if (Equals(e.Item.Tag, SettingsSectionHeaderTag))
             {
                 var bounds = new Rectangle(
-                    e.Item.Bounds.Left + 4,
-                    e.Item.Bounds.Top,
-                    Math.Max(0, e.Item.Bounds.Width - 8),
+                    4,
+                    0,
+                    Math.Max(0, e.Item.Width - 8),
                     e.Item.Height);
                 TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, Color.White,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
