@@ -195,9 +195,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
     private readonly ToolStripMenuItem _linesPerPageMenu = new("Linjer pr. side");
-    private readonly ToolStripMenuItem _linesPerPage25Button = new("25");
-    private readonly ToolStripMenuItem _linesPerPage50Button = new("50");
-    private readonly ToolStripMenuItem _linesPerPage100Button = new("100");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
     private readonly ToolStripMenuItem _scheduledRecordingsButton = new("Planlagte optagelser");
@@ -2709,22 +2706,66 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeLargeButton.Checked = _bufferSizePreset == BufferSizePreset.Large;
     }
 
+    private void ChooseLinesPerPage()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Linjer pr. side", "Lines per page"),
+            ClientSize = new Size(320, 135),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.CenterParent
+        };
+        var prompt = new Label
+        {
+            Text = L("Skriv antal linjer pr. side:", "Enter the number of lines per page:"),
+            AutoSize = true,
+            Location = new Point(16, 16)
+        };
+        var valueInput = new NumericUpDown
+        {
+            Minimum = 1,
+            Maximum = 1000,
+            Value = Math.Clamp(_pageSize, 1, 1000),
+            Location = new Point(16, 44),
+            Width = 288,
+            ThousandsSeparator = true
+        };
+        var okButton = new Button
+        {
+            Text = "OK",
+            DialogResult = DialogResult.OK,
+            AutoSize = true,
+            Location = new Point(148, 88)
+        };
+        var cancelButton = new Button
+        {
+            Text = L("Annuller", "Cancel"),
+            DialogResult = DialogResult.Cancel,
+            AutoSize = true,
+            Location = new Point(225, 88)
+        };
+        dialog.Controls.AddRange([prompt, valueInput, okButton, cancelButton]);
+        dialog.AcceptButton = okButton;
+        dialog.CancelButton = cancelButton;
+        ApplyThemeRecursive(dialog, _darkMode ? DarkSurface : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
+
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            SetLinesPerPage((int)valueInput.Value);
+        }
+    }
+
     private void SetLinesPerPage(int pageSize)
     {
-        _pageSize = pageSize;
+        _pageSize = Math.Clamp(pageSize, 1, 1000);
         _channelsPageIndex = 0;
         _moviesPageIndex = 0;
         _seriesPageIndex = 0;
-        UpdateLinesPerPageChecks();
         SaveState();
         ApplySearchFilter();
-    }
-
-    private void UpdateLinesPerPageChecks()
-    {
-        _linesPerPage25Button.Checked = _pageSize == 25;
-        _linesPerPage50Button.Checked = _pageSize == 50;
-        _linesPerPage100Button.Checked = _pageSize == 100;
     }
 
     private string GetBufferSizeLabel(BufferSizePreset preset)
@@ -2898,17 +2939,7 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeMediumButton);
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
         UpdateBufferSizeChecks();
-        foreach (var (button, pageSize) in new[]
-                 {
-                     (_linesPerPage25Button, 25),
-                     (_linesPerPage50Button, 50),
-                     (_linesPerPage100Button, 100)
-                 })
-        {
-            button.Click += (_, _) => SetLinesPerPage(pageSize);
-            _linesPerPageMenu.DropDownItems.Add(button);
-        }
-        UpdateLinesPerPageChecks();
+        _linesPerPageMenu.Click += (_, _) => ChooseLinesPerPage();
         _toggleSidebarButton.CheckOnClick = true;
         _toggleSidebarButton.Checked = _sidebarHidden;
         _toggleSidebarButton.CheckedChanged += (_, _) =>
@@ -29082,8 +29113,7 @@ public sealed class MainForm : Form, IMessageFilter
                 LayoutSidebarUtilityButtons();
             }
             _bufferSizePreset = state.BufferSizePreset;
-            _pageSize = state.PageSize is 25 or 50 or 100 ? state.PageSize : DefaultPageSize;
-            UpdateLinesPerPageChecks();
+            _pageSize = state.PageSize is >= 1 and <= 1000 ? state.PageSize : DefaultPageSize;
             var savedVolumePercent = Math.Clamp(
                 state.VolumePercent ?? DefaultVolumePercent,
                 VolumePercentMinimum,
