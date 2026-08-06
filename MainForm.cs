@@ -3346,7 +3346,6 @@ public sealed class MainForm : Form, IMessageFilter
             _clearCacheButton,
             _resetAppButton
         ]);
-        ConfigureSettingsMenuLayout();
         _menu.Items.Add(_settingsMenu);
         KeepSettingsOpenForCheckItems(_settingsMenu);
 
@@ -3374,30 +3373,8 @@ public sealed class MainForm : Form, IMessageFilter
         header.Font = new Font(header.Font, FontStyle.Bold);
         header.ForeColor = Color.White;
         header.Tag = SettingsSectionHeaderTag;
-        header.AutoSize = false;
-        header.Size = new Size(340, 28);
         header.Padding = new Padding(0, 6, 0, 3);
         header.TextAlign = ContentAlignment.MiddleLeft;
-    }
-
-    private void ConfigureSettingsMenuLayout()
-    {
-        _settingsMenu.DropDown.MinimumSize = new Size(360, 0);
-        if (_settingsMenu.DropDown is ToolStripDropDownMenu dropDownMenu)
-        {
-            // Remove WinForms' empty image column so section labels can occupy the
-            // full row. Regular entries get their indentation explicitly below.
-            dropDownMenu.ShowImageMargin = false;
-            dropDownMenu.ShowCheckMargin = false;
-        }
-
-        foreach (ToolStripItem item in _settingsMenu.DropDownItems)
-        {
-            if (item is ToolStripMenuItem)
-            {
-                item.Padding = new Padding(36, 2, 6, 2);
-            }
-        }
     }
 
     private static void KeepSettingsOpenForCheckItems(ToolStripDropDownItem menu)
