@@ -209,7 +209,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
-    private readonly ToolStripMenuItem _importExportSettingsMenu = new("Importér/Eksportér");
+    private readonly ToolStripMenuItem _importExportSettingsMenu = new("Importér/Eksportér opsætning");
     private readonly ToolStripMenuItem _importSettingsButton = new("Importér...");
     private readonly ToolStripMenuItem _exportSettingsButton = new("Eksportér...");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
@@ -240,8 +240,11 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importer...");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksporter...");
     private readonly ToolStripMenuItem _clearFavoritesMenu = new("Ryd favoritter");
-    private readonly ToolStripMenuItem _clearFavoriteList1Button = new("Favoritliste 1");
-    private readonly ToolStripMenuItem _clearFavoriteList2Button = new("Favoritliste 2");
+    private readonly ToolStripMenuItem _clearFavoriteList1Button = new("TV (Favoritliste 1)");
+    private readonly ToolStripMenuItem _clearFavoriteList2Button = new("TV (Favoritliste 2)");
+    private readonly ToolStripMenuItem _clearMovieFavoritesButton = new("Film-favoritliste");
+    private readonly ToolStripMenuItem _clearSeriesFavoritesButton = new("Serier-favoritliste");
+    private readonly ToolStripMenuItem _clearLocalVideoFavoritesButton = new("Harddisk-favoritliste");
     private readonly ToolStripMenuItem _clearAllFavoritesButton = new("Alle");
     private readonly ToolStripMenuItem _compactFavoritesViewButton = new("Kompaktvisning");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
@@ -271,7 +274,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _showSeriesTabButton = new("Vis Serier");
     private readonly ToolStripMenuItem _appIconButton = new("App-ikon");
     private readonly ToolStripMenuItem _appLogoButton = new("App-banner");
-    private readonly ToolStripMenuItem _dotsMenu = new("Prikker");
+    private readonly ToolStripMenuItem _dotsMenu = new("Prikkernes betydning");
     private readonly ToolStripMenuItem _nowPlayingDotInfoButton = new("Afspiller nu");
     private readonly ToolStripMenuItem _recordingDotInfoButton = new("Optagelse i gang");
     private readonly ToolStripMenuItem _inProgressDotInfoButton = new("Påbegyndt afspilning");
@@ -879,6 +882,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int FavoriteRestartButtonWidth = 132;
     private const int FavoritePlayButtonHorizontalMargin = 8;
     private const int FavoritePlayButtonRightMargin = FavoritePlayButtonHorizontalMargin / 2;
+    private const int ListPlaybackIconHorizontalOffset = 2;
     private const int ListPlaybackIconVerticalOffset = 1;
     private const int FavoriteChannelImageSize = 38;
     private const int FavoriteChannelImageMargin = 6;
@@ -3296,15 +3300,25 @@ public sealed class MainForm : Form, IMessageFilter
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
         _clearFavoriteList1Button.Click += (_, _) => ClearFavoritesByFavoriteList(1);
         _clearFavoriteList2Button.Click += (_, _) => ClearFavoritesByFavoriteList(2);
-        _clearAllFavoritesButton.Click += (_, _) => ClearFavoritesByType("favoritter", _ => true);
+        _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("Film-favoritliste", item => item.ItemType == PlaylistItemType.Movie);
+        _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("Serier-favoritliste", item => item.ItemType == PlaylistItemType.Series);
+        _clearLocalVideoFavoritesButton.Click += (_, _) => ClearFavoritesByType("Harddisk-favoritliste", _ => false, clearLocalVideos: true);
+        _clearAllFavoritesButton.Click += (_, _) => ClearFavoritesByType("favoritter", _ => true, clearLocalVideos: true);
         _clearFavoritesMenu.DropDownOpening += (_, _) =>
         {
             _clearFavoriteList1Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 1));
             _clearFavoriteList2Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 2));
-            _clearAllFavoritesButton.Enabled = _favorites.Count > 0;
+            _clearMovieFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Movie);
+            _clearSeriesFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Series);
+            _clearLocalVideoFavoritesButton.Enabled = _localVideoFavoritePaths.Count > 0;
+            _clearAllFavoritesButton.Enabled = _favorites.Count > 0 || _localVideoFavoritePaths.Count > 0;
         };
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList1Button);
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList2Button);
+        _clearFavoritesMenu.DropDownItems.Add(_clearMovieFavoritesButton);
+        _clearFavoritesMenu.DropDownItems.Add(_clearSeriesFavoritesButton);
+        _clearFavoritesMenu.DropDownItems.Add(_clearLocalVideoFavoritesButton);
+        _clearFavoritesMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearFavoritesMenu.DropDownItems.Add(_clearAllFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
@@ -3346,12 +3360,11 @@ public sealed class MainForm : Form, IMessageFilter
             _subtitleDefaultsMenu,
             _audioDefaultsMenu,
             _bufferSizeMenu,
-            _linesPerPageMenu,
             new ToolStripSeparator(),
             _contentSettingsHeader,
+            _importExportSettingsMenu,
             _credentialsButton,
             _refreshEpgMenu,
-            _importExportSettingsMenu,
             _sportsEventsButton,
             _findSportsStreamButton,
             _recordingMenu,
@@ -3361,6 +3374,7 @@ public sealed class MainForm : Form, IMessageFilter
             _hideMenu,
             _favoritesTransferMenu,
             _startupTabMenu,
+            _linesPerPageMenu,
             _notificationsMenu,
             _checkExpiryButton,
             _epgTimezoneMenu,
@@ -3449,7 +3463,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         using var dialog = new Form
         {
-            Text = L("Prikker", "Dots"),
+            Text = L("Prikkernes betydning", "Meaning of the dots"),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -5176,7 +5190,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ShouldShowPlaylistListPlayButton(list, item, selected: index == list.SelectedIndex))
         {
-            var playButtonBounds = GetFavoritePlayButtonBounds(itemBounds);
+            var playButtonBounds = GetPlaylistListActionButtonBounds(list, item, itemBounds);
             textBounds = new Rectangle(
                 textBounds.Left,
                 textBounds.Top,
@@ -7685,7 +7699,7 @@ public sealed class MainForm : Form, IMessageFilter
         Rectangle? playButtonBounds = null;
         if (ShouldShowPlaylistListPlayButton(list, item, selected))
         {
-            playButtonBounds = GetFavoritePlayButtonBounds(e.Bounds);
+            playButtonBounds = GetPlaylistListActionButtonBounds(list, item, e.Bounds);
             textBounds = new Rectangle(
                 textBounds.Left,
                 textBounds.Top,
@@ -8006,7 +8020,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return ShouldShowPlaylistListPlayButton(list, list.Items[index], selected: true)
-            && GetFavoritePlayButtonBounds(list.GetItemRectangle(index)).Contains(location);
+            && GetPlaylistListActionButtonBounds(list, list.Items[index], list.GetItemRectangle(index)).Contains(location);
     }
 
     private bool IsChannelRecording(PlaylistItem item)
@@ -15240,17 +15254,19 @@ public sealed class MainForm : Form, IMessageFilter
         return IsChannelFavorite(item) && item.FavoriteListIndex == listIndex;
     }
 
-    private void ClearFavoritesByType(string label, Predicate<PlaylistItem> predicate)
+    private void ClearFavoritesByType(string label, Predicate<PlaylistItem> predicate, bool clearLocalVideos = false)
     {
         var favoritesToRemove = _favorites.Where(item => predicate(item)).ToList();
-        if (favoritesToRemove.Count == 0)
+        var localVideoFavoritesToRemove = clearLocalVideos ? _localVideoFavoritePaths.Count : 0;
+        var totalFavoritesToRemove = favoritesToRemove.Count + localVideoFavoritesToRemove;
+        if (totalFavoritesToRemove == 0)
         {
             ShowAppMessage($"Der er ingen {label} i favoritter.", "Ryd favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         var result = ShowConfirmationDialog(
-            $"Vil du fjerne alle {label} fra favoritter?\n\nDette fjerner {favoritesToRemove.Count} favorit(ter).",
+            $"Vil du fjerne alle {label} fra favoritter?\n\nDette fjerner {totalFavoritesToRemove} favorit(ter).",
             "Ryd favoritter",
             MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
@@ -15270,6 +15286,15 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _favorites.RemoveAll(item => predicate(item));
+        if (clearLocalVideos)
+        {
+            _localVideoFavoritePaths.Clear();
+            if (_localVideoFavoritesOnly)
+            {
+                PopulateLocalVideoFavoritesList();
+            }
+        }
+
         _selectedFavoriteTimelineItem = null;
         _ = RefreshFavoritesGridAsync();
         SaveState();
@@ -16800,14 +16825,14 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleCenter,
             AutoEllipsis = false
         };
-        playButton.FlatAppearance.BorderSize = 1;
+        playButton.FlatAppearance.BorderSize = 0;
         playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName);
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
             playButton.ImageAlign = ContentAlignment.MiddleCenter;
             playButton.TextImageRelation = TextImageRelation.Overlay;
-            playButton.Padding = new Padding(0, ListPlaybackIconVerticalOffset, 0, 0);
+            playButton.Padding = new Padding(ListPlaybackIconHorizontalOffset * 2, ListPlaybackIconVerticalOffset, 0, 0);
         }
 
         playButton.Click += async (_, _) =>
@@ -17638,6 +17663,25 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds)
     {
+        return new Rectangle(
+            itemBounds.Right - FavoritePlayButtonWidth,
+            itemBounds.Top,
+            FavoritePlayButtonWidth,
+            itemBounds.Height);
+    }
+
+    private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds, PlaylistItem item)
+    {
+        return GetFavoritePlayButtonBounds(itemBounds);
+    }
+
+    private Rectangle GetPlaylistListActionButtonBounds(ListBox list, object item, Rectangle itemBounds)
+    {
+        if (!IsPlaylistListFolderButton(list, item))
+        {
+            return GetFavoritePlayButtonBounds(itemBounds);
+        }
+
         var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
         return new Rectangle(
             itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
@@ -17646,30 +17690,15 @@ public sealed class MainForm : Form, IMessageFilter
             buttonHeight);
     }
 
-    private Rectangle GetFavoritePlayButtonBounds(Rectangle itemBounds, PlaylistItem item)
-    {
-        if (!HasFavoriteChannelImage(item))
-        {
-            return GetFavoritePlayButtonBounds(itemBounds);
-        }
-
-        var verticalMargin = FavoritePlayButtonRightMargin;
-        return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
-            itemBounds.Top + verticalMargin,
-            FavoritePlayButtonWidth,
-            Math.Max(1, itemBounds.Height - (verticalMargin * 2)));
-    }
-
     private Font CreateFavoritePlayButtonFont()
     {
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int verticalOffset = 0)
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int horizontalOffset = 0, int verticalOffset = 0)
     {
         var sourceBounds = GetVisibleImageBounds(image);
-        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width + 1) / 2);
+        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width + 1) / 2) + horizontalOffset;
         var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height + 1) / 2) + verticalOffset;
         graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
@@ -17705,7 +17734,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var iconHeight = Math.Max(8f, Math.Min(18f, bounds.Height * 0.46f));
             var iconWidth = iconHeight * 0.88f;
-            var centerX = bounds.Left + (bounds.Width / 2f);
+            var centerX = bounds.Left + (bounds.Width / 2f) + ListPlaybackIconHorizontalOffset;
             var centerY = bounds.Top + (bounds.Height / 2f);
             var left = centerX - (iconWidth / 3f);
             var right = left + iconWidth;
@@ -17733,7 +17762,7 @@ public sealed class MainForm : Form, IMessageFilter
         var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconVerticalOffset);
+            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset);
         }
     }
 
@@ -17876,7 +17905,10 @@ public sealed class MainForm : Form, IMessageFilter
             ? GetFavoritePlayButtonBorderColor()
             : isPlayButton ? GetFavoritePlayButtonBorderColor() : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
-        graphics.DrawRectangle(borderPen, bounds);
+        if (!isPlayButton)
+        {
+            graphics.DrawRectangle(borderPen, bounds);
+        }
         if (isPlayButton)
         {
             if (showPause)
@@ -17888,7 +17920,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
                 if (playImage is not null)
                 {
-                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconVerticalOffset);
+                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset);
                 }
                 else
                 {
@@ -25132,6 +25164,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly IReadOnlyDictionary<string, string> EnglishUiTranslations = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Streamingtjeneste"] = "Streaming service",
+        ["Importér/Eksportér opsætning"] = "Import/export setup",
+        ["Importér..."] = "Import...",
+        ["Eksportér..."] = "Export...",
         ["Tilføj streamingtjeneste"] = "Add streaming service",
         ["Redigér streamingtjeneste"] = "Edit streaming service",
         ["Opdatér streamingtjeneste"] = "Update streaming service",
@@ -25170,6 +25205,11 @@ public sealed class MainForm : Form, IMessageFilter
         ["Importer..."] = "Import...",
         ["Eksporter..."] = "Export...",
         ["Ryd favoritter"] = "Clear favorites",
+        ["TV (Favoritliste 1)"] = "TV (Favorites list 1)",
+        ["TV (Favoritliste 2)"] = "TV (Favorites list 2)",
+        ["Film-favoritliste"] = "Movie favorites",
+        ["Serier-favoritliste"] = "Series favorites",
+        ["Harddisk-favoritliste"] = "Hard disk favorites",
         ["Kanaler"] = "Channels",
         ["TV"] = "TV",
         ["TV (Favoritter)"] = "TV (Favorites)",
@@ -25195,7 +25235,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Vis Serier"] = "Show Series",
         ["App-ikon"] = "App icon",
         ["App-banner"] = "App banner",
-        ["Prikker"] = "Dots",
+        ["Prikkernes betydning"] = "Meaning of the dots",
         ["Afspiller nu"] = "Playing now",
         ["Optagelse i gang"] = "Recording in progress",
         ["Påbegyndt afspilning"] = "Started playback",
@@ -25489,6 +25529,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyLanguage()
     {
         _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
+        _importExportSettingsMenu.Text = L("Importér/Eksportér opsætning", "Import/export setup");
+        _importSettingsButton.Text = L("Importér...", "Import...");
+        _exportSettingsButton.Text = L("Eksportér...", "Export...");
         _credentialsButton.Text = L("Streamingtjeneste", "Streaming service");
         _addPlaylistButton.Text = L("Tilføj streamingtjeneste", "Add streaming service");
         _editPlaylistButton.Text = L("Redigér streamingtjeneste", "Edit streaming service");
@@ -25525,8 +25568,11 @@ public sealed class MainForm : Form, IMessageFilter
         _importFavoritesButton.Text = L("Importer...", "Import...");
         _exportFavoritesButton.Text = L("Eksporter...", "Export...");
         _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
-        _clearFavoriteList1Button.Text = L("Favoritliste 1", "Favorite list 1");
-        _clearFavoriteList2Button.Text = L("Favoritliste 2", "Favorite list 2");
+        _clearFavoriteList1Button.Text = L("TV (Favoritliste 1)", "TV (Favorites list 1)");
+        _clearFavoriteList2Button.Text = L("TV (Favoritliste 2)", "TV (Favorites list 2)");
+        _clearMovieFavoritesButton.Text = L("Film-favoritliste", "Movie favorites");
+        _clearSeriesFavoritesButton.Text = L("Serier-favoritliste", "Series favorites");
+        _clearLocalVideoFavoritesButton.Text = L("Harddisk-favoritliste", "Hard disk favorites");
         _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
@@ -25565,7 +25611,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesSeries.Text = L("Alle TV-kanaler", "All TV channels");
         _appIconButton.Text = L("App-ikon", "App icon");
         _appLogoButton.Text = L("App-banner", "App banner");
-        _dotsMenu.Text = L("Prikker", "Dots");
+        _dotsMenu.Text = L("Prikkernes betydning", "Meaning of the dots");
         _nowPlayingDotInfoButton.Text = L("Afspiller nu", "Playing now");
         _recordingDotInfoButton.Text = L("Optagelse i gang", "Recording in progress");
         _inProgressDotInfoButton.Text = L("Påbegyndt afspilning", "Started playback");
