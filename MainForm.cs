@@ -2585,14 +2585,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task ShowStartupSplashAsync()
     {
-        var screen = IsHandleCreated ? Screen.FromHandle(Handle) : Screen.PrimaryScreen;
-        var splashBounds = screen?.WorkingArea ?? new Rectangle(Point.Empty, new Size(1440, 900));
+        var splashSize = WindowState == FormWindowState.Maximized ? RestoreBounds.Size : Size;
+        if (splashSize.Width < 320 || splashSize.Height < 240)
+        {
+            splashSize = new Size(1440, 900);
+        }
 
         using var splash = new Form
         {
             FormBorderStyle = FormBorderStyle.None,
-            StartPosition = FormStartPosition.Manual,
-            Bounds = splashBounds,
+            StartPosition = FormStartPosition.CenterScreen,
+            Size = splashSize,
             BackColor = Color.Black,
             ShowInTaskbar = false,
             TopMost = true
