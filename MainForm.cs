@@ -3334,6 +3334,7 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosMenu,
             new ToolStripSeparator(),
             _personalSettingsHeader,
+            _hideMenu,
             _favoritesTransferMenu,
             _startupTabMenu,
             _notificationsMenu,
@@ -3346,6 +3347,7 @@ public sealed class MainForm : Form, IMessageFilter
             _dotsMenu,
             new ToolStripSeparator(),
             _maintenanceSettingsHeader,
+            _refreshAllButton,
             _clearCacheButton,
             _resetAppButton
         ]);
