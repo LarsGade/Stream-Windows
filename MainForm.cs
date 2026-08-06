@@ -16825,7 +16825,7 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleCenter,
             AutoEllipsis = false
         };
-        playButton.FlatAppearance.BorderSize = 0;
+        playButton.FlatAppearance.BorderSize = 1;
         playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName);
         if (playButton.Image is not null)
         {
@@ -17905,10 +17905,7 @@ public sealed class MainForm : Form, IMessageFilter
             ? GetFavoritePlayButtonBorderColor()
             : isPlayButton ? GetFavoritePlayButtonBorderColor() : (_darkMode ? DarkBorder : Color.Silver));
         graphics.FillRectangle(backBrush, bounds);
-        if (!isPlayButton)
-        {
-            graphics.DrawRectangle(borderPen, bounds);
-        }
+        graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
         if (isPlayButton)
         {
             if (showPause)
