@@ -169,6 +169,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly MenuStrip _menu = new();
     private readonly ToolStripMenuItem _settingsMenu = new("☰");
     private readonly ToolStripLabel _playbackSettingsHeader = new("Afspilning");
+    private readonly ToolStripLabel _contentSettingsHeader = new("Indhold og kilder");
     private readonly ToolStripLabel _personalSettingsHeader = new("Personligt");
     private readonly ToolStripLabel _appearanceSettingsHeader = new("Udseende og sprog");
     private readonly ToolStripLabel _maintenanceSettingsHeader = new("Vedligeholdelse");
@@ -3307,6 +3308,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureDotsMenu();
         ConfigureSettingsSectionHeader(_playbackSettingsHeader);
+        ConfigureSettingsSectionHeader(_contentSettingsHeader);
         ConfigureSettingsSectionHeader(_personalSettingsHeader);
         ConfigureSettingsSectionHeader(_appearanceSettingsHeader);
         ConfigureSettingsSectionHeader(_maintenanceSettingsHeader);
@@ -3322,6 +3324,7 @@ public sealed class MainForm : Form, IMessageFilter
             _bufferSizeMenu,
             _linesPerPageMenu,
             new ToolStripSeparator(),
+            _contentSettingsHeader,
             _credentialsButton,
             _refreshEpgMenu,
             _importExportSettingsMenu,
@@ -25530,6 +25533,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashImageButton.Text = L("Vælg billede...", "Choose image...");
         _startupSplashUseDefaultButton.Text = L("Brug standard", "Use default");
         _playbackSettingsHeader.Text = L("Afspilning", "Playback");
+        _contentSettingsHeader.Text = L("Indhold og kilder", "Content and sources");
         _personalSettingsHeader.Text = L("Personligt", "Personal");
         _appearanceSettingsHeader.Text = L("Udseende og sprog", "Appearance and language");
         _languageMenu.Text = "App-sprog/App-Language";
@@ -33000,9 +33004,9 @@ public sealed class MainForm : Form, IMessageFilter
             if (Equals(e.Item.Tag, SettingsSectionHeaderTag))
             {
                 var bounds = new Rectangle(
-                    e.ToolStrip.DisplayRectangle.Left + 4,
+                    e.Item.Bounds.Left + 4,
                     e.Item.Bounds.Top,
-                    Math.Max(0, e.ToolStrip.DisplayRectangle.Width - 8),
+                    Math.Max(0, e.Item.Bounds.Width - 8),
                     e.Item.Height);
                 TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, Color.White,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
