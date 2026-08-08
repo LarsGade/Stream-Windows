@@ -1089,6 +1089,7 @@ public sealed class MainForm : Form, IMessageFilter
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "IPTVPlayer", "appstate.json"),
             _stateFilePath);
+        LoadAppColorPreference();
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
             "Stream Optagelser");
@@ -1168,6 +1169,37 @@ public sealed class MainForm : Form, IMessageFilter
             // Keep startup working even if legacy settings cannot be migrated.
         }
     }
+
+    private void LoadAppColorPreference()
+    {
+        try
+        {
+            if (!File.Exists(_stateFilePath))
+            {
+                return;
+            }
+
+            using var document = JsonDocument.Parse(File.ReadAllText(_stateFilePath));
+            if (document.RootElement.TryGetProperty(nameof(AppState.AppColor), out var appColorElement))
+            {
+                _appColor = ParseAppColor(appColorElement.GetString());
+            }
+        }
+        catch
+        {
+            // Full state loading reports or recovers from malformed state later.
+        }
+    }
+
+    private static AppColor ParseAppColor(string? value) => value?.ToUpperInvariant() switch
+    {
+        "GREEN" => AppColor.Green,
+        "BLUE" => AppColor.Blue,
+        "BLACKANDGRAY" => AppColor.BlackAndGray,
+        "RED" => AppColor.Red,
+        "YELLOW" => AppColor.Yellow,
+        _ => AppColor.Blue
+    };
 
     private void ApplyBundledBrandingAssets()
     {
@@ -29440,14 +29472,7 @@ public sealed class MainForm : Form, IMessageFilter
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
                 : AppLanguage.Danish;
-            _appColor = state.AppColor?.ToUpperInvariant() switch
-            {
-                "BLUE" => AppColor.Blue,
-                "BLACKANDGRAY" => AppColor.BlackAndGray,
-                "RED" => AppColor.Red,
-                "YELLOW" => AppColor.Yellow,
-                _ => AppColor.Blue
-            };
+            _appColor = ParseAppColor(state.AppColor);
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
