@@ -1572,9 +1572,23 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string GetThemedBundledAssetFileName(string fileName)
     {
+        if (_appColor == AppColor.BlueAndBlack)
+        {
+            return fileName.ToLowerInvariant() switch
+            {
+                "ikon.ico" => "ikon.ico",
+                "lukvlc.png" => "lukvlc.png",
+                "opstart.png" => "opstart.png",
+                "opstart-eng.png" => "opstart-eng.png",
+                "screen.png" => "screen.png",
+                "banner.png" => "banner.png",
+                _ => fileName
+            };
+        }
+
         var suffix = _appColor switch
         {
-            AppColor.Blue or AppColor.BlueAndBlack => string.Empty,
+            AppColor.Blue => string.Empty,
             AppColor.Green => "-gron",
             AppColor.BlackAndGray => "-graa",
             AppColor.Red => "-rod",
