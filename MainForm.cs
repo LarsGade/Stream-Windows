@@ -53,7 +53,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
     private const string EnglishStartupSplashFileName = "opstart-eng.png";
-    private const string CheckBoxImageFileName = "check.png";
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
@@ -30937,23 +30936,6 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 ConfigureRecordingIndicator(GetLiveRecordingForCurrentChannel() is not null || TryGetRunningScheduledRecordingForCurrentChannel(out _, out _));
             }
-            else if (c is CheckBox checkBox)
-            {
-                checkBox.UseVisualStyleBackColor = false;
-                checkBox.Appearance = Appearance.Button;
-                checkBox.FlatStyle = FlatStyle.Flat;
-                checkBox.FlatAppearance.BorderSize = 0;
-                checkBox.FlatAppearance.BorderColor = useDark ? DarkBorder : DarkAccent;
-                checkBox.FlatAppearance.CheckedBackColor = BrightAccent;
-                checkBox.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
-                checkBox.FlatAppearance.MouseDownBackColor = DarkAccent;
-                checkBox.Padding = new Padding(25, 0, 0, 0);
-                checkBox.BackColor = back;
-                checkBox.ForeColor = fore;
-                checkBox.Paint -= PaintThemedCheckBox;
-                checkBox.Paint += PaintThemedCheckBox;
-                checkBox.Invalidate();
-            }
             else if (c is DateTimePicker dateTimePicker)
             {
                 ApplyDarkDateTimePickerTheme(dateTimePicker);
@@ -30978,15 +30960,6 @@ public sealed class MainForm : Form, IMessageFilter
             else if (c is ListView listView)
             {
                 ConfigureDarkListView(listView);
-            }
-            else if (c is CheckedListBox checkedListBox)
-            {
-                checkedListBox.DrawMode = DrawMode.OwnerDrawFixed;
-                checkedListBox.BackColor = useDark ? DarkInput : Color.White;
-                checkedListBox.ForeColor = fore;
-                checkedListBox.DrawItem -= PaintThemedCheckedListBoxItem;
-                checkedListBox.DrawItem += PaintThemedCheckedListBoxItem;
-                checkedListBox.Invalidate();
             }
             else if (c is ListBox or TabPage or DataGridView or TreeView)
             {
@@ -31037,90 +31010,6 @@ public sealed class MainForm : Form, IMessageFilter
 
             ApplyThemeRecursive(c, back, fore, forceDark);
         }
-    }
-
-    private void PaintThemedCheckBox(object? sender, PaintEventArgs e)
-    {
-        if (sender is not CheckBox checkBox)
-        {
-            return;
-        }
-
-        var scale = checkBox.DeviceDpi / 96f;
-        var boxSize = Math.Max(16, Math.Min(checkBox.ClientSize.Height - 2, (int)Math.Round(20 * scale)));
-        var box = new Rectangle(1, Math.Max(0, (checkBox.ClientSize.Height - boxSize) / 2), boxSize, boxSize);
-        e.Graphics.Clear(checkBox.BackColor);
-
-        if (checkBox.CheckState == CheckState.Checked
-            && GetButtonImage(CheckBoxImageFileName, allowInSimpleMode: true) is { } checkedImage)
-        {
-            e.Graphics.DrawImage(checkedImage, box);
-        }
-        else
-        {
-            using var fillBrush = new SolidBrush(checkBox.CheckState == CheckState.Unchecked ? DarkInput : BrightAccent);
-            using var borderPen = new Pen(checkBox.CheckState == CheckState.Unchecked ? DarkBorder : DarkAccentHover, Math.Max(1f, scale));
-            e.Graphics.FillRectangle(fillBrush, box);
-            e.Graphics.DrawRectangle(borderPen, box);
-
-            using var markPen = new Pen(Color.White, Math.Max(2f, 2f * scale))
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round,
-                LineJoin = LineJoin.Round
-            };
-
-            if (checkBox.CheckState == CheckState.Checked)
-            {
-                e.Graphics.DrawLines(markPen,
-                [
-                    new PointF(box.Left + box.Width * 0.22f, box.Top + box.Height * 0.53f),
-                    new PointF(box.Left + box.Width * 0.43f, box.Top + box.Height * 0.73f),
-                    new PointF(box.Left + box.Width * 0.80f, box.Top + box.Height * 0.28f)
-                ]);
-            }
-            else if (checkBox.CheckState == CheckState.Indeterminate)
-            {
-                e.Graphics.DrawLine(markPen,
-                    box.Left + box.Width * 0.25f,
-                    box.Top + box.Height * 0.5f,
-                    box.Left + box.Width * 0.75f,
-                    box.Top + box.Height * 0.5f);
-            }
-        }
-
-        var textBounds = new Rectangle(box.Right + Math.Max(5, (int)Math.Round(5 * scale)), 0,
-            Math.Max(0, checkBox.ClientSize.Width - box.Right - 5), checkBox.ClientSize.Height);
-        TextRenderer.DrawText(e.Graphics, checkBox.Text, checkBox.Font, textBounds, checkBox.ForeColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-    }
-
-    private void PaintThemedCheckedListBoxItem(object? sender, DrawItemEventArgs e)
-    {
-        if (sender is not CheckedListBox list || e.Index < 0 || e.Index >= list.Items.Count)
-        {
-            return;
-        }
-
-        e.DrawBackground();
-        var scale = list.DeviceDpi / 96f;
-        var boxSize = Math.Max(13, Math.Min(e.Bounds.Height - 2, (int)Math.Round(14 * scale)));
-        var box = new Rectangle(e.Bounds.Left + 2, e.Bounds.Top + Math.Max(0, (e.Bounds.Height - boxSize) / 2), boxSize, boxSize);
-        var isChecked = list.GetItemCheckState(e.Index) != CheckState.Unchecked;
-        using var fillBrush = new SolidBrush(isChecked ? BrightAccent : DarkInput);
-        using var borderPen = new Pen(isChecked ? DarkAccentHover : DarkBorder, Math.Max(1f, scale));
-        e.Graphics.FillRectangle(fillBrush, box);
-        e.Graphics.DrawRectangle(borderPen, box);
-
-        if (isChecked && GetButtonImage(CheckBoxImageFileName, allowInSimpleMode: true) is { } checkedImage)
-        {
-            e.Graphics.DrawImage(checkedImage, box);
-        }
-
-        var textBounds = new Rectangle(box.Right + Math.Max(5, (int)Math.Round(5 * scale)), e.Bounds.Top, Math.Max(0, e.Bounds.Right - box.Right - 5), e.Bounds.Height);
-        TextRenderer.DrawText(e.Graphics, list.GetItemText(list.Items[e.Index]), e.Font ?? list.Font, textBounds, list.ForeColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        e.DrawFocusRectangle();
     }
 
     private static string RemoveTrailingHeadingColon(string text)
