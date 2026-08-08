@@ -300,6 +300,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _appColorGreenButton = new("Grøn");
     private readonly ToolStripMenuItem _appColorBlueButton = new("Blå");
     private readonly ToolStripMenuItem _appColorGrayButton = new("Sort og grå");
+    private readonly ToolStripMenuItem _appColorRedButton = new("Rød");
+    private readonly ToolStripMenuItem _appColorYellowButton = new("Gul");
     private readonly ToolStripMenuItem _windowsViewMenu = new("Windows-visning");
     private readonly ToolStripMenuItem _openWithWindowsButton = new("Åbn med Windows");
     private readonly ToolStripMenuItem _minimizeCloseToTrayButton = new("Minimer/Luk til meddelelsesområde");
@@ -860,17 +862,31 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Small;
     private static AppColor _appColor = AppColor.Green;
-    private static Color DarkSurface => _appColor switch { AppColor.Green => Color.FromArgb(7, 24, 14), AppColor.Blue => Color.FromArgb(20, 22, 28), _ => Color.FromArgb(10, 10, 10) };
-    private static Color DarkPanel => _appColor switch { AppColor.Green => Color.FromArgb(11, 33, 20), AppColor.Blue => Color.FromArgb(28, 31, 38), _ => Color.FromArgb(24, 24, 24) };
-    private static Color DarkInput => _appColor switch { AppColor.Green => Color.FromArgb(17, 43, 27), AppColor.Blue => Color.FromArgb(35, 39, 46), _ => Color.FromArgb(36, 36, 36) };
-    private static Color DarkBorder => _appColor switch { AppColor.Green => Color.FromArgb(42, 76, 55), AppColor.Blue => Color.FromArgb(64, 71, 84), _ => Color.FromArgb(76, 76, 76) };
-    private static Color DarkAccent => _appColor switch { AppColor.Green => Color.FromArgb(25, 105, 55), AppColor.Blue => Color.FromArgb(32, 69, 131), _ => Color.FromArgb(88, 88, 88) };
-    private static Color DarkAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(34, 139, 74), AppColor.Blue => Color.FromArgb(44, 87, 158), _ => Color.FromArgb(116, 116, 116) };
+    private static readonly Color DarkSurface = Color.FromArgb(10, 10, 10);
+    private static readonly Color DarkPanel = Color.FromArgb(24, 24, 24);
+    private static readonly Color DarkInput = Color.FromArgb(36, 36, 36);
+    private static readonly Color DarkBorder = Color.FromArgb(76, 76, 76);
+    private static Color DarkAccent => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(25, 105, 55),
+        AppColor.Blue => Color.FromArgb(32, 69, 131),
+        AppColor.Red => Color.FromArgb(145, 36, 36),
+        AppColor.Yellow => Color.FromArgb(150, 112, 0),
+        _ => Color.FromArgb(88, 88, 88)
+    };
+    private static Color DarkAccentHover => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(34, 139, 74),
+        AppColor.Blue => Color.FromArgb(44, 87, 158),
+        AppColor.Red => Color.FromArgb(190, 48, 48),
+        AppColor.Yellow => Color.FromArgb(205, 154, 0),
+        _ => Color.FromArgb(116, 116, 116)
+    };
     private static Color DarkFavoriteAccent => DarkAccent;
     private static Color DarkFavoriteAccentHover => DarkAccentHover;
     private static Color LightFavoriteAccent => DarkAccent;
-    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), _ => Color.FromArgb(205, 205, 205) };
-    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, _ => Color.Gray };
+    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
+    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
     private static Color PositiveColor => _appColor == AppColor.BlackAndGray ? Color.Silver : Color.FromArgb(76, 175, 80);
     private static Color WatchedColor => _appColor == AppColor.BlackAndGray ? Color.Silver : Color.LimeGreen;
     private static Color CurrentProgramColor => _appColor == AppColor.BlackAndGray ? Color.FromArgb(58, 58, 58) : Color.FromArgb(19, 76, 34);
@@ -878,15 +894,17 @@ public sealed class MainForm : Form, IMessageFilter
     {
         AppColor.Green => darkMode ? Color.LightGreen : Color.ForestGreen,
         AppColor.Blue => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
+        AppColor.Red => darkMode ? Color.LightCoral : Color.Firebrick,
+        AppColor.Yellow => darkMode ? Color.Gold : Color.DarkGoldenrod,
         _ => darkMode ? Color.LightGray : Color.DimGray
     };
     private static Color AppActiveLinkColor(bool darkMode) => darkMode
         ? Color.White
-        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue => Color.Navy, _ => Color.Black };
+        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
-    private static Color DarkText => _appColor == AppColor.Green ? Color.FromArgb(240, 248, 242) : Color.FromArgb(244, 244, 244);
+    private static readonly Color DarkText = Color.FromArgb(244, 244, 244);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
@@ -989,7 +1007,9 @@ public sealed class MainForm : Form, IMessageFilter
     {
         Green,
         Blue,
-        BlackAndGray
+        BlackAndGray,
+        Red,
+        Yellow
     }
 
     public MainForm(bool startedWithWindows = false)
@@ -1444,6 +1464,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             AppColor.Green => "-gron",
             AppColor.BlackAndGray => "-graa",
+            AppColor.Red => "-rod",
+            AppColor.Yellow => "-gul",
             _ => string.Empty
         };
         if (suffix.Length == 0)
@@ -3360,6 +3382,8 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorGreenButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Green);
         _appColorBlueButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Blue);
         _appColorGrayButton.Click += async (_, _) => await SetAppColorAsync(AppColor.BlackAndGray);
+        _appColorRedButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Red);
+        _appColorYellowButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Yellow);
         _appIconButton.Click += (_, _) => ChooseAppIconImage();
         _appLogoButton.Click += (_, _) => ChooseAppLogoImage();
         UpdateStartupSplashModeChecks();
@@ -3376,6 +3400,8 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorMenu.DropDownItems.Add(_appColorGreenButton);
         _appColorMenu.DropDownItems.Add(_appColorBlueButton);
         _appColorMenu.DropDownItems.Add(_appColorGrayButton);
+        _appColorMenu.DropDownItems.Add(_appColorRedButton);
+        _appColorMenu.DropDownItems.Add(_appColorYellowButton);
 
 
         ConfigureWindowsViewMenu();
@@ -10893,6 +10919,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             AppColor.Green => Color.FromArgb(102, 220, 140),
             AppColor.Blue => Color.FromArgb(99, 204, 255),
+            AppColor.Red => Color.FromArgb(245, 105, 105),
+            AppColor.Yellow => Color.Gold,
             _ => Color.LightGray
         };
         return GetTintedSidebarIcon(cacheKey, sourceImage, tint, SidebarIconScale, "sidebar-selected");
@@ -13840,6 +13868,8 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     AppColor.Green => Color.FromArgb(45, 85, 60),
                     AppColor.Blue => Color.FromArgb(54, 70, 95),
+                    AppColor.Red => Color.FromArgb(95, 50, 50),
+                    AppColor.Yellow => Color.FromArgb(88, 75, 38),
                     _ => Color.FromArgb(62, 62, 62)
                 };
             }
@@ -19914,6 +19944,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         AppColor.Green => Color.FromArgb(235, 245, 238),
         AppColor.Blue => Color.FromArgb(235, 240, 248),
+        AppColor.Red => Color.FromArgb(248, 235, 235),
+        AppColor.Yellow => Color.FromArgb(250, 246, 225),
         _ => Color.FromArgb(235, 235, 235)
     };
 
@@ -25665,6 +25697,8 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorGreenButton.Enabled = false;
         _appColorBlueButton.Enabled = false;
         _appColorGrayButton.Enabled = false;
+        _appColorRedButton.Enabled = false;
+        _appColorYellowButton.Enabled = false;
         _clearCacheButton.Enabled = false;
         _resetAppButton.Enabled = false;
         _suppressPlaybackEventsForRestart = true;
@@ -25684,6 +25718,8 @@ public sealed class MainForm : Form, IMessageFilter
             _appColorGreenButton.Enabled = true;
             _appColorBlueButton.Enabled = true;
             _appColorGrayButton.Enabled = true;
+            _appColorRedButton.Enabled = true;
+            _appColorYellowButton.Enabled = true;
             _clearCacheButton.Enabled = true;
             _resetAppButton.Enabled = true;
             ApplyBundledBrandingAssets();
@@ -25697,9 +25733,13 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorGreenButton.Checked = _appColor == AppColor.Green;
         _appColorBlueButton.Checked = _appColor == AppColor.Blue;
         _appColorGrayButton.Checked = _appColor == AppColor.BlackAndGray;
+        _appColorRedButton.Checked = _appColor == AppColor.Red;
+        _appColorYellowButton.Checked = _appColor == AppColor.Yellow;
         _appColorGreenButton.CheckOnClick = false;
         _appColorBlueButton.CheckOnClick = false;
         _appColorGrayButton.CheckOnClick = false;
+        _appColorRedButton.CheckOnClick = false;
+        _appColorYellowButton.CheckOnClick = false;
     }
 
     private void ApplyLanguage()
@@ -25807,6 +25847,8 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorGreenButton.Text = L("Grøn", "Green");
         _appColorBlueButton.Text = L("Blå", "Blue");
         _appColorGrayButton.Text = L("Sort og grå", "Black and gray");
+        _appColorRedButton.Text = L("Rød", "Red");
+        _appColorYellowButton.Text = L("Gul", "Yellow");
         _languageMenu.Text = "App-sprog/App-Language";
         _maintenanceSettingsHeader.Text = L("Vedligeholdelse", "Maintenance");
         _windowsViewMenu.Text = L("Windows-visning", "Windows view");
@@ -26366,7 +26408,9 @@ public sealed class MainForm : Form, IMessageFilter
             _appColorMenu,
             _appColorGreenButton,
             _appColorBlueButton,
-            _appColorGrayButton
+            _appColorGrayButton,
+            _appColorRedButton,
+            _appColorYellowButton
         })
         {
             item.ForeColor = foreColor;
@@ -27310,7 +27354,7 @@ public sealed class MainForm : Form, IMessageFilter
             MessageBoxIcon.Error => Color.OrangeRed,
             MessageBoxIcon.Warning => Color.Gold,
             MessageBoxIcon.Question => BrightAccent,
-            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Blue => Color.LightSkyBlue, _ => Color.LightGray }
+            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Blue => Color.LightSkyBlue, AppColor.Red => Color.LightCoral, AppColor.Yellow => Color.Gold, _ => Color.LightGray }
         };
     }
 
@@ -29365,6 +29409,8 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 "BLUE" => AppColor.Blue,
                 "BLACKANDGRAY" => AppColor.BlackAndGray,
+                "RED" => AppColor.Red,
+                "YELLOW" => AppColor.Yellow,
                 _ => AppColor.Green
             };
             _tvGuideSources.Clear();
@@ -30400,6 +30446,8 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     AppColor.Blue => "Blue",
                     AppColor.BlackAndGray => "BlackAndGray",
+                    AppColor.Red => "Red",
+                    AppColor.Yellow => "Yellow",
                     _ => "Green"
                 },
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
