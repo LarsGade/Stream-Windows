@@ -598,6 +598,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _splitConfigured;
     private const int MinimumVideoPanelWidth = 620;
     private readonly string _stateFilePath;
+    private readonly string _appColorPreferenceFilePath;
     private string _startupTab = "Favoritter";
     private string _favoritesSubTab = "Kanaler";
     private string _startupFavoritesSubTab = "Kanaler";
@@ -1073,6 +1074,7 @@ public sealed class MainForm : Form, IMessageFilter
             appDataFolder,
             "Stream",
             "appstate.json");
+        _appColorPreferenceFilePath = Path.Combine(appDataFolder, "StreamTheme", "appcolor.txt");
         _playlistChannelLogoCacheFolder = Path.Combine(appDataFolder, "Stream", "ChannelLogos");
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "StreetStream", "appstate.json"),
@@ -1174,6 +1176,12 @@ public sealed class MainForm : Form, IMessageFilter
     {
         try
         {
+            if (File.Exists(_appColorPreferenceFilePath))
+            {
+                _appColor = ParseAppColor(File.ReadAllText(_appColorPreferenceFilePath).Trim());
+                return;
+            }
+
             if (!File.Exists(_stateFilePath))
             {
                 return;
@@ -1183,11 +1191,30 @@ public sealed class MainForm : Form, IMessageFilter
             if (document.RootElement.TryGetProperty(nameof(AppState.AppColor), out var appColorElement))
             {
                 _appColor = ParseAppColor(appColorElement.GetString());
+                SaveAppColorPreference();
             }
         }
         catch
         {
             // Full state loading reports or recovers from malformed state later.
+        }
+    }
+
+    private void SaveAppColorPreference()
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(_appColorPreferenceFilePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(_appColorPreferenceFilePath, SerializeAppColor(_appColor));
+        }
+        catch
+        {
+            // The regular app state remains a fallback if the durable preference cannot be written.
         }
     }
 
@@ -1199,6 +1226,15 @@ public sealed class MainForm : Form, IMessageFilter
         "RED" => AppColor.Red,
         "YELLOW" => AppColor.Yellow,
         _ => AppColor.Blue
+    };
+
+    private static string SerializeAppColor(AppColor color) => color switch
+    {
+        AppColor.Green => "Green",
+        AppColor.BlackAndGray => "BlackAndGray",
+        AppColor.Red => "Red",
+        AppColor.Yellow => "Yellow",
+        _ => "Blue"
     };
 
     private void ApplyBundledBrandingAssets()
@@ -25773,6 +25809,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _appColor = color;
         UpdateAppColorMenuChecks();
+        SaveAppColorPreference();
         SaveState();
 
         await StopPlaybackForRestartAsync(updatePlaybackUi: true);
@@ -29472,7 +29509,6 @@ public sealed class MainForm : Form, IMessageFilter
             _appLanguage = string.Equals(state.Language, "English", StringComparison.OrdinalIgnoreCase)
                 ? AppLanguage.English
                 : AppLanguage.Danish;
-            _appColor = ParseAppColor(state.AppColor);
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
             {
@@ -30295,7 +30331,6 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshAllOnStartupButton.Checked = false;
         ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
-        _appColor = AppColor.Blue;
         var copenhagenTimeZone = GetCopenhagenTimeZone();
         _appTimeZoneId = copenhagenTimeZone?.Id;
         _appTimeZoneLocation = "Denmark";
@@ -30502,14 +30537,7 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultSeriesAudio = _defaultSeriesAudio,
                 DefaultSeriesAudioSecondary = _defaultSeriesAudioSecondary,
                 Language = _appLanguage == AppLanguage.English ? "English" : "Dansk",
-                AppColor = _appColor switch
-                {
-                    AppColor.Blue => "Blue",
-                    AppColor.BlackAndGray => "BlackAndGray",
-                    AppColor.Red => "Red",
-                    AppColor.Yellow => "Yellow",
-                    _ => "Green"
-                },
+                AppColor = SerializeAppColor(_appColor),
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
                     Name = source.Name,
