@@ -299,7 +299,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _appColorMenu = new("App-farve");
     private readonly ToolStripMenuItem _appColorGreenButton = new("Grøn");
     private readonly ToolStripMenuItem _appColorBlueButton = new("Blå");
-    private readonly ToolStripMenuItem _appColorGrayButton = new("Sort og grå");
+    private readonly ToolStripMenuItem _appColorGrayButton = new("Sort/Hvid");
     private readonly ToolStripMenuItem _appColorRedButton = new("Rød");
     private readonly ToolStripMenuItem _appColorYellowButton = new("Gul");
     private readonly ToolStripMenuItem _windowsViewMenu = new("Windows-visning");
@@ -3432,11 +3432,11 @@ public sealed class MainForm : Form, IMessageFilter
         _startupChannels.DropDownItems.Add(_startupFavoritesSeries);
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
-        _appColorMenu.DropDownItems.Add(_appColorGreenButton);
         _appColorMenu.DropDownItems.Add(_appColorBlueButton);
-        _appColorMenu.DropDownItems.Add(_appColorGrayButton);
+        _appColorMenu.DropDownItems.Add(_appColorGreenButton);
         _appColorMenu.DropDownItems.Add(_appColorRedButton);
         _appColorMenu.DropDownItems.Add(_appColorYellowButton);
+        _appColorMenu.DropDownItems.Add(_appColorGrayButton);
 
 
         ConfigureWindowsViewMenu();
@@ -25881,7 +25881,7 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorMenu.Text = L("App-farve", "App color");
         _appColorGreenButton.Text = L("Grøn", "Green");
         _appColorBlueButton.Text = L("Blå", "Blue");
-        _appColorGrayButton.Text = L("Sort og grå", "Black and gray");
+        _appColorGrayButton.Text = L("Sort/Hvid", "Black/White");
         _appColorRedButton.Text = L("Rød", "Red");
         _appColorYellowButton.Text = L("Gul", "Yellow");
         _languageMenu.Text = "App-sprog/App-Language";
