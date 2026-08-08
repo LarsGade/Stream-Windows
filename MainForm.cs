@@ -1428,6 +1428,44 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string? FindBundledAssetPath(string fileName)
     {
+        var themedFileName = GetThemedBundledAssetFileName(fileName);
+        if (!string.Equals(themedFileName, fileName, StringComparison.OrdinalIgnoreCase)
+            && FindBundledAssetPathExact(themedFileName) is { } themedPath)
+        {
+            return themedPath;
+        }
+
+        return FindBundledAssetPathExact(fileName);
+    }
+
+    private static string GetThemedBundledAssetFileName(string fileName)
+    {
+        var suffix = _appColor switch
+        {
+            AppColor.Green => "-gron",
+            AppColor.BlackAndGray => "-graa",
+            _ => string.Empty
+        };
+        if (suffix.Length == 0)
+        {
+            return fileName;
+        }
+
+        return fileName.ToLowerInvariant() switch
+        {
+            "ikon.ico" => $"ikon{suffix}.ico",
+            "banner.png" => $"banner{suffix}.png",
+            "cast.png" => $"cast{suffix}.png",
+            "lukvlc.png" => $"lukvlc{suffix}.png",
+            "opstart.png" => $"opstart{suffix}.png",
+            "opstart-eng.png" => $"opstart-eng{suffix}.png",
+            "screen.png" => $"screen{suffix}.png",
+            _ => fileName
+        };
+    }
+
+    private static string? FindBundledAssetPathExact(string fileName)
+    {
         var candidates = new[]
         {
             Path.Combine(AppContext.BaseDirectory, fileName),
@@ -3319,9 +3357,9 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
         _languageDanishButton.Click += async (_, _) => await SetAppLanguageAsync(AppLanguage.Danish);
         _languageEnglishButton.Click += async (_, _) => await SetAppLanguageAsync(AppLanguage.English);
-        _appColorGreenButton.Click += (_, _) => SetAppColor(AppColor.Green);
-        _appColorBlueButton.Click += (_, _) => SetAppColor(AppColor.Blue);
-        _appColorGrayButton.Click += (_, _) => SetAppColor(AppColor.BlackAndGray);
+        _appColorGreenButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Green);
+        _appColorBlueButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Blue);
+        _appColorGrayButton.Click += async (_, _) => await SetAppColorAsync(AppColor.BlackAndGray);
         _appIconButton.Click += (_, _) => ChooseAppIconImage();
         _appLogoButton.Click += (_, _) => ChooseAppLogoImage();
         UpdateStartupSplashModeChecks();
@@ -24032,15 +24070,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string? GetBundledImagePath(params string[] fileNames)
     {
-        foreach (var basePath in new[] { AppContext.BaseDirectory, AppDomain.CurrentDomain.BaseDirectory })
+        foreach (var fileName in fileNames)
         {
-            foreach (var fileName in fileNames)
+            var path = FindBundledAssetPath(fileName);
+            if (!string.IsNullOrWhiteSpace(path))
             {
-                var path = Path.Combine(basePath, fileName);
-                if (File.Exists(path))
-                {
-                    return path;
-                }
+                return path;
             }
         }
 
@@ -25620,18 +25655,41 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void SetAppColor(AppColor color)
+    private async Task SetAppColorAsync(AppColor color)
     {
         if (_appColor == color)
         {
             return;
         }
 
+        _appColorGreenButton.Enabled = false;
+        _appColorBlueButton.Enabled = false;
+        _appColorGrayButton.Enabled = false;
+        _clearCacheButton.Enabled = false;
+        _resetAppButton.Enabled = false;
+        _suppressPlaybackEventsForRestart = true;
+        _stopRequestedByUser = true;
+
         _appColor = color;
         UpdateAppColorMenuChecks();
-        ApplyTheme();
-        Invalidate(true);
         SaveState();
+
+        await StopPlaybackForRestartAsync(updatePlaybackUi: true);
+
+        _allowExitFromTray = true;
+        if (!RestartApplicationAfterCurrentProcessExits())
+        {
+            _suppressPlaybackEventsForRestart = false;
+            _stopRequestedByUser = false;
+            _appColorGreenButton.Enabled = true;
+            _appColorBlueButton.Enabled = true;
+            _appColorGrayButton.Enabled = true;
+            _clearCacheButton.Enabled = true;
+            _resetAppButton.Enabled = true;
+            ApplyBundledBrandingAssets();
+            ApplyTheme();
+            ShowTemporaryStatus(L("App-farve ændret, men genstart fejlede.", "App color changed, but restart failed."), 5000);
+        }
     }
 
     private void UpdateAppColorMenuChecks()
