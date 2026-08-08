@@ -870,6 +870,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(20, 22, 28),
         AppColor.Red => Color.FromArgb(27, 10, 10),
         AppColor.Yellow => Color.FromArgb(27, 23, 8),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(10, 10, 10),
         _ => Color.FromArgb(10, 10, 10)
     };
     private static Color DarkPanel => _appColor switch
@@ -878,6 +879,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(28, 31, 38),
         AppColor.Red => Color.FromArgb(38, 17, 17),
         AppColor.Yellow => Color.FromArgb(39, 34, 14),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(24, 24, 24),
         _ => Color.FromArgb(24, 24, 24)
     };
     private static Color DarkInput => _appColor switch
@@ -886,6 +888,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(35, 39, 46),
         AppColor.Red => Color.FromArgb(50, 24, 24),
         AppColor.Yellow => Color.FromArgb(51, 44, 20),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(36, 36, 36),
         _ => Color.FromArgb(36, 36, 36)
     };
     private static Color DarkBorder => _appColor switch
@@ -894,6 +897,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(64, 71, 84),
         AppColor.Red => Color.FromArgb(88, 52, 52),
         AppColor.Yellow => Color.FromArgb(91, 79, 42),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(76, 76, 76),
         _ => Color.FromArgb(76, 76, 76)
     };
     private static Color DarkAccent => _appColor switch
@@ -940,6 +944,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(240, 244, 252),
         AppColor.Red => Color.FromArgb(252, 241, 241),
         AppColor.Yellow => Color.FromArgb(252, 248, 232),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(244, 244, 244),
         _ => Color.FromArgb(244, 244, 244)
     };
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
@@ -1569,6 +1574,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var suffix = _appColor switch
         {
+            AppColor.Blue or AppColor.BlueAndBlack => string.Empty,
             AppColor.Green => "-gron",
             AppColor.BlackAndGray => "-graa",
             AppColor.Red => "-rod",
