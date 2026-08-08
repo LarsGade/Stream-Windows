@@ -874,6 +874,15 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color PositiveColor => _appColor == AppColor.BlackAndGray ? Color.Silver : Color.FromArgb(76, 175, 80);
     private static Color WatchedColor => _appColor == AppColor.BlackAndGray ? Color.Silver : Color.LimeGreen;
     private static Color CurrentProgramColor => _appColor == AppColor.BlackAndGray ? Color.FromArgb(58, 58, 58) : Color.FromArgb(19, 76, 34);
+    private static Color AppLinkColor(bool darkMode) => _appColor switch
+    {
+        AppColor.Green => darkMode ? Color.LightGreen : Color.ForestGreen,
+        AppColor.Blue => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
+        _ => darkMode ? Color.LightGray : Color.DimGray
+    };
+    private static Color AppActiveLinkColor(bool darkMode) => darkMode
+        ? Color.White
+        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue => Color.Navy, _ => Color.Black };
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
@@ -7336,15 +7345,8 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.Dock = DockStyle.Fill;
         pathLabel.TextAlign = ContentAlignment.MiddleLeft;
         pathLabel.BackColor = layout.BackColor;
-        pathLabel.LinkColor = _appColor switch
-        {
-            AppColor.Green => _darkMode ? Color.LightGreen : Color.ForestGreen,
-            AppColor.Blue => _darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
-            _ => _darkMode ? Color.LightGray : Color.DimGray
-        };
-        pathLabel.ActiveLinkColor = _darkMode
-            ? Color.White
-            : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue => Color.Navy, _ => Color.Black };
+        pathLabel.LinkColor = AppLinkColor(_darkMode);
+        pathLabel.ActiveLinkColor = AppActiveLinkColor(_darkMode);
         pathLabel.VisitedLinkColor = pathLabel.LinkColor;
         pathLabel.Visible = false;
         pathLabel.VisibleChanged += (_, _) => UpdateBackHeaderVisibility(layout);
@@ -8131,7 +8133,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image GetGeneratedWatchedEpisodeMenuImage()
     {
-        const string cacheKey = "episode-menu-watched-eye";
+        var cacheKey = $"episode-menu-watched-eye:{WatchedColor.ToArgb()}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -17772,7 +17774,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetListPlaybackIcon(string imageFileName)
     {
-        var cacheKey = $"list-playback-icon:{imageFileName}";
+        var cacheKey = $"list-playback-icon:{_appColor}:{imageFileName}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -22890,9 +22892,10 @@ public sealed class MainForm : Form, IMessageFilter
             return null;
         }
 
-        var cacheKey = Math.Abs(scale - 1f) < 0.01f
+        var baseCacheKey = Math.Abs(scale - 1f) < 0.01f
             ? $"{fileName}:{allowInSimpleMode}"
             : $"{fileName}@{scale:0.##}:{allowInSimpleMode}";
+        var cacheKey = $"{_appColor}:{baseCacheKey}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -22953,7 +22956,7 @@ public sealed class MainForm : Form, IMessageFilter
     private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null, bool allowInSimpleMode = false, float scale = 1f)
     {
         var verticalOffset = verticalOffsetOverride ?? (string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
-        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}:{scale:0.##}";
+        var cacheKey = $"centered:{_appColor}:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}:{scale:0.##}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -28862,6 +28865,9 @@ public sealed class MainForm : Form, IMessageFilter
         _progressSlider.FilledTrackColor = BrightAccent;
         _progressSlider.ThumbColor = BrightAccent;
         _progressSlider.Invalidate();
+        _volumeSlider.FilledTrackColor = BrightAccent;
+        _volumeSlider.ThumbColor = BrightAccent;
+        _volumeSlider.Invalidate();
         _inAppDialogOverlay.BackColor = DarkSurface;
         _nextEpisodePlayNowButton.BackColor = DarkAccent;
         _nextEpisodePlayNowButton.FlatAppearance.BorderColor = DarkAccentHover;
@@ -30547,6 +30553,14 @@ public sealed class MainForm : Form, IMessageFilter
                 _activeRecordingsStatusLink.VisitedLinkColor = Color.White;
                 _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
                 _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
+            }
+            else if (c is LinkLabel linkLabel)
+            {
+                linkLabel.BackColor = back;
+                linkLabel.ForeColor = fore;
+                linkLabel.LinkColor = AppLinkColor(useDark);
+                linkLabel.ActiveLinkColor = AppActiveLinkColor(useDark);
+                linkLabel.VisitedLinkColor = linkLabel.LinkColor;
             }
             else if (ReferenceEquals(c, _frontSearchBoxHost))
             {
