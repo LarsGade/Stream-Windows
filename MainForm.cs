@@ -855,10 +855,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
     private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Small;
-    private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
-    private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
-    private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
-    private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
+    private static readonly Color DarkSurface = Color.FromArgb(7, 24, 14);
+    private static readonly Color DarkPanel = Color.FromArgb(11, 33, 20);
+    private static readonly Color DarkInput = Color.FromArgb(17, 43, 27);
+    private static readonly Color DarkBorder = Color.FromArgb(42, 76, 55);
     private static readonly Color DarkAccent = Color.FromArgb(25, 105, 55);
     private static readonly Color DarkAccentHover = Color.FromArgb(34, 139, 74);
     private static readonly Color DarkFavoriteAccent = Color.FromArgb(25, 105, 55);
@@ -868,7 +868,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
-    private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
+    private static readonly Color DarkText = Color.FromArgb(240, 248, 242);
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
@@ -10224,7 +10224,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _inAppDialogOverlay.Visible = false;
         _inAppDialogOverlay.Dock = DockStyle.Fill;
-        _inAppDialogOverlay.BackColor = Color.FromArgb(22, 24, 28);
+        _inAppDialogOverlay.BackColor = Color.FromArgb(8, 27, 16);
 
         _inAppDialogHost.Visible = false;
         _inAppDialogHost.BorderStyle = BorderStyle.FixedSingle;
@@ -19726,7 +19726,7 @@ public sealed class MainForm : Form, IMessageFilter
         var progressHost = new DownloadProgressBarControl
         {
             ProgressText = "Venter - 0%",
-            TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 245, 238),
+            TrackColor = _darkMode ? Color.FromArgb(17, 43, 27) : Color.FromArgb(235, 245, 238),
             FillColor = GetDownloadProgressFillColor("Venter"),
             TextColor = _darkMode ? Color.White : Color.Black
         };
@@ -19755,7 +19755,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadListEntries.Add(entry);
         ApplyThemeRecursive(row, _darkMode ? DarkPanel : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
-        progressHost.TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 245, 238);
+        progressHost.TrackColor = _darkMode ? Color.FromArgb(17, 43, 27) : Color.FromArgb(235, 245, 238);
         progressHost.TextColor = _darkMode ? Color.White : Color.Black;
         nameLabel.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
@@ -30680,6 +30680,17 @@ public sealed class MainForm : Form, IMessageFilter
             else if (ReferenceEquals(c, _recordButtonIndicatorLabel))
             {
                 ConfigureRecordingIndicator(GetLiveRecordingForCurrentChannel() is not null || TryGetRunningScheduledRecordingForCurrentChannel(out _, out _));
+            }
+            else if (c is CheckBox checkBox)
+            {
+                checkBox.UseVisualStyleBackColor = false;
+                checkBox.FlatStyle = FlatStyle.Flat;
+                checkBox.FlatAppearance.BorderColor = useDark ? DarkBorder : Color.ForestGreen;
+                checkBox.FlatAppearance.CheckedBackColor = useDark ? DarkAccentHover : Color.MediumSeaGreen;
+                checkBox.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : Color.Honeydew;
+                checkBox.FlatAppearance.MouseDownBackColor = useDark ? DarkAccent : Color.LightGreen;
+                checkBox.BackColor = back;
+                checkBox.ForeColor = fore;
             }
             else if (c is DateTimePicker dateTimePicker)
             {
