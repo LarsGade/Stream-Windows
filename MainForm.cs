@@ -915,9 +915,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color LightFavoriteAccent => DarkAccent;
     private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
     private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
-    private static Color PositiveColor => _appColor == AppColor.BlackAndGray ? Color.Silver : Color.FromArgb(76, 175, 80);
-    private static Color WatchedColor => _appColor == AppColor.BlackAndGray ? Color.Silver : Color.LimeGreen;
-    private static Color CurrentProgramColor => _appColor == AppColor.BlackAndGray ? Color.FromArgb(58, 58, 58) : Color.FromArgb(19, 76, 34);
+    private static Color PositiveColor => BrightAccent;
+    private static Color WatchedColor => BrightAccent;
+    private static Color CurrentProgramColor => DarkAccent;
     private static Color AppLinkColor(bool darkMode) => _appColor switch
     {
         AppColor.Green => darkMode ? Color.LightGreen : Color.ForestGreen,
@@ -929,9 +929,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color AppActiveLinkColor(bool darkMode) => darkMode
         ? Color.White
         : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
-    private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
-    private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
-    private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
+    private static Color DarkFavoriteSelection => DarkAccent;
+    private static Color LightFavoriteSelection => LightFavoriteAccent;
+    private static Color FavoriteListMenuSelected => DarkAccentHover;
     private static Color DarkText => _appColor switch
     {
         AppColor.Green => Color.FromArgb(240, 248, 242),
@@ -19964,7 +19964,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (string.Equals(statusText, "Færdig", StringComparison.OrdinalIgnoreCase))
         {
-            return _appColor == AppColor.BlackAndGray ? Color.Silver : Color.FromArgb(60, 150, 80);
+            return PositiveColor;
         }
 
         if (string.Equals(statusText, "Pause", StringComparison.OrdinalIgnoreCase))
