@@ -296,6 +296,13 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _languageMenu = new("App-sprog/App-language");
     private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
+    private readonly ToolStripMenuItem _appColorMenu = new("App-farve");
+    private readonly ToolStripMenuItem _appColorGreenButton = new("Grøn");
+    private readonly ToolStripMenuItem _appColorBlueButton = new("Blå");
+    private readonly ToolStripMenuItem _appColorBlueBlackButton = new("Blå og sort");
+    private readonly ToolStripMenuItem _appColorGrayButton = new("Sort/Hvid");
+    private readonly ToolStripMenuItem _appColorRedButton = new("Rød");
+    private readonly ToolStripMenuItem _appColorYellowButton = new("Gul");
     private readonly ToolStripMenuItem _windowsViewMenu = new("Windows-visning");
     private readonly ToolStripMenuItem _openWithWindowsButton = new("Åbn med Windows");
     private readonly ToolStripMenuItem _minimizeCloseToTrayButton = new("Minimer/Luk til meddelelsesområde");
@@ -495,8 +502,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly DotSlider _progressSlider = new()
     {
         ShowFilledTrack = true,
-        FilledTrackColor = Color.DodgerBlue,
-        ThumbColor = Color.DodgerBlue,
+        FilledTrackColor = BrightAccent,
+        ThumbColor = BrightAccent,
         ThumbDiameter = 21
     };
     private readonly Label _progressLabel = new();
@@ -592,6 +599,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _splitConfigured;
     private const int MinimumVideoPanelWidth = 620;
     private readonly string _stateFilePath;
+    private readonly string _appColorPreferenceFilePath;
     private string _startupTab = "Favoritter";
     private string _favoritesSubTab = "Kanaler";
     private string _startupFavoritesSubTab = "Kanaler";
@@ -855,20 +863,85 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
     private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Small;
-    private static readonly Color DarkSurface = Color.FromArgb(20, 22, 28);
-    private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
-    private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
-    private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
-    private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color LightFavoriteAccentHover = Color.FromArgb(173, 216, 255);
-    private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
-    private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
-    private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
-    private static readonly Color DarkText = Color.FromArgb(240, 244, 252);
+    private static AppColor _appColor = AppColor.Blue;
+    private static Color DarkSurface => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(7, 24, 14),
+        AppColor.Blue => Color.FromArgb(20, 22, 28),
+        AppColor.Red => Color.FromArgb(27, 10, 10),
+        AppColor.Yellow => Color.FromArgb(27, 23, 8),
+        _ => Color.FromArgb(10, 10, 10)
+    };
+    private static Color DarkPanel => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(11, 33, 20),
+        AppColor.Blue => Color.FromArgb(28, 31, 38),
+        AppColor.Red => Color.FromArgb(38, 17, 17),
+        AppColor.Yellow => Color.FromArgb(39, 34, 14),
+        _ => Color.FromArgb(24, 24, 24)
+    };
+    private static Color DarkInput => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(17, 43, 27),
+        AppColor.Blue => Color.FromArgb(35, 39, 46),
+        AppColor.Red => Color.FromArgb(50, 24, 24),
+        AppColor.Yellow => Color.FromArgb(51, 44, 20),
+        _ => Color.FromArgb(36, 36, 36)
+    };
+    private static Color DarkBorder => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(42, 76, 55),
+        AppColor.Blue => Color.FromArgb(64, 71, 84),
+        AppColor.Red => Color.FromArgb(88, 52, 52),
+        AppColor.Yellow => Color.FromArgb(91, 79, 42),
+        _ => Color.FromArgb(76, 76, 76)
+    };
+    private static Color DarkAccent => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(25, 105, 55),
+        AppColor.Blue or AppColor.BlueAndBlack => Color.FromArgb(32, 69, 131),
+        AppColor.Red => Color.FromArgb(145, 36, 36),
+        AppColor.Yellow => Color.FromArgb(150, 112, 0),
+        _ => Color.FromArgb(88, 88, 88)
+    };
+    private static Color DarkAccentHover => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(34, 139, 74),
+        AppColor.Blue or AppColor.BlueAndBlack => Color.FromArgb(44, 87, 158),
+        AppColor.Red => Color.FromArgb(190, 48, 48),
+        AppColor.Yellow => Color.FromArgb(205, 154, 0),
+        _ => Color.FromArgb(116, 116, 116)
+    };
+    private static Color DarkFavoriteAccent => DarkAccent;
+    private static Color DarkFavoriteAccentHover => DarkAccentHover;
+    private static Color LightFavoriteAccent => DarkAccent;
+    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue or AppColor.BlueAndBlack => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
+    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue or AppColor.BlueAndBlack => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
+    private static Color PositiveColor => BrightAccent;
+    private static Color WatchedColor => BrightAccent;
+    private static Color CurrentProgramColor => DarkAccent;
+    private static Color AppLinkColor(bool darkMode) => _appColor switch
+    {
+        AppColor.Green => darkMode ? Color.LightGreen : Color.ForestGreen,
+        AppColor.Blue or AppColor.BlueAndBlack => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
+        AppColor.Red => darkMode ? Color.LightCoral : Color.Firebrick,
+        AppColor.Yellow => darkMode ? Color.Gold : Color.DarkGoldenrod,
+        _ => darkMode ? Color.LightGray : Color.DimGray
+    };
+    private static Color AppActiveLinkColor(bool darkMode) => darkMode
+        ? Color.White
+        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue or AppColor.BlueAndBlack => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
+    private static Color DarkFavoriteSelection => DarkAccent;
+    private static Color LightFavoriteSelection => LightFavoriteAccent;
+    private static Color FavoriteListMenuSelected => DarkAccentHover;
+    private static Color DarkText => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(240, 248, 242),
+        AppColor.Blue => Color.FromArgb(240, 244, 252),
+        AppColor.Red => Color.FromArgb(252, 241, 241),
+        AppColor.Yellow => Color.FromArgb(252, 248, 232),
+        _ => Color.FromArgb(244, 244, 244)
+    };
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
     private static readonly Color PlaceholderAndCreditText = Color.FromArgb(87, 87, 87);
     private static readonly JsonSerializerOptions JsonWriteOptions = new() { WriteIndented = true };
@@ -967,6 +1040,16 @@ public sealed class MainForm : Form, IMessageFilter
         English
     }
 
+    private enum AppColor
+    {
+        Green,
+        Blue,
+        BlueAndBlack,
+        BlackAndGray,
+        Red,
+        Yellow
+    }
+
     public MainForm(bool startedWithWindows = false)
     {
         _startedWithWindows = startedWithWindows;
@@ -993,6 +1076,7 @@ public sealed class MainForm : Form, IMessageFilter
             appDataFolder,
             "Stream",
             "appstate.json");
+        _appColorPreferenceFilePath = Path.Combine(appDataFolder, "StreamTheme", "appcolor.txt");
         _playlistChannelLogoCacheFolder = Path.Combine(appDataFolder, "Stream", "ChannelLogos");
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "StreetStream", "appstate.json"),
@@ -1009,6 +1093,7 @@ public sealed class MainForm : Form, IMessageFilter
         MigrateLegacyStateFile(
             Path.Combine(appDataFolder, "IPTVPlayer", "appstate.json"),
             _stateFilePath);
+        LoadAppColorPreference();
         _recordingsFolderPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
             "Stream Optagelser");
@@ -1088,6 +1173,73 @@ public sealed class MainForm : Form, IMessageFilter
             // Keep startup working even if legacy settings cannot be migrated.
         }
     }
+
+    private void LoadAppColorPreference()
+    {
+        try
+        {
+            if (File.Exists(_appColorPreferenceFilePath))
+            {
+                _appColor = ParseAppColor(File.ReadAllText(_appColorPreferenceFilePath).Trim());
+                return;
+            }
+
+            if (!File.Exists(_stateFilePath))
+            {
+                return;
+            }
+
+            using var document = JsonDocument.Parse(File.ReadAllText(_stateFilePath));
+            if (document.RootElement.TryGetProperty(nameof(AppState.AppColor), out var appColorElement))
+            {
+                _appColor = ParseAppColor(appColorElement.GetString());
+                SaveAppColorPreference();
+            }
+        }
+        catch
+        {
+            // Full state loading reports or recovers from malformed state later.
+        }
+    }
+
+    private void SaveAppColorPreference()
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(_appColorPreferenceFilePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(_appColorPreferenceFilePath, SerializeAppColor(_appColor));
+        }
+        catch
+        {
+            // The regular app state remains a fallback if the durable preference cannot be written.
+        }
+    }
+
+    private static AppColor ParseAppColor(string? value) => value?.ToUpperInvariant() switch
+    {
+        "GREEN" => AppColor.Green,
+        "BLUE" => AppColor.Blue,
+        "BLUEANDBLACK" => AppColor.BlueAndBlack,
+        "BLACKANDGRAY" => AppColor.BlackAndGray,
+        "RED" => AppColor.Red,
+        "YELLOW" => AppColor.Yellow,
+        _ => AppColor.Blue
+    };
+
+    private static string SerializeAppColor(AppColor color) => color switch
+    {
+        AppColor.Green => "Green",
+        AppColor.BlueAndBlack => "BlueAndBlack",
+        AppColor.BlackAndGray => "BlackAndGray",
+        AppColor.Red => "Red",
+        AppColor.Yellow => "Yellow",
+        _ => "Blue"
+    };
 
     private void ApplyBundledBrandingAssets()
     {
@@ -1402,6 +1554,46 @@ public sealed class MainForm : Form, IMessageFilter
     }
 
     private static string? FindBundledAssetPath(string fileName)
+    {
+        var themedFileName = GetThemedBundledAssetFileName(fileName);
+        if (!string.Equals(themedFileName, fileName, StringComparison.OrdinalIgnoreCase)
+            && FindBundledAssetPathExact(themedFileName) is { } themedPath)
+        {
+            return themedPath;
+        }
+
+        return FindBundledAssetPathExact(fileName);
+    }
+
+    private static string GetThemedBundledAssetFileName(string fileName)
+    {
+        var suffix = _appColor switch
+        {
+            AppColor.Green => "-gron",
+            AppColor.BlackAndGray => "-graa",
+            AppColor.Red => "-rod",
+            AppColor.Yellow => "-gul",
+            _ => string.Empty
+        };
+        if (suffix.Length == 0)
+        {
+            return fileName;
+        }
+
+        return fileName.ToLowerInvariant() switch
+        {
+            "ikon.ico" => $"ikon{suffix}.ico",
+            "banner.png" => $"banner{suffix}.png",
+            "cast.png" => $"cast{suffix}.png",
+            "lukvlc.png" => $"lukvlc{suffix}.png",
+            "opstart.png" => $"opstart{suffix}.png",
+            "opstart-eng.png" => $"opstart-eng{suffix}.png",
+            "screen.png" => $"screen{suffix}.png",
+            _ => fileName
+        };
+    }
+
+    private static string? FindBundledAssetPathExact(string fileName)
     {
         var candidates = new[]
         {
@@ -3294,6 +3486,12 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
         _languageDanishButton.Click += async (_, _) => await SetAppLanguageAsync(AppLanguage.Danish);
         _languageEnglishButton.Click += async (_, _) => await SetAppLanguageAsync(AppLanguage.English);
+        _appColorGreenButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Green);
+        _appColorBlueButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Blue);
+        _appColorBlueBlackButton.Click += async (_, _) => await SetAppColorAsync(AppColor.BlueAndBlack);
+        _appColorGrayButton.Click += async (_, _) => await SetAppColorAsync(AppColor.BlackAndGray);
+        _appColorRedButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Red);
+        _appColorYellowButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Yellow);
         _appIconButton.Click += (_, _) => ChooseAppIconImage();
         _appLogoButton.Click += (_, _) => ChooseAppLogoImage();
         UpdateStartupSplashModeChecks();
@@ -3307,6 +3505,12 @@ public sealed class MainForm : Form, IMessageFilter
         _startupChannels.DropDownItems.Add(_startupFavoritesSeries);
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
+        _appColorMenu.DropDownItems.Add(_appColorBlueButton);
+        _appColorMenu.DropDownItems.Add(_appColorBlueBlackButton);
+        _appColorMenu.DropDownItems.Add(_appColorGreenButton);
+        _appColorMenu.DropDownItems.Add(_appColorRedButton);
+        _appColorMenu.DropDownItems.Add(_appColorYellowButton);
+        _appColorMenu.DropDownItems.Add(_appColorGrayButton);
 
 
         ConfigureWindowsViewMenu();
@@ -3398,6 +3602,7 @@ public sealed class MainForm : Form, IMessageFilter
             _epgTimezoneMenu,
             new ToolStripSeparator(),
             _appearanceSettingsHeader,
+            _appColorMenu,
             _languageMenu,
             _windowsViewMenu,
             _dotsMenu,
@@ -3511,7 +3716,7 @@ public sealed class MainForm : Form, IMessageFilter
         AddDotLegendRow(content, 0, Color.White, _nowPlayingDotInfoButton.Text ?? L("Afspiller nu", "Playing now"));
         AddDotLegendRow(content, 1, Color.Red, _recordingDotInfoButton.Text ?? L("Optagelse i gang", "Recording in progress"));
         AddDotLegendRow(content, 2, Color.Gold, _inProgressDotInfoButton.Text ?? L("Påbegyndt afspilning", "Started playback"));
-        AddDotLegendRow(content, 3, Color.LimeGreen, _watchedDotInfoButton.Text ?? L("Set", "Watched"));
+        AddDotLegendRow(content, 3, WatchedColor, _watchedDotInfoButton.Text ?? L("Set", "Watched"));
 
         var closeButton = new Button
         {
@@ -7313,8 +7518,8 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.Dock = DockStyle.Fill;
         pathLabel.TextAlign = ContentAlignment.MiddleLeft;
         pathLabel.BackColor = layout.BackColor;
-        pathLabel.LinkColor = _darkMode ? Color.LightSkyBlue : Color.RoyalBlue;
-        pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
+        pathLabel.LinkColor = AppLinkColor(_darkMode);
+        pathLabel.ActiveLinkColor = AppActiveLinkColor(_darkMode);
         pathLabel.VisitedLinkColor = pathLabel.LinkColor;
         pathLabel.Visible = false;
         pathLabel.VisibleChanged += (_, _) => UpdateBackHeaderVisibility(layout);
@@ -8052,7 +8257,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static void DrawWatchedEyeIndicator(Graphics graphics, Rectangle bounds, bool selected)
     {
-        DrawDotIndicator(graphics, bounds, Color.LimeGreen, NowPlayingDotScale);
+        DrawDotIndicator(graphics, bounds, WatchedColor, NowPlayingDotScale);
     }
 
     private static void DrawInProgressIndicator(Graphics graphics, Rectangle bounds, bool selected)
@@ -8101,7 +8306,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image GetGeneratedWatchedEpisodeMenuImage()
     {
-        const string cacheKey = "episode-menu-watched-eye";
+        var cacheKey = $"episode-menu-watched-eye:{WatchedColor.ToArgb()}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -8110,7 +8315,7 @@ public sealed class MainForm : Form, IMessageFilter
         var image = new Bitmap(20, 20);
         using var graphics = Graphics.FromImage(image);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), Color.LimeGreen, NowPlayingDotScale);
+        DrawDotIndicator(graphics, new Rectangle(0, 0, image.Width, image.Height), WatchedColor, NowPlayingDotScale);
         _buttonImages[cacheKey] = image;
         return image;
     }
@@ -9942,7 +10147,7 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
     {
         const int displayMilliseconds = 5000;
-        var successColor = Color.FromArgb(76, 175, 80);
+        var successColor = PositiveColor;
         CompleteExclusiveStatus(statusToken, "Alt er opdateret", successColor);
         await Task.Delay(displayMilliseconds);
         if (_statusMessageToken == statusToken && !_isClosing && !IsDisposed)
@@ -10009,7 +10214,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (!silent)
             {
-                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", Color.FromArgb(76, 175, 80));
+                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", PositiveColor);
             }
 
             _ = CheckAndShowExpiryWarningsAsync();
@@ -10224,7 +10429,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _inAppDialogOverlay.Visible = false;
         _inAppDialogOverlay.Dock = DockStyle.Fill;
-        _inAppDialogOverlay.BackColor = Color.FromArgb(22, 24, 28);
+        _inAppDialogOverlay.BackColor = DarkSurface;
 
         _inAppDialogHost.Visible = false;
         _inAppDialogHost.BorderStyle = BorderStyle.FixedSingle;
@@ -10491,7 +10696,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 if (updateStatus)
                 {
-                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", Color.FromArgb(76, 175, 80));
+                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", PositiveColor);
                 }
                 return;
             }
@@ -10814,12 +11019,20 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         selectedImage ??= GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale, allowInSimpleMode: true);
-        return GetLightBlueSidebarIcon(selectedKey, selectedImage);
+        return GetSelectedSidebarIcon(selectedKey, selectedImage);
     }
 
-    private Image? GetLightBlueSidebarIcon(string cacheKey, Image? sourceImage)
+    private Image? GetSelectedSidebarIcon(string cacheKey, Image? sourceImage)
     {
-        return GetTintedSidebarIcon(cacheKey, sourceImage, Color.FromArgb(99, 204, 255), SidebarIconScale, "sidebar-selected");
+        var tint = _appColor switch
+        {
+            AppColor.Green => Color.FromArgb(102, 220, 140),
+            AppColor.Blue or AppColor.BlueAndBlack => Color.FromArgb(99, 204, 255),
+            AppColor.Red => Color.FromArgb(245, 105, 105),
+            AppColor.Yellow => Color.Gold,
+            _ => Color.LightGray
+        };
+        return GetTintedSidebarIcon(cacheKey, sourceImage, tint, SidebarIconScale, "sidebar-selected");
     }
 
     private Image? GetWhiteSidebarIcon(string cacheKey, Image? sourceImage, float scale)
@@ -13631,7 +13844,7 @@ public sealed class MainForm : Form, IMessageFilter
             Enabled = false,
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
-            BackColor = Color.FromArgb(0, 96, 190),
+            BackColor = DarkAccentHover,
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
         };
@@ -13760,7 +13973,14 @@ public sealed class MainForm : Form, IMessageFilter
             selectedPlaybackChannelInlineButton = inlinePlayButton;
             if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
             {
-                selectedPlaybackChannelControl.BackColor = Color.FromArgb(54, 70, 95);
+                selectedPlaybackChannelControl.BackColor = _appColor switch
+                {
+                    AppColor.Green => Color.FromArgb(45, 85, 60),
+                    AppColor.Blue or AppColor.BlueAndBlack => Color.FromArgb(54, 70, 95),
+                    AppColor.Red => Color.FromArgb(95, 50, 50),
+                    AppColor.Yellow => Color.FromArgb(88, 75, 38),
+                    _ => Color.FromArgb(62, 62, 62)
+                };
             }
 
             if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
@@ -14157,7 +14377,7 @@ public sealed class MainForm : Form, IMessageFilter
                     Visible = false,
                     Cursor = Cursors.Hand,
                     UseVisualStyleBackColor = false,
-                    BackColor = Color.FromArgb(0, 96, 190),
+                    BackColor = DarkAccentHover,
                     ForeColor = Color.White,
                     FlatStyle = FlatStyle.Flat
                 };
@@ -14229,7 +14449,7 @@ public sealed class MainForm : Form, IMessageFilter
                         Margin = Padding.Empty,
                         Padding = new Padding(4, 3, 4, 3),
                         BorderStyle = BorderStyle.FixedSingle,
-                        BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : DarkInput,
+                        BackColor = isCurrentProgram ? CurrentProgramColor : DarkInput,
                         AccessibleName = isCurrentProgram ? CurrentEpgProgramAccessibleName : null,
                         Tag = item,
                         ContextMenuStrip = recordingMenu
@@ -14647,7 +14867,7 @@ public sealed class MainForm : Form, IMessageFilter
             var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
             if (isCurrent?.Invoke(item) == true && !selected)
             {
-                using var currentProgramBrush = new SolidBrush(Color.FromArgb(19, 76, 34));
+                using var currentProgramBrush = new SolidBrush(CurrentProgramColor);
                 e.Graphics.FillRectangle(currentProgramBrush, bounds);
             }
             else
@@ -16725,7 +16945,7 @@ public sealed class MainForm : Form, IMessageFilter
                     Height = rowHeight,
                     BorderStyle = BorderStyle.FixedSingle,
                     Margin = new Padding(0),
-                    BackColor = isCurrentProgram ? Color.FromArgb(19, 76, 34) : Color.Transparent
+                    BackColor = isCurrentProgram ? CurrentProgramColor : Color.Transparent
                 };
                 var text = new Label
                 {
@@ -17731,7 +17951,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetListPlaybackIcon(string imageFileName)
     {
-        var cacheKey = $"list-playback-icon:{imageFileName}";
+        var cacheKey = $"list-playback-icon:{_appColor}:{imageFileName}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -19726,7 +19946,7 @@ public sealed class MainForm : Form, IMessageFilter
         var progressHost = new DownloadProgressBarControl
         {
             ProgressText = "Venter - 0%",
-            TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248),
+            TrackColor = _darkMode ? DarkInput : GetLightProgressTrackColor(),
             FillColor = GetDownloadProgressFillColor("Venter"),
             TextColor = _darkMode ? Color.White : Color.Black
         };
@@ -19755,7 +19975,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadListEntries.Add(entry);
         ApplyThemeRecursive(row, _darkMode ? DarkPanel : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
-        progressHost.TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
+        progressHost.TrackColor = _darkMode ? DarkInput : GetLightProgressTrackColor();
         progressHost.TextColor = _darkMode ? Color.White : Color.Black;
         nameLabel.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
@@ -19818,7 +20038,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (string.Equals(statusText, "Færdig", StringComparison.OrdinalIgnoreCase))
         {
-            return Color.FromArgb(60, 150, 80);
+            return PositiveColor;
         }
 
         if (string.Equals(statusText, "Pause", StringComparison.OrdinalIgnoreCase))
@@ -19826,8 +20046,17 @@ public sealed class MainForm : Form, IMessageFilter
             return Color.FromArgb(210, 170, 45);
         }
 
-        return Color.FromArgb(80, 130, 190);
+        return BrightAccent;
     }
+
+    private static Color GetLightProgressTrackColor() => _appColor switch
+    {
+        AppColor.Green => Color.FromArgb(235, 245, 238),
+        AppColor.Blue or AppColor.BlueAndBlack => Color.FromArgb(235, 240, 248),
+        AppColor.Red => Color.FromArgb(248, 235, 235),
+        AppColor.Yellow => Color.FromArgb(250, 246, 225),
+        _ => Color.FromArgb(235, 235, 235)
+    };
 
     private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
     {
@@ -20100,10 +20329,10 @@ public sealed class MainForm : Form, IMessageFilter
         _nextEpisodePlayNowButton.Anchor = AnchorStyles.None;
         _nextEpisodePlayNowButton.Text = "Afspil nu";
         _nextEpisodePlayNowButton.Font = new Font(Font.FontFamily, Font.Size * 1.2f, FontStyle.Bold);
-        _nextEpisodePlayNowButton.BackColor = Color.FromArgb(32, 69, 131);
+        _nextEpisodePlayNowButton.BackColor = DarkAccent;
         _nextEpisodePlayNowButton.ForeColor = Color.White;
         _nextEpisodePlayNowButton.FlatStyle = FlatStyle.Flat;
-        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = Color.FromArgb(44, 87, 158);
+        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = DarkAccentHover;
         _nextEpisodePlayNowButton.Cursor = Cursors.Hand;
         _nextEpisodePlayNowButton.Click += async (_, _) => await PlayPendingNextEpisodeNowAsync();
 
@@ -21408,7 +21637,7 @@ public sealed class MainForm : Form, IMessageFilter
                     Size = new Size(width, rowHeight),
                     Padding = new Padding(5, 3, 3, 3),
                     BorderStyle = BorderStyle.FixedSingle,
-                    BackColor = isCurrent ? Color.FromArgb(19, 76, 34) : DarkInput,
+                    BackColor = isCurrent ? CurrentProgramColor : DarkInput,
                     AccessibleName = isCurrent ? CurrentEpgProgramAccessibleName : null,
                     ContextMenuStrip = recordingMenu
                 };
@@ -22842,9 +23071,10 @@ public sealed class MainForm : Form, IMessageFilter
             return null;
         }
 
-        var cacheKey = Math.Abs(scale - 1f) < 0.01f
+        var baseCacheKey = Math.Abs(scale - 1f) < 0.01f
             ? $"{fileName}:{allowInSimpleMode}"
             : $"{fileName}@{scale:0.##}:{allowInSimpleMode}";
+        var cacheKey = $"{_appColor}:{baseCacheKey}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -22905,7 +23135,7 @@ public sealed class MainForm : Form, IMessageFilter
     private Image? GetCenteredButtonImage(string imageFileName, Size targetSize, int? verticalOffsetOverride = null, bool allowInSimpleMode = false, float scale = 1f)
     {
         var verticalOffset = verticalOffsetOverride ?? (string.Equals(imageFileName, PlayButtonImageFileName, StringComparison.OrdinalIgnoreCase) ? PlayIconVerticalOffset : 0);
-        var cacheKey = $"centered:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}:{scale:0.##}";
+        var cacheKey = $"centered:{_appColor}:{imageFileName}:{targetSize.Width}x{targetSize.Height}:{verticalOffset}:{allowInSimpleMode}:{scale:0.##}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
@@ -23017,7 +23247,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var stroke = Math.Max(1.5f, imageSize / 12f);
         using var pen = new Pen(Color.White, stroke) { LineJoin = LineJoin.Round };
-        using var fillBrush = new SolidBrush(Color.FromArgb(32, 69, 131));
+        using var fillBrush = new SolidBrush(DarkAccent);
         var inset = stroke;
         var backRect = new RectangleF(inset + (imageSize * 0.12f), inset, imageSize * 0.68f, imageSize * 0.58f);
         var frontRect = new RectangleF(inset, inset + (imageSize * 0.18f), imageSize * 0.68f, imageSize * 0.58f);
@@ -23981,15 +24211,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string? GetBundledImagePath(params string[] fileNames)
     {
-        foreach (var basePath in new[] { AppContext.BaseDirectory, AppDomain.CurrentDomain.BaseDirectory })
+        foreach (var fileName in fileNames)
         {
-            foreach (var fileName in fileNames)
+            var path = FindBundledAssetPath(fileName);
+            if (!string.IsNullOrWhiteSpace(path))
             {
-                var path = Path.Combine(basePath, fileName);
-                if (File.Exists(path))
-                {
-                    return path;
-                }
+                return path;
             }
         }
 
@@ -25569,6 +25796,66 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private async Task SetAppColorAsync(AppColor color)
+    {
+        if (_appColor == color)
+        {
+            return;
+        }
+
+        _appColorGreenButton.Enabled = false;
+        _appColorBlueButton.Enabled = false;
+        _appColorBlueBlackButton.Enabled = false;
+        _appColorGrayButton.Enabled = false;
+        _appColorRedButton.Enabled = false;
+        _appColorYellowButton.Enabled = false;
+        _clearCacheButton.Enabled = false;
+        _resetAppButton.Enabled = false;
+        _suppressPlaybackEventsForRestart = true;
+        _stopRequestedByUser = true;
+
+        _appColor = color;
+        UpdateAppColorMenuChecks();
+        SaveAppColorPreference();
+        SaveState();
+
+        await StopPlaybackForRestartAsync(updatePlaybackUi: true);
+
+        _allowExitFromTray = true;
+        if (!RestartApplicationAfterCurrentProcessExits())
+        {
+            _suppressPlaybackEventsForRestart = false;
+            _stopRequestedByUser = false;
+            _appColorGreenButton.Enabled = true;
+            _appColorBlueButton.Enabled = true;
+            _appColorBlueBlackButton.Enabled = true;
+            _appColorGrayButton.Enabled = true;
+            _appColorRedButton.Enabled = true;
+            _appColorYellowButton.Enabled = true;
+            _clearCacheButton.Enabled = true;
+            _resetAppButton.Enabled = true;
+            ApplyBundledBrandingAssets();
+            ApplyTheme();
+            ShowTemporaryStatus(L("App-farve ændret, men genstart fejlede.", "App color changed, but restart failed."), 5000);
+        }
+    }
+
+    private void UpdateAppColorMenuChecks()
+    {
+        _appColorGreenButton.Checked = _appColor == AppColor.Green;
+        _appColorBlueButton.Checked = _appColor == AppColor.Blue;
+        _appColorBlueBlackButton.Checked = _appColor == AppColor.BlueAndBlack;
+        _appColorGrayButton.Checked = _appColor == AppColor.BlackAndGray;
+        _appColorRedButton.Checked = _appColor == AppColor.Red;
+        _appColorYellowButton.Checked = _appColor == AppColor.Yellow;
+        _appColorGreenButton.CheckOnClick = false;
+        _appColorBlueButton.CheckOnClick = false;
+        _appColorBlueBlackButton.CheckOnClick = false;
+        _appColorGrayButton.CheckOnClick = false;
+        _appColorRedButton.CheckOnClick = false;
+        _appColorYellowButton.CheckOnClick = false;
+    }
+
     private void ApplyLanguage()
     {
         _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
@@ -25670,6 +25957,13 @@ public sealed class MainForm : Form, IMessageFilter
         _contentSettingsHeader.Text = L("Indhold og kilder", "Content and sources");
         _personalSettingsHeader.Text = L("Personligt", "Personal");
         _appearanceSettingsHeader.Text = L("Udseende og sprog", "Appearance and language");
+        _appColorMenu.Text = L("App-farve", "App color");
+        _appColorGreenButton.Text = L("Grøn", "Green");
+        _appColorBlueButton.Text = L("Blå", "Blue");
+        _appColorBlueBlackButton.Text = L("Blå og sort", "Blue and black");
+        _appColorGrayButton.Text = L("Sort/Hvid", "Black/White");
+        _appColorRedButton.Text = L("Rød", "Red");
+        _appColorYellowButton.Text = L("Gul", "Yellow");
         _languageMenu.Text = "App-sprog/App-Language";
         _maintenanceSettingsHeader.Text = L("Vedligeholdelse", "Maintenance");
         _windowsViewMenu.Text = L("Windows-visning", "Windows view");
@@ -25775,6 +26069,7 @@ public sealed class MainForm : Form, IMessageFilter
         _languageEnglishButton.Checked = _appLanguage == AppLanguage.English;
         _languageDanishButton.CheckOnClick = false;
         _languageEnglishButton.CheckOnClick = false;
+        UpdateAppColorMenuChecks();
         ApplyLanguageRecursive(this);
         ApplyLanguageToToolStripItems(_settingsMenu.DropDownItems);
         UpdateTabButtonStates();
@@ -26224,7 +26519,14 @@ public sealed class MainForm : Form, IMessageFilter
             _refreshAllOnStartupButton,
             _languageMenu,
             _languageDanishButton,
-            _languageEnglishButton
+            _languageEnglishButton,
+            _appColorMenu,
+            _appColorGreenButton,
+            _appColorBlueButton,
+            _appColorBlueBlackButton,
+            _appColorGrayButton,
+            _appColorRedButton,
+            _appColorYellowButton
         })
         {
             item.ForeColor = foreColor;
@@ -27167,8 +27469,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             MessageBoxIcon.Error => Color.OrangeRed,
             MessageBoxIcon.Warning => Color.Gold,
-            MessageBoxIcon.Question => Color.DeepSkyBlue,
-            _ => Color.LightSkyBlue
+            MessageBoxIcon.Question => BrightAccent,
+            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Blue or AppColor.BlueAndBlack => Color.LightSkyBlue, AppColor.Red => Color.LightCoral, AppColor.Yellow => Color.Gold, _ => Color.LightGray }
         };
     }
 
@@ -28573,7 +28875,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetStatusLabelSuccessText(string text)
     {
-        var successColor = Color.FromArgb(76, 175, 80);
+        var successColor = PositiveColor;
         if (InvokeRequired)
         {
             BeginInvokeIfReady(() => ShowTemporaryStatus(text, 5000, successColor));
@@ -28778,6 +29080,15 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyDestructiveSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
+        _progressSlider.FilledTrackColor = BrightAccent;
+        _progressSlider.ThumbColor = BrightAccent;
+        _progressSlider.Invalidate();
+        _volumeSlider.FilledTrackColor = BrightAccent;
+        _volumeSlider.ThumbColor = BrightAccent;
+        _volumeSlider.Invalidate();
+        _inAppDialogOverlay.BackColor = DarkSurface;
+        _nextEpisodePlayNowButton.BackColor = DarkAccent;
+        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = DarkAccentHover;
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? DarkSurface : SystemColors.Control;
@@ -29961,10 +30272,15 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var previousAppColor = _appColor;
         _stateSaveDebounceTimer.Stop();
+        _appColor = AppColor.Blue;
+        SaveAppColorPreference();
         _allowExitFromTray = true;
         if (!RestartApplicationAfterCurrentProcessExits("--restart --reset-app-state"))
         {
+            _appColor = previousAppColor;
+            SaveAppColorPreference();
             _resettingApp = false;
             _suppressPlaybackEventsForRestart = false;
             _stopRequestedByUser = false;
@@ -30238,6 +30554,7 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultSeriesAudio = _defaultSeriesAudio,
                 DefaultSeriesAudioSecondary = _defaultSeriesAudioSecondary,
                 Language = _appLanguage == AppLanguage.English ? "English" : "Dansk",
+                AppColor = SerializeAppColor(_appColor),
                 TvGuideSources = _tvGuideSources.Select(source => new SavedTvGuideSource
                 {
                     Name = source.Name,
@@ -30447,6 +30764,14 @@ public sealed class MainForm : Form, IMessageFilter
                 _activeRecordingsStatusLink.VisitedLinkColor = Color.White;
                 _activeRecordingsStatusLink.DisabledLinkColor = Color.White;
                 _activeRecordingsStatusLink.LinkBehavior = LinkBehavior.NeverUnderline;
+            }
+            else if (c is LinkLabel linkLabel)
+            {
+                linkLabel.BackColor = back;
+                linkLabel.ForeColor = fore;
+                linkLabel.LinkColor = AppLinkColor(useDark);
+                linkLabel.ActiveLinkColor = AppActiveLinkColor(useDark);
+                linkLabel.VisitedLinkColor = linkLabel.LinkColor;
             }
             else if (ReferenceEquals(c, _frontSearchBoxHost))
             {
@@ -30738,7 +31063,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (string.Equals(c.AccessibleName, CurrentEpgProgramAccessibleName, StringComparison.Ordinal))
             {
-                c.BackColor = Color.FromArgb(19, 76, 34);
+                c.BackColor = CurrentProgramColor;
                 c.ForeColor = DarkText;
             }
             else if (c.Parent is not null
@@ -32014,7 +32339,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         public TickStyle TickStyle { get; set; } = TickStyle.None;
         public bool ShowFilledTrack { get; set; }
-        public Color FilledTrackColor { get; set; } = Color.DodgerBlue;
+        public Color FilledTrackColor { get; set; } = BrightAccent;
         public Color ThumbColor { get; set; } = Color.Empty;
         public int ThumbCenterX => GetThumbCenterX(GetTrackBounds());
 
@@ -32387,6 +32712,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultSeriesAudio { get; set; }
         public string? DefaultSeriesAudioSecondary { get; set; }
         public string? Language { get; set; }
+        public string? AppColor { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public bool ShowChannelsTab { get; set; } = true;
         public bool ShowMoviesTab { get; set; } = true;
@@ -32636,8 +32962,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public int ProgressValue { get; set; }
         public string ProgressText { get; set; } = string.Empty;
-        public Color TrackColor { get; set; } = Color.FromArgb(235, 240, 248);
-        public Color FillColor { get; set; } = Color.FromArgb(80, 130, 190);
+        public Color TrackColor { get; set; } = Color.FromArgb(235, 245, 238);
+        public Color FillColor { get; set; } = BrightAccent;
         public Color TextColor { get; set; } = Color.Black;
 
         public DownloadProgressBarControl()
