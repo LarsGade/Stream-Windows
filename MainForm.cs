@@ -861,7 +861,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
     private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Small;
-    private static AppColor _appColor = AppColor.Green;
+    private static AppColor _appColor = AppColor.Blue;
     private static readonly Color DarkSurface = Color.FromArgb(10, 10, 10);
     private static readonly Color DarkPanel = Color.FromArgb(24, 24, 24);
     private static readonly Color DarkInput = Color.FromArgb(36, 36, 36);
@@ -29411,7 +29411,7 @@ public sealed class MainForm : Form, IMessageFilter
                 "BLACKANDGRAY" => AppColor.BlackAndGray,
                 "RED" => AppColor.Red,
                 "YELLOW" => AppColor.Yellow,
-                _ => AppColor.Green
+                _ => AppColor.Blue
             };
             _tvGuideSources.Clear();
             if (state.TvGuideSources is not null)
@@ -30235,7 +30235,7 @@ public sealed class MainForm : Form, IMessageFilter
         _refreshAllOnStartupButton.Checked = false;
         ResetIconAndImageSettings();
         _appLanguage = AppLanguage.Danish;
-        _appColor = AppColor.Green;
+        _appColor = AppColor.Blue;
         var copenhagenTimeZone = GetCopenhagenTimeZone();
         _appTimeZoneId = copenhagenTimeZone?.Id;
         _appTimeZoneLocation = "Denmark";
