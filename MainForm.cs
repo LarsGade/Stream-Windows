@@ -495,8 +495,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly DotSlider _progressSlider = new()
     {
         ShowFilledTrack = true,
-        FilledTrackColor = Color.DodgerBlue,
-        ThumbColor = Color.DodgerBlue,
+        FilledTrackColor = Color.MediumSeaGreen,
+        ThumbColor = Color.MediumSeaGreen,
         ThumbDiameter = 21
     };
     private readonly Label _progressLabel = new();
@@ -859,12 +859,12 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly Color DarkPanel = Color.FromArgb(28, 31, 38);
     private static readonly Color DarkInput = Color.FromArgb(35, 39, 46);
     private static readonly Color DarkBorder = Color.FromArgb(64, 71, 84);
-    private static readonly Color DarkAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color DarkAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color DarkFavoriteAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(44, 87, 158);
-    private static readonly Color LightFavoriteAccent = Color.FromArgb(32, 69, 131);
-    private static readonly Color LightFavoriteAccentHover = Color.FromArgb(173, 216, 255);
+    private static readonly Color DarkAccent = Color.FromArgb(25, 105, 55);
+    private static readonly Color DarkAccentHover = Color.FromArgb(34, 139, 74);
+    private static readonly Color DarkFavoriteAccent = Color.FromArgb(25, 105, 55);
+    private static readonly Color DarkFavoriteAccentHover = Color.FromArgb(34, 139, 74);
+    private static readonly Color LightFavoriteAccent = Color.FromArgb(25, 105, 55);
+    private static readonly Color LightFavoriteAccentHover = Color.FromArgb(198, 239, 206);
     private static readonly Color DarkFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color LightFavoriteSelection = Color.FromArgb(64, 64, 64);
     private static readonly Color FavoriteListMenuSelected = Color.FromArgb(128, 128, 128);
@@ -7313,8 +7313,8 @@ public sealed class MainForm : Form, IMessageFilter
         pathLabel.Dock = DockStyle.Fill;
         pathLabel.TextAlign = ContentAlignment.MiddleLeft;
         pathLabel.BackColor = layout.BackColor;
-        pathLabel.LinkColor = _darkMode ? Color.LightSkyBlue : Color.RoyalBlue;
-        pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.Navy;
+        pathLabel.LinkColor = _darkMode ? Color.LightGreen : Color.ForestGreen;
+        pathLabel.ActiveLinkColor = _darkMode ? Color.White : Color.DarkGreen;
         pathLabel.VisitedLinkColor = pathLabel.LinkColor;
         pathLabel.Visible = false;
         pathLabel.VisibleChanged += (_, _) => UpdateBackHeaderVisibility(layout);
@@ -10814,12 +10814,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         selectedImage ??= GetButtonImage(GetSidebarFallbackImageFileName(button), SidebarIconScale, allowInSimpleMode: true);
-        return GetLightBlueSidebarIcon(selectedKey, selectedImage);
+        return GetGreenSidebarIcon(selectedKey, selectedImage);
     }
 
-    private Image? GetLightBlueSidebarIcon(string cacheKey, Image? sourceImage)
+    private Image? GetGreenSidebarIcon(string cacheKey, Image? sourceImage)
     {
-        return GetTintedSidebarIcon(cacheKey, sourceImage, Color.FromArgb(99, 204, 255), SidebarIconScale, "sidebar-selected");
+        return GetTintedSidebarIcon(cacheKey, sourceImage, Color.FromArgb(102, 220, 140), SidebarIconScale, "sidebar-selected");
     }
 
     private Image? GetWhiteSidebarIcon(string cacheKey, Image? sourceImage, float scale)
@@ -13631,7 +13631,7 @@ public sealed class MainForm : Form, IMessageFilter
             Enabled = false,
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
-            BackColor = Color.FromArgb(0, 96, 190),
+            BackColor = Color.FromArgb(25, 135, 70),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
         };
@@ -13760,7 +13760,7 @@ public sealed class MainForm : Form, IMessageFilter
             selectedPlaybackChannelInlineButton = inlinePlayButton;
             if (selectedPlaybackChannelControl is not null && !selectedPlaybackChannelControl.IsDisposed)
             {
-                selectedPlaybackChannelControl.BackColor = Color.FromArgb(54, 70, 95);
+                selectedPlaybackChannelControl.BackColor = Color.FromArgb(45, 85, 60);
             }
 
             if (selectedPlaybackChannelInlineButton is not null && !selectedPlaybackChannelInlineButton.IsDisposed)
@@ -14157,7 +14157,7 @@ public sealed class MainForm : Form, IMessageFilter
                     Visible = false,
                     Cursor = Cursors.Hand,
                     UseVisualStyleBackColor = false,
-                    BackColor = Color.FromArgb(0, 96, 190),
+                    BackColor = Color.FromArgb(25, 135, 70),
                     ForeColor = Color.White,
                     FlatStyle = FlatStyle.Flat
                 };
@@ -19726,7 +19726,7 @@ public sealed class MainForm : Form, IMessageFilter
         var progressHost = new DownloadProgressBarControl
         {
             ProgressText = "Venter - 0%",
-            TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248),
+            TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 245, 238),
             FillColor = GetDownloadProgressFillColor("Venter"),
             TextColor = _darkMode ? Color.White : Color.Black
         };
@@ -19755,7 +19755,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _downloadListEntries.Add(entry);
         ApplyThemeRecursive(row, _darkMode ? DarkPanel : SystemColors.Control, _darkMode ? DarkText : SystemColors.ControlText);
-        progressHost.TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 240, 248);
+        progressHost.TrackColor = _darkMode ? Color.FromArgb(34, 39, 48) : Color.FromArgb(235, 245, 238);
         progressHost.TextColor = _darkMode ? Color.White : Color.Black;
         nameLabel.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
         separator.BackColor = _darkMode ? Color.FromArgb(64, 64, 64) : Color.FromArgb(200, 200, 200);
@@ -19826,7 +19826,7 @@ public sealed class MainForm : Form, IMessageFilter
             return Color.FromArgb(210, 170, 45);
         }
 
-        return Color.FromArgb(80, 130, 190);
+        return Color.FromArgb(60, 150, 80);
     }
 
     private ContextMenuStrip CreateDownloadListEntryContextMenu(DownloadListEntry entry)
@@ -20100,10 +20100,10 @@ public sealed class MainForm : Form, IMessageFilter
         _nextEpisodePlayNowButton.Anchor = AnchorStyles.None;
         _nextEpisodePlayNowButton.Text = "Afspil nu";
         _nextEpisodePlayNowButton.Font = new Font(Font.FontFamily, Font.Size * 1.2f, FontStyle.Bold);
-        _nextEpisodePlayNowButton.BackColor = Color.FromArgb(32, 69, 131);
+        _nextEpisodePlayNowButton.BackColor = Color.FromArgb(25, 105, 55);
         _nextEpisodePlayNowButton.ForeColor = Color.White;
         _nextEpisodePlayNowButton.FlatStyle = FlatStyle.Flat;
-        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = Color.FromArgb(44, 87, 158);
+        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = Color.FromArgb(34, 139, 74);
         _nextEpisodePlayNowButton.Cursor = Cursors.Hand;
         _nextEpisodePlayNowButton.Click += async (_, _) => await PlayPendingNextEpisodeNowAsync();
 
@@ -23017,7 +23017,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var stroke = Math.Max(1.5f, imageSize / 12f);
         using var pen = new Pen(Color.White, stroke) { LineJoin = LineJoin.Round };
-        using var fillBrush = new SolidBrush(Color.FromArgb(32, 69, 131));
+        using var fillBrush = new SolidBrush(Color.FromArgb(25, 105, 55));
         var inset = stroke;
         var backRect = new RectangleF(inset + (imageSize * 0.12f), inset, imageSize * 0.68f, imageSize * 0.58f);
         var frontRect = new RectangleF(inset, inset + (imageSize * 0.18f), imageSize * 0.68f, imageSize * 0.58f);
@@ -27167,8 +27167,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             MessageBoxIcon.Error => Color.OrangeRed,
             MessageBoxIcon.Warning => Color.Gold,
-            MessageBoxIcon.Question => Color.DeepSkyBlue,
-            _ => Color.LightSkyBlue
+            MessageBoxIcon.Question => Color.MediumSeaGreen,
+            _ => Color.LightGreen
         };
     }
 
@@ -32014,7 +32014,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         public TickStyle TickStyle { get; set; } = TickStyle.None;
         public bool ShowFilledTrack { get; set; }
-        public Color FilledTrackColor { get; set; } = Color.DodgerBlue;
+        public Color FilledTrackColor { get; set; } = Color.MediumSeaGreen;
         public Color ThumbColor { get; set; } = Color.Empty;
         public int ThumbCenterX => GetThumbCenterX(GetTrackBounds());
 
@@ -32636,8 +32636,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public int ProgressValue { get; set; }
         public string ProgressText { get; set; } = string.Empty;
-        public Color TrackColor { get; set; } = Color.FromArgb(235, 240, 248);
-        public Color FillColor { get; set; } = Color.FromArgb(80, 130, 190);
+        public Color TrackColor { get; set; } = Color.FromArgb(235, 245, 238);
+        public Color FillColor { get; set; } = Color.FromArgb(60, 150, 80);
         public Color TextColor { get; set; } = Color.Black;
 
         public DownloadProgressBarControl()
