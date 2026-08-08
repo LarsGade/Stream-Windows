@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
+    <Content Include="check.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('check.png')" />
     <Content Include="banner-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-gron.png')" />
     <Content Include="banner-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-graa.png')" />
     <Content Include="banner-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-rod.png')" />

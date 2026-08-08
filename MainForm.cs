@@ -53,6 +53,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
     private const string EnglishStartupSplashFileName = "opstart-eng.png";
+    private const string CheckBoxImageFileName = "check.png";
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
@@ -30975,6 +30976,15 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 ConfigureDarkListView(listView);
             }
+            else if (c is CheckedListBox checkedListBox)
+            {
+                checkedListBox.DrawMode = DrawMode.OwnerDrawFixed;
+                checkedListBox.BackColor = useDark ? DarkInput : Color.White;
+                checkedListBox.ForeColor = fore;
+                checkedListBox.DrawItem -= PaintThemedCheckedListBoxItem;
+                checkedListBox.DrawItem += PaintThemedCheckedListBoxItem;
+                checkedListBox.Invalidate();
+            }
             else if (c is ListBox or TabPage or DataGridView or TreeView)
             {
                 c.BackColor = _simpleMode ? DarkInput : useDark ? DarkInput : Color.White;
@@ -31026,7 +31036,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static void PaintThemedCheckBox(object? sender, PaintEventArgs e)
+    private void PaintThemedCheckBox(object? sender, PaintEventArgs e)
     {
         if (sender is not CheckBox checkBox)
         {
@@ -31041,6 +31051,13 @@ public sealed class MainForm : Form, IMessageFilter
         using var borderPen = new Pen(checkBox.CheckState == CheckState.Unchecked ? DarkBorder : DarkAccentHover, Math.Max(1f, scale));
         e.Graphics.FillRectangle(fillBrush, box);
         e.Graphics.DrawRectangle(borderPen, box);
+
+        if (checkBox.CheckState == CheckState.Checked
+            && GetButtonImage(CheckBoxImageFileName, allowInSimpleMode: true) is { } checkedImage)
+        {
+            e.Graphics.DrawImage(checkedImage, box);
+            return;
+        }
 
         using var markPen = new Pen(Color.White, Math.Max(2f, 2f * scale))
         {
@@ -31066,6 +31083,34 @@ public sealed class MainForm : Form, IMessageFilter
                 box.Left + box.Width * 0.75f,
                 box.Top + box.Height * 0.5f);
         }
+    }
+
+    private void PaintThemedCheckedListBoxItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not CheckedListBox list || e.Index < 0 || e.Index >= list.Items.Count)
+        {
+            return;
+        }
+
+        e.DrawBackground();
+        var scale = list.DeviceDpi / 96f;
+        var boxSize = Math.Max(13, Math.Min(e.Bounds.Height - 2, (int)Math.Round(14 * scale)));
+        var box = new Rectangle(e.Bounds.Left + 2, e.Bounds.Top + Math.Max(0, (e.Bounds.Height - boxSize) / 2), boxSize, boxSize);
+        var isChecked = list.GetItemCheckState(e.Index) != CheckState.Unchecked;
+        using var fillBrush = new SolidBrush(isChecked ? BrightAccent : DarkInput);
+        using var borderPen = new Pen(isChecked ? DarkAccentHover : DarkBorder, Math.Max(1f, scale));
+        e.Graphics.FillRectangle(fillBrush, box);
+        e.Graphics.DrawRectangle(borderPen, box);
+
+        if (isChecked && GetButtonImage(CheckBoxImageFileName, allowInSimpleMode: true) is { } checkedImage)
+        {
+            e.Graphics.DrawImage(checkedImage, box);
+        }
+
+        var textBounds = new Rectangle(box.Right + Math.Max(5, (int)Math.Round(5 * scale)), e.Bounds.Top, Math.Max(0, e.Bounds.Right - box.Right - 5), e.Bounds.Height);
+        TextRenderer.DrawText(e.Graphics, list.GetItemText(list.Items[e.Index]), e.Font ?? list.Font, textBounds, list.ForeColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        e.DrawFocusRectangle();
     }
 
     private static string RemoveTrailingHeadingColon(string text)
