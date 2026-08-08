@@ -53,7 +53,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string DefaultAppIconFileName = "ikon.ico";
     private const string DefaultStartupSplashFileName = "opstart.png";
     private const string EnglishStartupSplashFileName = "opstart-eng.png";
-    private const string CheckBoxImageFileName = "Check.png";
+    private const string CheckBoxImageFileName = "check.png";
     private const string PlayButtonImageFileName = "play.png";
     private const string PauseButtonImageFileName = "pause.png";
     private const string StopButtonImageFileName = "stop.png";
