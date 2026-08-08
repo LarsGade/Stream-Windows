@@ -30940,11 +30940,14 @@ public sealed class MainForm : Form, IMessageFilter
             else if (c is CheckBox checkBox)
             {
                 checkBox.UseVisualStyleBackColor = false;
+                checkBox.Appearance = Appearance.Button;
                 checkBox.FlatStyle = FlatStyle.Flat;
+                checkBox.FlatAppearance.BorderSize = 0;
                 checkBox.FlatAppearance.BorderColor = useDark ? DarkBorder : DarkAccent;
                 checkBox.FlatAppearance.CheckedBackColor = BrightAccent;
                 checkBox.FlatAppearance.MouseOverBackColor = useDark ? DarkPanel : SystemColors.Control;
                 checkBox.FlatAppearance.MouseDownBackColor = DarkAccent;
+                checkBox.Padding = new Padding(25, 0, 0, 0);
                 checkBox.BackColor = back;
                 checkBox.ForeColor = fore;
                 checkBox.Paint -= PaintThemedCheckBox;
@@ -31044,45 +31047,52 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var scale = checkBox.DeviceDpi / 96f;
-        var boxSize = Math.Max(13, (int)Math.Round(14 * scale));
+        var boxSize = Math.Max(16, Math.Min(checkBox.ClientSize.Height - 2, (int)Math.Round(20 * scale)));
         var box = new Rectangle(1, Math.Max(0, (checkBox.ClientSize.Height - boxSize) / 2), boxSize, boxSize);
-        var fillColor = checkBox.CheckState == CheckState.Unchecked ? DarkInput : BrightAccent;
-        using var fillBrush = new SolidBrush(fillColor);
-        using var borderPen = new Pen(checkBox.CheckState == CheckState.Unchecked ? DarkBorder : DarkAccentHover, Math.Max(1f, scale));
-        e.Graphics.FillRectangle(fillBrush, box);
-        e.Graphics.DrawRectangle(borderPen, box);
+        e.Graphics.Clear(checkBox.BackColor);
 
         if (checkBox.CheckState == CheckState.Checked
             && GetButtonImage(CheckBoxImageFileName, allowInSimpleMode: true) is { } checkedImage)
         {
             e.Graphics.DrawImage(checkedImage, box);
-            return;
+        }
+        else
+        {
+            using var fillBrush = new SolidBrush(checkBox.CheckState == CheckState.Unchecked ? DarkInput : BrightAccent);
+            using var borderPen = new Pen(checkBox.CheckState == CheckState.Unchecked ? DarkBorder : DarkAccentHover, Math.Max(1f, scale));
+            e.Graphics.FillRectangle(fillBrush, box);
+            e.Graphics.DrawRectangle(borderPen, box);
+
+            using var markPen = new Pen(Color.White, Math.Max(2f, 2f * scale))
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round
+            };
+
+            if (checkBox.CheckState == CheckState.Checked)
+            {
+                e.Graphics.DrawLines(markPen,
+                [
+                    new PointF(box.Left + box.Width * 0.22f, box.Top + box.Height * 0.53f),
+                    new PointF(box.Left + box.Width * 0.43f, box.Top + box.Height * 0.73f),
+                    new PointF(box.Left + box.Width * 0.80f, box.Top + box.Height * 0.28f)
+                ]);
+            }
+            else if (checkBox.CheckState == CheckState.Indeterminate)
+            {
+                e.Graphics.DrawLine(markPen,
+                    box.Left + box.Width * 0.25f,
+                    box.Top + box.Height * 0.5f,
+                    box.Left + box.Width * 0.75f,
+                    box.Top + box.Height * 0.5f);
+            }
         }
 
-        using var markPen = new Pen(Color.White, Math.Max(2f, 2f * scale))
-        {
-            StartCap = LineCap.Round,
-            EndCap = LineCap.Round,
-            LineJoin = LineJoin.Round
-        };
-
-        if (checkBox.CheckState == CheckState.Checked)
-        {
-            e.Graphics.DrawLines(markPen,
-            [
-                new PointF(box.Left + box.Width * 0.22f, box.Top + box.Height * 0.53f),
-                new PointF(box.Left + box.Width * 0.43f, box.Top + box.Height * 0.73f),
-                new PointF(box.Left + box.Width * 0.80f, box.Top + box.Height * 0.28f)
-            ]);
-        }
-        else if (checkBox.CheckState == CheckState.Indeterminate)
-        {
-            e.Graphics.DrawLine(markPen,
-                box.Left + box.Width * 0.25f,
-                box.Top + box.Height * 0.5f,
-                box.Left + box.Width * 0.75f,
-                box.Top + box.Height * 0.5f);
-        }
+        var textBounds = new Rectangle(box.Right + Math.Max(5, (int)Math.Round(5 * scale)), 0,
+            Math.Max(0, checkBox.ClientSize.Width - box.Right - 5), checkBox.ClientSize.Height);
+        TextRenderer.DrawText(e.Graphics, checkBox.Text, checkBox.Font, textBounds, checkBox.ForeColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     private void PaintThemedCheckedListBoxItem(object? sender, DrawItemEventArgs e)
