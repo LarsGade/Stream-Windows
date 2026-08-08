@@ -30260,10 +30260,15 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var previousAppColor = _appColor;
         _stateSaveDebounceTimer.Stop();
+        _appColor = AppColor.Blue;
+        SaveAppColorPreference();
         _allowExitFromTray = true;
         if (!RestartApplicationAfterCurrentProcessExits("--restart --reset-app-state"))
         {
+            _appColor = previousAppColor;
+            SaveAppColorPreference();
             _resettingApp = false;
             _suppressPlaybackEventsForRestart = false;
             _stopRequestedByUser = false;
