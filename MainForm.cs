@@ -420,10 +420,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _resetFavoriteEpgMenuItem = new("Nulstil TV-Guide");
     private readonly ToolStripMenuItem _showFavoriteOriginalNameMenuItem = new("Se originalt navn");
     private readonly ToolStripMenuItem _showFavoriteTimelineOriginalNameMenuItem = new("Se originalt navn");
-    private readonly ToolStripMenuItem _setFavoriteImageMenuItem = new("Kanalbillede...");
-    private readonly ToolStripMenuItem _removeFavoriteImageMenuItem = new("Fjern kanalbillede");
-    private readonly ToolStripMenuItem _setFavoriteTimelineImageMenuItem = new("Kanalbillede...");
-    private readonly ToolStripMenuItem _removeFavoriteTimelineImageMenuItem = new("Fjern kanalbillede");
+    private readonly ToolStripMenuItem _setFavoriteImageMenuItem = new("Kanallogo");
+    private readonly ToolStripMenuItem _removeFavoriteImageMenuItem = new("Fjern kanallogo");
+    private readonly ToolStripMenuItem _setFavoriteTimelineImageMenuItem = new("Kanallogo");
+    private readonly ToolStripMenuItem _removeFavoriteTimelineImageMenuItem = new("Fjern kanallogo");
     private readonly ToolStripMenuItem _showChannelEpgMenuItem = new("TV-Guide");
     private readonly Label _epgWindowLabel = new();
     private readonly Label _clockLabel = new FlickerFreeLabel();
@@ -13910,7 +13910,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         using var dialog = new OpenFileDialog
         {
-            Title = L("Vælg kanalbillede", "Choose channel image"),
+            Title = L("Vælg kanallogo", "Choose channel logo"),
             Filter = L("Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Alle filer (*.*)|*.*", "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files (*.*)|*.*"),
             CheckFileExists = true,
             Multiselect = false
@@ -13943,11 +13943,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception ex)
         {
-            ShowAppMessage($"Kanalbilledet kunne ikke indlæses.\n\n{ex.Message}", "Kanalbillede", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"Kanallogoet kunne ikke indlæses.\n\n{ex.Message}", "Kanallogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
-    private byte[]? ShowFavoriteImageEditor(Image source, string title = "Kanalbillede", bool drawBorder = true)
+    private byte[]? ShowFavoriteImageEditor(Image source, string title = "Kanallogo", bool drawBorder = true)
     {
         using var editor = new Form
         {
@@ -26345,8 +26345,8 @@ public sealed class MainForm : Form, IMessageFilter
         ["Omdøb"] = "Rename",
         ["Flyt op"] = "Move up",
         ["Flyt ned"] = "Move down",
-        ["Kanalbillede..."] = "Channel image...",
-        ["Fjern kanalbillede"] = "Remove channel image",
+        ["Kanallogo"] = "Channel logo",
+        ["Fjern kanallogo"] = "Remove channel logo",
         ["Tilføj sæson til favoritter"] = "Add season to favorites",
         ["Tilføj serie til favoritter"] = "Add series to favorites",
         ["Tilføj episode til favoritter"] = "Add episode to favorites",
