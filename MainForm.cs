@@ -28687,10 +28687,36 @@ public sealed class MainForm : Form, IMessageFilter
             await PlayItemAsync(item);
         }
 
-        if (_currentPlayingItem is not null && IsSamePlaylistItem(_currentPlayingItem, item) && _mediaPlayer.IsPlaying)
+        if (!await WaitForSelectedRecordingPlaybackAsync(item))
+        {
+            ShowDarkInfoDialog("Optagelse", "Kanalen eller radiostationen kunne ikke startes, så optagelsen blev ikke påbegyndt.");
+            return;
+        }
+
+        if (_currentPlayingItem is not null && IsSamePlaylistItem(_currentPlayingItem, item))
         {
             await StartLiveRecordingAsync(confirmStart: false);
         }
+    }
+
+    private async Task<bool> WaitForSelectedRecordingPlaybackAsync(PlaylistItem item)
+    {
+        var timeout = Stopwatch.StartNew();
+        while (timeout.Elapsed < TimeSpan.FromSeconds(10)
+            && !_isClosing
+            && !_appShutdownCancellation.IsCancellationRequested)
+        {
+            if (_currentPlayingItem is not null
+                && IsSamePlaylistItem(_currentPlayingItem, item)
+                && _mediaPlayer.IsPlaying)
+            {
+                return true;
+            }
+
+            await Task.Delay(100);
+        }
+
+        return false;
     }
 
     private async Task StartLiveRecordingAsync(bool confirmStart = true)
