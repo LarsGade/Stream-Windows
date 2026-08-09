@@ -293,6 +293,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideTvGuideMenuItem = new("Skjul TV-Guide-knap");
     private readonly ToolStripMenuItem _hideStatusFieldButton = new("Skjul beskedfelt");
     private readonly ToolStripMenuItem _hideCreditTextButton = new("Skjul krediteringstekst");
+    private readonly ToolStripMenuItem _hideCastingAndRadioScreenButton = new("Skjul casting- og radioskærm");
     private readonly ToolStripMenuItem _showLogoScreenButton = new("Skjul logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
@@ -694,6 +695,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _hideListContextMenus;
     private bool _hideWatchedProgress;
     private bool _hideTvGuideButton;
+    private bool _hideCastingAndRadioScreen;
     private bool _hideStatusField;
     private bool _hideCreditText;
     private bool _hideSearchBar;
@@ -3499,6 +3501,17 @@ public sealed class MainForm : Form, IMessageFilter
                 SaveState();
             }
         };
+        _hideCastingAndRadioScreenButton.CheckOnClick = true;
+        _hideCastingAndRadioScreenButton.Checked = _hideCastingAndRadioScreen;
+        _hideCastingAndRadioScreenButton.CheckedChanged += (_, _) =>
+        {
+            _hideCastingAndRadioScreen = _hideCastingAndRadioScreenButton.Checked;
+            ApplyCastingAndRadioScreenVisibility();
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
+        };
         _showLogoScreenButton.CheckOnClick = true;
         _showLogoScreenButton.Checked = !_showLogoScreen;
         _showLogoScreenButton.CheckedChanged += (_, _) =>
@@ -3739,6 +3752,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideTvGuideMenuItem);
         _hideMenu.DropDownItems.Add(_hideStatusFieldButton);
         _hideMenu.DropDownItems.Add(_hideCreditTextButton);
+        _hideMenu.DropDownItems.Add(_hideCastingAndRadioScreenButton);
         _hideMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _hideMenu.DropDownItems.Add(_showAppBannerButton);
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
@@ -25217,6 +25231,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowRadioPlaybackImage()
     {
+        if (_hideCastingAndRadioScreen)
+        {
+            _radioImageBox.Visible = false;
+            _videoView.BringToFront();
+            EnsurePlaybackControlsVisible();
+            return;
+        }
+
         if (_radioImageBox.Image is null)
         {
             var radioImagePath = GetBundledImagePath("radio.png");
@@ -25250,7 +25272,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ShowCastImage()
     {
         HideRadioPlaybackImage();
-        if (_simpleMode)
+        if (_simpleMode || _hideCastingAndRadioScreen)
         {
             _screenImageBox.Visible = false;
             _castImageBox.Visible = false;
@@ -25296,6 +25318,27 @@ public sealed class MainForm : Form, IMessageFilter
         else if (!_screenImageBox.Visible)
         {
             _videoView.BringToFront();
+        }
+    }
+
+    private void ApplyCastingAndRadioScreenVisibility()
+    {
+        if (_hideCastingAndRadioScreen)
+        {
+            _castImageBox.Visible = false;
+            _radioImageBox.Visible = false;
+            _videoView.BringToFront();
+            EnsurePlaybackControlsVisible();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        {
+            ShowCastImage();
+        }
+        else if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+        {
+            ShowRadioPlaybackImage();
         }
     }
 
@@ -26590,6 +26633,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul TV-Guide-knap"] = "Hide TV Guide button",
         ["Skjul beskedfelt"] = "Hide message field",
         ["Skjul krediteringstekst"] = "Hide credit text",
+        ["Skjul casting- og radioskærm"] = "Hide casting and radio screen",
         ["Skjul kanallogoer"] = "Hide channel logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis TV"] = "Show TV",
@@ -27013,6 +27057,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideTvGuideMenuItem.Text = L("Skjul TV-Guide-knap", "Hide TV Guide button");
         _hideStatusFieldButton.Text = L("Skjul beskedfelt", "Hide message field");
         _hideCreditTextButton.Text = L("Skjul krediteringstekst", "Hide credit text");
+        _hideCastingAndRadioScreenButton.Text = L("Skjul casting- og radioskærm", "Hide casting and radio screen");
         _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
         _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
@@ -30805,6 +30850,8 @@ public sealed class MainForm : Form, IMessageFilter
             _hideStatusFieldButton.Checked = _hideStatusField;
             _hideCreditText = state.HideCreditText;
             _hideCreditTextButton.Checked = _hideCreditText;
+            _hideCastingAndRadioScreen = state.HideCastingAndRadioScreen;
+            _hideCastingAndRadioScreenButton.Checked = _hideCastingAndRadioScreen;
             _hideSearchBar = state.HideSearchBar;
             _hideSearchBarButton.Checked = _hideSearchBar;
             _statusLabel.ContentHidden = _hideStatusField;
@@ -31838,6 +31885,7 @@ public sealed class MainForm : Form, IMessageFilter
                 HideTvGuideButton = _hideTvGuideButton,
                 HideStatusField = _hideStatusField,
                 HideCreditText = _hideCreditText,
+                HideCastingAndRadioScreen = _hideCastingAndRadioScreen,
                 HideSearchBar = _hideSearchBar,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
@@ -34006,6 +34054,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideTvGuideButton { get; set; }
         public bool HideStatusField { get; set; }
         public bool HideCreditText { get; set; }
+        public bool HideCastingAndRadioScreen { get; set; }
         public bool HideSearchBar { get; set; }
         public bool SidebarHidden { get; set; }
         public List<string>? SidebarUtilityButtonOrder { get; set; }
