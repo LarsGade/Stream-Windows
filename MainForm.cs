@@ -40,6 +40,23 @@ public sealed class MainForm : Form, IMessageFilter
         "ME", "NL", "MK", "NO", "PL", "PT", "RO", "RU", "SM", "RS", "SK", "SI", "ES", "SE", "CH", "TR",
         "UA", "GB", "VA", "US"
     };
+    private static readonly IReadOnlyDictionary<string, string> DanishRadioCountryNames =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["AD"] = "Andorra", ["AL"] = "Albanien", ["AM"] = "Armenien", ["AT"] = "Østrig",
+            ["AZ"] = "Aserbajdsjan", ["BA"] = "Bosnien-Hercegovina", ["BE"] = "Belgien", ["BG"] = "Bulgarien",
+            ["BY"] = "Belarus", ["CH"] = "Schweiz", ["CY"] = "Cypern", ["CZ"] = "Tjekkiet",
+            ["DE"] = "Tyskland", ["DK"] = "Danmark", ["EE"] = "Estland", ["ES"] = "Spanien",
+            ["FI"] = "Finland", ["FR"] = "Frankrig", ["GB"] = "Storbritannien", ["GE"] = "Georgien",
+            ["GR"] = "Grækenland", ["HR"] = "Kroatien", ["HU"] = "Ungarn", ["IE"] = "Irland",
+            ["IS"] = "Island", ["IT"] = "Italien", ["KZ"] = "Kasakhstan", ["LI"] = "Liechtenstein",
+            ["LT"] = "Litauen", ["LU"] = "Luxembourg", ["LV"] = "Letland", ["MC"] = "Monaco",
+            ["MD"] = "Moldova", ["ME"] = "Montenegro", ["MK"] = "Nordmakedonien", ["MT"] = "Malta",
+            ["NL"] = "Nederlandene", ["NO"] = "Norge", ["PL"] = "Polen", ["PT"] = "Portugal",
+            ["RO"] = "Rumænien", ["RS"] = "Serbien", ["RU"] = "Rusland", ["SE"] = "Sverige",
+            ["SI"] = "Slovenien", ["SK"] = "Slovakiet", ["SM"] = "San Marino", ["TR"] = "Tyrkiet",
+            ["UA"] = "Ukraine", ["US"] = "USA", ["VA"] = "Vatikanstaten", ["XK"] = "Kosovo"
+        };
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;
@@ -11675,8 +11692,11 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var countries = stations
                 .Where(station => !string.IsNullOrWhiteSpace(station.CategoryId))
-                .GroupBy(station => new { Code = station.CategoryId!, Name = station.CategoryName ?? station.CategoryId! })
-                .Select(group => new CategoryListItem(group.Key.Code, group.Key.Name, group.Count()))
+                .GroupBy(station => station.CategoryId!, StringComparer.OrdinalIgnoreCase)
+                .Select(group => new CategoryListItem(
+                    group.Key,
+                    GetDanishRadioCountryName(group.Key, group.FirstOrDefault()?.CategoryName),
+                    group.Count()))
                 .OrderBy(country => country.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Cast<object>()
                 .ToList();
@@ -11765,12 +11785,7 @@ public sealed class MainForm : Form, IMessageFilter
                     var url = string.IsNullOrWhiteSpace(station.ResolvedUrl) ? station.Url : station.ResolvedUrl;
                     if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(station.Name)) return null;
                     var countryCode = station.CountryCode!.Trim().ToUpperInvariant();
-                    var countryName = countryCode switch
-                    {
-                        "DK" => "Danmark",
-                        "US" => "USA",
-                        _ => !string.IsNullOrWhiteSpace(station.Country) ? station.Country.Trim() : countryCode
-                    };
+                    var countryName = GetDanishRadioCountryName(countryCode, station.Country);
                     return new PlaylistItem(
                         station.Name.Trim(),
                         url.Trim(),
@@ -11819,6 +11834,17 @@ public sealed class MainForm : Form, IMessageFilter
         await using var responseStream = await response.Content.ReadAsStreamAsync(_appShutdownCancellation.Token);
         return await JsonSerializer.DeserializeAsync<List<RadioBrowserStation>>(responseStream,
             cancellationToken: _appShutdownCancellation.Token) ?? [];
+    }
+
+    private static string GetDanishRadioCountryName(string countryCode, string? fallbackName = null)
+    {
+        var normalizedCode = countryCode.Trim().ToUpperInvariant();
+        if (DanishRadioCountryNames.TryGetValue(normalizedCode, out var danishName))
+        {
+            return danishName;
+        }
+
+        return !string.IsNullOrWhiteSpace(fallbackName) ? fallbackName.Trim() : normalizedCode;
     }
 
     private static IEnumerable<PlaylistItem> RemoveDuplicateRadioStations(IEnumerable<PlaylistItem> stations)
