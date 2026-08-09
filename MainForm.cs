@@ -13658,6 +13658,7 @@ public sealed class MainForm : Form, IMessageFilter
         SuspendPlaybackControlRedraw();
         _playerControls.SuspendLayout();
         _playbackButtonsContainer.SuspendLayout();
+        _playbackButtonsFlow.SuspendLayout();
         try
         {
             SuppressLiveAutoRestart();
@@ -13718,12 +13719,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
         finally
         {
-            _playbackButtonsContainer.ResumeLayout(performLayout: true);
-            _playerControls.ResumeLayout(performLayout: true);
+            _playbackButtonsFlow.ResumeLayout(performLayout: false);
+            _playbackButtonsContainer.ResumeLayout(performLayout: false);
+            _playerControls.ResumeLayout(performLayout: false);
             _suppressPlaybackControlLayout = false;
             EnsurePlaybackControlsVisible();
             ResumePlaybackControlRedraw();
-            RefreshProgressControlsAfterLayout();
         }
     }
 
@@ -24489,6 +24490,32 @@ public sealed class MainForm : Form, IMessageFilter
         SetControlRedraw(_playbackButtonsFlow, enabled: false);
     }
 
+    private void UpdatePlaybackControlsWithoutFlicker(Action update)
+    {
+        var wasLayoutSuppressed = _suppressPlaybackControlLayout;
+        _suppressPlaybackControlLayout = true;
+        SuspendPlaybackControlRedraw();
+        _playerControls.SuspendLayout();
+        _playbackButtonsContainer.SuspendLayout();
+        _playbackButtonsFlow.SuspendLayout();
+        try
+        {
+            update();
+        }
+        finally
+        {
+            _playbackButtonsFlow.ResumeLayout(performLayout: false);
+            _playbackButtonsContainer.ResumeLayout(performLayout: false);
+            _playerControls.ResumeLayout(performLayout: false);
+            _suppressPlaybackControlLayout = wasLayoutSuppressed;
+            if (!wasLayoutSuppressed)
+            {
+                EnsurePlaybackControlsVisible();
+            }
+            ResumePlaybackControlRedraw();
+        }
+    }
+
     private void SuspendPlaybackControlsForWindowResize()
     {
         if (_playbackWindowResizeRedrawSuspended
@@ -24582,19 +24609,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         _playerControlsLayout.PerformLayout();
         _progressRow.Invalidate(invalidateChildren: true);
-    }
-
-    private void RefreshProgressControlsAfterLayout()
-    {
-        if (!_progressRow.Visible || _progressSlider.IsDisposed)
-        {
-            return;
-        }
-
-        _playerControlsLayout.PerformLayout();
-        _progressRow.PerformLayout();
-        _progressRow.Refresh();
-        _progressSlider.Refresh();
     }
 
     private void RecenterPlaybackButtons()
@@ -31395,10 +31409,13 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            UpdateRecordingUi();
-            UpdatePlaybackControlVisibility();
+            UpdatePlaybackControlsWithoutFlicker(() =>
+            {
+                UpdateRecordingUi();
+                UpdatePlaybackControlVisibility();
+                UpdatePlayPauseButtonText();
+            });
             RestorePlaybackStatus();
-            UpdatePlayPauseButtonText();
             InvalidatePlaybackListHighlights();
         });
     }
