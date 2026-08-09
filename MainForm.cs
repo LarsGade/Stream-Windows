@@ -3906,20 +3906,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
         ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioTab);
-        _radioTabButton.MouseUp += (_, e) =>
-        {
-            if (e.Button != MouseButtons.Right) return;
-            var menu = CreateContextMenuStrip();
-            menu.ImageScalingSize = new Size(20, 20);
-            RegisterContextMenuTheme(menu);
-            menu.Items.Add("Favoritliste", GetListScopeMenuImage(SidebarFavoriteTabImageFileName), (_, _) => { _radioFavoritesOnly = true; _activeRadioCountryCode = null; ShowRadioTab(); });
-            menu.Items.Add("Alle radiokanaler", GetListScopeMenuImage("list.png"), (_, _) => { _radioFavoritesOnly = false; _activeRadioCountryCode = null; ShowRadioTab(); });
-            foreach (ToolStripItem item in menu.Items)
-            {
-                item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
-            }
-            menu.Show(_radioTabButton, e.Location);
-        };
+        AttachRadioListScopeMenu(_radioTabButton);
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
         {
             if (_localVideosTabPage is not null)
@@ -4434,6 +4421,57 @@ public sealed class MainForm : Form, IMessageFilter
             }
         };
         button.Click += (_, _) => showSelectedTab();
+    }
+
+    private void AttachRadioListScopeMenu(Button button)
+    {
+        var menu = CreateContextMenuStrip();
+        menu.ImageScalingSize = new Size(20, 20);
+        var favoritesItem = new ToolStripMenuItem(L("Favoritliste", "Favorites"), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
+        {
+            Tag = 1
+        };
+        var allItem = new ToolStripMenuItem(L("Alle radiokanaler", "All radio stations"), GetListScopeMenuImage("list.png"))
+        {
+            Tag = 0
+        };
+        menu.Items.Add(favoritesItem);
+        menu.Items.Add(allItem);
+        foreach (ToolStripItem item in menu.Items)
+        {
+            item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
+        }
+
+        void SelectScope(bool favoritesOnly)
+        {
+            _radioFavoritesOnly = favoritesOnly;
+            _activeRadioCountryCode = null;
+            ShowRadioTab();
+            SaveState();
+        }
+
+        favoritesItem.Click += (_, _) => SelectScope(favoritesOnly: true);
+        allItem.Click += (_, _) => SelectScope(favoritesOnly: false);
+        menu.Opening += (_, _) =>
+        {
+            favoritesItem.Font = new Font(favoritesItem.Font, _radioFavoritesOnly ? FontStyle.Bold : FontStyle.Regular);
+            allItem.Font = new Font(allItem.Font, _radioFavoritesOnly ? FontStyle.Regular : FontStyle.Bold);
+            ApplyListScopeMenuTheme(menu);
+            menu.Renderer = new FavoriteChannelListMenuRenderer(
+                DarkInput,
+                GetListFrameBorderColor(),
+                _radioFavoritesOnly ? 1 : 0,
+                DarkAccent,
+                DarkAccentHover);
+        };
+        ApplyListScopeMenuTheme(menu);
+        button.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && !menu.Visible && button.Visible && button.Enabled)
+            {
+                menu.Show(button, new Point(0, button.Height));
+            }
+        };
     }
 
     private void AttachLocalVideoListScopeMenu(Button button)
@@ -6287,19 +6325,19 @@ public sealed class MainForm : Form, IMessageFilter
         var page = new TabPage("Radio") { Padding = Padding.Empty };
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var header = BuildPagedHeader(_radioPrevPageButton, _radioNextPageButton, _radioPageLabel);
         ConfigureHeaderHomeButton(_radioHomeButton, ResetRadioToCountries);
         SetBackButtonAvailable(_radioHomeButton, false);
-        ApplyHeaderHomeButtonImage(_radioHomeButton);
         _radioBackButton.Text = string.Empty;
         _radioBackButton.AutoSize = false;
         _radioBackButton.Size = new Size(44, 36);
         _radioBackButton.Dock = DockStyle.Fill;
+        ApplyHeaderHomeButtonImage(_radioHomeButton);
         ApplyPlaybackButtonImage(_radioBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_radioBackButton);
         _radioBackButton.TextAlign = ContentAlignment.MiddleCenter;
         SetBackButtonAvailable(_radioBackButton, false);
         _radioBackButton.Click += (_, _) => ResetRadioToCountries();
+        var header = BuildPagedHeader(_radioPrevPageButton, _radioNextPageButton, _radioPageLabel);
         if (header is TableLayoutPanel radioHeader)
         {
             radioHeader.Controls.Add(_radioHomeButton, 0, 0);
@@ -11582,6 +11620,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ShowRadioTab()
     {
         if (_radioTabPage is null || !_radioEnabled) return;
+        ApplyRadioListAppearanceFromChannels();
         _tabs.SelectedTab = _radioTabPage;
         _radioPageIndex = 0;
         RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
