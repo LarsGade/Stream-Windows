@@ -2939,17 +2939,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateStartupTabChecks()
     {
-        _startupChannels.Checked = _startupTab is "Kanaler" or "Favoritter";
-        _startupMovies.Checked = _startupTab == "Film";
-        _startupSeries.Checked = _startupTab == "Serier";
-        _startupRadio.Checked = _startupTab == "Radio";
+        _startupChannels.Checked = false;
+        _startupMovies.Checked = false;
+        _startupSeries.Checked = false;
+        _startupRadio.Checked = false;
         _startupRadio.Enabled = _radioEnabled;
-        _startupLocalVideos.Checked = _startupTab == "Lokale videoer";
+        _startupLocalVideos.Checked = false;
         _startupLocalVideos.Enabled = _localVideosEnabled;
         _startupLocalVideos.Visible = true;
-        _startupFavoritesChannels.Checked = _startupTvListScope == 1;
-        _startupFavoritesMovies.Checked = _startupTvListScope == 2;
-        _startupFavoritesSeries.Checked = _startupTvListScope == 0;
+        var startupUsesTvList = _startupTab is "Kanaler" or "Favoritter";
+        _startupFavoritesChannels.Checked = startupUsesTvList && _startupTvListScope == 1;
+        _startupFavoritesMovies.Checked = startupUsesTvList && _startupTvListScope == 2;
+        _startupFavoritesSeries.Checked = startupUsesTvList && _startupTvListScope == 0;
         _startupMovieFavorites.Checked = _startupTab == "Film" && _startupMovieFavoritesOnly;
         _startupAllMovies.Checked = _startupTab == "Film" && !_startupMovieFavoritesOnly;
         _startupSeriesFavorites.Checked = _startupTab == "Serier" && _startupSeriesFavoritesOnly;
@@ -3632,6 +3633,17 @@ public sealed class MainForm : Form, IMessageFilter
         _startupRadio.DropDownItems.Add(_startupAllRadio);
         _startupLocalVideos.DropDownItems.Add(_startupLocalVideoFavorites);
         _startupLocalVideos.DropDownItems.Add(_startupAllLocalVideos);
+        foreach (var startupChoice in new[]
+        {
+            _startupFavoritesChannels, _startupFavoritesMovies, _startupFavoritesSeries,
+            _startupMovieFavorites, _startupAllMovies,
+            _startupSeriesFavorites, _startupAllSeries,
+            _startupRadioFavorites, _startupAllRadio,
+            _startupLocalVideoFavorites, _startupAllLocalVideos
+        })
+        {
+            startupChoice.CheckOnClick = true;
+        }
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
         _appColorMenu.DropDownItems.Add(_appColorBlueButton);
