@@ -461,6 +461,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _radioPrevPageButton = new();
     private readonly Button _radioNextPageButton = new();
     private readonly Label _radioPageLabel = new();
+    private Control? _radioPagingHeader;
     private readonly Button _radioHomeButton = new();
     private readonly Button _radioBackButton = new();
     private readonly LinkLabel _seriesPathLabel = new();
@@ -6729,6 +6730,7 @@ public sealed class MainForm : Form, IMessageFilter
         SetBackButtonAvailable(_radioBackButton, false);
         _radioBackButton.Click += (_, _) => ResetRadioToCountries();
         var header = BuildPagedHeader(_radioPrevPageButton, _radioNextPageButton, _radioPageLabel);
+        _radioPagingHeader = header;
         if (header is TableLayoutPanel radioHeader)
         {
             radioHeader.Controls.Add(_radioHomeButton, 0, 0);
@@ -12118,6 +12120,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RefreshRadioBrowser(string term)
     {
+        if (_radioPagingHeader is not null)
+        {
+            _radioPagingHeader.Visible = !_radioFavoritesOnly;
+            UpdateListHeaderLayout(_radioPagingHeader);
+        }
+
         IEnumerable<PlaylistItem> stations = _radioFavoritesOnly
             ? _favorites.Where(item => item.ItemType == PlaylistItemType.Radio)
             : _allRadioStations;
@@ -12156,6 +12164,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         var visibleStations = _radioFavoritesOnly ? stations.ToList() : stations.OrderBy(item => item.Name).ToList();
         UpdateRadioListItemHeight(visibleStations);
+        if (_radioFavoritesOnly)
+        {
+            _radioPageIndex = 0;
+            BindList(_radioList, visibleStations);
+            return;
+        }
+
         BindPage(_radioList, visibleStations, ref _radioPageIndex,
             _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
     }
