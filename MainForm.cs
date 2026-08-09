@@ -4821,7 +4821,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playChannelContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
         _recordChannelContextMenuItem.Click += async (_, _) =>
         {
-            if (_channelsList.SelectedItem is PlaylistItem channel)
+            if (_recordChannelContextMenuItem.Tag is PlaylistItem channel)
             {
                 await ConfirmPlayAndRecordAsync(channel);
             }
@@ -4838,6 +4838,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (_channelsList.SelectedItem is CategoryListItem selectedCategory)
             {
+                _recordChannelContextMenuItem.Tag = null;
                 _playChannelContextMenuItem.Visible = false;
                 _recordChannelContextMenuItem.Visible = false;
                 _toggleFavoriteMenuItem.Visible = false;
@@ -4849,10 +4850,14 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (_channelsList.SelectedItem is not PlaylistItem selected)
             {
+                _recordChannelContextMenuItem.Tag = null;
                 e.Cancel = true;
                 return;
             }
 
+            // Gem den kanal, som menuen blev åbnet for. Klik på et menupunkt kan
+            // flytte fokus og rydde listens markering, før Click-hændelsen køres.
+            _recordChannelContextMenuItem.Tag = selected;
             _playChannelContextMenuItem.Visible = true;
             _playChannelContextMenuItem.Enabled = true;
             _recordChannelContextMenuItem.Visible = true;
