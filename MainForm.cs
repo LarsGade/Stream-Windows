@@ -622,6 +622,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<int, string> _favoriteEpgOverrides = [];
     private readonly Dictionary<string, FavoriteChannelImage> _favoriteChannelImages = [];
     private readonly Dictionary<string, Image> _favoriteChannelImageCache = [];
+    private readonly Dictionary<string, Image> _roundedFavoriteLogoCache = [];
     private readonly Dictionary<string, Image> _playlistChannelLogoCache = [];
     private readonly HashSet<string> _playlistChannelLogoLoadsInProgress = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _playlistChannelLogoLock = new();
@@ -14616,9 +14617,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        graphics.DrawImage(image, bounds);
+        DrawCircularLogoSmooth(graphics, item, image, bounds);
     }
 
     private bool DrawRadioStationLogo(Graphics graphics, PlaylistItem station, Rectangle bounds)
@@ -14629,22 +14628,56 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        var state = graphics.Save();
-        try
-        {
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            using var circle = new GraphicsPath();
-            circle.AddEllipse(bounds);
-            graphics.SetClip(circle, CombineMode.Intersect);
-            graphics.DrawImage(image, bounds);
-        }
-        finally
-        {
-            graphics.Restore(state);
-        }
+        DrawCircularLogoSmooth(graphics, station, image, bounds);
 
         return true;
+    }
+
+    private void DrawCircularLogoSmooth(Graphics graphics, PlaylistItem item, Image image, Rectangle bounds)
+    {
+        var cacheKey = $"{GetFavoriteImageKey(item)}:{bounds.Width}x{bounds.Height}";
+        if (!_roundedFavoriteLogoCache.TryGetValue(cacheKey, out var smoothLogo))
+        {
+            smoothLogo = CreateSmoothCircularLogo(image, bounds.Size);
+            _roundedFavoriteLogoCache[cacheKey] = smoothLogo;
+        }
+
+        graphics.DrawImageUnscaled(smoothLogo, bounds.Location);
+    }
+
+    private static Bitmap CreateSmoothCircularLogo(Image image, Size targetSize)
+    {
+        const int supersamplingScale = 4;
+        var width = Math.Max(1, targetSize.Width);
+        var height = Math.Max(1, targetSize.Height);
+        var renderWidth = width * supersamplingScale;
+        var renderHeight = height * supersamplingScale;
+        using var renderedLogo = new Bitmap(renderWidth, renderHeight, PixelFormat.Format32bppPArgb);
+        using (var logoGraphics = Graphics.FromImage(renderedLogo))
+        {
+            logoGraphics.Clear(Color.Transparent);
+            logoGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+            logoGraphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            logoGraphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            logoGraphics.CompositingQuality = CompositingQuality.HighQuality;
+            using var circle = new GraphicsPath();
+            circle.AddEllipse(0, 0, renderWidth - 1, renderHeight - 1);
+            logoGraphics.SetClip(circle, CombineMode.Intersect);
+            logoGraphics.DrawImage(image, new Rectangle(0, 0, renderWidth, renderHeight));
+        }
+
+        var output = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        using (var outputGraphics = Graphics.FromImage(output))
+        {
+            outputGraphics.Clear(Color.Transparent);
+            outputGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+            outputGraphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            outputGraphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            outputGraphics.CompositingQuality = CompositingQuality.HighQuality;
+            outputGraphics.DrawImage(renderedLogo, new Rectangle(0, 0, width, height));
+        }
+
+        return output;
     }
 
     private void DisposeFavoriteChannelImageCache(string key)
@@ -14652,6 +14685,12 @@ public sealed class MainForm : Form, IMessageFilter
         if (_favoriteChannelImageCache.Remove(key, out var image))
         {
             image.Dispose();
+        }
+
+        foreach (var roundedKey in _roundedFavoriteLogoCache.Keys.Where(cacheKey => cacheKey.StartsWith(key + ":", StringComparison.Ordinal)).ToList())
+        {
+            _roundedFavoriteLogoCache[roundedKey].Dispose();
+            _roundedFavoriteLogoCache.Remove(roundedKey);
         }
     }
 
@@ -14663,6 +14702,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _favoriteChannelImageCache.Clear();
+        foreach (var image in _roundedFavoriteLogoCache.Values)
+        {
+            image.Dispose();
+        }
+        _roundedFavoriteLogoCache.Clear();
         lock (_playlistChannelLogoLock)
         {
             foreach (var image in _playlistChannelLogoCache.Values)
