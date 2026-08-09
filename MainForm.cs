@@ -11603,14 +11603,32 @@ public sealed class MainForm : Form, IMessageFilter
         var statusToken = BeginExclusiveStatus("Scanner efter radiostationer i Europa og Danmark...");
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get,
-                "https://all.api.radio-browser.info/json/stations?hidebroken=true&order=name");
-            request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
-            using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _appShutdownCancellation.Token);
-            response.EnsureSuccessStatusCode();
-            await using var responseStream = await response.Content.ReadAsStreamAsync(_appShutdownCancellation.Token);
-            var stations = await JsonSerializer.DeserializeAsync<List<RadioBrowserStation>>(responseStream,
-                cancellationToken: _appShutdownCancellation.Token) ?? [];
+            // Danmark hentes særskilt, så danske stationer ikke afhænger af eller forsvinder i det store globale svar.
+            var danishStations = await LoadRadioBrowserStationsAsync(
+                "https://all.api.radio-browser.info/json/stations/bycountrycodeexact/DK?hidebroken=true&order=name");
+            foreach (var station in danishStations)
+            {
+                station.CountryCode = "DK";
+                station.Country = "Danmark";
+            }
+
+            List<RadioBrowserStation> europeanCandidates;
+            try
+            {
+                europeanCandidates = await LoadRadioBrowserStationsAsync(
+                    "https://all.api.radio-browser.info/json/stations?hidebroken=true&order=name");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Den danske, målrettede scanning kan stadig bruges, hvis det globale katalog midlertidigt fejler.
+                europeanCandidates = [];
+            }
+
+            var stations = danishStations.Concat(europeanCandidates);
 
             var scannedStations = stations
                 .Where(station => station.LastCheckOk != 0
@@ -11663,6 +11681,17 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _scanRadioStationsButton.Enabled = true;
         }
+    }
+
+    private async Task<List<RadioBrowserStation>> LoadRadioBrowserStationsAsync(string url)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
+        using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _appShutdownCancellation.Token);
+        response.EnsureSuccessStatusCode();
+        await using var responseStream = await response.Content.ReadAsStreamAsync(_appShutdownCancellation.Token);
+        return await JsonSerializer.DeserializeAsync<List<RadioBrowserStation>>(responseStream,
+            cancellationToken: _appShutdownCancellation.Token) ?? [];
     }
 
     private void SetRadioEnabled(bool enabled)
