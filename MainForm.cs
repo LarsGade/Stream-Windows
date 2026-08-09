@@ -2175,7 +2175,24 @@ public sealed class MainForm : Form, IMessageFilter
         if (m.Msg is WmLButtonDown or WmRButtonDown or WmMButtonDown)
         {
             RestoreSearchPlaceholderIfClickOutsideSearch(m.HWnd);
-            ClearListSelectionsForAppClick(m.HWnd);
+            var clickSource = Control.FromHandle(m.HWnd);
+            if (!IsContextMenuClickSource(clickSource))
+            {
+                ClearListSelectionsForAppClick(m.HWnd);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsContextMenuClickSource(Control? source)
+    {
+        for (var current = source; current is not null; current = current.Parent)
+        {
+            if (current is ToolStripDropDown)
+            {
+                return true;
+            }
         }
 
         return false;
@@ -2192,6 +2209,7 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesSeasonsList,
             _seriesEpisodesList,
             _channelCategoriesList,
+            _radioList,
             _localVideosList,
             _localPicturesList,
             _favoritesSimpleList
