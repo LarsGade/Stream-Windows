@@ -5023,13 +5023,18 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesGrid.Paint += FavoritesGridPaintDropIndicator;
         _favoritesGrid.AllowDrop = true;
 
-        _showFavoriteEpgMenuItem.Font = new Font(_showFavoriteEpgMenuItem.Font, FontStyle.Bold);
-        _showFavoriteTimelineEpgMenuItem.Font = new Font(_showFavoriteTimelineEpgMenuItem.Font, FontStyle.Bold);
+        _showFavoriteEpgMenuItem.Font = new Font(_showFavoriteEpgMenuItem.Font, FontStyle.Regular);
+        _showFavoriteTimelineEpgMenuItem.Font = new Font(_showFavoriteTimelineEpgMenuItem.Font, FontStyle.Regular);
+        var playFavoriteMenuItem = new ToolStripMenuItem(L("Afspil", "Play"));
+        var playFavoriteTimelineMenuItem = new ToolStripMenuItem(L("Afspil", "Play"));
         var recordFavoriteMenuItem = new ToolStripMenuItem(L("Optag", "Record"));
         var recordFavoriteTimelineMenuItem = new ToolStripMenuItem(L("Optag", "Record"));
+        playFavoriteMenuItem.Click += async (_, _) => await PlayFavoriteFromContextMenuAsync(playFavoriteMenuItem.Tag as PlaylistItem);
+        playFavoriteTimelineMenuItem.Click += async (_, _) => await PlayFavoriteFromContextMenuAsync(playFavoriteTimelineMenuItem.Tag as PlaylistItem);
         recordFavoriteMenuItem.Click += async (_, _) => await RecordFavoriteFromContextMenuAsync(recordFavoriteMenuItem.Tag as PlaylistItem);
         recordFavoriteTimelineMenuItem.Click += async (_, _) => await RecordFavoriteFromContextMenuAsync(recordFavoriteTimelineMenuItem.Tag as PlaylistItem);
 
+        _favoritesContextMenu.Items.Add(playFavoriteMenuItem);
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
         _favoritesContextMenu.Items.Add(recordFavoriteMenuItem);
         _favoritesContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
@@ -5046,13 +5051,16 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (_hideListContextMenus)
             {
+                playFavoriteMenuItem.Tag = null;
                 recordFavoriteMenuItem.Tag = null;
                 e.Cancel = true;
                 return;
             }
 
             var selectedFavorite = GetSelectedFavoriteForEditing();
+            playFavoriteMenuItem.Tag = selectedFavorite;
             recordFavoriteMenuItem.Tag = IsRecordableFavorite(selectedFavorite) ? selectedFavorite : null;
+            playFavoriteMenuItem.Visible = selectedFavorite is not null;
             _showFavoriteOriginalNameMenuItem.Enabled = selectedFavorite is not null;
             recordFavoriteMenuItem.Visible = recordFavoriteMenuItem.Tag is PlaylistItem;
             _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
@@ -5063,6 +5071,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
+        _favoriteTimelineContextMenu.Items.Add(playFavoriteTimelineMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
         _favoriteTimelineContextMenu.Items.Add(recordFavoriteTimelineMenuItem);
         _favoriteTimelineContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
@@ -5079,6 +5088,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (_hideListContextMenus)
             {
+                playFavoriteTimelineMenuItem.Tag = null;
                 recordFavoriteTimelineMenuItem.Tag = null;
                 e.Cancel = true;
                 return;
@@ -5087,12 +5097,15 @@ public sealed class MainForm : Form, IMessageFilter
             var selectedFavorite = GetSelectedFavoriteForEditing();
             if (_favoritesSimpleHost.Visible && selectedFavorite is null)
             {
+                playFavoriteTimelineMenuItem.Tag = null;
                 recordFavoriteTimelineMenuItem.Tag = null;
                 e.Cancel = true;
                 return;
             }
 
+            playFavoriteTimelineMenuItem.Tag = selectedFavorite;
             recordFavoriteTimelineMenuItem.Tag = IsRecordableFavorite(selectedFavorite) ? selectedFavorite : null;
+            playFavoriteTimelineMenuItem.Visible = selectedFavorite is not null;
             _showFavoriteTimelineOriginalNameMenuItem.Enabled = selectedFavorite is not null;
             recordFavoriteTimelineMenuItem.Visible = recordFavoriteTimelineMenuItem.Tag is PlaylistItem;
             _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
@@ -16909,6 +16922,14 @@ public sealed class MainForm : Form, IMessageFilter
         return item is not null
             && !string.IsNullOrWhiteSpace(item.Url)
             && item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio;
+    }
+
+    private async Task PlayFavoriteFromContextMenuAsync(PlaylistItem? favorite)
+    {
+        if (favorite is not null)
+        {
+            await PlayFavoriteAsync(favorite);
+        }
     }
 
     private async Task RecordFavoriteFromContextMenuAsync(PlaylistItem? favorite)
