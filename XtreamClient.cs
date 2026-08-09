@@ -14,8 +14,7 @@ namespace IPTVPlayer;
 public sealed record XtreamCatalog(
     IReadOnlyList<PlaylistItem> LiveChannels,
     IReadOnlyList<PlaylistItem> Movies,
-    IReadOnlyList<PlaylistItem> Series,
-    IReadOnlyList<PlaylistItem> RadioStations);
+    IReadOnlyList<PlaylistItem> Series);
 
 public static class XtreamClient
 {
@@ -57,27 +56,14 @@ public static class XtreamClient
         var liveStreamsTask = LoadJsonListAsync<LiveDto>(baseUrl, username, password, "get_live_streams", cancellationToken);
         var movieStreamsTask = LoadJsonListAsync<MovieDto>(baseUrl, username, password, "get_vod_streams", cancellationToken);
         var seriesStreamsTask = LoadJsonListAsync<SeriesDto>(baseUrl, username, password, "get_series", cancellationToken);
-        var radioCategoriesTask = LoadOptionalCategoryMapAsync(baseUrl, username, password, "get_radio_categories", cancellationToken);
-        var radioStreamsTask = LoadOptionalJsonListAsync<LiveDto>(baseUrl, username, password, "get_radio_streams", cancellationToken);
 
-        await Task.WhenAll(liveCategoriesTask, movieCategoriesTask, seriesCategoriesTask, liveStreamsTask, movieStreamsTask, seriesStreamsTask, radioCategoriesTask, radioStreamsTask);
+        await Task.WhenAll(liveCategoriesTask, movieCategoriesTask, seriesCategoriesTask, liveStreamsTask, movieStreamsTask, seriesStreamsTask);
 
-        var radioStreamIds = radioStreamsTask.Result.Select(stream => stream.StreamId).ToHashSet();
-        var radioFromLive = liveStreamsTask.Result.Where(stream => IsRadioStream(stream, liveCategoriesTask.Result)).ToList();
-        radioStreamIds.UnionWith(radioFromLive.Select(stream => stream.StreamId));
-        var live = BuildLive(baseUrl, username, password,
-            liveStreamsTask.Result.Where(stream => !radioStreamIds.Contains(stream.StreamId)).ToList(), liveCategoriesTask.Result);
-        var allRadioStreams = radioStreamsTask.Result
-            .Concat(radioFromLive)
-            .GroupBy(stream => stream.StreamId)
-            .Select(group => group.First())
-            .ToList();
-        var radioCategories = radioCategoriesTask.Result.Count > 0 ? radioCategoriesTask.Result : liveCategoriesTask.Result;
-        var radio = BuildRadio(baseUrl, username, password, allRadioStreams, radioCategories);
+        var live = BuildLive(baseUrl, username, password, liveStreamsTask.Result, liveCategoriesTask.Result);
         var movies = BuildMovies(baseUrl, username, password, movieStreamsTask.Result, movieCategoriesTask.Result);
         var series = BuildSeries(seriesStreamsTask.Result, seriesCategoriesTask.Result);
 
-        return new XtreamCatalog(live, movies, series, radio);
+        return new XtreamCatalog(live, movies, series);
     }
 
     public static async Task<PlaylistItem?> ResolveFirstSeriesEpisodeAsync(
@@ -405,48 +391,6 @@ public static class XtreamClient
         return await JsonSerializer.DeserializeAsync<List<T>>(stream, JsonOptions, ct) ?? [];
     }
 
-    private static async Task<List<T>> LoadOptionalJsonListAsync<T>(
-        string baseUrl, string username, string password, string action, CancellationToken ct)
-    {
-        try
-        {
-            return await LoadJsonListAsync<T>(baseUrl, username, password, action, ct);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (HttpRequestException)
-        {
-            return [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-    }
-
-    private static async Task<IReadOnlyDictionary<string, string>> LoadOptionalCategoryMapAsync(
-        string baseUrl, string username, string password, string action, CancellationToken ct)
-    {
-        try
-        {
-            return await LoadCategoryMapAsync(baseUrl, username, password, action, "category_id", "category_name", ct);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (HttpRequestException)
-        {
-            return new Dictionary<string, string>();
-        }
-        catch (JsonException)
-        {
-            return new Dictionary<string, string>();
-        }
-    }
-
     private static IReadOnlyList<PlaylistItem> BuildLive(string baseUrl, string username, string password, IReadOnlyList<LiveDto> streams, IReadOnlyDictionary<string, string> categories)
     {
         var result = new List<PlaylistItem>(streams.Count);
@@ -471,36 +415,6 @@ public static class XtreamClient
 
         result.Sort(ComparePlaylistItemsByName);
         return result;
-    }
-
-    private static IReadOnlyList<PlaylistItem> BuildRadio(string baseUrl, string username, string password, IReadOnlyList<LiveDto> streams, IReadOnlyDictionary<string, string> categories)
-    {
-        var result = streams
-            .Where(stream => stream.StreamId > 0)
-            .Select(stream => new PlaylistItem(
-                string.IsNullOrWhiteSpace(stream.Name) ? $"Radiostation {stream.StreamId}" : stream.Name!,
-                $"{baseUrl}/radio/{username}/{password}/{stream.StreamId}.mp3",
-                PlaylistItemType.Radio,
-                stream.StreamId,
-                "mp3",
-                CategoryId: stream.CategoryId,
-                CategoryName: ResolveCategoryName(categories, stream.CategoryId),
-                LogoUrl: stream.StreamIcon))
-            .ToList();
-        result.Sort(ComparePlaylistItemsByName);
-        return result;
-    }
-
-    private static bool IsRadioStream(LiveDto stream, IReadOnlyDictionary<string, string> categories)
-    {
-        if (stream.StreamType?.Contains("radio", StringComparison.OrdinalIgnoreCase) == true)
-        {
-            return true;
-        }
-
-        var categoryName = ResolveCategoryName(categories, stream.CategoryId);
-        return categoryName.Contains("radio", StringComparison.OrdinalIgnoreCase)
-            || categoryName.Contains("radiostation", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IReadOnlyList<PlaylistItem> BuildMovies(string baseUrl, string username, string password, IReadOnlyList<MovieDto> streams, IReadOnlyDictionary<string, string> categories)
@@ -582,7 +496,6 @@ public static class XtreamClient
         [JsonPropertyName("epg_channel_id")] public string? EpgChannelId { get; set; }
         [JsonPropertyName("category_id")] public string? CategoryId { get; set; }
         [JsonPropertyName("stream_icon")] public string? StreamIcon { get; set; }
-        [JsonPropertyName("stream_type")] public string? StreamType { get; set; }
     }
 
     private sealed class MovieDto
