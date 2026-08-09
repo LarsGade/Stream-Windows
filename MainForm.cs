@@ -7803,6 +7803,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         return ReferenceEquals(button, _channelsHomeButton)
             || ReferenceEquals(button, _channelsBackButton)
+            || ReferenceEquals(button, _radioHomeButton)
+            || ReferenceEquals(button, _radioBackButton)
             || ReferenceEquals(button, _seriesHomeButton)
             || ReferenceEquals(button, _seriesBackButton)
             || ReferenceEquals(button, _localVideosHomeButton)
