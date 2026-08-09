@@ -4972,6 +4972,10 @@ public sealed class MainForm : Form, IMessageFilter
         AttachRightClickMenu(_channelsList, _channelContextMenu);
         AttachRightClickMenu(_moviesList, _downloadContextMenu);
         AttachRightClickMenu(_seriesList, _seriesContextMenu);
+        AddFavoriteListManagementItems(_downloadContextMenu, () => _moviesList.SelectedItem as PlaylistItem, () => _movieFavoritesOnly, () => RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim()), _toggleMovieFavoriteMenuItem);
+        AddFavoriteListManagementItems(_seriesContextMenu, () => _seriesList.SelectedItem as PlaylistItem, () => _seriesFavoritesOnly && _seriesBrowserMode == BrowserMode.Root, () => RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim()), _toggleSeriesFavoriteMenuItem);
+        AttachFavoriteListReordering(_moviesList, () => _movieFavoritesOnly, () => RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim()));
+        AttachFavoriteListReordering(_seriesList, () => _seriesFavoritesOnly && _seriesBrowserMode == BrowserMode.Root, () => RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim()));
 
         _playLocalVideoContextMenuItem.Click += (_, _) => HandleLocalVideosListAction();
         _toggleLocalVideoFavoriteMenuItem.Click += (_, _) => ToggleSelectedLocalVideoFavorite();
@@ -5581,6 +5585,83 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 list.SelectedIndex = index;
             }
+        };
+    }
+
+    private void AddFavoriteListManagementItems(
+        ContextMenuStrip menu,
+        Func<PlaylistItem?> getSelectedItem,
+        Func<bool> favoritesOnly,
+        Action refresh,
+        ToolStripItem removeFavoriteItem)
+    {
+        var renameItem = new ToolStripMenuItem(L("Omdøb", "Rename"));
+        var originalNameItem = new ToolStripMenuItem(L("Se originalt navn", "Show original name"));
+        var moveUpItem = new ToolStripMenuItem(L("Flyt op", "Move up"));
+        var moveDownItem = new ToolStripMenuItem(L("Flyt ned", "Move down"));
+        var separator = new ToolStripSeparator();
+
+        renameItem.Click += (_, _) => { RenameSelectedFavorite(); refresh(); };
+        originalNameItem.Click += (_, _) => ShowSelectedFavoriteOriginalName();
+        moveUpItem.Click += (_, _) => { MoveSelectedFavorite(-1); refresh(); };
+        moveDownItem.Click += (_, _) => { MoveSelectedFavorite(1); refresh(); };
+
+        var removeIndex = menu.Items.IndexOf(removeFavoriteItem);
+        if (removeIndex < 0)
+        {
+            removeIndex = menu.Items.Count;
+        }
+        menu.Items.Insert(removeIndex, renameItem);
+        menu.Items.Insert(removeIndex + 1, originalNameItem);
+        menu.Items.Insert(removeIndex + 2, moveUpItem);
+        menu.Items.Insert(removeIndex + 3, moveDownItem);
+        menu.Items.Insert(removeIndex + 4, separator);
+
+        menu.Opening += (_, _) =>
+        {
+            var selected = getSelectedItem();
+            var visible = favoritesOnly() && selected is not null && IsFavorite(selected);
+            _favoriteContextMenuTarget = visible
+                ? _favorites.FirstOrDefault(favorite => IsSamePlaylistItem(favorite, selected!)) ?? selected
+                : null;
+            renameItem.Visible = visible;
+            originalNameItem.Visible = visible;
+            moveUpItem.Visible = visible;
+            moveDownItem.Visible = visible;
+            separator.Visible = visible;
+        };
+        menu.Closed += (_, _) => ClearFavoriteContextMenuTargetDeferred();
+    }
+
+    private void AttachFavoriteListReordering(ListBox list, Func<bool> favoritesOnly, Action refresh)
+    {
+        var dragIndex = -1;
+        var dragStart = Point.Empty;
+        list.AllowDrop = true;
+        list.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || !favoritesOnly()) return;
+            dragIndex = list.IndexFromPoint(e.Location);
+            dragStart = e.Location;
+        };
+        list.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || !favoritesOnly() || dragIndex < 0 || dragIndex >= list.Items.Count || IsWithinDragThreshold(dragStart, e.Location)) return;
+            if (list.Items[dragIndex] is PlaylistItem item) list.DoDragDrop(item, DragDropEffects.Move);
+            dragIndex = -1;
+        };
+        list.DragOver += (_, e) => e.Effect = favoritesOnly() && e.Data?.GetDataPresent(typeof(PlaylistItem)) == true ? DragDropEffects.Move : DragDropEffects.None;
+        list.DragDrop += (_, e) =>
+        {
+            if (!favoritesOnly() || e.Data?.GetData(typeof(PlaylistItem)) is not PlaylistItem item) return;
+            var displayedFavorites = list.Items.OfType<PlaylistItem>().ToList();
+            var clientPoint = list.PointToClient(new Point(e.X, e.Y));
+            var insertIndex = list.IndexFromPoint(clientPoint);
+            if (insertIndex < 0) insertIndex = displayedFavorites.Count;
+            var sourceIndex = FindFavoriteIndex(item);
+            var targetIndex = GetFavoriteGlobalInsertionIndex(displayedFavorites, insertIndex);
+            MoveFavoriteToIndex(sourceIndex, targetIndex);
+            refresh();
         };
     }
 
@@ -6556,6 +6637,7 @@ public sealed class MainForm : Form, IMessageFilter
         radioMenu.Items.Add(recordStation);
         radioMenu.Items.Add(toggleFavorite);
         radioMenu.Items.Add(addCategoryToFavorites);
+        AddFavoriteListManagementItems(radioMenu, () => _radioList.SelectedItem as PlaylistItem, () => _radioFavoritesOnly, () => RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim()), toggleFavorite);
         radioMenu.Opening += (_, e) =>
         {
             if (_radioList.SelectedItem is CategoryListItem category)
@@ -6579,6 +6661,7 @@ public sealed class MainForm : Form, IMessageFilter
             toggleFavorite.Text = IsFavorite(station) ? "Fjern fra favoritter" : "Tilføj til favoritter";
         };
         AttachRightClickMenu(_radioList, radioMenu);
+        AttachFavoriteListReordering(_radioList, () => _radioFavoritesOnly, () => RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim()));
         root.Controls.Add(CreateCleanListFrame(_radioList, header), 0, 0);
         page.Controls.Add(root);
         return page;
@@ -11898,7 +11981,8 @@ public sealed class MainForm : Form, IMessageFilter
             stations = stations.Where(station => string.Equals(station.CategoryId, _activeRadioCountryCode, StringComparison.OrdinalIgnoreCase));
         }
 
-        BindPage(_radioList, stations.OrderBy(item => item.Name).ToList(), ref _radioPageIndex,
+        var visibleStations = _radioFavoritesOnly ? stations.ToList() : stations.OrderBy(item => item.Name).ToList();
+        BindPage(_radioList, visibleStations, ref _radioPageIndex,
             _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
     }
 
@@ -12206,9 +12290,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RefreshMoviesBrowser(string term)
     {
-        var visibleMovies = _allMovies
+        var visibleMovies = (_movieFavoritesOnly
+                ? _favorites.Where(item => item.ItemType == PlaylistItemType.Movie)
+                : _allMovies)
             .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenMovieCategories, ExtractMovieCategory))
-            .Where(x => !_movieFavoritesOnly || IsFavorite(x))
             .ToList();
         var filteredMovies = Filter(visibleMovies, term);
         if (!string.IsNullOrWhiteSpace(term) && filteredMovies.Count == 0)
@@ -12353,9 +12438,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(term))
         {
-            var visibleSeries = _allSeries
+            var visibleSeries = (_seriesFavoritesOnly
+                    ? _favorites.Where(item => item.ItemType == PlaylistItemType.Series)
+                    : _allSeries)
                 .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenSeriesCategories, ExtractSeriesCategory))
-                .Where(x => !_seriesFavoritesOnly || IsFavorite(x))
                 .ToList();
             var filteredSeries = Filter(visibleSeries, term);
             if (!string.IsNullOrWhiteSpace(term) && filteredSeries.Count == 0)
@@ -16167,6 +16253,13 @@ public sealed class MainForm : Form, IMessageFilter
                     break;
                 }
 
+                newIndex += delta;
+            }
+        }
+        else
+        {
+            while (newIndex >= 0 && newIndex < _favorites.Count && _favorites[newIndex].ItemType != selected.ItemType)
+            {
                 newIndex += delta;
             }
         }
