@@ -16189,7 +16189,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ExportFavorites()
     {
-        if (_favorites.Count == 0)
+        if (_favorites.Count == 0 && _localVideoFavoritePaths.Count == 0)
         {
             ShowAppMessage("Der er ingen favoritter at eksportere.", "Eksporter favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -16213,6 +16213,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             ExportedAtUtc = DateTime.UtcNow,
             Favorites = _favorites.ToList(),
+            LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList(),
             FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
             FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
             FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
@@ -16269,14 +16270,19 @@ public sealed class MainForm : Form, IMessageFilter
         var importedFavorites = import.Favorites?
             .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !string.IsNullOrWhiteSpace(item.Url))
             .ToList() ?? [];
-        if (importedFavorites.Count == 0)
+        var importedLocalVideoFavorites = (import.LocalVideoFavoritePaths ?? [])
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (importedFavorites.Count == 0 && importedLocalVideoFavorites.Count == 0)
         {
             ShowAppMessage("Filen indeholder ingen gyldige favoritter.", "Importer favoritter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         var result = ShowConfirmationDialog(
-            $"Importer {importedFavorites.Count} favoritter?\n\nDette erstatter den nuværende Favoritter-fane.",
+            $"Importer {importedFavorites.Count + importedLocalVideoFavorites.Count} favoritter?\n\nDette erstatter alle nuværende favoritlister.",
             "Importer favoritter",
             MessageBoxButtons.YesNo);
         if (result != DialogResult.Yes)
@@ -16286,6 +16292,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         _favorites.Clear();
         _favorites.AddRange(importedFavorites);
+        _localVideoFavoritePaths.Clear();
+        foreach (var path in importedLocalVideoFavorites)
+        {
+            _localVideoFavoritePaths.Add(path);
+        }
         _favoriteEpgOverrides.Clear();
         if (import.FavoriteEpgOverrides is not null)
         {
@@ -16327,10 +16338,19 @@ public sealed class MainForm : Form, IMessageFilter
         IReadOnlyList<PlaylistItem> importedFavorites,
         IReadOnlyDictionary<int, string>? favoriteEpgOverrides,
         IReadOnlyList<FavoriteEpgAssignment>? favoriteEpgAssignments,
-        IReadOnlyDictionary<string, FavoriteChannelImage>? favoriteChannelImages)
+        IReadOnlyDictionary<string, FavoriteChannelImage>? favoriteChannelImages,
+        IReadOnlyList<string>? localVideoFavoritePaths = null)
     {
         _favorites.Clear();
         _favorites.AddRange(importedFavorites);
+        _localVideoFavoritePaths.Clear();
+        foreach (var path in localVideoFavoritePaths ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                _localVideoFavoritePaths.Add(path.Trim());
+            }
+        }
         _favoriteEpgOverrides.Clear();
         if (favoriteEpgOverrides is not null)
         {
@@ -16396,6 +16416,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Profiles = profiles.Select(CreateSavedProfile).ToList(),
                 TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList(),
                 Favorites = _favorites.ToList(),
+                LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList(),
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
                 FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
@@ -16452,8 +16473,17 @@ public sealed class MainForm : Form, IMessageFilter
         var importedFavorites = (import.Favorites ?? import.Settings?.Favorites)?
             .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !string.IsNullOrWhiteSpace(item.Url))
             .ToList() ?? [];
+        var importedLocalVideoFavorites = (import.LocalVideoFavoritePaths ?? import.Settings?.LocalVideoFavoritePaths ?? [])
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        if (import.Settings is null && importedTvGuides.Count == 0 && importedProfiles.Count == 0 && importedFavorites.Count == 0)
+        if (import.Settings is null
+            && importedTvGuides.Count == 0
+            && importedProfiles.Count == 0
+            && importedFavorites.Count == 0
+            && importedLocalVideoFavorites.Count == 0)
         {
             ShowAppMessage("Filen indeholder ingen gyldige streamingtjenester, TV-Guides eller favoritter.", "Importér indstillinger", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -16471,6 +16501,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playlistProfiles.Clear();
             _activeProfile = null;
             _favorites.Clear();
+            _localVideoFavoritePaths.Clear();
             _favoriteEpgOverrides.Clear();
             _favoriteChannelImages.Clear();
         }
@@ -16518,13 +16549,14 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        if (importedFavorites.Count > 0)
+        if (importedFavorites.Count > 0 || importedLocalVideoFavorites.Count > 0)
         {
             ImportFavoritesFromExport(
                 importedFavorites,
                 import.FavoriteEpgOverrides ?? import.Settings?.FavoriteEpgOverrides,
                 import.FavoriteEpgAssignments,
-                import.FavoriteChannelImages ?? import.Settings?.FavoriteChannelImages);
+                import.FavoriteChannelImages ?? import.Settings?.FavoriteChannelImages,
+                importedLocalVideoFavorites);
         }
 
         SyncActiveProfile();
@@ -16564,6 +16596,7 @@ public sealed class MainForm : Form, IMessageFilter
         importedState.ActiveProfile = importedState.Profiles.FirstOrDefault();
         importedState.TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList();
         importedState.Favorites = _favorites.ToList();
+        importedState.LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList();
         importedState.FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value);
         importedState.FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value);
 
@@ -33363,6 +33396,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public DateTime ExportedAtUtc { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
+        public List<string>? LocalVideoFavoritePaths { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
@@ -33375,6 +33409,7 @@ public sealed class MainForm : Form, IMessageFilter
         public List<SavedProfile>? Profiles { get; set; }
         public List<SavedTvGuideSource>? TvGuideSources { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
+        public List<string>? LocalVideoFavoritePaths { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
