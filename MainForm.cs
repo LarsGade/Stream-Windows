@@ -3922,7 +3922,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
-        ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioRootTab);
+        ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioTab);
         AttachRadioListScopeMenu(_radioTabButton);
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
         {
@@ -4448,7 +4448,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Tag = 1
         };
-        var allItem = new ToolStripMenuItem(L("Alle radiokanaler", "All radio stations"), GetListScopeMenuImage("list.png"))
+        var allItem = new ToolStripMenuItem(L("Alle radiostationer", "All radio stations"), GetListScopeMenuImage("list.png"))
         {
             Tag = 0
         };
@@ -11662,16 +11662,9 @@ public sealed class MainForm : Form, IMessageFilter
         if (_radioTabPage is null || !_radioEnabled) return;
         ApplyRadioListAppearanceFromChannels();
         _tabs.SelectedTab = _radioTabPage;
-        _radioPageIndex = 0;
-        RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
-    }
-
-    private void ShowRadioRootTab()
-    {
-        _radioFavoritesOnly = false;
         _activeRadioCountryCode = null;
         _radioPageIndex = 0;
-        ShowRadioTab();
+        RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
     private void RefreshRadioBrowser(string term)
@@ -11729,7 +11722,6 @@ public sealed class MainForm : Form, IMessageFilter
     private void ResetRadioToCountries()
     {
         _activeRadioCountryCode = null;
-        _radioFavoritesOnly = false;
         _radioPageIndex = 0;
         RefreshRadioBrowser(string.Empty);
     }
@@ -11803,7 +11795,6 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.Clear();
             _allRadioStations.AddRange(scannedStations);
             _radioPageIndex = 0;
-            _radioFavoritesOnly = false;
             _activeRadioCountryCode = null;
             if (!_radioEnabled) SetRadioEnabled(true);
             ShowRadioTab();
