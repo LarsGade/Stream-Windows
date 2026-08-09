@@ -3909,10 +3909,15 @@ public sealed class MainForm : Form, IMessageFilter
         _radioTabButton.MouseUp += (_, e) =>
         {
             if (e.Button != MouseButtons.Right) return;
-            var menu = new ContextMenuStrip();
+            var menu = CreateContextMenuStrip();
+            menu.ImageScalingSize = new Size(20, 20);
             RegisterContextMenuTheme(menu);
-            menu.Items.Add("Favoritliste", null, (_, _) => { _radioFavoritesOnly = true; _activeRadioCountryCode = null; ShowRadioTab(); });
-            menu.Items.Add("Alle radiokanaler", null, (_, _) => { _radioFavoritesOnly = false; _activeRadioCountryCode = null; ShowRadioTab(); });
+            menu.Items.Add("Favoritliste", GetListScopeMenuImage(SidebarFavoriteTabImageFileName), (_, _) => { _radioFavoritesOnly = true; _activeRadioCountryCode = null; ShowRadioTab(); });
+            menu.Items.Add("Alle radiokanaler", GetListScopeMenuImage("list.png"), (_, _) => { _radioFavoritesOnly = false; _activeRadioCountryCode = null; ShowRadioTab(); });
+            foreach (ToolStripItem item in menu.Items)
+            {
+                item.Font = new Font(menu.Font.FontFamily, menu.Font.Size * 1.215f, FontStyle.Regular);
+            }
             menu.Show(_radioTabButton, e.Location);
         };
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
@@ -5398,6 +5403,10 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 await HandleSeriesListActionAsync();
             }
+            else if (ReferenceEquals(list, _radioList))
+            {
+                await HandleRadioListActionAsync();
+            }
             else if (ReferenceEquals(list, _localVideosList))
             {
                 HandleLocalVideosListAction();
@@ -5474,6 +5483,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         return ReferenceEquals(list, _channelsList)
             || ReferenceEquals(list, _moviesList)
+            || ReferenceEquals(list, _radioList)
             || ReferenceEquals(list, _seriesEpisodesList)
             || ReferenceEquals(list, _seriesList) && !IsPlaylistListFolderButton(list, item);
     }
@@ -5485,7 +5495,7 @@ public sealed class MainForm : Form, IMessageFilter
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
             || item is LocalVideoBrowserItem localVideoItem && IsCurrentlyPlayingLocalVideoItem(localVideoItem);
         var indicators = GetPlaylistListIndicators(list, playlistItem, isPlayingItem);
-        if (index == list.SelectedIndex && !(ReferenceEquals(list, _channelsList) && isPlayingItem))
+        if (index == list.SelectedIndex && !((ReferenceEquals(list, _channelsList) || ReferenceEquals(list, _radioList)) && isPlayingItem))
         {
             indicators.Remove(ListIndicatorKind.NowPlaying);
         }
@@ -6293,15 +6303,23 @@ public sealed class MainForm : Form, IMessageFilter
         _radioNextPageButton.Click += (_, _) => ChangePage("Radio", 1);
         _radioList.DoubleClick += async (_, _) => await HandleRadioListActionAsync();
         AttachEnterKeyAction(_radioList, HandleRadioListActionAsync);
-        var radioMenu = new ContextMenuStrip();
+        var radioMenu = CreateContextMenuStrip();
+        radioMenu.ImageScalingSize = new Size(20, 20);
         RegisterContextMenuTheme(radioMenu);
-        var toggleFavorite = new ToolStripMenuItem("Tilføj til favoritter");
+        var playStation = new ToolStripMenuItem(L("Afspil", "Play"), GetListScopeMenuImage(PlayButtonImageFileName));
+        playStation.Click += async (_, _) => await HandleRadioListActionAsync();
+        var toggleFavorite = new ToolStripMenuItem("Tilføj til favoritter", GetListScopeMenuImage(SidebarFavoriteTabImageFileName));
         toggleFavorite.Click += (_, _) =>
         {
             if (_radioList.SelectedItem is PlaylistItem station) ToggleMovieOrSeriesFavorite(station);
             RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         };
+        radioMenu.Items.Add(playStation);
         radioMenu.Items.Add(toggleFavorite);
+        foreach (ToolStripItem item in radioMenu.Items)
+        {
+            item.Font = new Font(radioMenu.Font.FontFamily, radioMenu.Font.Size * 1.215f, FontStyle.Regular);
+        }
         radioMenu.Opening += (_, e) =>
         {
             if (_radioList.SelectedItem is not PlaylistItem station)
@@ -8068,7 +8086,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var indicators = GetPlaylistListIndicators(list, playlistItem, isPlayingItem);
-        if (selected && !(ReferenceEquals(list, _channelsList) && isPlayingItem))
+        if (selected && !((ReferenceEquals(list, _channelsList) || ReferenceEquals(list, _radioList)) && isPlayingItem))
         {
             indicators.Remove(ListIndicatorKind.NowPlaying);
         }
@@ -8244,12 +8262,17 @@ public sealed class MainForm : Form, IMessageFilter
             && !ReferenceEquals(list, _favoritesSimpleList)
             && (IsPlaylistListFolderButton(list, item)
                 || item is PlaylistItem playlistItem
-                    && !(ReferenceEquals(list, _channelsList) && IsCurrentlyPlayingListItem(playlistItem))
+                    && !((ReferenceEquals(list, _channelsList) || ReferenceEquals(list, _radioList)) && IsCurrentlyPlayingListItem(playlistItem))
                 || item is LocalVideoBrowserItem { IsDirectory: false, IsMessage: false });
     }
 
     private bool IsPlaylistListFolderButton(ListBox list, object item)
     {
+        if (ReferenceEquals(list, _radioList))
+        {
+            return item is CategoryListItem;
+        }
+
         if (ReferenceEquals(list, _channelsList))
         {
             return _channelBrowserMode == BrowserMode.Root && item is CategoryListItem;
@@ -8279,7 +8302,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         Video,
         Folder,
-        Television
+        Television,
+        Radio
     }
 
     private PlaylistListMediaIcon? GetPlaylistListMediaIcon(ListBox list, object item)
@@ -8300,6 +8324,15 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 return PlaylistListMediaIcon.Television;
             }
+        }
+
+        if (ReferenceEquals(list, _radioList))
+        {
+            return item is CategoryListItem
+                ? PlaylistListMediaIcon.Folder
+                : item is PlaylistItem { ItemType: PlaylistItemType.Radio }
+                    ? PlaylistListMediaIcon.Radio
+                    : null;
         }
 
         if (ReferenceEquals(list, _localVideosList) && item is LocalVideoBrowserItem { IsMessage: false } localVideo)
@@ -8341,6 +8374,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 PlaylistListMediaIcon.Folder => "📁",
                 PlaylistListMediaIcon.Television => "📺",
+                PlaylistListMediaIcon.Radio => "📻",
                 _ => "🎬"
             },
             iconFont,
@@ -11559,8 +11593,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .Where(station => !string.IsNullOrWhiteSpace(station.CategoryId))
                 .GroupBy(station => new { Code = station.CategoryId!, Name = station.CategoryName ?? station.CategoryId! })
                 .Select(group => new CategoryListItem(group.Key.Code, group.Key.Name, group.Count()))
-                .OrderBy(country => country.Id.Equals("DK", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(country => country.Name, StringComparer.CurrentCultureIgnoreCase)
+                .OrderBy(country => country.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Cast<object>()
                 .ToList();
             BindObjectPage(_radioList, countries, ref _radioPageIndex, _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
@@ -11630,7 +11663,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             var stations = danishStations.Concat(europeanCandidates);
 
-            var scannedStations = stations
+            var scannedStations = RemoveDuplicateRadioStations(stations
                 .Where(station => station.LastCheckOk != 0
                     && !string.IsNullOrWhiteSpace(station.CountryCode)
                     && EuropeanCountryCodes.Contains(station.CountryCode.Trim()))
@@ -11652,9 +11685,7 @@ public sealed class MainForm : Form, IMessageFilter
                         LogoUrl: station.Favicon,
                         SourceOrder: index);
                 })
-                .OfType<PlaylistItem>()
-                .GroupBy(station => station.Url, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First())
+                .OfType<PlaylistItem>())
                 .OrderBy(station => station.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
 
@@ -11692,6 +11723,34 @@ public sealed class MainForm : Form, IMessageFilter
         await using var responseStream = await response.Content.ReadAsStreamAsync(_appShutdownCancellation.Token);
         return await JsonSerializer.DeserializeAsync<List<RadioBrowserStation>>(responseStream,
             cancellationToken: _appShutdownCancellation.Token) ?? [];
+    }
+
+    private static IEnumerable<PlaylistItem> RemoveDuplicateRadioStations(IEnumerable<PlaylistItem> stations)
+    {
+        // Radio Browser can return the same station under multiple UUIDs and with slightly different
+        // stream URLs. First collapse equivalent URLs, then collapse equal station names per country.
+        return stations
+            .GroupBy(station => GetRadioStreamKey(station.Url), StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .GroupBy(station => $"{station.CategoryId?.Trim()}|{GetRadioNameKey(station.Name)}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First());
+    }
+
+    private static string GetRadioStreamKey(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        {
+            return url.Trim().TrimEnd('/');
+        }
+
+        return $"{uri.Scheme}://{uri.Host.ToLowerInvariant()}:{uri.Port}{uri.AbsolutePath.TrimEnd('/')}";
+    }
+
+    private static string GetRadioNameKey(string name)
+    {
+        return string.Concat(name.Normalize(NormalizationForm.FormKC)
+            .Where(char.IsLetterOrDigit))
+            .ToUpperInvariant();
     }
 
     private void SetRadioEnabled(bool enabled)
@@ -18654,6 +18713,7 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesList,
             _seriesSeasonsList,
             _seriesEpisodesList,
+            _radioList,
             _localVideosList
         })
         {
@@ -30113,7 +30173,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.Clear();
             if (state.CachedRadioStations is not null)
             {
-                _allRadioStations.AddRange(state.CachedRadioStations);
+                _allRadioStations.AddRange(RemoveDuplicateRadioStations(state.CachedRadioStations));
             }
 
             _epgEntriesByChannel.Clear();
