@@ -2969,7 +2969,10 @@ public sealed class MainForm : Form, IMessageFilter
         };
         if (page is not null)
         {
-            _selectedTvListScope = _startupTvListScope;
+            if (_startupTab is "Kanaler" or "Favoritter")
+            {
+                _selectedTvListScope = _startupTvListScope;
+            }
             _tabs.SelectedTab = page;
             if (_startupTab == "Favoritter")
             {
@@ -30296,6 +30299,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : 0;
             _movieFavoritesOnly = state.MovieFavoritesOnly;
             _seriesFavoritesOnly = state.SeriesFavoritesOnly;
+            _radioFavoritesOnly = state.RadioFavoritesOnly;
             _simpleTabs = state.SimpleTabs;
             _simpleTabsButton.Checked = _simpleTabs;
             _sidebarHidden = state.SidebarHidden;
@@ -31084,6 +31088,7 @@ public sealed class MainForm : Form, IMessageFilter
         _activeChannelFavoriteList = 1;
         _movieFavoritesOnly = false;
         _seriesFavoritesOnly = false;
+        _radioFavoritesOnly = false;
         _localVideoFavoritesOnly = false;
         _localVideoFavoritePaths.Clear();
         _hideListIcons = false;
@@ -31260,6 +31265,7 @@ public sealed class MainForm : Form, IMessageFilter
                 SelectedTvListScope = _selectedTvListScope,
                 MovieFavoritesOnly = _movieFavoritesOnly,
                 SeriesFavoritesOnly = _seriesFavoritesOnly,
+                RadioFavoritesOnly = _radioFavoritesOnly,
                 EpgTimeOffsetHours = _epgTimeOffsetHours,
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 AppTimeZoneId = _appTimeZoneId,
@@ -33430,6 +33436,7 @@ public sealed class MainForm : Form, IMessageFilter
         public int SelectedTvListScope { get; set; } = -1;
         public bool MovieFavoritesOnly { get; set; }
         public bool SeriesFavoritesOnly { get; set; }
+        public bool RadioFavoritesOnly { get; set; }
         public bool EpgEnabled { get; set; } = true;
         public bool? ShowCurrentProgramInFavorites { get; set; }
         public bool? ShowNextProgramInFavorites { get; set; }
