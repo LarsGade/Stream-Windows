@@ -12163,7 +12163,9 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var normalHeight = Math.Max(_radioList.Font.Height + 8, _channelsList.ItemHeight);
         var showLogos = _radioFavoritesOnly && !_hideChannelLogos && stations.Any(HasRadioStationLogo);
-        var targetHeight = showLogos ? Math.Max(normalHeight, FavoriteChannelImageSize + 8) : normalHeight;
+        var targetHeight = showLogos
+            ? (int)Math.Ceiling(Math.Max(normalHeight, FavoriteChannelImageSize + 8) * 1.2)
+            : normalHeight;
         if (_radioList.ItemHeight != targetHeight)
         {
             _radioList.ItemHeight = targetHeight;
