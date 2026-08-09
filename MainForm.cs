@@ -33,6 +33,13 @@ public sealed class MainForm : Form, IMessageFilter
 {
     private static readonly HttpClient SharedHttpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private const string EpgSourceKeySeparator = "\u001F";
+    private static readonly HashSet<string> EuropeanCountryCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AL", "AD", "AM", "AT", "AZ", "BY", "BE", "BA", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR",
+        "GE", "DE", "GR", "HU", "IS", "IE", "IT", "KZ", "XK", "LV", "LI", "LT", "LU", "MT", "MD", "MC",
+        "ME", "NL", "MK", "NO", "PL", "PT", "RO", "RU", "SM", "RS", "SK", "SI", "ES", "SE", "CH", "TR",
+        "UA", "GB", "VA"
+    };
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;
@@ -425,6 +432,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _radioPrevPageButton = new();
     private readonly Button _radioNextPageButton = new();
     private readonly Label _radioPageLabel = new();
+    private readonly Button _radioHomeButton = new();
+    private readonly Button _radioBackButton = new();
     private readonly LinkLabel _seriesPathLabel = new();
     private readonly Button _favoritesPrevPageButton = new();
     private readonly Button _favoritesNextPageButton = new();
@@ -700,6 +709,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _showSeriesTab = true;
     private bool _radioEnabled;
     private bool _radioFavoritesOnly;
+    private string? _activeRadioCountryCode;
     private bool _hideTabsShowFavoritesOnly;
     private bool _showLogoScreen = true;
     private bool _simpleTabs = true;
@@ -3901,8 +3911,8 @@ public sealed class MainForm : Form, IMessageFilter
             if (e.Button != MouseButtons.Right) return;
             var menu = new ContextMenuStrip();
             RegisterContextMenuTheme(menu);
-            menu.Items.Add("Favoritliste", null, (_, _) => { _radioFavoritesOnly = true; ShowRadioTab(); });
-            menu.Items.Add("Alle radiokanaler", null, (_, _) => { _radioFavoritesOnly = false; ShowRadioTab(); });
+            menu.Items.Add("Favoritliste", null, (_, _) => { _radioFavoritesOnly = true; _activeRadioCountryCode = null; ShowRadioTab(); });
+            menu.Items.Add("Alle radiokanaler", null, (_, _) => { _radioFavoritesOnly = false; _activeRadioCountryCode = null; ShowRadioTab(); });
             menu.Show(_radioTabButton, e.Location);
         };
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
@@ -6267,10 +6277,22 @@ public sealed class MainForm : Form, IMessageFilter
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = BuildPagedHeader(_radioPrevPageButton, _radioNextPageButton, _radioPageLabel);
+        ConfigureHeaderHomeButton(_radioHomeButton, ResetRadioToCountries);
+        ApplyHeaderHomeButtonImage(_radioHomeButton);
+        _radioBackButton.Text = string.Empty;
+        _radioBackButton.Dock = DockStyle.Fill;
+        ApplyPlaybackButtonImage(_radioBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ConfigureHeaderNavigationButton(_radioBackButton);
+        _radioBackButton.Click += (_, _) => ResetRadioToCountries();
+        if (header is TableLayoutPanel radioHeader)
+        {
+            radioHeader.Controls.Add(_radioHomeButton, 0, 0);
+            radioHeader.Controls.Add(_radioBackButton, 1, 0);
+        }
         _radioPrevPageButton.Click += (_, _) => ChangePage("Radio", -1);
         _radioNextPageButton.Click += (_, _) => ChangePage("Radio", 1);
-        _radioList.DoubleClick += async (_, _) => await PlaySelectedAsync();
-        AttachEnterKeyAction(_radioList, PlaySelectedAsync);
+        _radioList.DoubleClick += async (_, _) => await HandleRadioListActionAsync();
+        AttachEnterKeyAction(_radioList, HandleRadioListActionAsync);
         var radioMenu = new ContextMenuStrip();
         RegisterContextMenuTheme(radioMenu);
         var toggleFavorite = new ToolStripMenuItem("Tilføj til favoritter");
@@ -6280,10 +6302,14 @@ public sealed class MainForm : Form, IMessageFilter
             RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         };
         radioMenu.Items.Add(toggleFavorite);
-        radioMenu.Opening += (_, _) =>
+        radioMenu.Opening += (_, e) =>
         {
-            if (_radioList.SelectedItem is PlaylistItem station)
-                toggleFavorite.Text = IsFavorite(station) ? "Fjern fra favoritter" : "Tilføj til favoritter";
+            if (_radioList.SelectedItem is not PlaylistItem station)
+            {
+                e.Cancel = true;
+                return;
+            }
+            toggleFavorite.Text = IsFavorite(station) ? "Fjern fra favoritter" : "Tilføj til favoritter";
         };
         AttachRightClickMenu(_radioList, radioMenu);
         root.Controls.Add(CreateCleanListFrame(_radioList, header), 0, 0);
@@ -10633,6 +10659,7 @@ public sealed class MainForm : Form, IMessageFilter
         [System.Text.Json.Serialization.JsonPropertyName("url_resolved")] public string ResolvedUrl { get; set; } = string.Empty;
         [System.Text.Json.Serialization.JsonPropertyName("favicon")] public string? Favicon { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("country")] public string? Country { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("countrycode")] public string? CountryCode { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("tags")] public string? Tags { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("lastcheckok")] public int LastCheckOk { get; set; }
     }
@@ -11521,14 +11548,59 @@ public sealed class MainForm : Form, IMessageFilter
         {
             stations = stations.Where(item => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
+        var showCountryCategories = !_radioFavoritesOnly
+            && string.IsNullOrWhiteSpace(_activeRadioCountryCode)
+            && string.IsNullOrWhiteSpace(term);
+        SetBackButtonAvailable(_radioHomeButton, !showCountryCategories);
+        SetBackButtonAvailable(_radioBackButton, !showCountryCategories);
+        if (showCountryCategories)
+        {
+            var countries = stations
+                .Where(station => !string.IsNullOrWhiteSpace(station.CategoryId))
+                .GroupBy(station => new { Code = station.CategoryId!, Name = station.CategoryName ?? station.CategoryId! })
+                .Select(group => new CategoryListItem(group.Key.Code, group.Key.Name, group.Count()))
+                .OrderBy(country => country.Id.Equals("DK", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(country => country.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Cast<object>()
+                .ToList();
+            BindObjectPage(_radioList, countries, ref _radioPageIndex, _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
+            return;
+        }
+
+        if (!_radioFavoritesOnly && !string.IsNullOrWhiteSpace(_activeRadioCountryCode))
+        {
+            stations = stations.Where(station => string.Equals(station.CategoryId, _activeRadioCountryCode, StringComparison.OrdinalIgnoreCase));
+        }
+
         BindPage(_radioList, stations.OrderBy(item => item.Name).ToList(), ref _radioPageIndex,
             _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
+    }
+
+    private async Task HandleRadioListActionAsync()
+    {
+        if (_radioList.SelectedItem is CategoryListItem country)
+        {
+            _activeRadioCountryCode = country.Id;
+            _radioPageIndex = 0;
+            RefreshRadioBrowser(string.Empty);
+            return;
+        }
+
+        await PlaySelectedAsync();
+    }
+
+    private void ResetRadioToCountries()
+    {
+        _activeRadioCountryCode = null;
+        _radioFavoritesOnly = false;
+        _radioPageIndex = 0;
+        RefreshRadioBrowser(string.Empty);
     }
 
     private async Task ScanForRadioStationsAsync()
     {
         _scanRadioStationsButton.Enabled = false;
-        var statusToken = BeginExclusiveStatus("Scanner internettet efter radiostationer...");
+        var statusToken = BeginExclusiveStatus("Scanner efter radiostationer i Europa og Danmark...");
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get,
@@ -11541,19 +11613,24 @@ public sealed class MainForm : Form, IMessageFilter
                 cancellationToken: _appShutdownCancellation.Token) ?? [];
 
             var scannedStations = stations
-                .Where(station => station.LastCheckOk != 0)
+                .Where(station => station.LastCheckOk != 0
+                    && !string.IsNullOrWhiteSpace(station.CountryCode)
+                    && EuropeanCountryCodes.Contains(station.CountryCode.Trim()))
                 .Select((station, index) =>
                 {
                     var url = string.IsNullOrWhiteSpace(station.ResolvedUrl) ? station.Url : station.ResolvedUrl;
                     if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(station.Name)) return null;
-                    var category = !string.IsNullOrWhiteSpace(station.Country) ? station.Country : station.Tags;
+                    var countryCode = station.CountryCode!.Trim().ToUpperInvariant();
+                    var countryName = countryCode == "DK"
+                        ? "Danmark"
+                        : !string.IsNullOrWhiteSpace(station.Country) ? station.Country.Trim() : countryCode;
                     return new PlaylistItem(
                         station.Name.Trim(),
                         url.Trim(),
                         PlaylistItemType.Radio,
                         CreateStableM3uItemId(url, PlaylistItemType.Radio),
-                        CategoryId: category,
-                        CategoryName: category,
+                        CategoryId: countryCode,
+                        CategoryName: countryName,
                         LogoUrl: station.Favicon,
                         SourceOrder: index);
                 })
@@ -11567,6 +11644,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.AddRange(scannedStations);
             _radioPageIndex = 0;
             _radioFavoritesOnly = false;
+            _activeRadioCountryCode = null;
             if (!_radioEnabled) SetRadioEnabled(true);
             ShowRadioTab();
             SaveState();
