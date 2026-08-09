@@ -853,6 +853,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _playOnStartup = true;
     private bool _stopRequestedByUser;
     private PlaylistItem? _selectedFavoriteTimelineItem;
+    private PlaylistItem? _favoriteContextMenuTarget;
     private readonly Button _favoritesSeriesHomeButton = new();
     private readonly Button _favoritesSeriesBackButton = new();
     private int _favoriteSeriesNavigationLevel;
@@ -5051,6 +5052,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (_hideListContextMenus)
             {
+                _favoriteContextMenuTarget = null;
                 playFavoriteMenuItem.Tag = null;
                 recordFavoriteMenuItem.Tag = null;
                 e.Cancel = true;
@@ -5058,6 +5060,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var selectedFavorite = GetSelectedFavoriteForEditing();
+            _favoriteContextMenuTarget = selectedFavorite;
             playFavoriteMenuItem.Tag = selectedFavorite;
             recordFavoriteMenuItem.Tag = IsRecordableFavorite(selectedFavorite) ? selectedFavorite : null;
             playFavoriteMenuItem.Visible = selectedFavorite is not null;
@@ -5069,6 +5072,7 @@ public sealed class MainForm : Form, IMessageFilter
             _setFavoriteImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
             _removeFavoriteImageMenuItem.Enabled = CanRemoveSelectedFavoriteImage();
         };
+        _favoritesContextMenu.Closed += (_, _) => ClearFavoriteContextMenuTargetDeferred();
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add(playFavoriteTimelineMenuItem);
@@ -5088,6 +5092,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (_hideListContextMenus)
             {
+                _favoriteContextMenuTarget = null;
                 playFavoriteTimelineMenuItem.Tag = null;
                 recordFavoriteTimelineMenuItem.Tag = null;
                 e.Cancel = true;
@@ -5097,12 +5102,14 @@ public sealed class MainForm : Form, IMessageFilter
             var selectedFavorite = GetSelectedFavoriteForEditing();
             if (_favoritesSimpleHost.Visible && selectedFavorite is null)
             {
+                _favoriteContextMenuTarget = null;
                 playFavoriteTimelineMenuItem.Tag = null;
                 recordFavoriteTimelineMenuItem.Tag = null;
                 e.Cancel = true;
                 return;
             }
 
+            _favoriteContextMenuTarget = selectedFavorite;
             playFavoriteTimelineMenuItem.Tag = selectedFavorite;
             recordFavoriteTimelineMenuItem.Tag = IsRecordableFavorite(selectedFavorite) ? selectedFavorite : null;
             playFavoriteTimelineMenuItem.Visible = selectedFavorite is not null;
@@ -5114,6 +5121,7 @@ public sealed class MainForm : Form, IMessageFilter
             _setFavoriteTimelineImageMenuItem.Enabled = CanEditSelectedFavoriteImage();
             _removeFavoriteTimelineImageMenuItem.Enabled = CanRemoveSelectedFavoriteImage();
         };
+        _favoriteTimelineContextMenu.Closed += (_, _) => ClearFavoriteContextMenuTargetDeferred();
         _showFavoriteOriginalNameMenuItem.Click += (_, _) => ShowSelectedFavoriteOriginalName();
         _showFavoriteTimelineOriginalNameMenuItem.Click += (_, _) => ShowSelectedFavoriteOriginalName();
         _showFavoriteEpgMenuItem.Click += async (_, _) => await ShowSelectedFavoriteEpgAsync();
@@ -16911,10 +16919,15 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (!_epgEnabled)
         {
-            return _favoritesSimpleList.SelectedItem as PlaylistItem;
+            return _favoritesSimpleList.SelectedItem as PlaylistItem ?? _favoriteContextMenuTarget;
         }
 
-        return _favoritesGrid.CurrentRow?.Tag as PlaylistItem;
+        return _favoritesGrid.CurrentRow?.Tag as PlaylistItem ?? _favoriteContextMenuTarget;
+    }
+
+    private void ClearFavoriteContextMenuTargetDeferred()
+    {
+        BeginInvokeIfReady(() => _favoriteContextMenuTarget = null);
     }
 
     private static bool IsRecordableFavorite(PlaylistItem? item)
