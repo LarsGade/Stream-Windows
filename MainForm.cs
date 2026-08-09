@@ -8580,6 +8580,7 @@ public sealed class MainForm : Form, IMessageFilter
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
+        var stationLogoDrawn = false;
         if (ReferenceEquals(list, _radioList)
             && _radioFavoritesOnly
             && playlistItem?.ItemType == PlaylistItemType.Radio
@@ -8590,11 +8591,14 @@ public sealed class MainForm : Form, IMessageFilter
                 textBounds.Top + Math.Max(0, (textBounds.Height - FavoriteChannelImageSize) / 2),
                 FavoriteChannelImageSize,
                 FavoriteChannelImageSize);
-            DrawFavoriteChannelImage(e.Graphics, playlistItem, logoBounds);
-            var logoOffset = FavoriteChannelImageSize + FavoriteChannelImageMargin;
-            textBounds = new Rectangle(textBounds.Left + logoOffset, textBounds.Top, Math.Max(0, textBounds.Width - logoOffset), textBounds.Height);
+            stationLogoDrawn = DrawRadioStationLogo(e.Graphics, playlistItem, logoBounds);
+            if (stationLogoDrawn)
+            {
+                var logoOffset = FavoriteChannelImageSize + FavoriteChannelImageMargin;
+                textBounds = new Rectangle(textBounds.Left + logoOffset, textBounds.Top, Math.Max(0, textBounds.Width - logoOffset), textBounds.Height);
+            }
         }
-        var mediaIcon = GetPlaylistListMediaIcon(list, item);
+        var mediaIcon = stationLogoDrawn ? null : GetPlaylistListMediaIcon(list, item);
         if (mediaIcon is not null)
         {
             var iconBounds = new Rectangle(textBounds.Left, textBounds.Top, 26, textBounds.Height);
@@ -14524,6 +14528,15 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
+        for (var index = 0; index < _radioList.Items.Count; index++)
+        {
+            if (_radioList.Items[index] is PlaylistItem item
+                && string.Equals(GetPlaylistChannelLogoUrl(item), logoUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                _radioList.Invalidate(_radioList.GetItemRectangle(index));
+            }
+        }
+
         foreach (Control channelRow in _epgChannelRows.Controls)
         {
             if (channelRow.Tag is PlaylistItem item
@@ -14604,6 +14617,32 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         graphics.DrawImage(image, bounds);
+    }
+
+    private bool DrawRadioStationLogo(Graphics graphics, PlaylistItem station, Rectangle bounds)
+    {
+        var image = GetFavoriteChannelImage(station);
+        if (image is null)
+        {
+            return false;
+        }
+
+        var state = graphics.Save();
+        try
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            using var circle = new GraphicsPath();
+            circle.AddEllipse(bounds);
+            graphics.SetClip(circle, CombineMode.Intersect);
+            graphics.DrawImage(image, bounds);
+        }
+        finally
+        {
+            graphics.Restore(state);
+        }
+
+        return true;
     }
 
     private void DisposeFavoriteChannelImageCache(string key)
