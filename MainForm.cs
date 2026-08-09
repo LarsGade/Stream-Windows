@@ -8357,7 +8357,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool ShouldShowRecordingIndicatorInPlaylistList(ListBox list, PlaylistItem? item)
     {
         return item is not null
-            && ReferenceEquals(list, _channelsList)
+            && (ReferenceEquals(list, _channelsList) || ReferenceEquals(list, _radioList))
             && IsChannelRecording(item);
     }
 
@@ -28741,6 +28741,7 @@ public sealed class MainForm : Form, IMessageFilter
         changedChannelUrls.SymmetricExceptWith(recordingChannelUrls);
         _lastRecordingChannelUrls = recordingChannelUrls;
         InvalidateRecordingRows(_channelsList, changedChannelUrls);
+        InvalidateRecordingRows(_radioList, changedChannelUrls);
         InvalidateRecordingRows(_favoritesSimpleList, changedChannelUrls);
     }
 
