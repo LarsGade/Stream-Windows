@@ -5647,6 +5647,26 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetPlayerBackdropColor() => _darkMode ? DarkSurface : SystemColors.Control;
 
+    private void UpdateWindowedPlayerFrame()
+    {
+        var showFrame = _fullscreenForm is null
+            && _currentPlayingItem is null
+            && !_mediaPlayer.IsPlaying
+            && !IsVlcPlaybackActive();
+        var padding = showFrame ? new Padding(ListFrameBorderThickness) : Padding.Empty;
+        var backColor = showFrame ? GetListFrameBorderColor() : Color.Black;
+
+        if (_videoSurfacePanel.Padding != padding)
+        {
+            _videoSurfacePanel.Padding = padding;
+        }
+
+        if (_videoSurfacePanel.BackColor != backColor)
+        {
+            _videoSurfacePanel.BackColor = backColor;
+        }
+    }
+
     private void BuildVideoPanel()
     {
         _videoHost.Dock = DockStyle.Fill;
@@ -20503,6 +20523,7 @@ public sealed class MainForm : Form, IMessageFilter
             HandleShortcut = HandlePlaybackShortcut
         };
         _fullscreenForm = fullscreenForm;
+        UpdateWindowedPlayerFrame();
         UpdateTvGuideButtonVisibility();
         RegisterFullscreenActivityHandlers(fullscreenForm);
         fullscreenForm.Controls.Add(surfaceControl);
@@ -20542,6 +20563,7 @@ public sealed class MainForm : Form, IMessageFilter
         ShowFullscreenCursorIfHidden();
         var fullscreenForm = _fullscreenForm;
         _fullscreenForm = null;
+        UpdateWindowedPlayerFrame();
         UpdateFullscreenButtonText();
 
         var surfaceControl = _fullscreenSurfaceControl ?? _videoView;
@@ -28463,6 +28485,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdatePlaybackControlVisibility()
     {
+        UpdateWindowedPlayerFrame();
+
         if (IsLocalPictureModeActive())
         {
             _subtitleButton.Visible = false;
@@ -30753,7 +30777,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (ReferenceEquals(c, _videoSurfacePanel))
             {
-                c.BackColor = GetListFrameBorderColor();
+                UpdateWindowedPlayerFrame();
                 c.ForeColor = Color.White;
             }
             else if (ReferenceEquals(c, _screenImageBox)
