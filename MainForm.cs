@@ -3905,7 +3905,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
-        ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioTab);
+        ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioRootTab);
         AttachRadioListScopeMenu(_radioTabButton);
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
         {
@@ -6345,6 +6345,7 @@ public sealed class MainForm : Form, IMessageFilter
             SetBackButtonAvailable(_radioHomeButton, false);
             SetBackButtonAvailable(_radioBackButton, false);
         }
+        ApplyRadioHeaderLayoutFromChannels();
         _radioPrevPageButton.Click += (_, _) => ChangePage("Radio", -1);
         _radioNextPageButton.Click += (_, _) => ChangePage("Radio", 1);
         _radioList.DoubleClick += async (_, _) => await HandleRadioListActionAsync();
@@ -6353,9 +6354,9 @@ public sealed class MainForm : Form, IMessageFilter
         radioMenu.Font = _channelContextMenu.Font;
         radioMenu.ImageScalingSize = _channelContextMenu.ImageScalingSize;
         RegisterContextMenuTheme(radioMenu);
-        var playStation = new ToolStripMenuItem(L("Afspil", "Play"), GetListScopeMenuImage(PlayButtonImageFileName));
+        var playStation = new ToolStripMenuItem(L("Afspil", "Play"));
         playStation.Click += async (_, _) => await HandleRadioListActionAsync();
-        var toggleFavorite = new ToolStripMenuItem("Tilføj til favoritter", GetListScopeMenuImage(SidebarFavoriteTabImageFileName));
+        var toggleFavorite = new ToolStripMenuItem("Tilføj til favoritter");
         toggleFavorite.Click += (_, _) =>
         {
             if (_radioList.SelectedItem is PlaylistItem station) ToggleMovieOrSeriesFavorite(station);
@@ -8086,6 +8087,26 @@ public sealed class MainForm : Form, IMessageFilter
         _radioList.ItemHeight = _channelsList.ItemHeight;
         _radioList.BackColor = _channelsList.BackColor;
         _radioList.ForeColor = _channelsList.ForeColor;
+    }
+
+    private void ApplyRadioHeaderLayoutFromChannels()
+    {
+        CopyHeaderControlLayout(_channelsHomeButton, _radioHomeButton);
+        CopyHeaderControlLayout(_channelsBackButton, _radioBackButton);
+        CopyHeaderControlLayout(_channelsPrevPageButton, _radioPrevPageButton);
+        CopyHeaderControlLayout(_channelsNextPageButton, _radioNextPageButton);
+        CopyHeaderControlLayout(_channelsPageLabel, _radioPageLabel);
+    }
+
+    private static void CopyHeaderControlLayout(Control source, Control target)
+    {
+        target.Margin = source.Margin;
+        target.Padding = source.Padding;
+        target.MinimumSize = source.MinimumSize;
+        target.MaximumSize = source.MaximumSize;
+        target.Size = source.Size;
+        target.Dock = source.Dock;
+        target.Anchor = source.Anchor;
     }
 
     private Color GetListSelectionBackColor() => GetFavoriteSelectionBackColor();
@@ -11624,6 +11645,14 @@ public sealed class MainForm : Form, IMessageFilter
         _tabs.SelectedTab = _radioTabPage;
         _radioPageIndex = 0;
         RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
+    private void ShowRadioRootTab()
+    {
+        _radioFavoritesOnly = false;
+        _activeRadioCountryCode = null;
+        _radioPageIndex = 0;
+        ShowRadioTab();
     }
 
     private void RefreshRadioBrowser(string term)
