@@ -478,6 +478,7 @@ public sealed class MainForm : Form, IMessageFilter
     private Control? _tvGuideDialogChannelHost;
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
+    private readonly PictureBox _radioImageBox = new();
     private readonly PictureBox _castImageBox = new();
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
@@ -6214,6 +6215,13 @@ public sealed class MainForm : Form, IMessageFilter
         _screenImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _screenImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
+        _radioImageBox.Dock = DockStyle.Fill;
+        _radioImageBox.BackColor = Color.Black;
+        _radioImageBox.SizeMode = PictureBoxSizeMode.Zoom;
+        _radioImageBox.Visible = false;
+        _radioImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _radioImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+
         _castImageBox.Dock = DockStyle.Fill;
         _castImageBox.BackColor = Color.Black;
         _castImageBox.SizeMode = PictureBoxSizeMode.Zoom;
@@ -6265,6 +6273,7 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.Controls.Add(_videoView);
         _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
+        _videoSurfacePanel.Controls.Add(_radioImageBox);
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
         _videoHost.Controls.Add(_videoSurfacePanel);
@@ -13221,6 +13230,7 @@ public sealed class MainForm : Form, IMessageFilter
             CloseSportsStreamBrowser();
             HideCastImage();
             HideStartupScreenImage();
+            HideRadioPlaybackImage();
             HideLocalPictureViewer();
             PrepareVideoSurfaceForImmediatePlayback();
             if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
@@ -13246,6 +13256,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
             BeginInvokeIfReady(() => ApplyVolumeState());
             _currentPlayingItem = playable;
+            if (playable.ItemType == PlaylistItemType.Radio)
+            {
+                ShowRadioPlaybackImage();
+            }
             _currentPlaybackFromFavorites = _pendingFavoritePlayback;
             _pendingFavoritePlayback = false;
             _lastPlayableItem = playable;
@@ -24668,6 +24682,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowStartupScreenImage()
     {
+        HideRadioPlaybackImage();
         if (_simpleMode || !_showLogoScreen)
         {
             _screenImageBox.Visible = false;
@@ -24703,8 +24718,41 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private void ShowRadioPlaybackImage()
+    {
+        if (_radioImageBox.Image is null)
+        {
+            var radioImagePath = GetBundledImagePath("radio.png");
+            if (!string.IsNullOrWhiteSpace(radioImagePath))
+            {
+                using var image = Image.FromFile(radioImagePath);
+                _radioImageBox.Image = new Bitmap(image);
+            }
+        }
+
+        if (_radioImageBox.Image is null)
+        {
+            return;
+        }
+
+        _screenImageBox.Visible = false;
+        _castImageBox.Visible = false;
+        _radioImageBox.Visible = true;
+        _radioImageBox.BringToFront();
+        _videoSurfacePanel.BringToFront();
+        _statusLabel.BringToFront();
+        _downloadProgressRow.BringToFront();
+        EnsurePlaybackControlsVisible();
+    }
+
+    private void HideRadioPlaybackImage()
+    {
+        _radioImageBox.Visible = false;
+    }
+
     private void ShowCastImage()
     {
+        HideRadioPlaybackImage();
         if (_simpleMode)
         {
             _screenImageBox.Visible = false;
@@ -24739,6 +24787,10 @@ public sealed class MainForm : Form, IMessageFilter
         if (_localPictureViewer.Visible)
         {
             _localPictureViewer.BringToFront();
+        }
+        else if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+        {
+            ShowRadioPlaybackImage();
         }
         else if (ShouldShowIdleScreenImage())
         {
@@ -31333,6 +31385,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (ReferenceEquals(c, _videoSurfacePanel)
                 || ReferenceEquals(c, _screenImageBox)
+                || ReferenceEquals(c, _radioImageBox)
                 || ReferenceEquals(c, _castImageBox)
                 || ReferenceEquals(c, _sportsBrowserPanel)
                 || ReferenceEquals(c, _localPictureViewer))
@@ -32083,6 +32136,8 @@ public sealed class MainForm : Form, IMessageFilter
             _expiryWarningImageBox.Image = null;
             _screenImageBox.Image?.Dispose();
             _screenImageBox.Image = null;
+            _radioImageBox.Image?.Dispose();
+            _radioImageBox.Image = null;
             _localPictureCastMedia?.Dispose();
             _localPictureCastMedia = null;
             _localPictureGoogleCastSender?.Dispose();
