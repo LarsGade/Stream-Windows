@@ -751,6 +751,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _localVideosEnabled;
     private bool _localVideoFavoritesOnly;
     private readonly HashSet<string> _localVideoFavoritePaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _localVideoFavoriteOrder = [];
     private bool _suppressLocalVideosToggle;
     private string? _localVideosFolderPath;
     private string? _activeLocalVideosFolderPath;
@@ -921,6 +922,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<ListBox, (int Count, int Width)> _listWidthCache = [];
     private readonly Dictionary<ListBox, int> _hoveredListIndexes = [];
     private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
+    private readonly Dictionary<ListBox, int> _favoriteDragInsertIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Small;
     private static AppColor _appColor = AppColor.Blue;
     private static Color DarkSurface => _appColor switch
@@ -5002,6 +5004,7 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideoPathContextMenuItem.Visible = true;
         };
         AttachRightClickMenu(_localVideosList, _localVideosContextMenu);
+        AttachLocalVideoFavoriteReordering();
 
         _favoritesGrid.Dock = DockStyle.Fill;
         ConfigureCleanGrid(_favoritesGrid);
@@ -5656,8 +5659,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (!favoritesOnly() || e.Data?.GetDataPresent(typeof(PlaylistItem)) != true)
             {
                 e.Effect = DragDropEffects.None;
-                dragInsertIndex = -1;
-                list.Invalidate();
+                SetFavoriteDragInsertIndex(list, ref dragInsertIndex, -1);
                 return;
             }
 
@@ -5673,21 +5675,11 @@ public sealed class MainForm : Form, IMessageFilter
                 var bounds = list.GetItemRectangle(itemIndex);
                 dragInsertIndex = point.Y < bounds.Top + (bounds.Height / 2) ? itemIndex : itemIndex + 1;
             }
-            list.Invalidate();
+            SetFavoriteDragInsertIndex(list, ref dragInsertIndex, dragInsertIndex);
         };
         list.DragLeave += (_, _) =>
         {
-            dragInsertIndex = -1;
-            list.Invalidate();
-        };
-        list.Paint += (_, e) =>
-        {
-            if (dragInsertIndex < 0 || list.Items.Count == 0) return;
-            var y = dragInsertIndex >= list.Items.Count
-                ? list.GetItemRectangle(list.Items.Count - 1).Bottom - 1
-                : list.GetItemRectangle(dragInsertIndex).Top;
-            using var pen = new Pen(BrightAccent, 2f);
-            e.Graphics.DrawLine(pen, 2, y, Math.Max(2, list.ClientSize.Width - 3), y);
+            SetFavoriteDragInsertIndex(list, ref dragInsertIndex, -1);
         };
         list.DragDrop += (_, e) =>
         {
@@ -5695,11 +5687,94 @@ public sealed class MainForm : Form, IMessageFilter
             var displayedFavorites = list.Items.OfType<PlaylistItem>().ToList();
             var sourceIndex = FindFavoriteIndex(item);
             var targetIndex = GetFavoriteGlobalInsertionIndex(displayedFavorites, dragInsertIndex < 0 ? displayedFavorites.Count : dragInsertIndex);
-            dragInsertIndex = -1;
-            list.Invalidate();
+            SetFavoriteDragInsertIndex(list, ref dragInsertIndex, -1);
             MoveFavoriteToIndex(sourceIndex, targetIndex);
             refresh();
         };
+    }
+
+    private void SetFavoriteDragInsertIndex(ListBox list, ref int currentIndex, int newIndex)
+    {
+        if (currentIndex == newIndex && (_favoriteDragInsertIndexes.TryGetValue(list, out var storedIndex) ? storedIndex : -1) == newIndex)
+        {
+            return;
+        }
+
+        currentIndex = newIndex;
+        if (newIndex < 0) _favoriteDragInsertIndexes.Remove(list);
+        else _favoriteDragInsertIndexes[list] = newIndex;
+        list.Invalidate();
+    }
+
+    private void AttachLocalVideoFavoriteReordering()
+    {
+        var dragIndex = -1;
+        var insertIndex = -1;
+        var dragStart = Point.Empty;
+        _localVideosList.AllowDrop = true;
+        _localVideosList.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || !_localVideoFavoritesOnly) return;
+            dragIndex = _localVideosList.IndexFromPoint(e.Location);
+            dragStart = e.Location;
+        };
+        _localVideosList.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || !_localVideoFavoritesOnly || dragIndex < 0 || dragIndex >= _localVideosList.Items.Count || IsWithinDragThreshold(dragStart, e.Location)) return;
+            if (_localVideosList.Items[dragIndex] is LocalVideoBrowserItem item && !item.IsMessage)
+            {
+                _localVideosList.DoDragDrop(item, DragDropEffects.Move);
+            }
+            dragIndex = -1;
+        };
+        _localVideosList.DragOver += (_, e) =>
+        {
+            if (!_localVideoFavoritesOnly || e.Data?.GetDataPresent(typeof(LocalVideoBrowserItem)) != true)
+            {
+                e.Effect = DragDropEffects.None;
+                SetFavoriteDragInsertIndex(_localVideosList, ref insertIndex, -1);
+                return;
+            }
+
+            e.Effect = DragDropEffects.Move;
+            var point = _localVideosList.PointToClient(new Point(e.X, e.Y));
+            var itemIndex = _localVideosList.IndexFromPoint(point);
+            var newIndex = itemIndex < 0
+                ? (point.Y < 0 ? 0 : _localVideosList.Items.Count)
+                : point.Y < _localVideosList.GetItemRectangle(itemIndex).Top + (_localVideosList.GetItemRectangle(itemIndex).Height / 2)
+                    ? itemIndex
+                    : itemIndex + 1;
+            SetFavoriteDragInsertIndex(_localVideosList, ref insertIndex, newIndex);
+        };
+        _localVideosList.DragLeave += (_, _) => SetFavoriteDragInsertIndex(_localVideosList, ref insertIndex, -1);
+        _localVideosList.DragDrop += (_, e) =>
+        {
+            if (e.Data?.GetData(typeof(LocalVideoBrowserItem)) is not LocalVideoBrowserItem item) return;
+            SyncLocalVideoFavoriteOrder();
+            var source = _localVideoFavoriteOrder.FindIndex(path => string.Equals(path, item.Path, StringComparison.OrdinalIgnoreCase));
+            _localVideoFavoriteOrder.RemoveAll(path => string.Equals(path, item.Path, StringComparison.OrdinalIgnoreCase));
+            var target = Math.Clamp(insertIndex < 0 ? _localVideoFavoriteOrder.Count : insertIndex, 0, _localVideoFavoriteOrder.Count);
+            if (source >= 0 && target > source) target--;
+            _localVideoFavoriteOrder.Insert(target, item.Path);
+            SetFavoriteDragInsertIndex(_localVideosList, ref insertIndex, -1);
+            SaveState();
+            PopulateLocalVideoFavoritesList();
+        };
+    }
+
+    private void SyncLocalVideoFavoriteOrder()
+    {
+        _localVideoFavoriteOrder.RemoveAll(path => !_localVideoFavoritePaths.Contains(path));
+        foreach (var path in _localVideoFavoritePaths)
+        {
+            if (!_localVideoFavoriteOrder.Contains(path, StringComparer.OrdinalIgnoreCase)) _localVideoFavoriteOrder.Add(path);
+        }
+    }
+
+    private List<string> GetOrderedLocalVideoFavoritePaths()
+    {
+        SyncLocalVideoFavoriteOrder();
+        return _localVideoFavoriteOrder.ToList();
     }
 
     private async void PlaylistListMouseDown(object? sender, MouseEventArgs e)
@@ -7008,14 +7083,13 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _localVideosFavoriteNavigationRoot = null;
         _activeLocalVideosFolderPath = _localVideosFolderPath;
-        var favorites = _localVideoFavoritePaths
+        SyncLocalVideoFavoriteOrder();
+        var favorites = _localVideoFavoriteOrder
             .Where(path => Directory.Exists(path) || File.Exists(path) && IsLocalVideoFile(path))
             .Select(path => new LocalVideoBrowserItem(
                 path,
                 Directory.Exists(path) ? GetFilesystemDisplayName(path) : Path.GetFileNameWithoutExtension(path),
                 IsDirectory: Directory.Exists(path)))
-            .OrderByDescending(item => item.IsDirectory)
-            .ThenBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
         _localVideosList.BeginUpdate();
@@ -7292,6 +7366,11 @@ public sealed class MainForm : Form, IMessageFilter
         if (!_localVideoFavoritePaths.Add(selected.Path))
         {
             _localVideoFavoritePaths.Remove(selected.Path);
+            _localVideoFavoriteOrder.RemoveAll(path => string.Equals(path, selected.Path, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (!_localVideoFavoriteOrder.Contains(selected.Path, StringComparer.OrdinalIgnoreCase))
+        {
+            _localVideoFavoriteOrder.Add(selected.Path);
         }
 
         SaveState();
@@ -8541,6 +8620,14 @@ public sealed class MainForm : Form, IMessageFilter
                 IsPlaylistListFolderButton(list, item),
                 isPlayingItem && _mediaPlayer.IsPlaying,
                 isPlayButtonHovered);
+        }
+
+        if (_favoriteDragInsertIndexes.TryGetValue(list, out var insertIndex)
+            && (insertIndex == e.Index || insertIndex == list.Items.Count && e.Index == list.Items.Count - 1))
+        {
+            var y = insertIndex == e.Index ? e.Bounds.Top : e.Bounds.Bottom - 1;
+            using var insertionPen = new Pen(BrightAccent, 2f);
+            e.Graphics.DrawLine(insertionPen, e.Bounds.Left + 2, y, e.Bounds.Right - 3, y);
         }
     }
 
@@ -16426,6 +16513,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (clearLocalVideos)
         {
             _localVideoFavoritePaths.Clear();
+            _localVideoFavoriteOrder.Clear();
             if (_localVideoFavoritesOnly)
             {
                 PopulateLocalVideoFavoritesList();
@@ -16537,7 +16625,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             ExportedAtUtc = DateTime.UtcNow,
             Favorites = _favorites.ToList(),
-            LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList(),
+            LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
             FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
             FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
             FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
@@ -16617,9 +16705,11 @@ public sealed class MainForm : Form, IMessageFilter
         _favorites.Clear();
         _favorites.AddRange(importedFavorites);
         _localVideoFavoritePaths.Clear();
+        _localVideoFavoriteOrder.Clear();
         foreach (var path in importedLocalVideoFavorites)
         {
             _localVideoFavoritePaths.Add(path);
+            _localVideoFavoriteOrder.Add(path);
         }
         _favoriteEpgOverrides.Clear();
         if (import.FavoriteEpgOverrides is not null)
@@ -16668,11 +16758,14 @@ public sealed class MainForm : Form, IMessageFilter
         _favorites.Clear();
         _favorites.AddRange(importedFavorites);
         _localVideoFavoritePaths.Clear();
+        _localVideoFavoriteOrder.Clear();
         foreach (var path in localVideoFavoritePaths ?? [])
         {
             if (!string.IsNullOrWhiteSpace(path))
             {
-                _localVideoFavoritePaths.Add(path.Trim());
+                var favoritePath = path.Trim();
+                _localVideoFavoritePaths.Add(favoritePath);
+                _localVideoFavoriteOrder.Add(favoritePath);
             }
         }
         _favoriteEpgOverrides.Clear();
@@ -16740,7 +16833,7 @@ public sealed class MainForm : Form, IMessageFilter
                 Profiles = profiles.Select(CreateSavedProfile).ToList(),
                 TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList(),
                 Favorites = _favorites.ToList(),
-                LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList(),
+                LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
                 FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
                 FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
                 FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
@@ -16826,6 +16919,7 @@ public sealed class MainForm : Form, IMessageFilter
             _activeProfile = null;
             _favorites.Clear();
             _localVideoFavoritePaths.Clear();
+            _localVideoFavoriteOrder.Clear();
             _favoriteEpgOverrides.Clear();
             _favoriteChannelImages.Clear();
         }
@@ -16920,7 +17014,7 @@ public sealed class MainForm : Form, IMessageFilter
         importedState.ActiveProfile = importedState.Profiles.FirstOrDefault();
         importedState.TvGuideSources = _tvGuideSources.Select(CreateSavedTvGuideSource).ToList();
         importedState.Favorites = _favorites.ToList();
-        importedState.LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList();
+        importedState.LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths();
         importedState.FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value);
         importedState.FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value);
 
@@ -30681,11 +30775,13 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosFolderPath = state.LocalVideosFolderPath;
             _localVideoFavoritesOnly = state.LocalVideoFavoritesOnly;
             _localVideoFavoritePaths.Clear();
+            _localVideoFavoriteOrder.Clear();
             foreach (var path in state.LocalVideoFavoritePaths ?? [])
             {
                 if (!string.IsNullOrWhiteSpace(path))
                 {
                     _localVideoFavoritePaths.Add(path);
+                    _localVideoFavoriteOrder.Add(path);
                 }
             }
             _localPicturesEnabled = false;
@@ -31517,6 +31613,7 @@ public sealed class MainForm : Form, IMessageFilter
         _radioFavoritesOnly = false;
         _localVideoFavoritesOnly = false;
         _localVideoFavoritePaths.Clear();
+        _localVideoFavoriteOrder.Clear();
         _hideListIcons = false;
         _hideListIconsButton.Checked = false;
         _recordingsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Stream Optagelser");
@@ -31730,7 +31827,7 @@ public sealed class MainForm : Form, IMessageFilter
                 RadioEnabled = _radioEnabled,
                 LocalVideosFolderPath = _localVideosFolderPath,
                 LocalVideoFavoritesOnly = _localVideoFavoritesOnly,
-                LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList(),
+                LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
                 LocalPicturesEnabled = false,
                 LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
