@@ -7088,6 +7088,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool IsPagedHeaderButton(Button button) =>
         IsHeaderHomeButton(button)
         || ReferenceEquals(button, _channelsBackButton)
+        || ReferenceEquals(button, _radioBackButton)
         || ReferenceEquals(button, _seriesHomeButton)
         || ReferenceEquals(button, _seriesBackButton)
         || ReferenceEquals(button, _localVideosHomeButton)
@@ -7097,6 +7098,8 @@ public sealed class MainForm : Form, IMessageFilter
         || ReferenceEquals(button, _favoritesSeriesBackButton)
         || ReferenceEquals(button, _channelsPrevPageButton)
         || ReferenceEquals(button, _channelsNextPageButton)
+        || ReferenceEquals(button, _radioPrevPageButton)
+        || ReferenceEquals(button, _radioNextPageButton)
         || ReferenceEquals(button, _moviesPrevPageButton)
         || ReferenceEquals(button, _moviesNextPageButton)
         || ReferenceEquals(button, _seriesPrevPageButton)
@@ -7106,6 +7109,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsHeaderHomeButton(Button button) =>
         ReferenceEquals(button, _channelsHomeButton)
+        || ReferenceEquals(button, _radioHomeButton)
         || ReferenceEquals(button, _seriesHomeButton)
         || ReferenceEquals(button, _localVideosHomeButton)
         || ReferenceEquals(button, _localPicturesHomeButton)
@@ -7149,6 +7153,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool IsPageNavigationButton(Button button) =>
         ReferenceEquals(button, _channelsPrevPageButton)
         || ReferenceEquals(button, _channelsNextPageButton)
+        || ReferenceEquals(button, _radioPrevPageButton)
+        || ReferenceEquals(button, _radioNextPageButton)
         || ReferenceEquals(button, _moviesPrevPageButton)
         || ReferenceEquals(button, _moviesNextPageButton)
         || ReferenceEquals(button, _seriesPrevPageButton)
@@ -26554,6 +26560,8 @@ public sealed class MainForm : Form, IMessageFilter
         _cancelDownloadButton.Text = L("Annuller", "Cancel");
         ApplyHeaderHomeButtonImage(_channelsHomeButton);
         ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
+        ApplyHeaderHomeButtonImage(_radioHomeButton);
+        ApplyPlaybackButtonImage(_radioBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ApplyHeaderHomeButtonImage(_localVideosHomeButton);
         ApplyPlaybackButtonImage(_localVideosBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ApplyHeaderHomeButtonImage(_localPicturesHomeButton);
@@ -26566,6 +26574,8 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_epgForwardButton, NextPictureButtonImageFileName, L("Frem", "Forward"));
         ApplyPlaybackButtonImage(_channelsPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_channelsNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
+        ApplyPlaybackButtonImage(_radioPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
+        ApplyPlaybackButtonImage(_radioNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ApplyPlaybackButtonImage(_moviesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
         ApplyPlaybackButtonImage(_moviesNextPageButton, NextPictureButtonImageFileName, L("Næste side", "Next page"));
         ApplyPlaybackButtonImage(_seriesPrevPageButton, PreviousPictureButtonImageFileName, L("Forrige side", "Previous page"));
@@ -30649,12 +30659,15 @@ public sealed class MainForm : Form, IMessageFilter
         yield return _favoritesTabButton;
         yield return _favoriteChannelsSubTabButton;
         yield return _channelsBackButton;
+        yield return _radioBackButton;
         yield return _seriesBackButton;
         yield return _favoritesSeriesBackButton;
         yield return _localVideosBackButton;
         yield return _localPicturesBackButton;
         yield return _channelsPrevPageButton;
         yield return _channelsNextPageButton;
+        yield return _radioPrevPageButton;
+        yield return _radioNextPageButton;
         yield return _moviesPrevPageButton;
         yield return _moviesNextPageButton;
         yield return _seriesPrevPageButton;
