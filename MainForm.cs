@@ -4667,6 +4667,7 @@ public sealed class MainForm : Form, IMessageFilter
             list.MouseMove += PlaylistListMouseMove;
             list.MouseLeave += PlaylistListMouseLeave;
         }
+        ApplyRadioListAppearanceFromChannels();
         foreach (var list in new[] { _moviesList })
         {
             list.DoubleClick += async (_, _) => await PlaySelectedAsync();
@@ -6288,23 +6289,31 @@ public sealed class MainForm : Form, IMessageFilter
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = BuildPagedHeader(_radioPrevPageButton, _radioNextPageButton, _radioPageLabel);
         ConfigureHeaderHomeButton(_radioHomeButton, ResetRadioToCountries);
+        SetBackButtonAvailable(_radioHomeButton, false);
         ApplyHeaderHomeButtonImage(_radioHomeButton);
         _radioBackButton.Text = string.Empty;
+        _radioBackButton.AutoSize = false;
+        _radioBackButton.Size = new Size(44, 36);
         _radioBackButton.Dock = DockStyle.Fill;
         ApplyPlaybackButtonImage(_radioBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
         ConfigureHeaderNavigationButton(_radioBackButton);
+        _radioBackButton.TextAlign = ContentAlignment.MiddleCenter;
+        SetBackButtonAvailable(_radioBackButton, false);
         _radioBackButton.Click += (_, _) => ResetRadioToCountries();
         if (header is TableLayoutPanel radioHeader)
         {
             radioHeader.Controls.Add(_radioHomeButton, 0, 0);
             radioHeader.Controls.Add(_radioBackButton, 1, 0);
+            SetBackButtonAvailable(_radioHomeButton, false);
+            SetBackButtonAvailable(_radioBackButton, false);
         }
         _radioPrevPageButton.Click += (_, _) => ChangePage("Radio", -1);
         _radioNextPageButton.Click += (_, _) => ChangePage("Radio", 1);
         _radioList.DoubleClick += async (_, _) => await HandleRadioListActionAsync();
         AttachEnterKeyAction(_radioList, HandleRadioListActionAsync);
         var radioMenu = CreateContextMenuStrip();
-        radioMenu.ImageScalingSize = new Size(20, 20);
+        radioMenu.Font = _channelContextMenu.Font;
+        radioMenu.ImageScalingSize = _channelContextMenu.ImageScalingSize;
         RegisterContextMenuTheme(radioMenu);
         var playStation = new ToolStripMenuItem(L("Afspil", "Play"), GetListScopeMenuImage(PlayButtonImageFileName));
         playStation.Click += async (_, _) => await HandleRadioListActionAsync();
@@ -6316,10 +6325,6 @@ public sealed class MainForm : Form, IMessageFilter
         };
         radioMenu.Items.Add(playStation);
         radioMenu.Items.Add(toggleFavorite);
-        foreach (ToolStripItem item in radioMenu.Items)
-        {
-            item.Font = new Font(radioMenu.Font.FontFamily, radioMenu.Font.Size * 1.215f, FontStyle.Regular);
-        }
         radioMenu.Opening += (_, e) =>
         {
             if (_radioList.SelectedItem is not PlaylistItem station)
@@ -8035,6 +8040,14 @@ public sealed class MainForm : Form, IMessageFilter
             list.DrawItem += DrawPlaylistListItem;
             list.MouseDown += PlaylistListMouseDown;
         }
+    }
+
+    private void ApplyRadioListAppearanceFromChannels()
+    {
+        _radioList.Font = _channelsList.Font;
+        _radioList.ItemHeight = _channelsList.ItemHeight;
+        _radioList.BackColor = _channelsList.BackColor;
+        _radioList.ForeColor = _channelsList.ForeColor;
     }
 
     private Color GetListSelectionBackColor() => GetFavoriteSelectionBackColor();
@@ -11116,6 +11129,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var boldMainTab = ReferenceEquals(button, _channelsTabButton)
                     || ReferenceEquals(button, _moviesTabButton)
                     || ReferenceEquals(button, _seriesTabButton)
+                    || ReferenceEquals(button, _radioTabButton)
                     || ReferenceEquals(button, _localVideosTabButton)
                     || ReferenceEquals(button, _favoritesTabButton);
                 button.Font = new Font(Font.FontFamily, GetSimpleTabFontSize(button, boldMainTab), boldMainTab ? FontStyle.Bold : FontStyle.Regular);
@@ -29503,6 +29517,7 @@ public sealed class MainForm : Form, IMessageFilter
         ForeColor = fore;
         ApplyTitleBarTheme();
         ApplyThemeRecursive(this, back, fore);
+        ApplyRadioListAppearanceFromChannels();
         _searchLabel.BackColor = back;
         _searchLabel.ForeColor = Color.White;
         _searchLabel.BringToFront();
