@@ -33,12 +33,12 @@ public sealed class MainForm : Form, IMessageFilter
 {
     private static readonly HttpClient SharedHttpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private const string EpgSourceKeySeparator = "\u001F";
-    private static readonly HashSet<string> EuropeanCountryCodes = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> RadioCountryCodes = new(StringComparer.OrdinalIgnoreCase)
     {
         "AL", "AD", "AM", "AT", "AZ", "BY", "BE", "BA", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR",
         "GE", "DE", "GR", "HU", "IS", "IE", "IT", "KZ", "XK", "LV", "LI", "LT", "LU", "MT", "MD", "MC",
         "ME", "NL", "MK", "NO", "PL", "PT", "RO", "RU", "SM", "RS", "SK", "SI", "ES", "SE", "CH", "TR",
-        "UA", "GB", "VA"
+        "UA", "GB", "VA", "US"
     };
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaCaptionColor = 35;
@@ -11633,7 +11633,7 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task ScanForRadioStationsAsync()
     {
         _scanRadioStationsButton.Enabled = false;
-        var statusToken = BeginExclusiveStatus("Scanner efter radiostationer i Europa og Danmark...");
+        var statusToken = BeginExclusiveStatus("Scanner efter radiostationer i Europa, Danmark og USA...");
         try
         {
             // Danmark hentes særskilt, så danske stationer ikke afhænger af eller forsvinder i det store globale svar.
@@ -11643,6 +11643,15 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 station.CountryCode = "DK";
                 station.Country = "Danmark";
+            }
+
+            // USA hentes også målrettet, så stationerne ikke afhænger af det globale katalogsvar.
+            var americanStations = await LoadRadioBrowserStationsAsync(
+                "https://all.api.radio-browser.info/json/stations/bycountrycodeexact/US?hidebroken=true&order=name");
+            foreach (var station in americanStations)
+            {
+                station.CountryCode = "US";
+                station.Country = "USA";
             }
 
             List<RadioBrowserStation> europeanCandidates;
@@ -11661,20 +11670,23 @@ public sealed class MainForm : Form, IMessageFilter
                 europeanCandidates = [];
             }
 
-            var stations = danishStations.Concat(europeanCandidates);
+            var stations = danishStations.Concat(americanStations).Concat(europeanCandidates);
 
             var scannedStations = RemoveDuplicateRadioStations(stations
                 .Where(station => station.LastCheckOk != 0
                     && !string.IsNullOrWhiteSpace(station.CountryCode)
-                    && EuropeanCountryCodes.Contains(station.CountryCode.Trim()))
+                    && RadioCountryCodes.Contains(station.CountryCode.Trim()))
                 .Select((station, index) =>
                 {
                     var url = string.IsNullOrWhiteSpace(station.ResolvedUrl) ? station.Url : station.ResolvedUrl;
                     if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(station.Name)) return null;
                     var countryCode = station.CountryCode!.Trim().ToUpperInvariant();
-                    var countryName = countryCode == "DK"
-                        ? "Danmark"
-                        : !string.IsNullOrWhiteSpace(station.Country) ? station.Country.Trim() : countryCode;
+                    var countryName = countryCode switch
+                    {
+                        "DK" => "Danmark",
+                        "US" => "USA",
+                        _ => !string.IsNullOrWhiteSpace(station.Country) ? station.Country.Trim() : countryCode
+                    };
                     return new PlaylistItem(
                         station.Name.Trim(),
                         url.Trim(),
@@ -22411,7 +22423,7 @@ public sealed class MainForm : Form, IMessageFilter
             || IsVlcPlaybackActive()
             || _currentPlayingItem is null
             || string.IsNullOrWhiteSpace(_currentPlayingItem.Url)
-            || _currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+            || _currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite and not PlaylistItemType.Radio)
         {
             return false;
         }
@@ -24444,7 +24456,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsCurrentLiveChannel()
     {
-        return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+        return _currentPlayingItem?.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio;
     }
 
     private void PositionSportsBrowserCloseButton()
@@ -29459,7 +29471,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        if (_currentPlayingItem.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite and not PlaylistItemType.Radio)
         {
             return;
         }
