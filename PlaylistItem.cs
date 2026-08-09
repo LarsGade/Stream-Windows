@@ -3,6 +3,7 @@ namespace IPTVPlayer;
 public enum PlaylistItemType
 {
     Live,
+    Radio,
     Movie,
     Series,
     Favorite

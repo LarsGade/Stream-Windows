@@ -234,6 +234,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _localVideosMenu = new("Videoer på harddisk");
     private readonly ToolStripMenuItem _localVideosEnableButton = new("Slå til");
     private readonly ToolStripMenuItem _localVideosChooseFolderButton = new("Vælg ny placering");
+    private readonly ToolStripMenuItem _radioMenu = new("Radiostationer");
+    private readonly ToolStripMenuItem _radioEnableButton = new("Slå til");
+    private readonly ToolStripMenuItem _radioDisableButton = new("Slå fra");
     private readonly ToolStripMenuItem _localPicturesMenu = new("Lokale billeder");
     private readonly ToolStripMenuItem _localPicturesEnableButton = new("Slå til");
     private readonly ToolStripMenuItem _localPicturesChooseFolderButton = new("Vælg ny placering");
@@ -334,6 +337,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ListBox _channelsList = new FlickerFreeListBox();
     private readonly ListBox _moviesList = new FlickerFreeListBox();
     private readonly ListBox _seriesList = new FlickerFreeListBox();
+    private readonly ListBox _radioList = new FlickerFreeListBox();
     private readonly FlickerFreeListBox _favoritesSimpleList = new();
     private readonly ListBox _seriesSeasonsList = new FlickerFreeListBox();
     private readonly ListBox _seriesEpisodesList = new FlickerFreeListBox();
@@ -417,6 +421,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _seriesPrevPageButton = new();
     private readonly Button _seriesNextPageButton = new();
     private readonly Label _seriesPageLabel = new();
+    private readonly Button _radioPrevPageButton = new();
+    private readonly Button _radioNextPageButton = new();
+    private readonly Label _radioPageLabel = new();
     private readonly LinkLabel _seriesPathLabel = new();
     private readonly Button _favoritesPrevPageButton = new();
     private readonly Button _favoritesNextPageButton = new();
@@ -567,6 +574,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly List<PlaylistItem> _allChannels = [];
     private readonly List<PlaylistItem> _allMovies = [];
     private readonly List<PlaylistItem> _allSeries = [];
+    private readonly List<PlaylistItem> _allRadioStations = [];
     private readonly List<PlaylistItem> _favorites = [];
     private readonly Dictionary<string, string> _epgCache = [];
     private readonly Dictionary<string, List<EpgEntry>> _epgEntriesByChannel = [];
@@ -625,6 +633,7 @@ public sealed class MainForm : Form, IMessageFilter
     private int _channelsPageIndex;
     private int _moviesPageIndex;
     private int _seriesPageIndex;
+    private int _radioPageIndex;
     private int _favoritesPageIndex;
     private int _channelsRootPageBeforeDrilldown;
     private int _seriesRootPageBeforeDrilldown;
@@ -654,6 +663,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _channelsTabButton = new();
     private readonly Button _moviesTabButton = new();
     private readonly Button _seriesTabButton = new();
+    private readonly Button _radioTabButton = new();
     private readonly Button _localVideosTabButton = new();
     private readonly Button _localPicturesTabButton = new();
     private readonly Button _favoritesTabButton = new();
@@ -681,11 +691,14 @@ public sealed class MainForm : Form, IMessageFilter
     private TabPage? _channelsTabPage;
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
+    private TabPage? _radioTabPage;
     private TabPage? _localVideosTabPage;
     private TabPage? _favoritesTabPage;
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
+    private bool _radioEnabled;
+    private bool _radioFavoritesOnly;
     private bool _hideTabsShowFavoritesOnly;
     private bool _showLogoScreen = true;
     private bool _simpleTabs = true;
@@ -3568,6 +3581,15 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
+        _radioEnableButton.Click += (_, _) => SetRadioEnabled(true);
+        _radioDisableButton.Click += (_, _) => SetRadioEnabled(false);
+        _radioMenu.DropDownOpening += (_, _) =>
+        {
+            _radioEnableButton.Checked = _radioEnabled;
+            _radioDisableButton.Checked = !_radioEnabled;
+        };
+        _radioMenu.DropDownItems.Add(_radioEnableButton);
+        _radioMenu.DropDownItems.Add(_radioDisableButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
@@ -3611,6 +3633,7 @@ public sealed class MainForm : Form, IMessageFilter
             _findSportsStreamButton,
             _recordingMenu,
             _localVideosMenu,
+            _radioMenu,
             new ToolStripSeparator(),
             _personalSettingsHeader,
             _hideMenu,
@@ -3868,6 +3891,16 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
+        ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioTab);
+        _radioTabButton.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right) return;
+            var menu = new ContextMenuStrip();
+            RegisterContextMenuTheme(menu);
+            menu.Items.Add("Favoritliste", null, (_, _) => { _radioFavoritesOnly = true; ShowRadioTab(); });
+            menu.Items.Add("Alle radiokanaler", null, (_, _) => { _radioFavoritesOnly = false; ShowRadioTab(); });
+            menu.Show(_radioTabButton, e.Location);
+        };
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
         {
             if (_localVideosTabPage is not null)
@@ -3956,7 +3989,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var columnCount = _localVideosEnabled ? 4 : 3;
+        var columnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         _sidebarNav.SuspendLayout();
         try
         {
@@ -3974,6 +4007,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = string.Empty;
             _moviesTabButton.Text = string.Empty;
             _seriesTabButton.Text = string.Empty;
+            _radioTabButton.Text = string.Empty;
             _localVideosTabButton.Text = string.Empty;
             _favoritesTabButton.Text = string.Empty;
             _favoriteChannelsSubTabButton.Text = string.Empty;
@@ -3983,10 +4017,16 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _radioTabButton.Visible = _radioEnabled;
             _localVideosTabButton.Visible = _localVideosEnabled;
+            var nextTabColumn = 3;
+            if (_radioEnabled)
+            {
+                _sidebarNav.Controls.Add(_radioTabButton, nextTabColumn++, 0);
+            }
             if (_localVideosEnabled)
             {
-                _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+                _sidebarNav.Controls.Add(_localVideosTabButton, nextTabColumn, 0);
             }
         }
         finally
@@ -3998,7 +4038,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void LayoutSimpleTabsNavigationButtons()
     {
         var showFavoritesSubTabs = ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage);
-        var topColumnCount = _localVideosEnabled ? 4 : 3;
+        var topColumnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         _sidebarNav.SuspendLayout();
         try
         {
@@ -4016,6 +4056,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = L("Film", "Movies");
             _seriesTabButton.Text = L("Serier", "Series");
+            _radioTabButton.Text = "Radio";
             _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
             _localVideosTabButton.ImageAlign = ContentAlignment.MiddleCenter;
@@ -4028,10 +4069,16 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _radioTabButton.Visible = _radioEnabled;
             _localVideosTabButton.Visible = _localVideosEnabled;
+            var nextTabColumn = 3;
+            if (_radioEnabled)
+            {
+                _sidebarNav.Controls.Add(_radioTabButton, nextTabColumn++, 0);
+            }
             if (_localVideosEnabled)
             {
-                _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+                _sidebarNav.Controls.Add(_localVideosTabButton, nextTabColumn, 0);
             }
             ConfigureTabButtonRow(_favoritesSubTabsRow, 1);
             _favoritesSubTabsRow.Visible = false;
@@ -4047,7 +4094,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutSimpleModeNavigationButtons()
     {
-        var columnCount = _localVideosEnabled ? 4 : 3;
+        var columnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         _sidebarNav.SuspendLayout();
         try
         {
@@ -4066,16 +4113,23 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = L("Film", "Movies");
             _seriesTabButton.Text = L("Serier", "Series");
+            _radioTabButton.Text = "Radio";
             _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _favoritesTabButton.Text = string.Empty;
             _favoritesTabButton.Visible = false;
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _radioTabButton.Visible = _radioEnabled;
             _localVideosTabButton.Visible = _localVideosEnabled;
+            var nextTabColumn = 3;
+            if (_radioEnabled)
+            {
+                _sidebarNav.Controls.Add(_radioTabButton, nextTabColumn++, 0);
+            }
             if (_localVideosEnabled)
             {
-                _sidebarNav.Controls.Add(_localVideosTabButton, 3, 0);
+                _sidebarNav.Controls.Add(_localVideosTabButton, nextTabColumn, 0);
             }
         }
         finally
@@ -4576,6 +4630,7 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
+        _radioTabPage = CreateRadioTab();
         _localVideosTabPage = CreateLocalVideosTab();
         _favoritesTabPage = CreateFavoritesTab();
         ApplyTabVisibility();
@@ -6202,6 +6257,39 @@ public sealed class MainForm : Form, IMessageFilter
         return page;
     }
 
+    private TabPage CreateRadioTab()
+    {
+        var page = new TabPage("Radio") { Padding = Padding.Empty };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var header = BuildPagedHeader(_radioPrevPageButton, _radioNextPageButton, _radioPageLabel);
+        _radioPrevPageButton.Click += (_, _) => ChangePage("Radio", -1);
+        _radioNextPageButton.Click += (_, _) => ChangePage("Radio", 1);
+        _radioList.Dock = DockStyle.Fill;
+        _radioList.Font = new Font(Font.FontFamily, 10);
+        ConfigureCleanListBox(_radioList);
+        _radioList.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        AttachEnterKeyAction(_radioList, PlaySelectedAsync);
+        var radioMenu = new ContextMenuStrip();
+        RegisterContextMenuTheme(radioMenu);
+        var toggleFavorite = new ToolStripMenuItem("Tilføj til favoritter");
+        toggleFavorite.Click += (_, _) =>
+        {
+            if (_radioList.SelectedItem is PlaylistItem station) ToggleMovieOrSeriesFavorite(station);
+            RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+        };
+        radioMenu.Items.Add(toggleFavorite);
+        radioMenu.Opening += (_, _) =>
+        {
+            if (_radioList.SelectedItem is PlaylistItem station)
+                toggleFavorite.Text = IsFavorite(station) ? "Fjern fra favoritter" : "Tilføj til favoritter";
+        };
+        AttachRightClickMenu(_radioList, radioMenu);
+        root.Controls.Add(CreateCleanListFrame(_radioList, header), 0, 0);
+        page.Controls.Add(root);
+        return page;
+    }
+
     private void ApplyTabVisibility()
     {
         var previouslySelectedTab = _tabs.SelectedTab;
@@ -6209,7 +6297,8 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(3, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_radioTabPage, _radioEnabled, Math.Min(3, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(4, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -8819,7 +8908,8 @@ public sealed class MainForm : Form, IMessageFilter
             dialog.EpgUrls,
             dialog.IncludeChannels,
             dialog.IncludeMovies,
-            dialog.IncludeSeries);
+            dialog.IncludeSeries,
+            dialog.IncludeRadio);
     }
 
     private void ShowSportsEventsSearchDialog()
@@ -9361,7 +9451,8 @@ public sealed class MainForm : Form, IMessageFilter
             tvGuideUrls,
             profile.IncludeChannels,
             profile.IncludeMovies,
-            profile.IncludeSeries);
+            profile.IncludeSeries,
+            profile.IncludeRadio);
     }
 
     private string CreateUniqueTvGuideSourceName(string name)
@@ -9675,6 +9766,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allChannels.Clear();
             _allMovies.Clear();
             _allSeries.Clear();
+            _allRadioStations.Clear();
             _seriesProfileByUrl.Clear();
             ClearEpgData();
             ClearAllPlaylistViews();
@@ -9702,6 +9794,7 @@ public sealed class MainForm : Form, IMessageFilter
             && left.IncludeChannels == right.IncludeChannels
             && left.IncludeMovies == right.IncludeMovies
             && left.IncludeSeries == right.IncludeSeries
+            && left.IncludeRadio == right.IncludeRadio
             && left.EpgUrls.SequenceEqual(right.EpgUrls, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -9778,6 +9871,7 @@ public sealed class MainForm : Form, IMessageFilter
         BindObjectPage(_channelsList, Array.Empty<object>(), ref _channelsPageIndex, _channelsPageLabel, _channelsPrevPageButton, _channelsNextPageButton);
         BindPage(_moviesList, Array.Empty<PlaylistItem>(), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
         BindPage(_seriesList, Array.Empty<PlaylistItem>(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        BindPage(_radioList, Array.Empty<PlaylistItem>(), ref _radioPageIndex, _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
         BindObjectList(_channelCategoriesList, Array.Empty<object>());
         BindObjectList(_seriesSeasonsList, Array.Empty<object>());
         BindObjectList(_seriesEpisodesList, Array.Empty<object>());
@@ -9915,6 +10009,7 @@ public sealed class MainForm : Form, IMessageFilter
         var allChannels = new List<PlaylistItem>();
         var allMovies = new List<PlaylistItem>();
         var allSeries = new List<PlaylistItem>();
+        var allRadioStations = new List<PlaylistItem>();
         var seriesProfileByUrl = new Dictionary<string, PlaylistProfile>(StringComparer.OrdinalIgnoreCase);
         var processedProfiles = 0;
         var totalProfiles = Math.Max(1, profiles.Count);
@@ -9945,6 +10040,7 @@ public sealed class MainForm : Form, IMessageFilter
             allChannels.AddRange(catalog.Channels.Select(item => item with { SourceKey = profile.SourceKey }));
             allMovies.AddRange(catalog.Movies.Select(item => item with { SourceKey = profile.SourceKey }));
             allSeries.AddRange(catalog.Series.Select(item => item with { SourceKey = profile.SourceKey }));
+            allRadioStations.AddRange(catalog.RadioStations.Select(item => item with { SourceKey = profile.SourceKey }));
             foreach (var series in catalog.Series)
             {
                 if (!string.IsNullOrWhiteSpace(series.Url))
@@ -9955,7 +10051,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         progress?.Report(100);
-        return new PlaylistRefreshResult(allChannels, allMovies, allSeries, seriesProfileByUrl);
+        return new PlaylistRefreshResult(allChannels, allMovies, allSeries, allRadioStations, seriesProfileByUrl);
     }
 
     private IProgress<int> CreatePlaylistRefreshProgressReporter(int statusToken = 0)
@@ -9990,6 +10086,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allChannels.Clear();
             _allMovies.Clear();
             _allSeries.Clear();
+            _allRadioStations.Clear();
             _seriesProfileByUrl.Clear();
         }
         else
@@ -9997,6 +10094,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allChannels.RemoveAll(item => !string.IsNullOrWhiteSpace(item.SourceKey) && refreshedSourceKeys.Contains(item.SourceKey));
             _allMovies.RemoveAll(item => !string.IsNullOrWhiteSpace(item.SourceKey) && refreshedSourceKeys.Contains(item.SourceKey));
             _allSeries.RemoveAll(item => !string.IsNullOrWhiteSpace(item.SourceKey) && refreshedSourceKeys.Contains(item.SourceKey));
+            _allRadioStations.RemoveAll(item => !string.IsNullOrWhiteSpace(item.SourceKey) && refreshedSourceKeys.Contains(item.SourceKey));
             foreach (var key in _seriesProfileByUrl.Where(pair => refreshedSourceKeys.Contains(pair.Value.SourceKey)).Select(pair => pair.Key).ToList())
             {
                 _seriesProfileByUrl.Remove(key);
@@ -10006,6 +10104,7 @@ public sealed class MainForm : Form, IMessageFilter
         _allChannels.AddRange(result.Channels);
         _allMovies.AddRange(result.Movies);
         _allSeries.AddRange(result.Series);
+        _allRadioStations.AddRange(result.RadioStations);
         foreach (var pair in result.SeriesProfileByUrl)
         {
             _seriesProfileByUrl[pair.Key] = pair.Value;
@@ -10282,7 +10381,9 @@ public sealed class MainForm : Form, IMessageFilter
         if (profile.SourceType == PlaylistSourceType.Xtream)
         {
             var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password, token);
-            return FilterCatalogForProfile(new M3uCatalog(catalog.LiveChannels, catalog.Movies, catalog.Series), profile);
+            var radio = catalog.LiveChannels.Where(IsRadioStation).Select(item => item with { ItemType = PlaylistItemType.Radio }).ToList();
+            var television = catalog.LiveChannels.Where(item => !IsRadioStation(item)).ToList();
+            return FilterCatalogForProfile(new M3uCatalog(television, catalog.Movies, catalog.Series, radio), profile);
         }
 
         return FilterCatalogForProfile(await LoadM3uCatalogAsync(profile.M3uUrl, token), profile);
@@ -10294,7 +10395,15 @@ public sealed class MainForm : Form, IMessageFilter
         return new M3uCatalog(
             profile.IncludeChannels ? catalog.Channels : Array.Empty<PlaylistItem>(),
             profile.IncludeMovies ? catalog.Movies : Array.Empty<PlaylistItem>(),
-            profile.IncludeSeries ? catalog.Series : Array.Empty<PlaylistItem>());
+            profile.IncludeSeries ? catalog.Series : Array.Empty<PlaylistItem>(),
+            profile.IncludeRadio ? catalog.RadioStations : Array.Empty<PlaylistItem>());
+    }
+
+    private static bool IsRadioStation(PlaylistItem item)
+    {
+        var text = $"{item.CategoryName} {item.Name}";
+        return text.Contains("radio", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("radiostation", StringComparison.OrdinalIgnoreCase);
     }
     private async Task CheckAndShowExpiryWarningsAsync()
     {
@@ -10532,12 +10641,14 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed record M3uCatalog(
         IReadOnlyList<PlaylistItem> Channels,
         IReadOnlyList<PlaylistItem> Movies,
-        IReadOnlyList<PlaylistItem> Series);
+        IReadOnlyList<PlaylistItem> Series,
+        IReadOnlyList<PlaylistItem> RadioStations);
 
     private sealed record PlaylistRefreshResult(
         IReadOnlyList<PlaylistItem> Channels,
         IReadOnlyList<PlaylistItem> Movies,
         IReadOnlyList<PlaylistItem> Series,
+        IReadOnlyList<PlaylistItem> RadioStations,
         IReadOnlyDictionary<string, PlaylistProfile> SeriesProfileByUrl);
 
     private async Task<M3uCatalog> LoadM3uCatalogAsync(string m3uUrl, CancellationToken cancellationToken = default)
@@ -10555,6 +10666,7 @@ public sealed class MainForm : Form, IMessageFilter
         var channels = new List<PlaylistItem>();
         var movies = new List<PlaylistItem>();
         var series = new List<PlaylistItem>();
+        var radio = new List<PlaylistItem>();
         string? pendingName = null;
         string? pendingTvgId = null;
         string? pendingGroupTitle = null;
@@ -10596,6 +10708,9 @@ public sealed class MainForm : Form, IMessageFilter
                 SourceOrder: sourceOrder++);
             switch (itemType)
             {
+                case PlaylistItemType.Radio:
+                    radio.Add(item);
+                    break;
                 case PlaylistItemType.Movie:
                     movies.Add(item);
                     break;
@@ -10612,7 +10727,7 @@ public sealed class MainForm : Form, IMessageFilter
             pendingLogoUrl = null;
         }
 
-        return new M3uCatalog(channels, movies, series);
+        return new M3uCatalog(channels, movies, series, radio);
     }
 
     private static int CreateStableM3uItemId(string url, PlaylistItemType itemType)
@@ -10634,6 +10749,10 @@ public sealed class MainForm : Form, IMessageFilter
     private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name)
     {
         var text = $"{groupTitle} {name} {url}".ToLowerInvariant();
+        if (text.Contains("radio") || text.Contains("radiostation"))
+        {
+            return PlaylistItemType.Radio;
+        }
         if (text.Contains("series") || text.Contains("serier") || text.Contains("s0") || text.Contains("season"))
         {
             return PlaylistItemType.Series;
@@ -10861,6 +10980,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         _sidebarNav.Visible = !hideTabRows && _sidebarNavExpanded;
         _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
+        _radioTabButton.Visible = !hideTabRows && _radioEnabled;
         _favoritesTabButton.Visible = false;
         _favoritesSubTabsRow.Visible = false;
         ApplySidebarNavState();
@@ -10869,6 +10989,7 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_channelsTabButton, ReferenceEquals(selectedTab, _channelsTabPage) || (favoritesSelected && _favoritesSubTab == "Kanaler"));
         StyleTabButton(_moviesTabButton, ReferenceEquals(selectedTab, _moviesTabPage));
         StyleTabButton(_seriesTabButton, ReferenceEquals(selectedTab, _seriesTabPage));
+        StyleTabButton(_radioTabButton, ReferenceEquals(selectedTab, _radioTabPage));
         StyleTabButton(_localVideosTabButton, ReferenceEquals(selectedTab, _localVideosTabPage));
         StyleTabButton(_favoritesTabButton, favoritesSelected, useFavoriteAccent: true);
         StyleTabButton(_favoriteChannelsSubTabButton, favoritesSelected && _favoritesSubTab == "Kanaler", useFavoriteAccent: true);
@@ -10991,7 +11112,7 @@ public sealed class MainForm : Form, IMessageFilter
             return Math.Max(1, (_favoritesSubTabsRow.Width > 0 ? _favoritesSubTabsRow.Width : GetFixedListPanelWidth()) / 3);
         }
 
-        var columnCount = _localVideosEnabled ? 4 : 3;
+        var columnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         var navigationWidth = _sidebarNav.Width > 0
             ? _sidebarNav.Width
             : Math.Max(1, GetFixedListPanelWidth() - GetListPaneLeftMargin());
@@ -11354,6 +11475,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (ReferenceEquals(selectedTab, _radioTabPage))
+        {
+            RefreshRadioBrowser(term);
+            return;
+        }
+
         if (ReferenceEquals(selectedTab, _localVideosTabPage))
         {
             RefreshLocalVideosBrowser(term);
@@ -11364,6 +11491,36 @@ public sealed class MainForm : Form, IMessageFilter
         {
             RefreshFavoritesBrowser(term);
         }
+    }
+
+    private void ShowRadioTab()
+    {
+        if (_radioTabPage is null || !_radioEnabled) return;
+        _tabs.SelectedTab = _radioTabPage;
+        _radioPageIndex = 0;
+        RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
+    private void RefreshRadioBrowser(string term)
+    {
+        IEnumerable<PlaylistItem> stations = _radioFavoritesOnly
+            ? _favorites.Where(item => item.ItemType == PlaylistItemType.Radio)
+            : _allRadioStations;
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            stations = stations.Where(item => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+        BindPage(_radioList, stations.OrderBy(item => item.Name).ToList(), ref _radioPageIndex,
+            _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
+    }
+
+    private void SetRadioEnabled(bool enabled)
+    {
+        _radioEnabled = enabled;
+        _radioTabButton.Visible = enabled;
+        ApplyTabVisibility();
+        LayoutMainNavigationButtons();
+        SaveState();
     }
 
     private void RefreshFavoritesBrowser(string term)
@@ -12016,6 +12173,9 @@ public sealed class MainForm : Form, IMessageFilter
             case "Serier":
                 _seriesPageIndex = Math.Max(0, _seriesPageIndex + delta);
                 break;
+            case "Radio":
+                _radioPageIndex = Math.Max(0, _radioPageIndex + delta);
+                break;
             case "Favoritter":
                 _favoritesPageIndex = Math.Max(0, _favoritesPageIndex + delta);
                 break;
@@ -12032,6 +12192,7 @@ public sealed class MainForm : Form, IMessageFilter
             "Kanaler" => _channelsList,
             "Film" => _moviesList,
             "Serier" => _seriesList,
+            "Radio" => _radioList,
             "Favoritter" => _favoritesSimpleList,
             _ => null
         };
@@ -12414,6 +12575,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (ReferenceEquals(_tabs.SelectedTab, _channelsTabPage)) return _channelsList.SelectedItem as PlaylistItem;
         if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)) return _moviesList.SelectedItem as PlaylistItem;
         if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage)) return _seriesList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) return _radioList.SelectedItem as PlaylistItem;
         if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
             return _epgEnabled && ActiveFavoritesTab == "Kanaler"
@@ -16094,7 +16256,8 @@ public sealed class MainForm : Form, IMessageFilter
             epgUrls,
             profile.IncludeChannels ?? true,
             profile.IncludeMovies ?? true,
-            profile.IncludeSeries ?? true);
+            profile.IncludeSeries ?? true,
+            profile.IncludeRadio ?? true);
     }
 
     private static bool HasImportablePlaylistCredentials(SavedProfile profile)
@@ -29564,6 +29727,7 @@ public sealed class MainForm : Form, IMessageFilter
             _showSeriesTab = state.ShowSeriesTab;
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
             _localVideosEnabled = state.LocalVideosEnabled && !string.IsNullOrWhiteSpace(state.LocalVideosFolderPath);
+            _radioEnabled = state.RadioEnabled;
             _localVideosFolderPath = state.LocalVideosFolderPath;
             _localVideoFavoritesOnly = state.LocalVideoFavoritesOnly;
             _localVideoFavoritePaths.Clear();
@@ -29765,6 +29929,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _allSeries.AddRange(state.CachedSeries);
             }
+            _allRadioStations.Clear();
+            if (state.CachedRadioStations is not null)
+            {
+                _allRadioStations.AddRange(state.CachedRadioStations);
+            }
 
             _epgEntriesByChannel.Clear();
             _epgChannelAliases.Clear();
@@ -29915,7 +30084,8 @@ public sealed class MainForm : Form, IMessageFilter
             epgUrls,
             profile.IncludeChannels ?? true,
             profile.IncludeMovies ?? true,
-            profile.IncludeSeries ?? true);
+            profile.IncludeSeries ?? true,
+            profile.IncludeRadio ?? true);
     }
 
 
@@ -30492,7 +30662,8 @@ public sealed class MainForm : Form, IMessageFilter
             EpgUrls = profile.EpgUrls.ToList(),
             IncludeChannels = profile.IncludeChannels,
             IncludeMovies = profile.IncludeMovies,
-            IncludeSeries = profile.IncludeSeries
+            IncludeSeries = profile.IncludeSeries,
+            IncludeRadio = profile.IncludeRadio
         };
     }
     private void ApplySavedSidebarUtilityButtons(AppState state)
@@ -30585,6 +30756,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ShowSeriesTab = _showSeriesTab,
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
                 LocalVideosEnabled = _localVideosEnabled,
+                RadioEnabled = _radioEnabled,
                 LocalVideosFolderPath = _localVideosFolderPath,
                 LocalVideoFavoritesOnly = _localVideoFavoritesOnly,
                 LocalVideoFavoritePaths = _localVideoFavoritePaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList(),
@@ -30638,6 +30810,7 @@ public sealed class MainForm : Form, IMessageFilter
                 CachedChannels = _allChannels.ToList(),
                 CachedMovies = _allMovies.ToList(),
                 CachedSeries = _allSeries.ToList(),
+                CachedRadioStations = _allRadioStations.ToList(),
                 LastPlayedItem = _currentPlayingItem ?? _lastPlayableItem,
                 WatchedEpisodeKeys = _watchedEpisodeKeys.ToList(),
                 EpisodePlaybackPositions = _episodePlaybackPositions.ToDictionary(pair => pair.Key, pair => pair.Value),
@@ -32625,7 +32798,8 @@ public sealed class MainForm : Form, IMessageFilter
         IReadOnlyList<string> epgUrls,
         bool includeChannels,
         bool includeMovies,
-        bool includeSeries)
+        bool includeSeries,
+        bool includeRadio = true)
     {
         public string Name { get; } = name;
         public PlaylistSourceType SourceType { get; } = sourceType;
@@ -32641,6 +32815,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool IncludeChannels { get; } = includeChannels;
         public bool IncludeMovies { get; } = includeMovies;
         public bool IncludeSeries { get; } = includeSeries;
+        public bool IncludeRadio { get; } = includeRadio;
         public string SourceKey { get; } = $"{sourceType}|{serverUrl}|{username}|{m3uUrl}";
 
         public override string ToString() => Name;
@@ -32740,6 +32915,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideTabsShowFavoritesOnly { get; set; }
         public bool SimpleTabs { get; set; }
         public bool LocalVideosEnabled { get; set; }
+        public bool RadioEnabled { get; set; }
         public string? LocalVideosFolderPath { get; set; }
         public bool LocalVideoFavoritesOnly { get; set; }
         public List<string>? LocalVideoFavoritePaths { get; set; }
@@ -32793,6 +32969,7 @@ public sealed class MainForm : Form, IMessageFilter
         public List<PlaylistItem>? CachedChannels { get; set; }
         public List<PlaylistItem>? CachedMovies { get; set; }
         public List<PlaylistItem>? CachedSeries { get; set; }
+        public List<PlaylistItem>? CachedRadioStations { get; set; }
         public PlaylistItem? LastPlayedItem { get; set; }
         public List<string>? WatchedEpisodeKeys { get; set; }
         public Dictionary<string, long>? EpisodePlaybackPositions { get; set; }
@@ -32823,6 +33000,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool? IncludeChannels { get; set; }
         public bool? IncludeMovies { get; set; }
         public bool? IncludeSeries { get; set; }
+        public bool? IncludeRadio { get; set; }
     }
 
     private sealed record FavoriteProgramInfo(string CurrentTitle, string NextTitle)
@@ -33549,6 +33727,7 @@ public sealed class MainForm : Form, IMessageFilter
         private readonly CheckBox _includeChannels = new() { Text = "TV", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly CheckBox _includeMovies = new() { Text = "Film", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly CheckBox _includeSeries = new() { Text = "Serier", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
+        private readonly CheckBox _includeRadio = new() { Text = "Radiostationer", Checked = true, AutoSize = true, Margin = new Padding(0, 0, 12, 4) };
         private readonly Label _serverLabel = new();
         private readonly Label _userLabel = new();
         private readonly Label _passLabel = new();
@@ -33576,6 +33755,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool IncludeChannels => _includeChannels.Checked;
         public bool IncludeMovies => _includeMovies.Checked;
         public bool IncludeSeries => _includeSeries.Checked;
+        public bool IncludeRadio => _includeRadio.Checked;
 
         public CredentialsDialog(PlaylistProfile? existing, DateTimeOffset? playlistExpiry, IReadOnlyList<TvGuideSource> tvGuideSources)
         {
@@ -33622,6 +33802,7 @@ public sealed class MainForm : Form, IMessageFilter
             _contentPanel.Controls.Add(_includeChannels);
             _contentPanel.Controls.Add(_includeMovies);
             _contentPanel.Controls.Add(_includeSeries);
+            _contentPanel.Controls.Add(_includeRadio);
             grid.Controls.Add(_contentPanel, 1, 5);
             _server.Dock = DockStyle.Fill;
             _user.Dock = DockStyle.Fill;
@@ -33705,9 +33886,9 @@ public sealed class MainForm : Form, IMessageFilter
             CancelButton = cancel;
             FormClosing += (_, e) =>
             {
-                if (DialogResult == DialogResult.OK && !IncludeChannels && !IncludeMovies && !IncludeSeries)
+                if (DialogResult == DialogResult.OK && !IncludeChannels && !IncludeMovies && !IncludeSeries && !IncludeRadio)
                 {
-                    ShowAppMessage("Vælg mindst én indholdstype: TV, Film eller Serier.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowAppMessage("Vælg mindst én indholdstype: TV, Film, Serier eller Radiostationer.", "Streamingtjeneste", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     e.Cancel = true;
                 }
             };
@@ -33732,6 +33913,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _includeChannels.Checked = existing.IncludeChannels;
                 _includeMovies.Checked = existing.IncludeMovies;
                 _includeSeries.Checked = existing.IncludeSeries;
+                _includeRadio.Checked = existing.IncludeRadio;
             }
 
             UpdateSourceFields();
