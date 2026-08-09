@@ -285,7 +285,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideSearchBarButton = new("Skjul søgebjælke");
-    private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul kanallogoer");
+    private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul TV- og radiologoer");
     private readonly ToolStripMenuItem _hideListIconsButton = new("Skjul ikoner");
     private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
@@ -3412,9 +3412,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _hideChannelLogos = _hideChannelLogosButton.Checked;
             InvalidateListWidthCache(_favoritesSimpleList);
+            InvalidateListWidthCache(_radioList);
             UpdateListHorizontalExtent(_favoritesSimpleList);
+            UpdateListHorizontalExtent(_radioList);
             SaveState();
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         };
         _hideStreamingServiceNamesButton.CheckOnClick = true;
         _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
@@ -6759,8 +6762,14 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var addCategoryToFavorites = new ToolStripMenuItem("Tilføj alle til favoritter");
         addCategoryToFavorites.Click += (_, _) => AddSelectedRadioCategoryToFavorites();
+        var addStationLogo = new ToolStripMenuItem(L("Tilføj stationslogo", "Add station logo"));
+        var removeStationLogo = new ToolStripMenuItem(L("Fjern stationslogo", "Remove station logo"));
+        addStationLogo.Click += (_, _) => SetSelectedFavoriteImage();
+        removeStationLogo.Click += (_, _) => RemoveSelectedFavoriteImage();
         radioMenu.Items.Add(playStation);
         radioMenu.Items.Add(recordStation);
+        radioMenu.Items.Add(addStationLogo);
+        radioMenu.Items.Add(removeStationLogo);
         radioMenu.Items.Add(toggleFavorite);
         radioMenu.Items.Add(addCategoryToFavorites);
         AddFavoriteListManagementItems(radioMenu, () => _radioList.SelectedItem as PlaylistItem, () => _radioFavoritesOnly, () => RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim()), toggleFavorite);
@@ -6770,6 +6779,8 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 playStation.Visible = false;
                 recordStation.Visible = false;
+                addStationLogo.Visible = false;
+                removeStationLogo.Visible = false;
                 toggleFavorite.Visible = false;
                 addCategoryToFavorites.Visible = true;
                 addCategoryToFavorites.Enabled = GetRadioStationsForCategory(category).Any(station => !IsFavorite(station));
@@ -6782,6 +6793,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
             playStation.Visible = true;
             recordStation.Visible = true;
+            addStationLogo.Visible = _radioFavoritesOnly;
+            removeStationLogo.Visible = _radioFavoritesOnly;
+            addStationLogo.Enabled = _radioFavoritesOnly;
+            removeStationLogo.Enabled = _radioFavoritesOnly && _favoriteChannelImages.ContainsKey(GetFavoriteImageKey(station));
             toggleFavorite.Visible = true;
             addCategoryToFavorites.Visible = false;
             toggleFavorite.Text = IsFavorite(station) ? "Fjern fra favoritter" : "Tilføj til favoritter";
@@ -8565,6 +8580,20 @@ public sealed class MainForm : Form, IMessageFilter
         DrawTopSeparatorOnFirstVisibleListItem(e.Graphics, list, e.Bounds);
         using var font = isPlayingItem ? new Font(e.Font ?? list.Font, FontStyle.Bold) : null;
         var textBounds = GetPlaylistListTextBounds(list, e.Bounds);
+        if (ReferenceEquals(list, _radioList)
+            && _radioFavoritesOnly
+            && playlistItem?.ItemType == PlaylistItemType.Radio
+            && HasRadioStationLogo(playlistItem))
+        {
+            var logoBounds = new Rectangle(
+                textBounds.Left,
+                textBounds.Top + Math.Max(0, (textBounds.Height - FavoriteChannelImageSize) / 2),
+                FavoriteChannelImageSize,
+                FavoriteChannelImageSize);
+            DrawFavoriteChannelImage(e.Graphics, playlistItem, logoBounds);
+            var logoOffset = FavoriteChannelImageSize + FavoriteChannelImageMargin;
+            textBounds = new Rectangle(textBounds.Left + logoOffset, textBounds.Top, Math.Max(0, textBounds.Width - logoOffset), textBounds.Height);
+        }
         var mediaIcon = GetPlaylistListMediaIcon(list, item);
         if (mediaIcon is not null)
         {
@@ -12110,6 +12139,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .OrderBy(country => country.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Cast<object>()
                 .ToList();
+            UpdateRadioListItemHeight([]);
             BindObjectPage(_radioList, countries, ref _radioPageIndex, _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
             return;
         }
@@ -12120,8 +12150,20 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var visibleStations = _radioFavoritesOnly ? stations.ToList() : stations.OrderBy(item => item.Name).ToList();
+        UpdateRadioListItemHeight(visibleStations);
         BindPage(_radioList, visibleStations, ref _radioPageIndex,
             _radioPageLabel, _radioPrevPageButton, _radioNextPageButton);
+    }
+
+    private void UpdateRadioListItemHeight(IReadOnlyList<PlaylistItem> stations)
+    {
+        var normalHeight = Math.Max(_radioList.Font.Height + 8, _channelsList.ItemHeight);
+        var showLogos = _radioFavoritesOnly && !_hideChannelLogos && stations.Any(HasRadioStationLogo);
+        var targetHeight = showLogos ? Math.Max(normalHeight, FavoriteChannelImageSize + 8) : normalHeight;
+        if (_radioList.ItemHeight != targetHeight)
+        {
+            _radioList.ItemHeight = targetHeight;
+        }
     }
 
     private async Task HandleRadioListActionAsync()
@@ -14116,7 +14158,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool CanCustomizeSelectedFavoriteEpg()
     {
         var selected = GetSelectedFavoriteForEditing();
-        return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+        return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio;
     }
 
     private bool CanResetSelectedFavoriteEpg()
@@ -14147,7 +14189,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool CanEditSelectedFavoriteImage()
     {
         var selected = GetSelectedFavoriteForEditing();
-        return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
+        return selected is not null && selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio;
     }
 
 
@@ -14173,22 +14215,27 @@ public sealed class MainForm : Form, IMessageFilter
 
         DisposeFavoriteChannelImageCache(key);
         InvalidateListWidthCache(_favoritesSimpleList);
+        InvalidateListWidthCache(_radioList);
         UpdateListHorizontalExtent(_favoritesSimpleList);
+        UpdateListHorizontalExtent(_radioList);
         SaveState();
         _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
     private void SetSelectedFavoriteImage()
     {
         var selected = GetSelectedFavoriteForEditing();
-        if (selected is null || selected.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite)
+        if (selected is null || selected.ItemType is not PlaylistItemType.Live and not PlaylistItemType.Favorite and not PlaylistItemType.Radio)
         {
             return;
         }
 
         using var dialog = new OpenFileDialog
         {
-            Title = L("Vælg kanallogo", "Choose channel logo"),
+            Title = selected.ItemType == PlaylistItemType.Radio
+                ? L("Vælg stationslogo", "Choose station logo")
+                : L("Vælg kanallogo", "Choose channel logo"),
             Filter = L("Billeder|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Alle filer (*.*)|*.*", "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files (*.*)|*.*"),
             CheckFileExists = true,
             Multiselect = false
@@ -14202,7 +14249,7 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             using var source = LoadBitmapCopy(dialog.FileName);
-            var pngBytes = ShowFavoriteImageEditor(source);
+            var pngBytes = ShowFavoriteImageEditor(source, selected.ItemType == PlaylistItemType.Radio ? L("Stationslogo", "Station logo") : L("Kanallogo", "Channel logo"));
             if (pngBytes is null)
             {
                 return;
@@ -14215,13 +14262,17 @@ public sealed class MainForm : Form, IMessageFilter
                 ImagePngBase64 = Convert.ToBase64String(pngBytes)
             };
             InvalidateListWidthCache(_favoritesSimpleList);
+            InvalidateListWidthCache(_radioList);
             UpdateListHorizontalExtent(_favoritesSimpleList);
+            UpdateListHorizontalExtent(_radioList);
             SaveState();
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+            RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         }
         catch (Exception ex)
         {
-            ShowAppMessage($"Kanallogoet kunne ikke indlæses.\n\n{ex.Message}", "Kanallogo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            var logoName = selected.ItemType == PlaylistItemType.Radio ? L("Stationslogo", "Station logo") : L("Kanallogo", "Channel logo");
+            ShowAppMessage($"{logoName} kunne ikke indlæses.\n\n{ex.Message}", logoName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -14397,6 +14448,14 @@ public sealed class MainForm : Form, IMessageFilter
     {
         return !_compactFavoritesView
             && !_hideChannelLogos
+            && (_favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item))
+                || !string.IsNullOrWhiteSpace(GetPlaylistChannelLogoUrl(item)));
+    }
+
+    private bool HasRadioStationLogo(PlaylistItem item)
+    {
+        return !_hideChannelLogos
+            && item.ItemType == PlaylistItemType.Radio
             && (_favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item))
                 || !string.IsNullOrWhiteSpace(GetPlaylistChannelLogoUrl(item)));
     }
@@ -26648,7 +26707,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul beskedfelt"] = "Hide message field",
         ["Skjul krediteringstekst"] = "Hide credit text",
         ["Skjul casting- og radioskærm"] = "Hide casting and radio screen",
-        ["Skjul kanallogoer"] = "Hide channel logos",
+        ["Skjul TV- og radiologoer"] = "Hide TV and radio logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis TV"] = "Show TV",
         ["Vis Film"] = "Show Movies",
@@ -27072,7 +27131,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusFieldButton.Text = L("Skjul beskedfelt", "Hide message field");
         _hideCreditTextButton.Text = L("Skjul krediteringstekst", "Hide credit text");
         _hideCastingAndRadioScreenButton.Text = L("Skjul casting- og radioskærm", "Hide casting and radio screen");
-        _hideChannelLogosButton.Text = L("Skjul kanallogoer", "Hide channel logos");
+        _hideChannelLogosButton.Text = L("Skjul TV- og radiologoer", "Hide TV and radio logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
         _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
