@@ -5636,6 +5636,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void AttachFavoriteListReordering(ListBox list, Func<bool> favoritesOnly, Action refresh)
     {
         var dragIndex = -1;
+        var dragInsertIndex = -1;
         var dragStart = Point.Empty;
         list.AllowDrop = true;
         list.MouseDown += (_, e) =>
@@ -5650,16 +5651,52 @@ public sealed class MainForm : Form, IMessageFilter
             if (list.Items[dragIndex] is PlaylistItem item) list.DoDragDrop(item, DragDropEffects.Move);
             dragIndex = -1;
         };
-        list.DragOver += (_, e) => e.Effect = favoritesOnly() && e.Data?.GetDataPresent(typeof(PlaylistItem)) == true ? DragDropEffects.Move : DragDropEffects.None;
+        list.DragOver += (_, e) =>
+        {
+            if (!favoritesOnly() || e.Data?.GetDataPresent(typeof(PlaylistItem)) != true)
+            {
+                e.Effect = DragDropEffects.None;
+                dragInsertIndex = -1;
+                list.Invalidate();
+                return;
+            }
+
+            e.Effect = DragDropEffects.Move;
+            var point = list.PointToClient(new Point(e.X, e.Y));
+            var itemIndex = list.IndexFromPoint(point);
+            if (itemIndex < 0)
+            {
+                dragInsertIndex = point.Y < 0 ? 0 : list.Items.Count;
+            }
+            else
+            {
+                var bounds = list.GetItemRectangle(itemIndex);
+                dragInsertIndex = point.Y < bounds.Top + (bounds.Height / 2) ? itemIndex : itemIndex + 1;
+            }
+            list.Invalidate();
+        };
+        list.DragLeave += (_, _) =>
+        {
+            dragInsertIndex = -1;
+            list.Invalidate();
+        };
+        list.Paint += (_, e) =>
+        {
+            if (dragInsertIndex < 0 || list.Items.Count == 0) return;
+            var y = dragInsertIndex >= list.Items.Count
+                ? list.GetItemRectangle(list.Items.Count - 1).Bottom - 1
+                : list.GetItemRectangle(dragInsertIndex).Top;
+            using var pen = new Pen(BrightAccent, 2f);
+            e.Graphics.DrawLine(pen, 2, y, Math.Max(2, list.ClientSize.Width - 3), y);
+        };
         list.DragDrop += (_, e) =>
         {
             if (!favoritesOnly() || e.Data?.GetData(typeof(PlaylistItem)) is not PlaylistItem item) return;
             var displayedFavorites = list.Items.OfType<PlaylistItem>().ToList();
-            var clientPoint = list.PointToClient(new Point(e.X, e.Y));
-            var insertIndex = list.IndexFromPoint(clientPoint);
-            if (insertIndex < 0) insertIndex = displayedFavorites.Count;
             var sourceIndex = FindFavoriteIndex(item);
-            var targetIndex = GetFavoriteGlobalInsertionIndex(displayedFavorites, insertIndex);
+            var targetIndex = GetFavoriteGlobalInsertionIndex(displayedFavorites, dragInsertIndex < 0 ? displayedFavorites.Count : dragInsertIndex);
+            dragInsertIndex = -1;
+            list.Invalidate();
             MoveFavoriteToIndex(sourceIndex, targetIndex);
             refresh();
         };
@@ -16234,43 +16271,35 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var index = FindFavoriteIndex(selected);
-        if (index < 0)
+        var sourceIndex = FindFavoriteIndex(selected);
+        if (sourceIndex < 0 || delta == 0)
         {
             return;
         }
 
         var isEpgFavorite = selected.ItemType == PlaylistItemType.Live || selected.ItemType == PlaylistItemType.Favorite;
-        var newIndex = index + delta;
-        if (isEpgFavorite)
-        {
-            while (newIndex >= 0 && newIndex < _favorites.Count)
-            {
-                var candidate = _favorites[newIndex];
-                if ((candidate.ItemType == PlaylistItemType.Live || candidate.ItemType == PlaylistItemType.Favorite)
-                    && candidate.FavoriteListIndex == selected.FavoriteListIndex)
-                {
-                    break;
-                }
-
-                newIndex += delta;
-            }
-        }
-        else
-        {
-            while (newIndex >= 0 && newIndex < _favorites.Count && _favorites[newIndex].ItemType != selected.ItemType)
-            {
-                newIndex += delta;
-            }
-        }
-
-        if (newIndex < 0 || newIndex >= _favorites.Count)
+        var scopedFavorites = _favorites
+            .Where(candidate => isEpgFavorite
+                ? IsChannelFavorite(candidate) && candidate.FavoriteListIndex == selected.FavoriteListIndex
+                : candidate.ItemType == selected.ItemType)
+            .ToList();
+        var scopedIndex = scopedFavorites.FindIndex(candidate => FindFavoriteIndex(candidate) == sourceIndex);
+        var targetScopedIndex = scopedIndex + Math.Sign(delta);
+        if (scopedIndex < 0 || targetScopedIndex < 0 || targetScopedIndex >= scopedFavorites.Count)
         {
             return;
         }
 
-        var targetIndex = delta > 0 ? Math.Min(_favorites.Count - 1, newIndex + 1) : newIndex;
-        MoveFavoriteToIndex(index, targetIndex);
+        var targetIndex = FindFavoriteIndex(scopedFavorites[targetScopedIndex]);
+        if (targetIndex < 0)
+        {
+            return;
+        }
+
+        (_favorites[sourceIndex], _favorites[targetIndex]) = (_favorites[targetIndex], _favorites[sourceIndex]);
+        _selectedFavoriteTimelineItem = selected;
+        _ = RefreshFavoritesGridAsync();
+        SaveState();
     }
 
     private IEnumerable<PlaylistItem> GetScopedFavorites()
