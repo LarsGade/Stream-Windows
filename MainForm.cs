@@ -299,7 +299,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _appColorMenu = new("App-farve");
     private readonly ToolStripMenuItem _appColorGreenButton = new("Grøn");
     private readonly ToolStripMenuItem _appColorBlueButton = new("Blå");
-    private readonly ToolStripMenuItem _appColorBlueBlackButton = new("Blå og sort");
+    private readonly ToolStripMenuItem _appColorBlueBlackButton = new("Sort/Blå");
     private readonly ToolStripMenuItem _appColorGrayButton = new("Sort/Hvid");
     private readonly ToolStripMenuItem _appColorRedButton = new("Rød");
     private readonly ToolStripMenuItem _appColorYellowButton = new("Gul");
@@ -870,7 +870,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(20, 22, 28),
         AppColor.Red => Color.FromArgb(27, 10, 10),
         AppColor.Yellow => Color.FromArgb(27, 23, 8),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(10, 10, 10),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(18, 18, 18),
         _ => Color.FromArgb(10, 10, 10)
     };
     private static Color DarkPanel => _appColor switch
@@ -25980,7 +25980,7 @@ public sealed class MainForm : Form, IMessageFilter
         _appColorMenu.Text = L("App-farve", "App color");
         _appColorGreenButton.Text = L("Grøn", "Green");
         _appColorBlueButton.Text = L("Blå", "Blue");
-        _appColorBlueBlackButton.Text = L("Blå og sort", "Blue and black");
+        _appColorBlueBlackButton.Text = L("Sort/Blå", "Black/Blue");
         _appColorGrayButton.Text = L("Sort/Hvid", "Black/White");
         _appColorRedButton.Text = L("Rød", "Red");
         _appColorYellowButton.Text = L("Gul", "Yellow");
