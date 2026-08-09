@@ -5018,8 +5018,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         _showFavoriteEpgMenuItem.Font = new Font(_showFavoriteEpgMenuItem.Font, FontStyle.Bold);
         _showFavoriteTimelineEpgMenuItem.Font = new Font(_showFavoriteTimelineEpgMenuItem.Font, FontStyle.Bold);
+        var recordFavoriteMenuItem = new ToolStripMenuItem(L("Optag", "Record"));
+        var recordFavoriteTimelineMenuItem = new ToolStripMenuItem(L("Optag", "Record"));
+        recordFavoriteMenuItem.Click += async (_, _) => await RecordSelectedFavoriteFromContextMenuAsync();
+        recordFavoriteTimelineMenuItem.Click += async (_, _) => await RecordSelectedFavoriteFromContextMenuAsync();
 
         _favoritesContextMenu.Items.Add(_showFavoriteEpgMenuItem);
+        _favoritesContextMenu.Items.Add(recordFavoriteMenuItem);
         _favoritesContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
         _favoritesContextMenu.Items.Add(_showFavoriteOriginalNameMenuItem);
         _favoritesContextMenu.Items.Add(_setFavoriteImageMenuItem);
@@ -5039,6 +5044,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _showFavoriteOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
+            recordFavoriteMenuItem.Visible = IsRecordableFavorite(GetSelectedFavoriteForEditing());
             _showFavoriteEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
@@ -5048,6 +5054,7 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesGrid.ContextMenuStrip = _favoritesContextMenu;
 
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineEpgMenuItem);
+        _favoriteTimelineContextMenu.Items.Add(recordFavoriteTimelineMenuItem);
         _favoriteTimelineContextMenu.Items.Add(L("Omdøb", "Rename"), null, (_, _) => RenameSelectedFavorite());
         _favoriteTimelineContextMenu.Items.Add(_showFavoriteTimelineOriginalNameMenuItem);
         _favoriteTimelineContextMenu.Items.Add(_setFavoriteTimelineImageMenuItem);
@@ -5073,6 +5080,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _showFavoriteTimelineOriginalNameMenuItem.Enabled = GetSelectedFavoriteForEditing() is not null;
+            recordFavoriteTimelineMenuItem.Visible = IsRecordableFavorite(GetSelectedFavoriteForEditing());
             _showFavoriteTimelineEpgMenuItem.Enabled = CanShowSelectedFavoriteEpg();
             _insertFavoriteEpgMenuItem.Enabled = CanCustomizeSelectedFavoriteEpg();
             _resetFavoriteEpgMenuItem.Enabled = CanResetSelectedFavoriteEpg();
@@ -16882,6 +16890,22 @@ public sealed class MainForm : Form, IMessageFilter
         return _favoritesGrid.CurrentRow?.Tag as PlaylistItem;
     }
 
+    private static bool IsRecordableFavorite(PlaylistItem? item)
+    {
+        return item is not null
+            && !string.IsNullOrWhiteSpace(item.Url)
+            && item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio;
+    }
+
+    private async Task RecordSelectedFavoriteFromContextMenuAsync()
+    {
+        var favorite = GetSelectedFavoriteForEditing();
+        if (IsRecordableFavorite(favorite))
+        {
+            await ConfirmPlayAndRecordAsync(favorite!);
+        }
+    }
+
     private string? PromptForText(string title, string label, string initial)
     {
         using var form = new Form
@@ -28682,7 +28706,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_currentPlayingItem is null || !IsSamePlaylistItem(_currentPlayingItem, item) || !_mediaPlayer.IsPlaying)
+        if (!IsSameRecordingSource(_currentPlayingItem, item) || !_mediaPlayer.IsPlaying)
         {
             await PlayItemAsync(item);
         }
@@ -28693,10 +28717,17 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_currentPlayingItem is not null && IsSamePlaylistItem(_currentPlayingItem, item))
+        if (IsSameRecordingSource(_currentPlayingItem, item))
         {
             await StartLiveRecordingAsync(confirmStart: false);
         }
+    }
+
+    private static bool IsSameRecordingSource(PlaylistItem? current, PlaylistItem requested)
+    {
+        return current is not null
+            && !string.IsNullOrWhiteSpace(current.Url)
+            && string.Equals(current.Url, requested.Url, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<bool> WaitForSelectedRecordingPlaybackAsync(PlaylistItem item)
@@ -28706,9 +28737,7 @@ public sealed class MainForm : Form, IMessageFilter
             && !_isClosing
             && !_appShutdownCancellation.IsCancellationRequested)
         {
-            if (_currentPlayingItem is not null
-                && IsSamePlaylistItem(_currentPlayingItem, item)
-                && _mediaPlayer.IsPlaying)
+            if (IsSameRecordingSource(_currentPlayingItem, item) && _mediaPlayer.IsPlaying)
             {
                 return true;
             }
