@@ -979,7 +979,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color LightFavoriteAccent => DarkAccent;
     private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
     private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
-    private static Color PositiveColor => BrightAccent;
+    private static Color PositiveColor => _appColor == AppColor.BlueAndBlack
+        ? Color.LimeGreen
+        : BrightAccent;
     private static Color WatchedColor => BrightAccent;
     private static Color CurrentProgramColor => DarkAccent;
     private static Color AppLinkColor(bool darkMode) => _appColor switch
