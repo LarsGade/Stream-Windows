@@ -5658,8 +5658,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         _videoSurfacePanel.Dock = DockStyle.None;
         _videoSurfacePanel.Margin = Padding.Empty;
-        _videoSurfacePanel.Padding = Padding.Empty;
-        _videoSurfacePanel.BackColor = Color.Black;
+        _videoSurfacePanel.Padding = new Padding(ListFrameBorderThickness);
+        _videoSurfacePanel.BackColor = GetListFrameBorderColor();
         _videoSurfacePanel.BorderStyle = BorderStyle.None;
         _videoSurfacePanel.TabStop = true;
 
@@ -30751,8 +30751,12 @@ public sealed class MainForm : Form, IMessageFilter
                 c.BackColor = GetPlayerBackdropColor();
                 c.ForeColor = fore;
             }
-            else if (ReferenceEquals(c, _videoSurfacePanel)
-                || ReferenceEquals(c, _screenImageBox)
+            else if (ReferenceEquals(c, _videoSurfacePanel))
+            {
+                c.BackColor = GetListFrameBorderColor();
+                c.ForeColor = Color.White;
+            }
+            else if (ReferenceEquals(c, _screenImageBox)
                 || ReferenceEquals(c, _castImageBox)
                 || ReferenceEquals(c, _sportsBrowserPanel)
                 || ReferenceEquals(c, _localPictureViewer))
