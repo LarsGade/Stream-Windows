@@ -870,7 +870,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(20, 22, 28),
         AppColor.Red => Color.FromArgb(27, 10, 10),
         AppColor.Yellow => Color.FromArgb(27, 23, 8),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(10, 10, 10),
+        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(12, 12, 12),
         _ => Color.FromArgb(10, 10, 10)
     };
     private static Color DarkPanel => _appColor switch
