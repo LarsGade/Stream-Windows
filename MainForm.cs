@@ -10381,8 +10381,13 @@ public sealed class MainForm : Form, IMessageFilter
         if (profile.SourceType == PlaylistSourceType.Xtream)
         {
             var catalog = await XtreamClient.LoadCatalogAsync(profile.ServerUrl, profile.Username, profile.Password, token);
-            var radio = catalog.LiveChannels.Where(IsRadioStation).Select(item => item with { ItemType = PlaylistItemType.Radio }).ToList();
-            var television = catalog.LiveChannels.Where(item => !IsRadioStation(item)).ToList();
+            var radio = catalog.RadioStations
+                .Concat(catalog.LiveChannels.Where(IsRadioStation).Select(item => item with { ItemType = PlaylistItemType.Radio }))
+                .GroupBy(item => item.ItemId)
+                .Select(group => group.First())
+                .ToList();
+            var radioIds = radio.Select(item => item.ItemId).ToHashSet();
+            var television = catalog.LiveChannels.Where(item => !radioIds.Contains(item.ItemId)).ToList();
             return FilterCatalogForProfile(new M3uCatalog(television, catalog.Movies, catalog.Series, radio), profile);
         }
 
@@ -10671,6 +10676,7 @@ public sealed class MainForm : Form, IMessageFilter
         string? pendingTvgId = null;
         string? pendingGroupTitle = null;
         string? pendingLogoUrl = null;
+        bool pendingIsRadio = false;
         var sourceOrder = 0;
         while (await reader.ReadLineAsync(cancellationToken) is { } rawLine)
         {
@@ -10686,6 +10692,9 @@ public sealed class MainForm : Form, IMessageFilter
                 pendingTvgId = ParseExtinfAttribute(line, "tvg-id");
                 pendingGroupTitle = ParseExtinfAttribute(line, "group-title");
                 pendingLogoUrl = ParseExtinfAttribute(line, "tvg-logo");
+                pendingIsRadio = IsTruthyM3uAttribute(ParseExtinfAttribute(line, "radio"))
+                    || string.Equals(ParseExtinfAttribute(line, "type"), "audio", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(ParseExtinfAttribute(line, "media-type"), "radio", StringComparison.OrdinalIgnoreCase);
                 continue;
             }
 
@@ -10695,7 +10704,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var name = string.IsNullOrWhiteSpace(pendingName) ? line : pendingName;
-            var itemType = InferM3uItemType(line, pendingGroupTitle, name);
+            var itemType = InferM3uItemType(line, pendingGroupTitle, name, pendingIsRadio);
             var item = new PlaylistItem(
                 name,
                 line,
@@ -10725,6 +10734,7 @@ public sealed class MainForm : Form, IMessageFilter
             pendingTvgId = null;
             pendingGroupTitle = null;
             pendingLogoUrl = null;
+            pendingIsRadio = false;
         }
 
         return new M3uCatalog(channels, movies, series, radio);
@@ -10746,10 +10756,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name)
+    private static PlaylistItemType InferM3uItemType(string url, string? groupTitle, string name, bool explicitlyRadio)
     {
         var text = $"{groupTitle} {name} {url}".ToLowerInvariant();
-        if (text.Contains("radio") || text.Contains("radiostation"))
+        var group = groupTitle?.Trim() ?? string.Empty;
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (explicitlyRadio
+            || text.Contains("radio")
+            || text.Contains("radiostation")
+            || group.Equals("music", StringComparison.OrdinalIgnoreCase)
+            || group.Equals("musik", StringComparison.OrdinalIgnoreCase)
+            || extension is ".mp3" or ".aac" or ".ogg" or ".oga" or ".m4a" or ".flac" or ".opus")
         {
             return PlaylistItemType.Radio;
         }
@@ -10764,6 +10782,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return PlaylistItemType.Live;
+    }
+
+    private static bool IsTruthyM3uAttribute(string? value)
+    {
+        return value is not null && (value.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
+            || value == "1");
     }
 
     private static string ParseExtinfDisplayName(string line)
