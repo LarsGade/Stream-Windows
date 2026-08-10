@@ -987,7 +987,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
     private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
     private static Color PositiveColor => _appColor == AppColor.BlueAndBlack
-        ? Color.LimeGreen
+        ? Color.DodgerBlue
         : BrightAccent;
     private static Color WatchedColor => BrightAccent;
     private static Color CurrentProgramColor => DarkAccent;
@@ -10725,7 +10725,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var result = ShowConfirmationDialog(
-            "Er du sikker på, at du ønsker at opdatere alt? Dette vil opdatere både streamingtjenester og TV-Guides",
+            "Er du sikker på, at du ønsker at opdatere alt? Dette vil opdatere streamingtjenester, TV-Guides og radiostationer",
             "Opdatér alt",
             MessageBoxButtons.YesNo);
         if (result == DialogResult.Yes)
@@ -10759,7 +10759,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var profiles = GetPlaylistProfiles();
-        if (profiles.Count == 0 && GetEpgLoadProfilesForKeys(null).Count == 0)
+        if (profiles.Count == 0 && GetEpgLoadProfilesForKeys(null).Count == 0 && !_radioEnabled)
         {
             ShowTemporaryStatus("Der er ingen streamingtjenester eller TV-Guides at opdatere.", 5000);
             _refreshAllInProgress = false;
@@ -10818,6 +10818,11 @@ public sealed class MainForm : Form, IMessageFilter
                 ApplyEpgLoadResult(epgResult);
                 UpdateEpgHeader();
                 RefreshCurrentProgramFavoriteTextRows();
+            }
+
+            if (_radioEnabled)
+            {
+                await ScanForRadioStationsAsync(showRadioTab: false, manageStatus: false);
             }
 
             SaveState();
@@ -12242,10 +12247,11 @@ public sealed class MainForm : Form, IMessageFilter
         RefreshRadioBrowser(string.Empty);
     }
 
-    private async Task ScanForRadioStationsAsync()
+    private async Task ScanForRadioStationsAsync(bool showRadioTab = true, bool manageStatus = true)
     {
+        var scanButtonWasEnabled = _scanRadioStationsButton.Enabled;
         _scanRadioStationsButton.Enabled = false;
-        var statusToken = BeginExclusiveStatus("Scanner efter radiostationer i Europa, Danmark og USA...");
+        var statusToken = manageStatus ? BeginExclusiveStatus("Scanner efter radiostationer i Europa, Danmark og USA...") : 0;
         try
         {
             // Danmark hentes særskilt, så danske stationer ikke afhænger af eller forsvinder i det store globale svar.
@@ -12322,22 +12328,25 @@ public sealed class MainForm : Form, IMessageFilter
             _radioPageIndex = 0;
             _activeRadioCountryCode = null;
             if (!_radioEnabled) SetRadioEnabled(true);
-            ShowRadioTab();
+            if (showRadioTab) ShowRadioTab();
+            else if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
             SaveState();
-            CompleteExclusiveStatus(statusToken, $"{scannedStations.Count} radiostationer fundet", PositiveColor);
+            if (manageStatus) CompleteExclusiveStatus(statusToken, $"{scannedStations.Count} radiostationer fundet", PositiveColor);
         }
         catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
         {
-            ClearExclusiveStatus(statusToken);
+            if (manageStatus) ClearExclusiveStatus(statusToken);
+            else throw;
         }
         catch (Exception ex)
         {
+            if (!manageStatus) throw;
             ClearExclusiveStatus(statusToken);
             ShowAppMessage($"Kunne ikke scanne efter radiostationer.\n\n{ex.Message}", "Radiostationer", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
-            _scanRadioStationsButton.Enabled = true;
+            _scanRadioStationsButton.Enabled = scanButtonWasEnabled;
         }
     }
 
