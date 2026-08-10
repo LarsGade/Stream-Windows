@@ -8887,7 +8887,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             return item is CategoryListItem
                 ? PlaylistListMediaIcon.Folder
-                : item is PlaylistItem { ItemType: PlaylistItemType.Radio }
+                : !_radioFavoritesOnly && item is PlaylistItem { ItemType: PlaylistItemType.Radio }
                     ? PlaylistListMediaIcon.Radio
                     : null;
         }
