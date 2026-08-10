@@ -12249,8 +12249,17 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             // Danmark hentes særskilt, så danske stationer ikke afhænger af eller forsvinder i det store globale svar.
-            var danishStations = await LoadRadioBrowserStationsAsync(
-                "https://all.api.radio-browser.info/json/stations/bycountrycodeexact/DK?hidebroken=true&order=name");
+            var danishSources = new[]
+            {
+                "https://all.api.radio-browser.info/json/stations/bycountrycodeexact/DK?order=name",
+                "https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/DK?order=name",
+                "https://nl1.api.radio-browser.info/json/stations/bycountryexact/Denmark?order=name"
+            };
+            var danishStations = new List<RadioBrowserStation>();
+            foreach (var source in danishSources)
+            {
+                danishStations.AddRange(await LoadOptionalRadioBrowserStationsAsync(source));
+            }
             foreach (var station in danishStations)
             {
                 station.CountryCode = "DK";
@@ -12258,7 +12267,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             // USA hentes også målrettet, så stationerne ikke afhænger af det globale katalogsvar.
-            var americanStations = await LoadRadioBrowserStationsAsync(
+            var americanStations = await LoadOptionalRadioBrowserStationsAsync(
                 "https://all.api.radio-browser.info/json/stations/bycountrycodeexact/US?hidebroken=true&order=name");
             foreach (var station in americanStations)
             {
@@ -12269,7 +12278,7 @@ public sealed class MainForm : Form, IMessageFilter
             List<RadioBrowserStation> europeanCandidates;
             try
             {
-                europeanCandidates = await LoadRadioBrowserStationsAsync(
+                europeanCandidates = await LoadOptionalRadioBrowserStationsAsync(
                     "https://all.api.radio-browser.info/json/stations?hidebroken=true&order=name");
             }
             catch (OperationCanceledException)
@@ -12284,9 +12293,8 @@ public sealed class MainForm : Form, IMessageFilter
 
             var stations = danishStations.Concat(americanStations).Concat(europeanCandidates);
 
-            var scannedStations = RemoveDuplicateRadioStations(stations
-                .Where(station => station.LastCheckOk != 0
-                    && !string.IsNullOrWhiteSpace(station.CountryCode)
+            var scannedStations = GetOfficialDanishRadioStations().Concat(stations
+                .Where(station => !string.IsNullOrWhiteSpace(station.CountryCode)
                     && RadioCountryCodes.Contains(station.CountryCode.Trim()))
                 .Select((station, index) =>
                 {
@@ -12302,6 +12310,7 @@ public sealed class MainForm : Form, IMessageFilter
                         CategoryId: countryCode,
                         CategoryName: countryName,
                         LogoUrl: station.Favicon,
+                        SourceKey: $"radio-browser-{index}",
                         SourceOrder: index);
                 })
                 .OfType<PlaylistItem>())
@@ -12343,6 +12352,45 @@ public sealed class MainForm : Form, IMessageFilter
             cancellationToken: _appShutdownCancellation.Token) ?? [];
     }
 
+    private async Task<List<RadioBrowserStation>> LoadOptionalRadioBrowserStationsAsync(string url)
+    {
+        try
+        {
+            return await LoadRadioBrowserStationsAsync(url);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Radiokilden kunne ikke indlæses ({url}): {ex.Message}");
+            return [];
+        }
+    }
+
+    private static IEnumerable<PlaylistItem> GetOfficialDanishRadioStations()
+    {
+        var stations = new (string Name, string Url)[]
+        {
+            ("DR P1", "https://drliveradio.akamaized.net/hls/live/2022411/p1/masterab.m3u8"),
+            ("DR P2", "https://drliveradio.akamaized.net/hls/live/2022411/p2/masterab.m3u8"),
+            ("DR P3", "https://drliveradio.akamaized.net/hls/live/2022411/p3/masterab.m3u8"),
+            ("DR P3 (MP3)", "https://live-icy.dr.dk/A/A05H.mp3"),
+            ("DR P4 København", "https://drliveradio.akamaized.net/hls/live/2022411/p4kobenhavn/masterab.m3u8")
+        };
+
+        return stations.Select((station, index) => new PlaylistItem(
+            station.Name,
+            station.Url,
+            PlaylistItemType.Radio,
+            CreateStableM3uItemId($"official-dr-{index}-{station.Url}", PlaylistItemType.Radio),
+            CategoryId: "DK",
+            CategoryName: "Danmark",
+            SourceKey: "DR",
+            SourceOrder: index));
+    }
+
     private static string GetDanishRadioCountryName(string countryCode, string? fallbackName = null)
     {
         var normalizedCode = countryCode.Trim().ToUpperInvariant();
@@ -12352,34 +12400,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         return !string.IsNullOrWhiteSpace(fallbackName) ? fallbackName.Trim() : normalizedCode;
-    }
-
-    private static IEnumerable<PlaylistItem> RemoveDuplicateRadioStations(IEnumerable<PlaylistItem> stations)
-    {
-        // Radio Browser can return the same station under multiple UUIDs and with slightly different
-        // stream URLs. First collapse equivalent URLs, then collapse equal station names per country.
-        return stations
-            .GroupBy(station => GetRadioStreamKey(station.Url), StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .GroupBy(station => $"{station.CategoryId?.Trim()}|{GetRadioNameKey(station.Name)}", StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First());
-    }
-
-    private static string GetRadioStreamKey(string url)
-    {
-        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
-        {
-            return url.Trim().TrimEnd('/');
-        }
-
-        return $"{uri.Scheme}://{uri.Host.ToLowerInvariant()}:{uri.Port}{uri.AbsolutePath.TrimEnd('/')}";
-    }
-
-    private static string GetRadioNameKey(string name)
-    {
-        return string.Concat(name.Normalize(NormalizationForm.FormKC)
-            .Where(char.IsLetterOrDigit))
-            .ToUpperInvariant();
     }
 
     private void SetRadioEnabled(bool enabled)
@@ -31207,7 +31227,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.Clear();
             if (state.CachedRadioStations is not null)
             {
-                _allRadioStations.AddRange(RemoveDuplicateRadioStations(state.CachedRadioStations));
+                _allRadioStations.AddRange(state.CachedRadioStations);
             }
 
             _epgEntriesByChannel.Clear();
