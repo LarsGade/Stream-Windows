@@ -12120,7 +12120,7 @@ public sealed class MainForm : Form, IMessageFilter
         _tabs.SelectedTab = _radioTabPage;
         _activeRadioCountryCode = null;
         _radioPageIndex = 0;
-        RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+        RefreshRadioBrowserForViewTransition((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
     private void RefreshRadioBrowser(string term)
@@ -12199,11 +12199,26 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _activeRadioCountryCode = country.Id;
             _radioPageIndex = 0;
-            RefreshRadioBrowser(string.Empty);
+            RefreshRadioBrowserForViewTransition(string.Empty);
             return;
         }
 
         await PlaySelectedAsync();
+    }
+
+    private void RefreshRadioBrowserForViewTransition(string term)
+    {
+        _radioList.BeginUpdate();
+        try
+        {
+            _radioList.Items.Clear();
+            RefreshRadioBrowser(term);
+        }
+        finally
+        {
+            _radioList.EndUpdate();
+        }
+        _radioList.Invalidate();
     }
 
     private IEnumerable<PlaylistItem> GetRadioStationsForCategory(CategoryListItem category)
@@ -12244,7 +12259,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _activeRadioCountryCode = null;
         _radioPageIndex = 0;
-        RefreshRadioBrowser(string.Empty);
+        RefreshRadioBrowserForViewTransition(string.Empty);
     }
 
     private async Task ScanForRadioStationsAsync(bool showRadioTab = true, bool manageStatus = true)
@@ -12300,12 +12315,16 @@ public sealed class MainForm : Form, IMessageFilter
             var stations = danishStations.Concat(americanStations).Concat(europeanCandidates);
 
             var scannedStations = GetOfficialDanishRadioStations().Concat(stations
-                .Where(station => !string.IsNullOrWhiteSpace(station.CountryCode)
+                .Where(station => station.LastCheckOk != 0
+                    && !string.IsNullOrWhiteSpace(station.CountryCode)
                     && RadioCountryCodes.Contains(station.CountryCode.Trim()))
                 .Select((station, index) =>
                 {
                     var url = string.IsNullOrWhiteSpace(station.ResolvedUrl) ? station.Url : station.ResolvedUrl;
-                    if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(station.Name)) return null;
+                    if (string.IsNullOrWhiteSpace(url)
+                        || string.IsNullOrWhiteSpace(station.Name)
+                        || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var streamUri)
+                        || streamUri.Scheme is not "http" and not "https") return null;
                     var countryCode = station.CountryCode!.Trim().ToUpperInvariant();
                     var countryName = GetDanishRadioCountryName(countryCode, station.Country);
                     return new PlaylistItem(
@@ -19663,7 +19682,27 @@ public sealed class MainForm : Form, IMessageFilter
     {
         return item is not null
             && _currentPlayingItem is not null
-            && IsSamePlaylistItem(item, _currentPlayingItem);
+            && (item.ItemType == PlaylistItemType.Radio || _currentPlayingItem.ItemType == PlaylistItemType.Radio
+                ? IsSameRadioListEntry(item, _currentPlayingItem)
+                : IsSamePlaylistItem(item, _currentPlayingItem));
+    }
+
+    private static bool IsSameRadioListEntry(PlaylistItem left, PlaylistItem right)
+    {
+        if (left.ItemType != PlaylistItemType.Radio || right.ItemType != PlaylistItemType.Radio)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(left.SourceKey)
+            && string.Equals(left.SourceKey, right.SourceKey, StringComparison.OrdinalIgnoreCase)
+            && left.SourceOrder == right.SourceOrder
+            && left.ItemId == right.ItemId;
     }
 
     private bool IsCurrentlyPlayingLocalVideoItem(LocalVideoBrowserItem item)
