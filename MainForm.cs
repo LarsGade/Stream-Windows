@@ -289,7 +289,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideSearchBarButton = new("Skjul søgebjælke");
     private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul TV- og radiologoer");
     private readonly ToolStripMenuItem _hideListIconsButton = new("Skjul ikoner");
-    private readonly ToolStripMenuItem _hideStreamingServiceNamesButton = new("Skjul streamingtjeneste");
+    private readonly ToolStripMenuItem _hideSourcesButton = new("Skjul kilder");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
     private readonly ToolStripMenuItem _hideWatchedProgressButton = new("Skjul sete");
     private readonly ToolStripMenuItem _hideTvGuideMenuItem = new("Skjul TV-Guide-knap");
@@ -695,7 +695,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _compactFavoritesView;
     private bool _hideChannelLogos;
     private bool _hideListIcons;
-    private bool _hideStreamingServiceNames;
+    private bool _hideSources;
     private bool _hideListContextMenus;
     private bool _hideWatchedProgress;
     private bool _hideTvGuideButton;
@@ -3425,17 +3425,20 @@ public sealed class MainForm : Form, IMessageFilter
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
             RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         };
-        _hideStreamingServiceNamesButton.CheckOnClick = true;
-        _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
-        _hideStreamingServiceNamesButton.CheckedChanged += (_, _) =>
+        _hideSourcesButton.CheckOnClick = true;
+        _hideSourcesButton.Checked = _hideSources;
+        _hideSourcesButton.CheckedChanged += (_, _) =>
         {
-            _hideStreamingServiceNames = _hideStreamingServiceNamesButton.Checked;
+            _hideSources = _hideSourcesButton.Checked;
             InvalidateListWidthCache(_moviesList);
             InvalidateListWidthCache(_seriesList);
+            InvalidateListWidthCache(_radioList);
             UpdateListHorizontalExtent(_moviesList);
             UpdateListHorizontalExtent(_seriesList);
+            UpdateListHorizontalExtent(_radioList);
             _moviesList.Invalidate();
             _seriesList.Invalidate();
+            _radioList.Invalidate();
             if (!_isLoadingState)
             {
                 SaveState();
@@ -3759,7 +3762,7 @@ public sealed class MainForm : Form, IMessageFilter
         _radioMenu.DropDownItems.Add(_scanRadioStationsButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
-        _hideMenu.DropDownItems.Add(_hideStreamingServiceNamesButton);
+        _hideMenu.DropDownItems.Add(_hideSourcesButton);
         _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
         _hideMenu.DropDownItems.Add(_hideListIconsButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
@@ -12626,7 +12629,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ReferenceEquals(list, _radioList) && playlistItem.ItemType == PlaylistItemType.Radio)
         {
-            if (_radioFavoritesOnly)
+            if (_radioFavoritesOnly || _hideSources)
             {
                 return playlistItem.Name;
             }
@@ -12642,7 +12645,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool ShouldShowMovieSeriesSourceLabels()
     {
-        return !_hideStreamingServiceNames
+        return !_hideSources
             && GetPlaylistProfiles()
                 .Count(profile => profile.IncludeMovies || profile.IncludeSeries) > 1;
     }
@@ -27363,7 +27366,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideCastingAndRadioScreenButton.Text = L("Skjul casting- og radioskærm", "Hide casting and radio screen");
         _hideChannelLogosButton.Text = L("Skjul TV- og radiologoer", "Hide TV and radio logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
-        _hideStreamingServiceNamesButton.Text = L("Skjul streamingtjeneste", "Hide streaming service");
+        _hideSourcesButton.Text = L("Skjul kilder", "Hide sources");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
@@ -31148,8 +31151,8 @@ public sealed class MainForm : Form, IMessageFilter
             _hideChannelLogosButton.Checked = _hideChannelLogos;
             _hideListIcons = state.HideListIcons;
             _hideListIconsButton.Checked = _hideListIcons;
-            _hideStreamingServiceNames = state.HideStreamingServiceNames;
-            _hideStreamingServiceNamesButton.Checked = _hideStreamingServiceNames;
+            _hideSources = state.HideSources ?? state.HideStreamingServiceNames;
+            _hideSourcesButton.Checked = _hideSources;
             _hideListContextMenus = state.HideListContextMenus;
             _hideListContextMenusButton.Checked = _hideListContextMenus;
             _hideWatchedProgress = state.HideWatchedProgress;
@@ -32193,7 +32196,7 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalPicturesFolderPath = null,
                 HideChannelLogos = _hideChannelLogos,
                 HideListIcons = _hideListIcons,
-                HideStreamingServiceNames = _hideStreamingServiceNames,
+                HideSources = _hideSources,
                 HideListContextMenus = _hideListContextMenus,
                 HideWatchedProgress = _hideWatchedProgress,
                 HideTvGuideButton = _hideTvGuideButton,
@@ -34364,6 +34367,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideChannelLogos { get; set; }
         public bool HideListIcons { get; set; }
         public bool HideStreamingServiceNames { get; set; }
+        public bool? HideSources { get; set; }
         public bool HideListContextMenus { get; set; }
         public bool HideWatchedProgress { get; set; }
         public bool HideTvGuideButton { get; set; }
