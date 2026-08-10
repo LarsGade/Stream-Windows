@@ -287,7 +287,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
     private readonly ToolStripMenuItem _hideSearchBarButton = new("Skjul søgebjælke");
-    private readonly ToolStripMenuItem _hideChannelLogosButton = new("Skjul TV- og radiologoer");
+    private readonly ToolStripMenuItem _hideTvLogosButton = new("Skjul TV-logoer");
+    private readonly ToolStripMenuItem _hideRadioLogosButton = new("Skjul radiologoer");
     private readonly ToolStripMenuItem _hideListIconsButton = new("Skjul ikoner");
     private readonly ToolStripMenuItem _hideSourcesButton = new("Skjul kilder");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
@@ -693,7 +694,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _showCurrentProgramInFavorites = true;
     private bool _showNextProgramInFavorites = true;
     private bool _compactFavoritesView;
-    private bool _hideChannelLogos;
+    private bool _hideTvLogos;
+    private bool _hideRadioLogos;
     private bool _hideListIcons;
     private bool _hideSources;
     private bool _hideListContextMenus;
@@ -3412,17 +3414,24 @@ public sealed class MainForm : Form, IMessageFilter
                 SaveState();
             }
         };
-        _hideChannelLogosButton.CheckOnClick = true;
-        _hideChannelLogosButton.Checked = _hideChannelLogos;
-        _hideChannelLogosButton.CheckedChanged += (_, _) =>
+        _hideTvLogosButton.CheckOnClick = true;
+        _hideTvLogosButton.Checked = _hideTvLogos;
+        _hideTvLogosButton.CheckedChanged += (_, _) =>
         {
-            _hideChannelLogos = _hideChannelLogosButton.Checked;
+            _hideTvLogos = _hideTvLogosButton.Checked;
             InvalidateListWidthCache(_favoritesSimpleList);
-            InvalidateListWidthCache(_radioList);
             UpdateListHorizontalExtent(_favoritesSimpleList);
-            UpdateListHorizontalExtent(_radioList);
             SaveState();
             _ = RefreshFavoritesGridAsync(loadEpgDetails: false);
+        };
+        _hideRadioLogosButton.CheckOnClick = true;
+        _hideRadioLogosButton.Checked = _hideRadioLogos;
+        _hideRadioLogosButton.CheckedChanged += (_, _) =>
+        {
+            _hideRadioLogos = _hideRadioLogosButton.Checked;
+            InvalidateListWidthCache(_radioList);
+            UpdateListHorizontalExtent(_radioList);
+            SaveState();
             RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         };
         _hideSourcesButton.CheckOnClick = true;
@@ -3763,7 +3772,8 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideSourcesButton);
-        _hideMenu.DropDownItems.Add(_hideChannelLogosButton);
+        _hideMenu.DropDownItems.Add(_hideTvLogosButton);
+        _hideMenu.DropDownItems.Add(_hideRadioLogosButton);
         _hideMenu.DropDownItems.Add(_hideListIconsButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideSearchBarButton);
@@ -9303,7 +9313,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureCleanListBox(_favoritesSimpleList);
         _favoritesSimpleList.HorizontalScrollbar = false;
         _favoritesSimpleList.DrawMode = DrawMode.OwnerDrawFixed;
-        _favoritesSimpleList.SlowSingleItemWheel = () => ActiveFavoritesTab == "Kanaler" && !_hideChannelLogos;
+        _favoritesSimpleList.SlowSingleItemWheel = () => ActiveFavoritesTab == "Kanaler" && !_hideTvLogos;
         UpdateFavoritesSimpleListItemHeight([]);
         _favoritesSimpleList.DrawItem += FavoritesSimpleListDrawItem;
         _favoritesSimpleList.Cursor = Cursors.Default;
@@ -12209,7 +12219,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateRadioListItemHeight(IReadOnlyList<PlaylistItem> stations)
     {
         var normalHeight = Math.Max(_radioList.Font.Height + 8, _channelsList.ItemHeight);
-        var showLogos = _radioFavoritesOnly && !_hideChannelLogos && stations.Any(HasRadioStationLogo);
+        var showLogos = _radioFavoritesOnly && !_hideRadioLogos && stations.Any(HasRadioStationLogo);
         var targetHeight = showLogos
             ? (int)Math.Ceiling(Math.Max(normalHeight, FavoriteChannelImageSize + 8) * 1.2)
             : normalHeight;
@@ -14518,7 +14528,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Image? GetFavoriteChannelImage(PlaylistItem item)
     {
-        if (_hideChannelLogos)
+        if (item.ItemType == PlaylistItemType.Radio ? _hideRadioLogos : _hideTvLogos)
         {
             return null;
         }
@@ -14582,14 +14592,14 @@ public sealed class MainForm : Form, IMessageFilter
     private bool HasFavoriteChannelImage(PlaylistItem item)
     {
         return !_compactFavoritesView
-            && !_hideChannelLogos
+            && !_hideTvLogos
             && (_favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item))
                 || !string.IsNullOrWhiteSpace(GetPlaylistChannelLogoUrl(item)));
     }
 
     private bool HasRadioStationLogo(PlaylistItem item)
     {
-        return !_hideChannelLogos
+        return !_hideRadioLogos
             && item.ItemType == PlaylistItemType.Radio
             && (_favoriteChannelImages.ContainsKey(GetFavoriteImageKey(item))
                 || !string.IsNullOrWhiteSpace(GetPlaylistChannelLogoUrl(item)));
@@ -27364,7 +27374,8 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusFieldButton.Text = L("Skjul beskedfelt", "Hide message field");
         _hideCreditTextButton.Text = L("Skjul krediteringstekst", "Hide credit text");
         _hideCastingAndRadioScreenButton.Text = L("Skjul casting- og radioskærm", "Hide casting and radio screen");
-        _hideChannelLogosButton.Text = L("Skjul TV- og radiologoer", "Hide TV and radio logos");
+        _hideTvLogosButton.Text = L("Skjul TV-logoer", "Hide TV logos");
+        _hideRadioLogosButton.Text = L("Skjul radiologoer", "Hide radio logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
         _hideSourcesButton.Text = L("Skjul kilder", "Hide sources");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
@@ -31147,8 +31158,10 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
-            _hideChannelLogos = state.HideChannelLogos;
-            _hideChannelLogosButton.Checked = _hideChannelLogos;
+            _hideTvLogos = state.HideTvLogos ?? state.HideChannelLogos;
+            _hideRadioLogos = state.HideRadioLogos ?? state.HideChannelLogos;
+            _hideTvLogosButton.Checked = _hideTvLogos;
+            _hideRadioLogosButton.Checked = _hideRadioLogos;
             _hideListIcons = state.HideListIcons;
             _hideListIconsButton.Checked = _hideListIcons;
             _hideSources = state.HideSources ?? state.HideStreamingServiceNames;
@@ -32008,7 +32021,8 @@ public sealed class MainForm : Form, IMessageFilter
         _showLogoScreen = true;
         _placeholderAndCreditText = PlaceholderAndCreditText;
         ApplyPlaceholderAndCreditColor();
-        _hideChannelLogos = false;
+        _hideTvLogos = false;
+        _hideRadioLogos = false;
         _hideListContextMenus = false;
         _hideWatchedProgress = false;
         _hideTvGuideButton = false;
@@ -32025,7 +32039,8 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashEnabledButton.Checked = false;
         _showAppBannerButton.Checked = false;
         _showLogoScreenButton.Checked = false;
-        _hideChannelLogosButton.Checked = false;
+        _hideTvLogosButton.Checked = false;
+        _hideRadioLogosButton.Checked = false;
         _hideListContextMenusButton.Checked = false;
         _hideWatchedProgressButton.Checked = false;
         _hideTvGuideMenuItem.Checked = false;
@@ -32194,7 +32209,8 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
                 LocalPicturesEnabled = false,
                 LocalPicturesFolderPath = null,
-                HideChannelLogos = _hideChannelLogos,
+                HideTvLogos = _hideTvLogos,
+                HideRadioLogos = _hideRadioLogos,
                 HideListIcons = _hideListIcons,
                 HideSources = _hideSources,
                 HideListContextMenus = _hideListContextMenus,
@@ -34365,6 +34381,8 @@ public sealed class MainForm : Form, IMessageFilter
         public bool LocalPicturesEnabled { get; set; }
         public string? LocalPicturesFolderPath { get; set; }
         public bool HideChannelLogos { get; set; }
+        public bool? HideTvLogos { get; set; }
+        public bool? HideRadioLogos { get; set; }
         public bool HideListIcons { get; set; }
         public bool HideStreamingServiceNames { get; set; }
         public bool? HideSources { get; set; }
