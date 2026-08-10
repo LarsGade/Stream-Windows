@@ -8580,7 +8580,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetListSelectionBackColor() => GetFavoriteSelectionBackColor();
 
-    private Color GetNowPlayingListBackColor() => _darkMode ? DarkPanel : SystemColors.Control;
+    private Color GetNowPlayingListBackColor() => GetSearchInputBackColor();
 
     private void DrawPlaylistListItem(object? sender, DrawItemEventArgs e)
     {
@@ -18612,7 +18612,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetFavoriteSelectionBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
 
-    private Color GetFavoriteNowPlayingBackColor() => _darkMode ? DarkFavoriteSelection : LightFavoriteSelection;
+    private Color GetFavoriteNowPlayingBackColor() => GetSearchInputBackColor();
 
     private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkInput : SystemColors.ControlLight;
 
