@@ -330,7 +330,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
     private readonly ToolStripMenuItem _appColorMenu = new("App-farve");
     private readonly ToolStripMenuItem _appColorGreenButton = new("Grøn");
-    private readonly ToolStripMenuItem _appColorBlueButton = new("Blå");
+    private readonly ToolStripMenuItem _appColorBlueButton = new("Standard");
     private readonly ToolStripMenuItem _appColorBlueBlackButton = new("Sort/Blå");
     private readonly ToolStripMenuItem _appColorGrayButton = new("Sort/Hvid");
     private readonly ToolStripMenuItem _appColorRedButton = new("Rød");
@@ -472,7 +472,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Label _favoritesPageLabel = new();
     private readonly LinkLabel _favoritesPathLabel = new();
     private readonly System.Windows.Forms.Timer _clockTimer = new();
-    private readonly System.Windows.Forms.Timer _radioMetadataTimer = new();
     private readonly System.Windows.Forms.Timer _searchDebounceTimer = new();
     private readonly System.Windows.Forms.Timer _epgScrollAnimationTimer = new();
     private readonly System.Windows.Forms.Timer _stateSaveDebounceTimer = new();
@@ -751,8 +750,6 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _radioEnabled;
     private bool _radioFavoritesOnly;
     private bool _refreshRadioOnStartup;
-    private bool _radioMetadataRefreshInProgress;
-    private readonly Dictionary<string, string> _radioNowPlayingByUrl = new(StringComparer.OrdinalIgnoreCase);
     private string? _activeRadioCountryCode;
     private bool _hideTabsShowFavoritesOnly;
     private bool _showLogoScreen = true;
@@ -1185,9 +1182,6 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _startupNetworkRetryTimer.Interval = 15000;
         _startupNetworkRetryTimer.Tick += (_, _) => RunPendingStartupRefreshesWhenOnline();
-        _radioMetadataTimer.Interval = 60000;
-        _radioMetadataTimer.Tick += async (_, _) => await RefreshRadioFavoriteMetadataAsync();
-        _radioMetadataTimer.Start();
         _playbackLayoutRefreshTimer.Interval = 80;
         _playbackLayoutRefreshTimer.Tick += (_, _) =>
         {
@@ -12200,7 +12194,6 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _radioPageIndex = 0;
             BindList(_radioList, visibleStations);
-            _ = RefreshRadioFavoriteMetadataAsync();
             return;
         }
 
@@ -12294,7 +12287,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var scanButtonWasEnabled = _scanRadioStationsNowButton.Enabled;
         _scanRadioStationsNowButton.Enabled = false;
-        var statusToken = manageStatus ? BeginExclusiveStatus("Scanner efter radiostationer i Europa, Danmark og USA...") : 0;
+        var statusToken = manageStatus ? BeginExclusiveStatus("Opdaterer radiostationer...") : 0;
         try
         {
             // Danmark hentes særskilt, så danske stationer ikke afhænger af eller forsvinder i det store globale svar.
@@ -12361,7 +12354,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             var stations = danishStations.Concat(britishStations).Concat(americanStations).Concat(europeanCandidates);
 
-            var scannedStations = GetOfficialDanishRadioStations().Concat(stations
+            var scannedStations = stations
                 .Where(station => station.LastCheckOk != 0
                     && !string.IsNullOrWhiteSpace(station.CountryCode)
                     && RadioCountryCodes.Contains(station.CountryCode.Trim()))
@@ -12385,7 +12378,7 @@ public sealed class MainForm : Form, IMessageFilter
                         SourceKey: $"radio-browser-{index}",
                         SourceOrder: index);
                 })
-                .OfType<PlaylistItem>())
+                .OfType<PlaylistItem>()
                 .GroupBy(station => station.Url, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First())
                 .OrderBy(station => station.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -12399,7 +12392,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (showRadioTab) ShowRadioTab();
             else if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
             SaveState();
-            if (manageStatus) CompleteExclusiveStatus(statusToken, $"{scannedStations.Count} radiostationer fundet", PositiveColor);
+            if (manageStatus) CompleteExclusiveStatus(statusToken, "Radiostationer opdateret", Color.DodgerBlue);
         }
         catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
         {
@@ -12429,126 +12422,6 @@ public sealed class MainForm : Form, IMessageFilter
             cancellationToken: _appShutdownCancellation.Token) ?? [];
     }
 
-    private async Task RefreshRadioFavoriteMetadataAsync()
-    {
-        if (_radioMetadataRefreshInProgress || _appShutdownCancellation.IsCancellationRequested)
-        {
-            return;
-        }
-
-        var favorites = _favorites
-            .Where(item => item.ItemType == PlaylistItemType.Radio && !string.IsNullOrWhiteSpace(item.Url))
-            .GroupBy(item => item.Url, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .ToList();
-        if (favorites.Count == 0)
-        {
-            return;
-        }
-
-        _radioMetadataRefreshInProgress = true;
-        try
-        {
-            using var concurrency = new SemaphoreSlim(6);
-            var tasks = favorites.Select(async station =>
-            {
-                await concurrency.WaitAsync(_appShutdownCancellation.Token);
-                try
-                {
-                    var description = await LoadIcyNowPlayingAsync(station.Url);
-                    return (station.Url, Description: description);
-                }
-                finally
-                {
-                    concurrency.Release();
-                }
-            });
-
-            foreach (var result in await Task.WhenAll(tasks))
-            {
-                if (!string.IsNullOrWhiteSpace(result.Description))
-                {
-                    _radioNowPlayingByUrl[result.Url] = result.Description;
-                }
-            }
-
-            _favoriteCurrentProgramTitleCache.Clear();
-            if (_radioFavoritesOnly)
-            {
-                _radioList.Invalidate();
-            }
-            RefreshCurrentProgramFavoriteTextRows();
-        }
-        catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            _radioMetadataRefreshInProgress = false;
-        }
-    }
-
-    private async Task<string?> LoadIcyNowPlayingAsync(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || uri.Scheme is not "http" and not "https"
-            || uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
-            request.Headers.TryAddWithoutValidation("Icy-MetaData", "1");
-            using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            response.EnsureSuccessStatusCode();
-            if (!response.Headers.TryGetValues("icy-metaint", out var values)
-                || !int.TryParse(values.FirstOrDefault(), out var interval)
-                || interval <= 0 || interval > 10_000_000)
-            {
-                return null;
-            }
-
-            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            var audioBuffer = new byte[Math.Min(interval, 81920)];
-            var remaining = interval;
-            while (remaining > 0)
-            {
-                var read = await stream.ReadAsync(audioBuffer.AsMemory(0, Math.Min(remaining, audioBuffer.Length)), timeout.Token);
-                if (read == 0) return null;
-                remaining -= read;
-            }
-
-            var lengthByte = new byte[1];
-            if (await stream.ReadAsync(lengthByte, timeout.Token) != 1 || lengthByte[0] == 0) return null;
-            var metadata = new byte[lengthByte[0] * 16];
-            var offset = 0;
-            while (offset < metadata.Length)
-            {
-                var read = await stream.ReadAsync(metadata.AsMemory(offset), timeout.Token);
-                if (read == 0) return null;
-                offset += read;
-            }
-
-            var text = Encoding.Latin1.GetString(metadata).TrimEnd('\0');
-            var match = Regex.Match(text, "StreamTitle='(?<title>.*?)';", RegexOptions.IgnoreCase);
-            return match.Success ? WebUtility.HtmlDecode(match.Groups["title"].Value).Trim() : null;
-        }
-        catch (OperationCanceledException) when (!_appShutdownCancellation.IsCancellationRequested)
-        {
-            return null;
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Radiometadata kunne ikke indlæses ({url}): {ex.Message}");
-            return null;
-        }
-    }
-
     private async Task<List<RadioBrowserStation>> LoadOptionalRadioBrowserStationsAsync(string url)
     {
         try
@@ -12564,28 +12437,6 @@ public sealed class MainForm : Form, IMessageFilter
             Debug.WriteLine($"Radiokilden kunne ikke indlæses ({url}): {ex.Message}");
             return [];
         }
-    }
-
-    private static IEnumerable<PlaylistItem> GetOfficialDanishRadioStations()
-    {
-        var stations = new (string Name, string Url)[]
-        {
-            ("DR P1", "https://drliveradio.akamaized.net/hls/live/2022411/p1/masterab.m3u8"),
-            ("DR P2", "https://drliveradio.akamaized.net/hls/live/2022411/p2/masterab.m3u8"),
-            ("DR P3", "https://drliveradio.akamaized.net/hls/live/2022411/p3/masterab.m3u8"),
-            ("DR P3 (MP3)", "https://live-icy.dr.dk/A/A05H.mp3"),
-            ("DR P4 København", "https://drliveradio.akamaized.net/hls/live/2022411/p4kobenhavn/masterab.m3u8")
-        };
-
-        return stations.Select((station, index) => new PlaylistItem(
-            station.Name,
-            station.Url,
-            PlaylistItemType.Radio,
-            CreateStableM3uItemId($"official-dr-{index}-{station.Url}", PlaylistItemType.Radio),
-            CategoryId: "DK",
-            CategoryName: "Danmark",
-            SourceKey: "DR",
-            SourceOrder: index));
     }
 
     private static string GetDanishRadioCountryName(string countryCode, string? fallbackName = null)
@@ -12748,15 +12599,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (_radioFavoritesOnly)
             {
-                return _radioNowPlayingByUrl.TryGetValue(playlistItem.Url, out var description)
-                    ? $"{playlistItem.Name} — {description}"
-                    : playlistItem.Name;
+                return playlistItem.Name;
             }
 
-            var source = string.Equals(playlistItem.SourceKey, "DR", StringComparison.OrdinalIgnoreCase)
-                ? "DR"
-                : "Radio Browser";
-            return $"{playlistItem.Name} [{source}]";
+            return $"{playlistItem.Name} [Radio Browser]";
         }
 
         return playlistItem.Name;
@@ -17651,8 +17497,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var hasChannelImages = scopedFavorites.Any(HasFavoriteChannelImage);
         var programLineHeight = (int)Math.Ceiling(_favoritesSimpleList.Font.Height * GetFavoriteProgramFontScale());
-        var showProgramText = (_showCurrentProgramInFavorites && ActiveFavoritesTab == "Kanaler")
-            || ActiveFavoritesTab == "Radio";
+        var showProgramText = _showCurrentProgramInFavorites && ActiveFavoritesTab == "Kanaler";
         var programLineCount = ShouldShowFavoriteNextProgramLine() ? 2 : 1;
         var programHeight = showProgramText ? (programLineHeight * programLineCount) + 8 : baseHeight;
         var targetHeight = hasChannelImages
@@ -17669,10 +17514,6 @@ public sealed class MainForm : Form, IMessageFilter
         var refreshVersion = ++_favoritesRefreshVersion;
         UpdateFavoritesViewMode();
         var scopedFavorites = GetScopedFavorites().ToList();
-        if (ActiveFavoritesTab == "Radio")
-        {
-            _ = RefreshRadioFavoriteMetadataAsync();
-        }
         var updateSimpleList = !_epgEnabled || _favoritesSimpleHost.Visible;
         var updateGrid = _favoritesGrid.Parent is not null;
 
@@ -19291,8 +19132,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private FavoriteProgramInfo GetCachedFavoriteProgramInfo(PlaylistItem item)
     {
-        if (_compactFavoritesView || !_favoritesSimpleHost.Visible
-            || (!_showCurrentProgramInFavorites && item.ItemType != PlaylistItemType.Radio))
+        if (_compactFavoritesView || !_showCurrentProgramInFavorites || !_favoritesSimpleHost.Visible)
         {
             return FavoriteProgramInfo.Empty;
         }
@@ -19310,7 +19150,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RefreshCurrentProgramFavoriteTextRows()
     {
-        if (_compactFavoritesView || !_favoritesSimpleHost.Visible)
+        if (_compactFavoritesView || !_showCurrentProgramInFavorites || !_favoritesSimpleHost.Visible)
         {
             return;
         }
@@ -19344,13 +19184,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private FavoriteProgramInfo GetFavoriteProgramInfo(PlaylistItem item)
     {
-        if (item.ItemType == PlaylistItemType.Radio)
-        {
-            return _radioNowPlayingByUrl.TryGetValue(item.Url, out var description)
-                ? new FavoriteProgramInfo(description, string.Empty)
-                : FavoriteProgramInfo.Empty;
-        }
-
         var channelId = ResolveEpgChannelId(item);
         if (string.IsNullOrWhiteSpace(channelId)
             || !_epgEntriesByChannel.TryGetValue(channelId, out var entries)
@@ -27547,7 +27380,7 @@ public sealed class MainForm : Form, IMessageFilter
         _appearanceSettingsHeader.Text = L("Udseende og sprog", "Appearance and language");
         _appColorMenu.Text = L("App-farve", "App color");
         _appColorGreenButton.Text = L("Grøn", "Green");
-        _appColorBlueButton.Text = L("Blå", "Blue");
+        _appColorBlueButton.Text = L("Standard", "Standard");
         _appColorBlueBlackButton.Text = L("Sort/Blå", "Black/Blue");
         _appColorGrayButton.Text = L("Sort/Hvid", "Black/White");
         _appColorRedButton.Text = L("Rød", "Red");
@@ -31479,7 +31312,8 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.Clear();
             if (state.CachedRadioStations is not null)
             {
-                _allRadioStations.AddRange(state.CachedRadioStations);
+                _allRadioStations.AddRange(state.CachedRadioStations.Where(station =>
+                    !string.Equals(station.SourceKey, "DR", StringComparison.OrdinalIgnoreCase)));
             }
 
             _epgEntriesByChannel.Clear();
