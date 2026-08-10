@@ -10780,15 +10780,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var profiles = GetPlaylistProfiles();
-        if (profiles.Count == 0 && GetEpgLoadProfilesForKeys(null).Count == 0 && !_radioEnabled)
-        {
-            ShowTemporaryStatus("Der er ingen streamingtjenester eller TV-Guides at opdatere.", 5000);
-            _refreshAllInProgress = false;
-            _refreshAllCancellationRequested = false;
-            UpdateRefreshAllMenuText();
-            return;
-        }
-
         try
         {
             var statusToken = BeginExclusiveStatus("Alt opdateres...");
@@ -10841,10 +10832,7 @@ public sealed class MainForm : Form, IMessageFilter
                 RefreshCurrentProgramFavoriteTextRows();
             }
 
-            if (_radioEnabled)
-            {
-                await ScanForRadioStationsAsync(showRadioTab: false, manageStatus: false);
-            }
+            await ScanForRadioStationsAsync(showRadioTab: false, manageStatus: false, enableRadioIfNeeded: false);
 
             SaveState();
             await ShowUpdateAllCompletedStatusAsync(statusToken);
@@ -10881,6 +10869,10 @@ public sealed class MainForm : Form, IMessageFilter
             ? L("Stop opdatering af alt", "Stop updating all")
             : L("Opdatér alt nu", "Update all now");
         _refreshAllOnStartupButton.Text = L("Opdatér alt ved opstart", "Update all on startup");
+        var individualRefreshEnabled = !_refreshAllInProgress;
+        _refreshPlaylistNowButton.Enabled = individualRefreshEnabled;
+        _refreshEpgNowButton.Enabled = individualRefreshEnabled;
+        _scanRadioStationsNowButton.Enabled = individualRefreshEnabled;
     }
 
     private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
@@ -10916,6 +10908,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task RefreshAsync(IReadOnlyList<PlaylistProfile>? selectedProfiles = null, bool silent = false, bool refreshEpgAfterwards = true, bool throwOnError = false)
     {
+        if (_refreshAllInProgress)
+        {
+            return;
+        }
+
         var allProfiles = GetPlaylistProfiles();
         var profiles = selectedProfiles ?? allProfiles;
         if (profiles.Count == 0)
@@ -11438,6 +11435,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task RefreshEpgAsync(IReadOnlyList<EpgLoadProfile>? selectedProfiles = null, bool silent = false, bool updateStatus = true, bool throwOnError = false)
     {
+        if (_refreshAllInProgress)
+        {
+            return;
+        }
+
         await RefreshEpgInBackgroundAsync(silent, selectedProfiles, updateStatus, throwOnError);
     }
 
@@ -12283,8 +12285,13 @@ public sealed class MainForm : Form, IMessageFilter
         RefreshRadioBrowserForViewTransition(string.Empty);
     }
 
-    private async Task ScanForRadioStationsAsync(bool showRadioTab = true, bool manageStatus = true)
+    private async Task ScanForRadioStationsAsync(bool showRadioTab = true, bool manageStatus = true, bool enableRadioIfNeeded = true)
     {
+        if (manageStatus && _refreshAllInProgress)
+        {
+            return;
+        }
+
         var scanButtonWasEnabled = _scanRadioStationsNowButton.Enabled;
         _scanRadioStationsNowButton.Enabled = false;
         var statusToken = manageStatus ? BeginExclusiveStatus("Opdaterer radiostationer...") : 0;
@@ -12388,7 +12395,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.AddRange(scannedStations);
             _radioPageIndex = 0;
             _activeRadioCountryCode = null;
-            if (!_radioEnabled) SetRadioEnabled(true);
+            if (enableRadioIfNeeded && !_radioEnabled) SetRadioEnabled(true);
             if (showRadioTab) ShowRadioTab();
             else if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
             SaveState();
