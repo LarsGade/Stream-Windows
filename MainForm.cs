@@ -3796,8 +3796,8 @@ public sealed class MainForm : Form, IMessageFilter
             _contentSettingsHeader,
             _importExportSettingsMenu,
             _credentialsButton,
-            _refreshEpgMenu,
             _radioMenu,
+            _refreshEpgMenu,
             _sportsEventsButton,
             _findSportsStreamButton,
             _recordingMenu,
@@ -12354,7 +12354,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             var stations = danishStations.Concat(britishStations).Concat(americanStations).Concat(europeanCandidates);
 
-            var scannedStations = stations
+            var scannedStations = GetOfficialDanishRadioStations().Concat(stations
                 .Where(station => station.LastCheckOk != 0
                     && !string.IsNullOrWhiteSpace(station.CountryCode)
                     && RadioCountryCodes.Contains(station.CountryCode.Trim()))
@@ -12378,7 +12378,7 @@ public sealed class MainForm : Form, IMessageFilter
                         SourceKey: $"radio-browser-{index}",
                         SourceOrder: index);
                 })
-                .OfType<PlaylistItem>()
+                .OfType<PlaylistItem>())
                 .GroupBy(station => station.Url, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First())
                 .OrderBy(station => station.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -12437,6 +12437,28 @@ public sealed class MainForm : Form, IMessageFilter
             Debug.WriteLine($"Radiokilden kunne ikke indlæses ({url}): {ex.Message}");
             return [];
         }
+    }
+
+    private static IEnumerable<PlaylistItem> GetOfficialDanishRadioStations()
+    {
+        var stations = new (string Name, string Url)[]
+        {
+            ("DR P1", "https://drliveradio.akamaized.net/hls/live/2022411/p1/masterab.m3u8"),
+            ("DR P2", "https://drliveradio.akamaized.net/hls/live/2022411/p2/masterab.m3u8"),
+            ("DR P3", "https://drliveradio.akamaized.net/hls/live/2022411/p3/masterab.m3u8"),
+            ("DR P3 (MP3)", "https://live-icy.dr.dk/A/A05H.mp3"),
+            ("DR P4 København", "https://drliveradio.akamaized.net/hls/live/2022411/p4kobenhavn/masterab.m3u8")
+        };
+
+        return stations.Select((station, index) => new PlaylistItem(
+            station.Name,
+            station.Url,
+            PlaylistItemType.Radio,
+            CreateStableM3uItemId($"official-dr-{index}-{station.Url}", PlaylistItemType.Radio),
+            CategoryId: "DK",
+            CategoryName: "Danmark",
+            SourceKey: "DR",
+            SourceOrder: index));
     }
 
     private static string GetDanishRadioCountryName(string countryCode, string? fallbackName = null)
@@ -12602,7 +12624,10 @@ public sealed class MainForm : Form, IMessageFilter
                 return playlistItem.Name;
             }
 
-            return $"{playlistItem.Name} [Radio Browser]";
+            var source = string.Equals(playlistItem.SourceKey, "DR", StringComparison.OrdinalIgnoreCase)
+                ? "DR"
+                : "Radio Browser";
+            return $"{playlistItem.Name} [{source}]";
         }
 
         return playlistItem.Name;
@@ -31312,8 +31337,7 @@ public sealed class MainForm : Form, IMessageFilter
             _allRadioStations.Clear();
             if (state.CachedRadioStations is not null)
             {
-                _allRadioStations.AddRange(state.CachedRadioStations.Where(station =>
-                    !string.Equals(station.SourceKey, "DR", StringComparison.OrdinalIgnoreCase)));
+                _allRadioStations.AddRange(state.CachedRadioStations);
             }
 
             _epgEntriesByChannel.Clear();
