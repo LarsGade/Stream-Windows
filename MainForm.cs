@@ -23851,7 +23851,8 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var menu = CreateContextMenuStrip();
+        var menu = new WheelScrollableContextMenuStrip();
+        RegisterContextMenuTheme(menu);
         // Begræns højden, så ToolStripDropDown viser sine indbyggede
         // scroll-knapper, når videoen eller OpenSubtitles leverer mange spor.
         menu.MaximumSize = new Size(520, Math.Max(180, Screen.FromControl(anchor).WorkingArea.Height - 120));
@@ -23865,7 +23866,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         // De indlejrede spor tilføjes altid først. OpenSubtitles er et supplement
         // og må aldrig erstatte de undertekster, der følger med videoen.
-        if (_subtitleTracks.Count == 0)
+        var visibleTracks = _subtitleTracks
+            .Select(track => (Track: track, Language: FormatSubtitleLanguage(track.Name)))
+            .Where(item => !string.Equals(item.Language, "Ukendt", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (visibleTracks.Count == 0)
         {
             menu.Items.Add("Ingen undertekster fundet").Enabled = false;
         }
@@ -23873,9 +23878,9 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var currentSpu = _mediaPlayer.Spu;
             var keepPlayingAfterSelection = _currentPlayingItem is not null && _mediaPlayer.IsPlaying;
-            foreach (var track in _subtitleTracks)
+            foreach (var (track, language) in visibleTracks)
             {
-                var item = new ToolStripMenuItem(FormatSubtitleLanguage(track.Name));
+                var item = new ToolStripMenuItem(language);
                 item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
                 if (track.Id == currentSpu)
                 {
@@ -23885,12 +23890,16 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        if (_playingDebridSubtitles.Count > 0)
+        var visibleOpenSubtitles = _playingDebridSubtitles
+            .Select(subtitle => (Subtitle: subtitle, Language: FormatSubtitleLanguage(subtitle.Language)))
+            .Where(item => !string.Equals(item.Language, "Ukendt", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (visibleOpenSubtitles.Count > 0)
         {
             menu.Items.Add(new ToolStripSeparator());
-            foreach (var subtitle in _playingDebridSubtitles)
+            foreach (var (subtitle, language) in visibleOpenSubtitles)
             {
-                var item = new ToolStripMenuItem($"{FormatSubtitleLanguage(subtitle.Language)} (OS)");
+                var item = new ToolStripMenuItem($"{language} (OS)");
                 item.Click += (_, _) =>
                 {
                     _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
@@ -35651,6 +35660,34 @@ public sealed class MainForm : Form, IMessageFilter
         public int Id { get; } = id;
         public string Name { get; } = string.IsNullOrWhiteSpace(name) ? $"Spor {id}" : name;
         public override string ToString() => Name;
+    }
+
+    private sealed class WheelScrollableContextMenuStrip : ContextMenuStrip
+    {
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Items.Count == 0 || e.Delta == 0)
+            {
+                return;
+            }
+
+            var direction = e.Delta < 0 ? ArrowDirection.Down : ArrowDirection.Up;
+            var steps = Math.Max(1, Math.Abs(e.Delta) / SystemInformation.MouseWheelScrollDelta)
+                * Math.Max(1, SystemInformation.MouseWheelScrollLines);
+            ToolStripItem? current = Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Selected);
+            for (var step = 0; step < steps; step++)
+            {
+                var next = GetNextItem(current, direction);
+                if (next is null || ReferenceEquals(next, current))
+                {
+                    break;
+                }
+
+                next.Select();
+                current = next;
+            }
+        }
     }
 
     private sealed class HorizontalTouchScrollPanel : Panel
