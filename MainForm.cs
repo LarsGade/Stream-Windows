@@ -611,6 +611,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
     private readonly SemaphoreSlim _playbackStartLock = new(1, 1);
+    private bool _playbackStarting;
     private readonly DebridClient _debridClient = new(SharedHttpClient);
 
     private PlaylistProfile? _activeProfile;
@@ -8810,7 +8811,7 @@ public sealed class MainForm : Form, IMessageFilter
                 e.Graphics,
                 buttonBounds,
                 IsPlaylistListFolderButton(list, item),
-                isPlayingItem && _mediaPlayer.IsPlaying,
+                isPlayingItem && (_mediaPlayer.IsPlaying || _playbackStarting),
                 isPlayButtonHovered);
         }
 
@@ -14599,6 +14600,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
             }
+            _playbackStarting = true;
             BeginInvokeIfReady(() => ApplyVolumeState());
             _currentPlayingItem = playable;
             if (playable.ItemType == PlaylistItemType.Radio)
@@ -23902,15 +23904,16 @@ public sealed class MainForm : Form, IMessageFilter
         };
         loadSubtitleItem.Click += (_, _) => LoadExternalSubtitleFile();
         menu.Items.Add(loadSubtitleItem);
-        menu.Items.Add(new ToolStripSeparator());
 
-        // De indlejrede spor tilføjes altid først. OpenSubtitles er et supplement
-        // og må aldrig erstatte de undertekster, der følger med videoen.
         var visibleTracks = _subtitleTracks
             .Select(track => (Track: track, Language: FormatSubtitleLanguage(track.Name)))
             .Where(item => !string.Equals(item.Language, "Ukendt", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (visibleTracks.Count == 0)
+        var visibleOpenSubtitles = _playingDebridSubtitles
+            .Select(subtitle => (Subtitle: subtitle, Language: FormatSubtitleLanguage(subtitle.Language)))
+            .Where(item => !string.Equals(item.Language, "Ukendt", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (visibleTracks.Count == 0 && visibleOpenSubtitles.Count == 0)
         {
             menu.Items.Add("Ingen undertekster fundet").Enabled = false;
         }
@@ -23918,33 +23921,26 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var currentSpu = _mediaPlayer.Spu;
             var keepPlayingAfterSelection = _currentPlayingItem is not null && _mediaPlayer.IsPlaying;
-            foreach (var (track, language) in visibleTracks)
+            var subtitleItems = visibleTracks
+                .Select(item => (Label: item.Language, Track: (TrackOption?)item.Track, Subtitle: (DebridSubtitle?)null))
+                .Concat(visibleOpenSubtitles.Select(item => (Label: $"{item.Language} (OS)", Track: (TrackOption?)null, Subtitle: (DebridSubtitle?)item.Subtitle)))
+                .OrderBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase);
+            foreach (var subtitleItem in subtitleItems)
             {
-                var item = new ToolStripMenuItem(language);
-                item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
-                if (track.Id == currentSpu)
+                var item = new ToolStripMenuItem(subtitleItem.Label);
+                if (subtitleItem.Track is { } track)
                 {
-                    item.Checked = true;
+                    item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
+                    item.Checked = track.Id == currentSpu;
                 }
-                menu.Items.Add(item);
-            }
-        }
-
-        var visibleOpenSubtitles = _playingDebridSubtitles
-            .Select(subtitle => (Subtitle: subtitle, Language: FormatSubtitleLanguage(subtitle.Language)))
-            .Where(item => !string.Equals(item.Language, "Ukendt", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (visibleOpenSubtitles.Count > 0)
-        {
-            menu.Items.Add(new ToolStripSeparator());
-            foreach (var (subtitle, language) in visibleOpenSubtitles)
-            {
-                var item = new ToolStripMenuItem($"{language} (OS)");
-                item.Click += (_, _) =>
+                else if (subtitleItem.Subtitle is { } subtitle)
                 {
-                    _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
-                    _ = RefreshPlayerTracksAsync();
-                };
+                    item.Click += (_, _) =>
+                    {
+                        _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
+                        _ = RefreshPlayerTracksAsync();
+                    };
+                }
                 menu.Items.Add(item);
             }
         }
@@ -32594,6 +32590,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             _playbackTimer.Start();
+            _playbackStarting = false;
             await RefreshPlayerTracksAsync(waitForSubtitleTracks: true);
             if (IsPlaybackCallbackSuppressed())
             {
@@ -32615,6 +32612,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         BeginInvokeIfReady(() =>
         {
+            _playbackStarting = false;
             if (IsPlaybackCallbackSuppressed())
             {
                 return;
@@ -32634,7 +32632,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void HandleMediaPlayerStopped(object? sender, EventArgs e)
     {
-        BeginInvokeIfReady(HandleUnexpectedPlaybackStopOrEnd);
+        BeginInvokeIfReady(() =>
+        {
+            _playbackStarting = false;
+            HandleUnexpectedPlaybackStopOrEnd();
+        });
     }
 
     private void HandleMediaPlayerEndReached(object? sender, EventArgs e)
