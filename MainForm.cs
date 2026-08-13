@@ -19840,17 +19840,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Rectangle GetPlaylistListActionButtonBounds(ListBox list, object item, Rectangle itemBounds)
     {
-        if (!IsPlaylistListFolderButton(list, item))
-        {
-            return GetFavoritePlayButtonBounds(itemBounds);
-        }
-
-        var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
-        return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
-            FavoritePlayButtonWidth,
-            buttonHeight);
+        // "Åbn" and Play are the same row action and must occupy identical
+        // bounds; only their label/icon differs.
+        return GetFavoritePlayButtonBounds(itemBounds);
     }
 
     private Font CreateFavoritePlayButtonFont()
