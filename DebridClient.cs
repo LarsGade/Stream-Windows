@@ -16,6 +16,11 @@ internal sealed record DebridStream(string Scraper, string Title, string Quality
     public override string ToString() => $"[{Scraper}] {Quality}  {Title}";
 }
 
+internal sealed record DebridSubtitle(string Language, string Url)
+{
+    public override string ToString() => $"OpenSubtitles – {Language}";
+}
+
 internal sealed class DebridClient(HttpClient httpClient)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -60,6 +65,7 @@ internal sealed class DebridClient(HttpClient httpClient)
             "Torrentio" => $"https://torrentio.strem.fun/realdebrid={Uri.EscapeDataString(apiKey)}/stream",
             "Comet" => $"https://comet.elfhosted.com/realdebrid={Uri.EscapeDataString(apiKey)}/stream",
             "MediaFusion" => $"https://mediafusion.elfhosted.com/realdebrid={Uri.EscapeDataString(apiKey)}/stream",
+            "Stremthru Torz" => $"https://stremthru.13377001.xyz/stremio/torz/realdebrid={Uri.EscapeDataString(apiKey)}/stream",
             _ => throw new ArgumentOutOfRangeException(nameof(scraper))
         };
 
@@ -81,6 +87,25 @@ internal sealed class DebridClient(HttpClient httpClient)
         catch (JsonException) { return []; }
     }
 
+    public async Task<IReadOnlyList<DebridSubtitle>> GetOpenSubtitlesAsync(
+        DebridTitle title, int season, int episode, CancellationToken cancellationToken = default)
+    {
+        var kind = title.Type == DebridMediaType.Movie ? "movie" : "series";
+        var id = title.Type == DebridMediaType.Movie ? title.Id : $"{title.Id}:{season}:{episode}";
+        try
+        {
+            using var response = await httpClient.GetAsync(
+                $"https://opensubtitles-v3.strem.io/subtitles/{kind}/{Uri.EscapeDataString(id)}.json", cancellationToken);
+            if (!response.IsSuccessStatusCode) return [];
+            await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var payload = await JsonSerializer.DeserializeAsync<SubtitleResponse>(content, JsonOptions, cancellationToken);
+            return payload?.Subtitles?.Where(item => !string.IsNullOrWhiteSpace(item.Url))
+                .Select(item => new DebridSubtitle(item.Lang ?? "Ukendt", item.Url!)).ToList() ?? [];
+        }
+        catch (HttpRequestException) { return []; }
+        catch (JsonException) { return []; }
+    }
+
     private static string DetectQuality(string value)
     {
         var match = Regex.Match(value, @"(?<!\d)(2160p|4K|1080p|720p|480p)(?!\d)", RegexOptions.IgnoreCase);
@@ -91,4 +116,6 @@ internal sealed class DebridClient(HttpClient httpClient)
     private sealed class CatalogItem { public string? Id { get; set; } public string? Name { get; set; } }
     private sealed class StreamResponse { public List<StreamItem>? Streams { get; set; } }
     private sealed class StreamItem { public string? Name { get; set; } public string? Title { get; set; } public string? Url { get; set; } }
+    private sealed class SubtitleResponse { public List<SubtitleItem>? Subtitles { get; set; } }
+    private sealed class SubtitleItem { public string? Lang { get; set; } public string? Url { get; set; } }
 }

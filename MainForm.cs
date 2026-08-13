@@ -532,6 +532,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ContextMenuStrip _playbackSettingsMenu = new();
     private readonly ToolStripMenuItem _playbackSubtitlesMenuItem = new();
     private readonly ToolStripMenuItem _playbackAudioMenuItem = new();
+    private readonly ToolStripMenuItem _playbackQualityMenuItem = new("Kvalitet");
     private readonly ToolStripMenuItem _playbackVlcMenuItem = new();
     private readonly ToolStripMenuItem _playbackRecordMenuItem = new();
     private readonly ToolStripMenuItem _playbackToggleSidebarMenuItem = new();
@@ -711,6 +712,13 @@ public sealed class MainForm : Form, IMessageFilter
     private DebridMediaType? _activeDebridMediaType;
     private string _realDebridApiKey = string.Empty;
     private readonly HashSet<string> _enabledDebridScrapers = new(StringComparer.OrdinalIgnoreCase);
+    private bool _openSubtitlesEnabled;
+    private List<DebridTitle> _debridSearchResults = [];
+    private DebridTitle? _playingDebridTitle;
+    private int _playingDebridSeason = 1;
+    private int _playingDebridEpisode = 1;
+    private IReadOnlyList<DebridStream> _playingDebridStreams = [];
+    private IReadOnlyList<DebridSubtitle> _playingDebridSubtitles = [];
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -2063,6 +2071,8 @@ public sealed class MainForm : Form, IMessageFilter
         _debridSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _debridSearchButton.Width = 92;
         _debridSearchButton.Height = SearchBoxHeight;
+        _debridSearchButton.MinimumSize = new Size(92, SearchBoxHeight);
+        _debridSearchButton.MaximumSize = new Size(92, SearchBoxHeight);
         _debridSearchButton.Margin = new Padding(8, SearchControlsTopMargin, 0, 2);
         _debridSearchButton.Visible = false;
         _debridSearchButton.Cursor = Cursors.Hand;
@@ -2713,7 +2723,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         UpdateClearSearchIconVisibility();
-        ApplySearchFilter();
+        if (_activeDebridMediaType is not null) BindActiveDebridPage();
+        else ApplySearchFilter();
     }
 
     private void HandleFrontSearchBoxMouseDown(object? sender, MouseEventArgs e)
@@ -2824,12 +2835,7 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
     }
 
-    private string GetSearchPlaceholderText() => _activeDebridMediaType switch
-    {
-        DebridMediaType.Movie => L("Søg efter film på Debrid", "Search Debrid movies"),
-        DebridMediaType.Series => L("Søg efter serier på Debrid", "Search Debrid series"),
-        _ => L("Søg", "Search")
-    };
+    private string GetSearchPlaceholderText() => L("Søg", "Search");
 
     private void UpdateClearSearchIconVisibility()
     {
@@ -4913,11 +4919,15 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyRadioListAppearanceFromChannels();
         _moviesList.DoubleClick += async (_, _) =>
         {
-            if (_activeDebridMediaType == DebridMediaType.Movie) await PlaySelectedDebridTitleAsync();
+            if (_activeDebridMediaType == DebridMediaType.Movie) await PlaySelectedDebridTitleAsync(playBestAutomatically: true);
             else await PlaySelectedAsync();
         };
         _channelsList.DoubleClick += async (_, _) => await HandleChannelsListActionAsync();
-        _seriesList.DoubleClick += async (_, _) => await HandleSeriesListActionAsync();
+        _seriesList.DoubleClick += async (_, _) =>
+        {
+            if (_activeDebridMediaType == DebridMediaType.Series) await PlaySelectedDebridTitleAsync(playBestAutomatically: true);
+            else await HandleSeriesListActionAsync();
+        };
         AttachEnterKeyAction(_channelsList, HandleChannelsListActionAsync);
         AttachEnterKeyAction(_moviesList, async () =>
         {
@@ -12209,18 +12219,20 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Text = "Debrid", StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            ClientSize = new Size(560, 245), BackColor = DarkSurface, ForeColor = DarkText
+            ClientSize = new Size(560, 275), BackColor = DarkSurface, ForeColor = DarkText
         };
         var keyLabel = new Label { Text = "Real Debrid API-nøgle", Left = 20, Top = 20, Width = 220 };
         var keyBox = new TextBox { Left = 20, Top = 45, Width = 390, Text = _realDebridApiKey, UseSystemPasswordChar = true };
         var checkButton = new Button { Text = "Tjek nøgle", Left = 420, Top = 43, Width = 120, Height = 28 };
         var scraperLabel = new Label { Text = "Vælg scrapers", Left = 20, Top = 92, Width = 200 };
-        var checks = new[] { "Torrentio", "Comet", "MediaFusion" }.Select((name, index) => new CheckBox
+        var checks = new[] { "Torrentio", "Comet", "MediaFusion", "Stremthru Torz" }.Select((name, index) => new CheckBox
         {
             Text = name, Left = 20, Top = 118 + index * 27, Width = 180,
             Checked = _enabledDebridScrapers.Contains(name)
         }).ToArray();
-        var saveButton = new Button { Text = "Gem", Left = 440, Top = 198, Width = 100, DialogResult = DialogResult.OK };
+        var subtitleLabel = new Label { Text = "Vælg undertekster", Left = 245, Top = 92, Width = 200 };
+        var openSubtitlesCheck = new CheckBox { Text = "OpenSubtitles", Left = 245, Top = 118, Width = 180, Checked = _openSubtitlesEnabled };
+        var saveButton = new Button { Text = "Gem", Left = 440, Top = 228, Width = 100, DialogResult = DialogResult.OK };
         checkButton.Click += async (_, _) =>
         {
             checkButton.Enabled = false;
@@ -12238,13 +12250,14 @@ public sealed class MainForm : Form, IMessageFilter
             }
             finally { checkButton.Enabled = true; }
         };
-        dialog.Controls.AddRange([keyLabel, keyBox, checkButton, scraperLabel, .. checks, saveButton]);
+        dialog.Controls.AddRange([keyLabel, keyBox, checkButton, scraperLabel, .. checks, subtitleLabel, openSubtitlesCheck, saveButton]);
         ApplyDebridDialogTheme(dialog);
         dialog.AcceptButton = saveButton;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         _realDebridApiKey = keyBox.Text.Trim();
         _enabledDebridScrapers.Clear();
         foreach (var check in checks.Where(check => check.Checked)) _enabledDebridScrapers.Add(check.Text);
+        _openSubtitlesEnabled = openSubtitlesCheck.Checked;
         SaveState();
     }
 
@@ -12261,13 +12274,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _tabs.SelectedTab = _moviesTabPage;
             _moviesList.Items.Clear();
-            _moviesList.Items.Add("Skriv en filmtitel i søgefeltet, og klik på Søg.");
+            UpdatePageHeader(0, 1, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
         }
         else if (mediaType == DebridMediaType.Series && _seriesTabPage is not null)
         {
             _tabs.SelectedTab = _seriesTabPage;
             _seriesList.Items.Clear();
-            _seriesList.Items.Add("Skriv en serietitel i søgefeltet, og klik på Søg.");
+            UpdatePageHeader(0, 1, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
         }
 
         _frontSearchBox.Text = string.Empty;
@@ -12301,9 +12314,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var titles = await _debridClient.SearchTitlesAsync(_frontSearchBox.Text.Trim(), mediaType);
             if (_activeDebridMediaType != mediaType) return;
-            list.Items.Clear();
-            list.Items.AddRange(titles.Cast<object>().ToArray());
-            if (list.Items.Count == 0) list.Items.Add("Ingen titler fundet");
+            _debridSearchResults = titles.ToList();
+            BindActiveDebridPage();
         }
         catch (Exception ex)
         {
@@ -12313,7 +12325,21 @@ public sealed class MainForm : Form, IMessageFilter
         finally { _debridSearchButton.Enabled = true; }
     }
 
-    private async Task PlaySelectedDebridTitleAsync()
+    private void BindActiveDebridPage()
+    {
+        if (_activeDebridMediaType == DebridMediaType.Movie)
+        {
+            if (_debridSearchResults.Count == 0) BindNoResultsPage(_moviesList, ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
+            else BindObjectPage(_moviesList, _debridSearchResults.Cast<object>().ToList(), ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
+        }
+        else if (_activeDebridMediaType == DebridMediaType.Series)
+        {
+            if (_debridSearchResults.Count == 0) BindNoResultsPage(_seriesList, ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+            else BindObjectPage(_seriesList, _debridSearchResults.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        }
+    }
+
+    private async Task PlaySelectedDebridTitleAsync(bool playBestAutomatically = false)
     {
         var list = _activeDebridMediaType == DebridMediaType.Movie ? _moviesList : _seriesList;
         if (list.SelectedItem is not DebridTitle title) return;
@@ -12323,7 +12349,20 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             var streams = await _debridClient.GetStreamsAsync(title, season, episode, _realDebridApiKey, _enabledDebridScrapers);
-            await ShowDebridStreamsAsync(title, streams);
+            _playingDebridTitle = title;
+            _playingDebridSeason = season;
+            _playingDebridEpisode = episode;
+            _playingDebridStreams = streams;
+            _playingDebridSubtitles = _openSubtitlesEnabled
+                ? await _debridClient.GetOpenSubtitlesAsync(title, season, episode)
+                : [];
+            if (playBestAutomatically)
+            {
+                var best = streams.OrderByDescending(stream => GetQualityRank(stream.Quality)).FirstOrDefault();
+                if (best is null) ShowAppMessage("Ingen Debrid-resultater fundet.");
+                else await PlayDebridStreamAsync(title, best);
+            }
+            else await ShowDebridStreamsAsync(title, streams);
         }
         catch (Exception ex)
         {
@@ -12357,12 +12396,28 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (list.SelectedItem is not DebridStream stream) return;
             dialog.DialogResult = DialogResult.OK;
-            await PlayItemAsync(new PlaylistItem(title.Name, stream.Url, title.Type == DebridMediaType.Movie ? PlaylistItemType.Movie : PlaylistItemType.Series, SourceKey: $"Debrid/{stream.Scraper}"));
+            await PlayDebridStreamAsync(title, stream);
         };
         list.DoubleClick += (_, _) => play.PerformClick();
         dialog.ShowDialog(this);
         await Task.CompletedTask;
     }
+
+    private async Task PlayDebridStreamAsync(DebridTitle title, DebridStream stream)
+    {
+        await PlayItemAsync(new PlaylistItem(title.Name, stream.Url,
+            title.Type == DebridMediaType.Movie ? PlaylistItemType.Movie : PlaylistItemType.Series,
+            SourceKey: $"Debrid/{stream.Scraper}"));
+    }
+
+    private static int GetQualityRank(string quality) => quality.ToUpperInvariant() switch
+    {
+        "4K" => 5,
+        "1080P" => 4,
+        "720P" => 3,
+        "480P" => 2,
+        _ => 1
+    };
 
     private void ApplyDebridDialogTheme(Form dialog)
     {
@@ -13447,7 +13502,8 @@ public sealed class MainForm : Form, IMessageFilter
                 break;
         }
 
-        ApplySearchFilter();
+        if (_activeDebridMediaType is not null) BindActiveDebridPage();
+        else ApplySearchFilter();
         ScrollCurrentPageListToTop(tab);
     }
 
@@ -14066,6 +14122,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task PlayItemAsync(PlaylistItem playable)
     {
+        if (!playable.SourceKey?.StartsWith("Debrid/", StringComparison.OrdinalIgnoreCase) ?? true)
+        {
+            _playingDebridTitle = null;
+            _playingDebridStreams = [];
+            _playingDebridSubtitles = [];
+        }
         if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
         {
             return;
@@ -22948,6 +23010,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackRecordMenuItem,
             _playbackAudioMenuItem,
             _playbackSubtitlesMenuItem,
+            _playbackQualityMenuItem,
             _playbackEpisodesMenuItem
         ]);
         ScalePlaybackSettingsMenuContent();
@@ -22967,6 +23030,18 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackSubtitlesMenuItem.Text = L("Undertekster", "Subtitles");
         _playbackSubtitlesMenuItem.Image = GetButtonImage(SubtitlesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackSubtitlesMenuItem.Enabled = _subtitleButton.Enabled;
+        _playbackQualityMenuItem.Text = "Kvalitet";
+        _playbackQualityMenuItem.Visible = _playingDebridTitle is not null && _playingDebridStreams.Count > 0;
+        _playbackQualityMenuItem.DropDownItems.Clear();
+        foreach (var stream in _playingDebridStreams.OrderByDescending(item => GetQualityRank(item.Quality)))
+        {
+            var qualityItem = new ToolStripMenuItem($"{stream.Quality} – {stream.Scraper}");
+            qualityItem.Click += async (_, _) =>
+            {
+                if (_playingDebridTitle is not null) await PlayDebridStreamAsync(_playingDebridTitle, stream);
+            };
+            _playbackQualityMenuItem.DropDownItems.Add(qualityItem);
+        }
         _playbackAudioMenuItem.Text = L("Lydspor", "Audio tracks");
         _playbackAudioMenuItem.Image = GetButtonImage(AudioTrackButtonImageFileName, PlaybackControlBarIconScale);
         _playbackAudioMenuItem.Enabled = _audioButton.Enabled;
@@ -23404,6 +23479,21 @@ public sealed class MainForm : Form, IMessageFilter
                 {
                     item.Checked = true;
                 }
+                menu.Items.Add(item);
+            }
+        }
+
+        if (_playingDebridSubtitles.Count > 0)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            foreach (var subtitle in _playingDebridSubtitles)
+            {
+                var item = new ToolStripMenuItem(subtitle.ToString());
+                item.Click += (_, _) =>
+                {
+                    _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
+                    _ = RefreshPlayerTracksAsync();
+                };
                 menu.Items.Add(item);
             }
         }
@@ -31357,8 +31447,9 @@ public sealed class MainForm : Form, IMessageFilter
             _enabledDebridScrapers.Clear();
             foreach (var scraper in state.EnabledDebridScrapers ?? [])
             {
-                if (scraper is "Torrentio" or "Comet" or "MediaFusion") _enabledDebridScrapers.Add(scraper);
+                if (scraper is "Torrentio" or "Comet" or "MediaFusion" or "Stremthru Torz") _enabledDebridScrapers.Add(scraper);
             }
+            _openSubtitlesEnabled = state.OpenSubtitlesEnabled;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
             _startupTvListScope = state.StartupTvListScope is >= 0 and <= 2
@@ -32438,6 +32529,7 @@ public sealed class MainForm : Form, IMessageFilter
                 DarkMode = _darkMode,
                 RealDebridApiKey = _realDebridApiKey,
                 EnabledDebridScrapers = _enabledDebridScrapers.ToList(),
+                OpenSubtitlesEnabled = _openSubtitlesEnabled,
                 StartupTab = _startupTab,
                 StartupFavoritesSubTab = _startupFavoritesSubTab,
                 StartupTvListScope = _startupTvListScope,
@@ -34614,6 +34706,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool DarkMode { get; set; }
         public string? RealDebridApiKey { get; set; }
         public List<string>? EnabledDebridScrapers { get; set; }
+        public bool OpenSubtitlesEnabled { get; set; }
         public string? StartupTab { get; set; }
         public int? EpgTimeOffsetHours { get; set; }
         public bool EpgTimeOffsetIsManual { get; set; }
