@@ -2097,7 +2097,7 @@ public sealed class MainForm : Form, IMessageFilter
         _debridSearchButton.Margin = new Padding(8, SearchControlsTopMargin, 0, 2);
         _debridSearchButton.Visible = false;
         _debridSearchButton.Cursor = Cursors.Hand;
-        StyleDebridButton(_debridSearchButton);
+        StyleDebridButton(_debridSearchButton, preserveLayout: true);
         _debridSearchButton.Paint += (_, e) =>
         {
             var textBounds = new Rectangle(0, 0, _debridSearchButton.ClientSize.Width, _debridSearchButton.ClientSize.Height);
@@ -12765,8 +12765,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void StyleDebridButton(Button button)
+    private void StyleDebridButton(Button button, bool preserveLayout = false)
     {
+        var originalBounds = button.Bounds;
+        var originalMinimumSize = button.MinimumSize;
+        var originalMaximumSize = button.MaximumSize;
+        var originalMargin = button.Margin;
+        var originalPadding = button.Padding;
         ConfigurePlaybackControlButton(button);
         var width = GetPlaybackTextButtonWidth(button, button.Text);
         button.MinimumSize = new Size(width, Math.Max(32, button.Height));
@@ -12776,6 +12781,14 @@ public sealed class MainForm : Form, IMessageFilter
         button.UseVisualStyleBackColor = false;
         ApplyStandardPlaybackButtonColors(button);
         button.TextAlign = ContentAlignment.MiddleCenter;
+        if (preserveLayout)
+        {
+            button.MinimumSize = originalMinimumSize;
+            button.MaximumSize = originalMaximumSize;
+            button.Bounds = originalBounds;
+            button.Margin = originalMargin;
+            button.Padding = originalPadding;
+        }
     }
 
     private void ShowRadioTab()
