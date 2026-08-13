@@ -4644,7 +4644,14 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else
             {
-                ActivateDebridMode(movies ? DebridMediaType.Movie : DebridMediaType.Series);
+                if (_debridEnabled)
+                {
+                    ActivateDebridMode(movies ? DebridMediaType.Movie : DebridMediaType.Series);
+                }
+                else
+                {
+                    showSelectedTab();
+                }
             }
             SaveState();
         }
@@ -4675,7 +4682,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Click += (_, _) =>
         {
             var favoritesOnly = movies ? _movieFavoritesOnly : _seriesFavoritesOnly;
-            if (favoritesOnly) showSelectedTab();
+            if (favoritesOnly || !_debridEnabled) showSelectedTab();
             else ActivateDebridMode(movies ? DebridMediaType.Movie : DebridMediaType.Series);
         };
     }
