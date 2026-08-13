@@ -20431,7 +20431,15 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        if (listItem is PlaylistItem playlistItem)
+        var playlistItem = listItem switch
+        {
+            PlaylistItem direct => direct,
+            DebridSearchListItem debrid => debrid.PlaylistProxy,
+            DebridEpisodeListItem episode => episode.PlaylistProxy,
+            DebridStreamListItem stream => stream.PlaylistProxy,
+            _ => null
+        };
+        if (playlistItem is not null)
         {
             return IsSamePlaylistItem(playlistItem, playbackItem);
         }
