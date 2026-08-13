@@ -291,7 +291,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideTvLogosButton = new("Skjul TV-logoer");
     private readonly ToolStripMenuItem _hideRadioLogosButton = new("Skjul radiologoer");
     private readonly ToolStripMenuItem _hideListIconsButton = new("Skjul ikoner");
-    private readonly ToolStripMenuItem _hideSourcesButton = new("Skjul kilder");
+    private readonly ToolStripMenuItem _hideSourcesButton = new("Skjul kilder og scraper");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
     private readonly ToolStripMenuItem _hideWatchedProgressButton = new("Skjul sete");
     private readonly ToolStripMenuItem _hideTvGuideMenuItem = new("Skjul TV-Guide-knap");
@@ -8960,6 +8960,7 @@ public sealed class MainForm : Form, IMessageFilter
         var searchTerm = (_frontSearchBox.Text ?? string.Empty).Trim();
         return item is DebridSearchListItem { Title.Type: DebridMediaType.Series }
             || item is DebridSeasonListItem
+            || item is DebridEpisodeListItem
             || ((_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(searchTerm))
                 && item is PlaylistItem { ItemType: PlaylistItemType.Series } series
                 && string.IsNullOrWhiteSpace(series.Url))
@@ -12453,6 +12454,8 @@ public sealed class MainForm : Form, IMessageFilter
                 .OrderBy(episode => episode.Episode)
                 .Select(episode => new DebridEpisodeListItem(seasonItem.Title, episode))
                 .Cast<object>().ToArray());
+            SetBackButtonAvailable(_seriesHomeButton, true);
+            SetBackButtonAvailable(_seriesBackButton, true);
             return;
         }
         if (list.SelectedItem is DebridStreamListItem streamItem)
@@ -12479,8 +12482,10 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesList.Items.Clear();
             _seriesList.Items.AddRange(streams
                 .OrderByDescending(stream => stream.Seeders)
-                .Select(stream => new DebridStreamListItem(episodeItem.Title, episodeItem.Episode, stream))
+                .Select(stream => new DebridStreamListItem(episodeItem.Title, episodeItem.Episode, stream, !_hideSources))
                 .Cast<object>().ToArray());
+            SetBackButtonAvailable(_seriesHomeButton, true);
+            SetBackButtonAvailable(_seriesBackButton, true);
             return;
         }
         if (list.SelectedItem is PlaylistItem serviceItem)
@@ -12513,6 +12518,8 @@ public sealed class MainForm : Form, IMessageFilter
             _seriesList.Items.Clear();
             _seriesList.Items.AddRange(episodes.Select(episode => episode.Season).Distinct().OrderBy(season => season)
                 .Select(season => new DebridSeasonListItem(title, season)).Cast<object>().ToArray());
+            SetBackButtonAvailable(_seriesHomeButton, true);
+            SetBackButtonAvailable(_seriesBackButton, true);
             return;
         }
         if (title.Type == DebridMediaType.Movie)
@@ -13565,6 +13572,8 @@ public sealed class MainForm : Form, IMessageFilter
                 _activeDebridSeriesTitle = null;
                 _debridSeriesNavigationLevel = 0;
                 BindActiveDebridPage();
+                SetBackButtonAvailable(_seriesHomeButton, false);
+                SetBackButtonAvailable(_seriesBackButton, false);
             }
             return;
         }
@@ -13596,6 +13605,19 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ResetSeriesToRoot()
     {
+        if (_activeDebridSeriesTitle is not null || _activeDebridMediaType == DebridMediaType.Series)
+        {
+            _activeDebridSeriesTitle = null;
+            _activeDebridSeriesEpisodes = [];
+            _activeDebridEpisode = null;
+            _activeDebridEpisodeListItem = null;
+            _debridSeriesNavigationLevel = 0;
+            ActivateDebridMode(DebridMediaType.Series);
+            SetBackButtonAvailable(_seriesHomeButton, false);
+            SetBackButtonAvailable(_seriesBackButton, false);
+            return;
+        }
+
         _seriesBrowserMode = BrowserMode.Root;
         _activeSeriesItem = null;
         _activeSeriesSeason = null;
@@ -27921,7 +27943,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideTvLogosButton.Text = L("Skjul TV-logoer", "Hide TV logos");
         _hideRadioLogosButton.Text = L("Skjul radiologoer", "Hide radio logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
-        _hideSourcesButton.Text = L("Skjul kilder", "Hide sources");
+        _hideSourcesButton.Text = L("Skjul kilder og scraper", "Hide sources and scraper");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
         _showMoviesTabButton.Text = L("Vis Film", "Show Movies");
         _showSeriesTabButton.Text = L("Vis Serier", "Show Series");
@@ -34971,9 +34993,9 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => $"Sæson {Season}";
     }
 
-    private sealed record DebridStreamListItem(DebridTitle Title, DebridEpisode Episode, DebridStream Stream)
+    private sealed record DebridStreamListItem(DebridTitle Title, DebridEpisode Episode, DebridStream Stream, bool ShowSource)
     {
-        public override string ToString() => $"{Stream.Quality}  [{Stream.Scraper}]  {Stream.Title}";
+        public override string ToString() => $"{Episode.Name} ({Stream.Quality}){(ShowSource ? $"  [{Stream.Scraper}]" : string.Empty)}";
         public PlaylistItem PlaylistProxy { get; } = new(
             Episode.Name, Stream.Url, PlaylistItemType.Series, SourceKey: $"Debrid/{Stream.Scraper}");
     }

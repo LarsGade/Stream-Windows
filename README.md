@@ -34,6 +34,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - **Alle film** og **Alle serier** åbner altid en tom, samlet søgning i streamingtjenester og Debrid med en særskilt Søg-knap; hvert Debrid-resultat viser kvalitet og scraper, når kilder vises
 - Debrid-filmresultater sorteres efter flest seeders og afspilles direkte fra filmlisten uden et ekstra resultatvindue
 - Alle serier åbner titel → sæsoner → episoder i Serier-listen; for Debrid vises scraper-resultaterne også i listen, når en episode åbnes
+- Debrid-episodestreams vises på én linje som `Titel (kvalitet)` med valgfrit scraper-navn; episode-rækker bruger Åbn-knappen, og Hjem/Tilbage følger Debrid-hierarkiet
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
 
