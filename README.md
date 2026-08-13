@@ -33,6 +33,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Real Debrid-integration med nøglekontrol, OpenSubtitles og valg af Torrentio, Comet, MediaFusion og Stremthru Torz under **Indstillinger > Debrid**
 - **Alle film** og **Alle serier** åbner altid en tom, samlet søgning i streamingtjenester og Debrid med en særskilt Søg-knap; hvert Debrid-resultat viser kvalitet og scraper, når kilder vises
 - Debrid-filmresultater sorteres efter flest seeders og afspilles direkte fra filmlisten uden et ekstra resultatvindue
+- Debrid-resultater bruger de samme film-/mappeikoner, afspilningsknapper og afspilningsmarkeringer som streamingtjenester; Debrid-serier åbner først episoderne i Serier-listen og derefter scraper-resultaterne
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
 

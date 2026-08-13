@@ -21,6 +21,11 @@ internal sealed record DebridSubtitle(string Language, string Url)
     public override string ToString() => $"OpenSubtitles – {Language}";
 }
 
+internal sealed record DebridEpisode(string Id, string Name, int Season, int Episode)
+{
+    public override string ToString() => Name;
+}
+
 internal sealed class DebridClient(HttpClient httpClient)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -44,6 +49,17 @@ internal sealed class DebridClient(HttpClient httpClient)
         return catalog?.Metas?
             .Where(item => !string.IsNullOrWhiteSpace(item.Id) && !string.IsNullOrWhiteSpace(item.Name))
             .Select(item => new DebridTitle(item.Id!, item.Name!, type)).ToList() ?? [];
+    }
+
+    public async Task<IReadOnlyList<DebridEpisode>> GetEpisodesAsync(DebridTitle title, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync($"https://v3-cinemeta.strem.io/meta/series/{Uri.EscapeDataString(title.Id)}.json", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var payload = await JsonSerializer.DeserializeAsync<MetaResponse>(stream, JsonOptions, cancellationToken);
+        return payload?.Meta?.Videos?.Where(video => video.Season > 0 && video.Episode > 0)
+            .Select(video => new DebridEpisode(video.Id ?? $"{title.Id}:{video.Season}:{video.Episode}",
+                video.Name ?? $"Sæson {video.Season}, episode {video.Episode}", video.Season, video.Episode)).ToList() ?? [];
     }
 
     public async Task<IReadOnlyList<DebridStream>> GetStreamsAsync(
@@ -123,6 +139,9 @@ internal sealed class DebridClient(HttpClient httpClient)
 
     private sealed class CatalogResponse { public List<CatalogItem>? Metas { get; set; } }
     private sealed class CatalogItem { public string? Id { get; set; } public string? Name { get; set; } }
+    private sealed class MetaResponse { public MetaItem? Meta { get; set; } }
+    private sealed class MetaItem { public List<VideoItem>? Videos { get; set; } }
+    private sealed class VideoItem { public string? Id { get; set; } public string? Name { get; set; } public int Season { get; set; } public int Episode { get; set; } }
     private sealed class StreamResponse { public List<StreamItem>? Streams { get; set; } }
     private sealed class StreamItem { public string? Name { get; set; } public string? Title { get; set; } public string? Url { get; set; } }
     private sealed class SubtitleResponse { public List<SubtitleItem>? Subtitles { get; set; } }
