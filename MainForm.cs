@@ -2071,7 +2071,9 @@ public sealed class MainForm : Form, IMessageFilter
         _debridSearchButton.AutoSize = false;
         _debridSearchButton.UseCompatibleTextRendering = false;
         _debridSearchButton.TextAlign = ContentAlignment.MiddleCenter;
-        _debridSearchButton.Padding = Padding.Empty;
+        // WinForms placerer teksten en anelse for lavt i den flade knap ved høj DPI.
+        // Bund-padding flytter tekstfeltet op, så hele "Søg" forbliver synligt.
+        _debridSearchButton.Padding = new Padding(0, 0, 0, 4);
         _debridSearchButton.Dock = DockStyle.None;
         _debridSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _debridSearchButton.Width = 92;
