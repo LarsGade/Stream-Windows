@@ -12346,11 +12346,15 @@ public sealed class MainForm : Form, IMessageFilter
                     title,
                     stream.Quality,
                     stream.Scraper,
+                    stream,
                     streams,
                     !_hideSources)).ToList();
             });
-            var debridResults = (await Task.WhenAll(debridTasks)).SelectMany(items => items).Cast<object>();
-            _debridSearchResults = [.. serviceResults, .. debridResults];
+            var debridResults = (await Task.WhenAll(debridTasks))
+                .SelectMany(items => items)
+                .OrderByDescending(item => item.Stream.Seeders)
+                .Cast<object>();
+            _debridSearchResults = [.. debridResults, .. serviceResults];
             BindActiveDebridPage();
         }
         catch (Exception ex)
@@ -12385,6 +12389,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
         if (list.SelectedItem is not DebridSearchListItem selected) return;
         var title = selected.Title;
+        if (title.Type == DebridMediaType.Movie)
+        {
+            _playingDebridTitle = title;
+            _playingDebridStreams = selected.Streams;
+            _playingDebridSubtitles = _openSubtitlesEnabled
+                ? await _debridClient.GetOpenSubtitlesAsync(title, 1, 1)
+                : [];
+            await PlayDebridStreamAsync(title, selected.Stream);
+            return;
+        }
         var season = 1;
         var episode = 1;
         if (title.Type == DebridMediaType.Series && !TryChooseDebridEpisode(title.Name, out season, out episode)) return;
@@ -34739,6 +34753,7 @@ public sealed class MainForm : Form, IMessageFilter
         DebridTitle Title,
         string Quality,
         string Scraper,
+        DebridStream Stream,
         IReadOnlyList<DebridStream> Streams,
         bool ShowSource)
     {

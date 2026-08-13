@@ -11,7 +11,7 @@ internal sealed record DebridTitle(string Id, string Name, DebridMediaType Type)
     public override string ToString() => Name;
 }
 
-internal sealed record DebridStream(string Scraper, string Title, string Quality, string Url, bool IsCached)
+internal sealed record DebridStream(string Scraper, string Title, string Quality, string Url, bool IsCached, int Seeders)
 {
     public override string ToString() => $"[{Scraper}] {Quality}  {Title}";
 }
@@ -83,7 +83,7 @@ internal sealed class DebridClient(HttpClient httpClient)
                     var cached = display.Contains("cached", StringComparison.OrdinalIgnoreCase)
                         || display.Contains("⚡", StringComparison.OrdinalIgnoreCase)
                         || display.Contains("RD+", StringComparison.OrdinalIgnoreCase);
-                    return new DebridStream(scraper, display, DetectQuality(display), item.Url!, cached);
+                    return new DebridStream(scraper, display, DetectQuality(display), item.Url!, cached, DetectSeeders(display));
                 }).ToList() ?? [];
         }
         catch (HttpRequestException) { return []; }
@@ -113,6 +113,12 @@ internal sealed class DebridClient(HttpClient httpClient)
     {
         var match = Regex.Match(value, @"(?<!\d)(2160p|4K|1080p|720p|480p)(?!\d)", RegexOptions.IgnoreCase);
         return match.Success ? match.Value.ToUpperInvariant().Replace("2160P", "4K") : "Ukendt kvalitet";
+    }
+
+    private static int DetectSeeders(string value)
+    {
+        var match = Regex.Match(value, @"(?:👤|seeders?|seeds?|S:)\s*(\d+)", RegexOptions.IgnoreCase);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var seeders) ? seeders : 0;
     }
 
     private sealed class CatalogResponse { public List<CatalogItem>? Metas { get; set; } }
