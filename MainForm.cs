@@ -24087,9 +24087,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var menu = CreateContextMenuStrip();
-        // Subtitle selection and delay adjustment are multi-step operations.
-        // Keep this particular menu open until the user dismisses it explicitly.
-        menu.AutoClose = false;
         RegisterContextMenuTheme(menu);
 
         var delayPanel = new TableLayoutPanel
