@@ -257,16 +257,16 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _checkExpiryButton = new("Tjek udløbsdato");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _localVideosMenu = new("Videoer på harddisk");
-    private readonly ToolStripMenuItem _localVideosEnableButton = new("Slå til");
+    private readonly ToolStripMenuItem _localVideosEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _localVideosChooseFolderButton = new("Vælg ny placering");
     private readonly ToolStripMenuItem _radioMenu = new("Radiostationer");
-    private readonly ToolStripMenuItem _radioEnableButton = new("Slå til");
-    private readonly ToolStripMenuItem _radioDisableButton = new("Slå fra");
+    private readonly ToolStripMenuItem _radioEnableButton = new("Aktivér");
+    private readonly ToolStripMenuItem _radioDisableButton = new("Deaktiver");
     private readonly ToolStripMenuItem _scanRadioStationsButton = new("Opdatér radiostationer");
     private readonly ToolStripMenuItem _scanRadioStationsNowButton = new("Opdatér radiostationer nu");
     private readonly ToolStripMenuItem _scanRadioStationsOnStartupButton = new("Opdatér radiostationer ved opstart");
     private readonly ToolStripMenuItem _localPicturesMenu = new("Lokale billeder");
-    private readonly ToolStripMenuItem _localPicturesEnableButton = new("Slå til");
+    private readonly ToolStripMenuItem _localPicturesEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _localPicturesChooseFolderButton = new("Vælg ny placering");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importér favoritter");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksportér favoritter");
@@ -280,7 +280,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearAllFavoritesButton = new("Alle");
     private readonly ToolStripMenuItem _compactFavoritesViewButton = new("Kompaktvisning");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
-    private readonly ToolStripMenuItem _hideCurrentProgramButton = new("Slå fra");
+    private readonly ToolStripMenuItem _hideCurrentProgramButton = new("Deaktiver");
     private readonly ToolStripMenuItem _showCurrentProgramOnlyButton = new("Vis kun aktuel");
     private readonly ToolStripMenuItem _showCurrentAndNextProgramButton = new("Vis aktuel og næste");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeButton = new("Afspil automatisk næste episode");
@@ -713,6 +713,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string _realDebridApiKey = string.Empty;
     private readonly HashSet<string> _enabledDebridScrapers = new(StringComparer.OrdinalIgnoreCase);
     private bool _openSubtitlesEnabled;
+    private bool _debridEnabled;
     private List<object> _debridSearchResults = [];
     private bool _filterDebridBelow720p;
     private bool _filterDebridUncached;
@@ -2751,7 +2752,14 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         UpdateClearSearchIconVisibility();
-        if (_activeDebridMediaType is not null) BindActiveDebridPage();
+        if (_activeDebridMediaType is not null)
+        {
+            _debridSearchResults.Clear();
+            if (_activeDebridMediaType == DebridMediaType.Movie)
+                BindObjectPage(_moviesList, [], ref _moviesPageIndex, _moviesPageLabel, _moviesPrevPageButton, _moviesNextPageButton);
+            else
+                BindObjectPage(_seriesList, [], ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        }
         else ApplySearchFilter();
     }
 
@@ -12300,23 +12308,27 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Text = "Debrid", StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            ClientSize = new Size(560, 365), BackColor = DarkSurface, ForeColor = DarkText
+            ClientSize = new Size(560, 405), BackColor = DarkSurface, ForeColor = DarkText
         };
-        var keyLabel = new Label { Text = "Real Debrid API-nøgle", Left = 20, Top = 20, Width = 220 };
-        var keyBox = new TextBox { Left = 20, Top = 45, Width = 390, Text = _realDebridApiKey, UseSystemPasswordChar = true };
-        var checkButton = new Button { Text = "Tjek nøgle", Left = 420, Top = 43, Width = 120, Height = 28 };
-        var scraperLabel = new Label { Text = "Vælg scrapers", Left = 20, Top = 92, Width = 200 };
+        var activateCheck = new CheckBox { Text = "Aktivér", Left = 20, Top = 18, Width = 180, Checked = _debridEnabled };
+        var keyLabel = new Label { Text = "Real Debrid API-nøgle", Left = 20, Top = 52, Width = 220 };
+        var keyBox = new TextBox { Left = 20, Top = 77, Width = 390, Text = _realDebridApiKey, UseSystemPasswordChar = true };
+        var checkButton = new Button { Text = "Tjek nøgle", Left = 420, Top = 75, Width = 120, Height = 32 };
+        var scraperLabel = new Label { Text = "Vælg scrapers", Left = 20, Top = 124, Width = 200 };
         var checks = new[] { "Torrentio", "Comet", "MediaFusion", "Stremthru Torz" }.Select((name, index) => new CheckBox
         {
-            Text = name, Left = 20, Top = 118 + index * 27, Width = 180,
+            Text = name, Left = 20, Top = 150 + index * 27, Width = 180,
             Checked = _enabledDebridScrapers.Contains(name)
         }).ToArray();
-        var subtitleLabel = new Label { Text = "Vælg undertekster", Left = 245, Top = 92, Width = 200 };
-        var openSubtitlesCheck = new CheckBox { Text = "OpenSubtitles", Left = 245, Top = 118, Width = 180, Checked = _openSubtitlesEnabled };
-        var customizeLabel = new Label { Text = "Tilpas", Left = 20, Top = 230, Width = 200 };
-        var qualityFilterCheck = new CheckBox { Text = "Frasorter kvaliteter under 720p", Left = 20, Top = 256, Width = 260, Checked = _filterDebridBelow720p };
-        var cachedFilterCheck = new CheckBox { Text = "Frasorter ikke-cachede resultater", Left = 20, Top = 283, Width = 280, Checked = _filterDebridUncached };
-        var saveButton = new Button { Text = "Gem", Left = 440, Top = 318, Width = 100, DialogResult = DialogResult.OK };
+        var subtitleLabel = new Label { Text = "Vælg undertekster", Left = 245, Top = 124, Width = 200 };
+        var openSubtitlesCheck = new CheckBox { Text = "OpenSubtitles", Left = 245, Top = 150, Width = 180, Checked = _openSubtitlesEnabled };
+        var customizeLabel = new Label { Text = "Tilpas", Left = 20, Top = 262, Width = 200 };
+        var qualityFilterCheck = new CheckBox { Text = "Frasorter kvaliteter under 720p", Left = 20, Top = 288, Width = 300, Checked = _filterDebridBelow720p };
+        var cachedFilterCheck = new CheckBox { Text = "Frasorter ikke-cachede resultater", Left = 20, Top = 315, Width = 320, Checked = _filterDebridUncached };
+        var saveButton = new Button { Text = "Gem", Left = 420, Top = 354, Width = 120, Height = 36, DialogResult = DialogResult.OK };
+        Control[] debridFields = [keyLabel, keyBox, checkButton, scraperLabel, .. checks, subtitleLabel, openSubtitlesCheck, customizeLabel, qualityFilterCheck, cachedFilterCheck];
+        void UpdateEnabledState() { foreach (var control in debridFields) control.Enabled = activateCheck.Checked; }
+        activateCheck.CheckedChanged += (_, _) => UpdateEnabledState();
         checkButton.Click += async (_, _) =>
         {
             checkButton.Enabled = false;
@@ -12334,11 +12346,17 @@ public sealed class MainForm : Form, IMessageFilter
             }
             finally { checkButton.Enabled = true; }
         };
-        dialog.Controls.AddRange([keyLabel, keyBox, checkButton, scraperLabel, .. checks, subtitleLabel, openSubtitlesCheck,
+        dialog.Controls.AddRange([activateCheck, keyLabel, keyBox, checkButton, scraperLabel, .. checks, subtitleLabel, openSubtitlesCheck,
             customizeLabel, qualityFilterCheck, cachedFilterCheck, saveButton]);
         ApplyDebridDialogTheme(dialog);
+        var validationButtonWidth = GetPlaybackTextButtonWidth(checkButton, "Ikke godkendt");
+        checkButton.MinimumSize = new Size(validationButtonWidth, checkButton.Height);
+        checkButton.MaximumSize = checkButton.MinimumSize;
+        checkButton.Width = validationButtonWidth;
+        UpdateEnabledState();
         dialog.AcceptButton = saveButton;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        _debridEnabled = activateCheck.Checked;
         _realDebridApiKey = keyBox.Text.Trim();
         _enabledDebridScrapers.Clear();
         foreach (var check in checks.Where(check => check.Checked)) _enabledDebridScrapers.Add(check.Text);
@@ -12351,7 +12369,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task RefreshDebridAsync(bool refreshVisibleSearch)
     {
-        var debridConfigured = !string.IsNullOrWhiteSpace(_realDebridApiKey)
+        var debridConfigured = _debridEnabled && !string.IsNullOrWhiteSpace(_realDebridApiKey)
             && _enabledDebridScrapers.Count > 0;
 
         if (_playingDebridTitle is not null)
@@ -12499,7 +12517,7 @@ public sealed class MainForm : Form, IMessageFilter
                 .Where(item => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
                 .Cast<object>()
                 .ToList();
-            var titles = string.IsNullOrWhiteSpace(_realDebridApiKey) || _enabledDebridScrapers.Count == 0
+            var titles = !_debridEnabled || string.IsNullOrWhiteSpace(_realDebridApiKey) || _enabledDebridScrapers.Count == 0
                 ? []
                 : await _debridClient.SearchTitlesAsync(term, mediaType);
             if (_activeDebridMediaType != mediaType) return;
@@ -12744,15 +12762,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static void StyleDebridButton(Button button)
+    private void StyleDebridButton(Button button)
     {
+        ConfigurePlaybackControlButton(button);
+        var width = GetPlaybackTextButtonWidth(button, button.Text);
+        button.MinimumSize = new Size(width, Math.Max(32, button.Height));
+        button.MaximumSize = button.MinimumSize;
+        button.Size = button.MinimumSize;
         button.FlatStyle = FlatStyle.Flat;
         button.UseVisualStyleBackColor = false;
-        button.BackColor = DarkAccent;
-        button.ForeColor = Color.White;
-        button.FlatAppearance.BorderColor = DarkAccentHover;
-        button.FlatAppearance.MouseOverBackColor = DarkAccentHover;
-        button.FlatAppearance.MouseDownBackColor = DarkAccentHover;
+        ApplyStandardPlaybackButtonColors(button);
         button.TextAlign = ContentAlignment.MiddleCenter;
     }
 
@@ -13719,7 +13738,16 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesSearchTermBeforeDrilldown = null;
         _searchDebounceTimer.Stop();
         _frontSearchBox.Text = restoredSearchTerm;
-        RefreshSeriesBrowser(restoredSearchTerm);
+        if (!_seriesFavoritesOnly && !string.IsNullOrWhiteSpace(restoredSearchTerm))
+        {
+            _activeDebridMediaType = DebridMediaType.Series;
+            UpdateDebridSearchMode();
+            BindActiveDebridPage();
+        }
+        else
+        {
+            ActivateDebridMode(DebridMediaType.Series);
+        }
     }
 
     private void ResetMoviesToRoot()
@@ -27706,7 +27734,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Scan radiostationer"] = "Scan radio stations",
         ["Lokale"] = "Local",
         ["Harddisk"] = "Hard disk",
-        ["Slå til"] = "Enable",
+        ["Aktivér"] = "Enable",
         ["Vælg ny placering"] = "Choose new location",
         ["Importér favoritter"] = "Import favorites",
         ["Eksportér favoritter"] = "Export favorites",
@@ -27723,7 +27751,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Serier"] = "Series",
         ["Kompaktvisning"] = "Compact view",
         ["Vis aktuel udsendelse"] = "Show current program",
-        ["Slå fra"] = "Disable",
+        ["Deaktiver"] = "Disable",
         ["Vis kun aktuel"] = "Show current only",
         ["Vis aktuel og næste"] = "Show current and next",
         ["Skjul"] = "Hide",
@@ -28130,7 +28158,7 @@ public sealed class MainForm : Form, IMessageFilter
         _checkExpiryButton.Text = L("Tjek udløbsdato", "Check expiry date");
         _favoritesTransferMenu.Text = L("Favoritter", "Favorites");
         _localVideosMenu.Text = L("Videoer på harddisk", "Hard disk videos");
-        _localVideosEnableButton.Text = L("Slå til", "Enable");
+        _localVideosEnableButton.Text = L("Aktivér", "Enable");
         _localVideosChooseFolderButton.Text = L("Vælg ny placering", "Choose new location");
         _importFavoritesButton.Text = L("Importér favoritter", "Import favorites");
         _exportFavoritesButton.Text = L("Eksportér favoritter", "Export favorites");
@@ -28144,7 +28172,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
-        _hideCurrentProgramButton.Text = L("Slå fra", "Disable");
+        _hideCurrentProgramButton.Text = L("Deaktiver", "Disable");
         _showCurrentProgramOnlyButton.Text = L("Vis kun aktuel", "Show current only");
         _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste", "Show current and next");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
@@ -31923,6 +31951,7 @@ public sealed class MainForm : Form, IMessageFilter
             _simpleMode = false;
             _darkMode = state.DarkMode;
             _realDebridApiKey = state.RealDebridApiKey ?? string.Empty;
+            _debridEnabled = state.DebridEnabled ?? !string.IsNullOrWhiteSpace(_realDebridApiKey);
             _enabledDebridScrapers.Clear();
             foreach (var scraper in state.EnabledDebridScrapers ?? [])
             {
@@ -33009,6 +33038,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 DarkMode = _darkMode,
                 RealDebridApiKey = _realDebridApiKey,
+                DebridEnabled = _debridEnabled,
                 EnabledDebridScrapers = _enabledDebridScrapers.ToList(),
                 OpenSubtitlesEnabled = _openSubtitlesEnabled,
                 FilterDebridBelow720p = _filterDebridBelow720p,
@@ -35243,6 +35273,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public bool DarkMode { get; set; }
         public string? RealDebridApiKey { get; set; }
+        public bool? DebridEnabled { get; set; }
         public List<string>? EnabledDebridScrapers { get; set; }
         public bool OpenSubtitlesEnabled { get; set; }
         public bool FilterDebridBelow720p { get; set; }
@@ -35685,27 +35716,9 @@ public sealed class MainForm : Form, IMessageFilter
     {
         protected override void OnMouseWheel(MouseEventArgs e)
         {
+            // ContextMenuStrip already scrolls its overflow viewport like its
+            // arrow buttons. Do not select successive subtitle rows here.
             base.OnMouseWheel(e);
-            if (Items.Count == 0 || e.Delta == 0)
-            {
-                return;
-            }
-
-            var direction = e.Delta < 0 ? ArrowDirection.Down : ArrowDirection.Up;
-            var steps = Math.Max(1, Math.Abs(e.Delta) / SystemInformation.MouseWheelScrollDelta)
-                * Math.Max(1, SystemInformation.MouseWheelScrollLines);
-            ToolStripItem? current = Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Selected);
-            for (var step = 0; step < steps; step++)
-            {
-                var next = GetNextItem(current, direction);
-                if (next is null || ReferenceEquals(next, current))
-                {
-                    break;
-                }
-
-                next.Select();
-                current = next;
-            }
         }
     }
 
