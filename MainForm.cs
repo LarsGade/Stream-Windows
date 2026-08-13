@@ -812,6 +812,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string? _appTimeZoneLocation;
     private List<TrackOption> _subtitleTracks = [];
     private string? _selectedExternalSubtitleUrl;
+    private double _externalSubtitleDelaySeconds;
     private List<TrackOption> _audioTracks = [];
     private bool _defaultTracksAppliedForCurrentMedia;
     private bool _suppressTrackSwitchPauseUi;
@@ -14665,6 +14666,7 @@ public sealed class MainForm : Form, IMessageFilter
             using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             _defaultTracksAppliedForCurrentMedia = false;
             _selectedExternalSubtitleUrl = null;
+            _externalSubtitleDelaySeconds = 0;
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -14713,6 +14715,7 @@ public sealed class MainForm : Form, IMessageFilter
                 InvalidatePlaybackListHighlights();
                 throw new InvalidOperationException("Afspilleren kunne ikke starte streamen.");
             }
+            _mediaPlayer.SetSpuDelay(0);
             BeginInvokeIfReady(() => ApplyVolumeState());
             if (playable.ItemType == PlaylistItemType.Radio)
             {
@@ -24015,6 +24018,75 @@ public sealed class MainForm : Form, IMessageFilter
 
         var menu = CreateContextMenuStrip();
         RegisterContextMenuTheme(menu);
+
+        var delayPanel = new TableLayoutPanel
+        {
+            BackColor = DarkPanel,
+            ColumnCount = 3,
+            RowCount = 2,
+            Margin = Padding.Empty,
+            Padding = new Padding(8, 5, 8, 7),
+            Size = new Size(300, 72)
+        };
+        delayPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        delayPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
+        delayPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        delayPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        delayPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        var delayHeading = new Label
+        {
+            Text = L("Forsinkelse", "Delay"),
+            Dock = DockStyle.Fill,
+            ForeColor = DarkText,
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        delayPanel.Controls.Add(delayHeading, 0, 0);
+        delayPanel.SetColumnSpan(delayHeading, 3);
+        var delayValue = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = DarkText,
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        var delayMinus = new Button { Text = "−", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 4, 2) };
+        var delayPlus = new Button { Text = "+", Dock = DockStyle.Fill, Margin = new Padding(4, 2, 0, 2) };
+        StyleDebridButton(delayMinus, preserveLayout: true);
+        StyleDebridButton(delayPlus, preserveLayout: true);
+        delayPanel.Controls.Add(delayMinus, 0, 1);
+        delayPanel.Controls.Add(delayValue, 1, 1);
+        delayPanel.Controls.Add(delayPlus, 2, 1);
+
+        void UpdateDelayControls()
+        {
+            var externalSubtitleSelected = !string.IsNullOrWhiteSpace(_selectedExternalSubtitleUrl);
+            delayMinus.Enabled = externalSubtitleSelected;
+            delayPlus.Enabled = externalSubtitleSelected;
+            delayValue.Enabled = externalSubtitleSelected;
+            delayValue.Text = $"{_externalSubtitleDelaySeconds:+0.0;-0.0;0.0} s";
+        }
+
+        void ChangeSubtitleDelay(double change)
+        {
+            if (string.IsNullOrWhiteSpace(_selectedExternalSubtitleUrl)) return;
+            _externalSubtitleDelaySeconds = Math.Clamp(
+                Math.Round(_externalSubtitleDelaySeconds + change, 1, MidpointRounding.AwayFromZero),
+                -60.0,
+                60.0);
+            _mediaPlayer.SetSpuDelay((long)(_externalSubtitleDelaySeconds * 1_000_000));
+            UpdateDelayControls();
+        }
+
+        delayMinus.Click += (_, _) => ChangeSubtitleDelay(-0.1);
+        delayPlus.Click += (_, _) => ChangeSubtitleDelay(0.1);
+        UpdateDelayControls();
+        menu.Items.Add(new ToolStripControlHost(delayPanel)
+        {
+            AutoSize = false,
+            Size = delayPanel.Size,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        });
+
         var loadSubtitleItem = new ToolStripMenuItem(L("Indlæs undertekstfil", "Load subtitle file"))
         {
             Font = new Font(menu.Font, FontStyle.Bold)
@@ -24051,6 +24123,8 @@ public sealed class MainForm : Form, IMessageFilter
                     entries.Add(new SubtitleMenuEntry(label, async () =>
                     {
                         _selectedExternalSubtitleUrl = null;
+                        _externalSubtitleDelaySeconds = 0;
+                        _mediaPlayer.SetSpuDelay(0);
                         await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
                     }));
                 }
@@ -24062,6 +24136,8 @@ public sealed class MainForm : Form, IMessageFilter
                     entries.Add(new SubtitleMenuEntry(label, () =>
                     {
                         _selectedExternalSubtitleUrl = subtitle.Url;
+                        _externalSubtitleDelaySeconds = 0;
+                        _mediaPlayer.SetSpuDelay(0);
                         _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
                         _ = RefreshPlayerTracksAsync();
                         return Task.CompletedTask;
@@ -24177,6 +24253,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var subtitleUrl = new Uri(dialog.FileName).AbsoluteUri;
             _selectedExternalSubtitleUrl = subtitleUrl;
+            _externalSubtitleDelaySeconds = 0;
+            _mediaPlayer.SetSpuDelay(0);
             _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitleUrl, true);
             ShowTemporaryStatus(L("Undertekstfil indlæst", "Subtitle file loaded"), 3000);
         }
