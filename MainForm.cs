@@ -723,6 +723,9 @@ public sealed class MainForm : Form, IMessageFilter
     private DebridTitle? _activeDebridSeriesTitle;
     private DebridEpisode? _activeDebridEpisode;
     private DebridEpisodeListItem? _activeDebridEpisodeListItem;
+    private IReadOnlyList<DebridEpisode> _activeDebridSeriesEpisodes = [];
+    private int _activeDebridSeriesSeason;
+    private int _debridSeriesNavigationLevel;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -5944,7 +5947,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             await PlayItemAsync(item);
         }
-        else if (list.Items[index] is DebridSearchListItem or DebridEpisodeListItem)
+        else if (list.Items[index] is DebridSearchListItem or DebridSeasonListItem or DebridEpisodeListItem or DebridStreamListItem)
         {
             await PlaySelectedDebridTitleAsync();
         }
@@ -6028,6 +6031,7 @@ public sealed class MainForm : Form, IMessageFilter
             PlaylistItem direct => direct,
             DebridSearchListItem debrid => debrid.PlaylistProxy,
             DebridEpisodeListItem episode => episode.PlaylistProxy,
+            DebridStreamListItem stream => stream.PlaylistProxy,
             _ => null
         };
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
@@ -8686,6 +8690,7 @@ public sealed class MainForm : Form, IMessageFilter
             PlaylistItem direct => direct,
             DebridSearchListItem debrid => debrid.PlaylistProxy,
             DebridEpisodeListItem episode => episode.PlaylistProxy,
+            DebridStreamListItem stream => stream.PlaylistProxy,
             _ => null
         };
         var isPlayingItem = IsCurrentlyPlayingListItem(playlistItem)
@@ -8924,7 +8929,7 @@ public sealed class MainForm : Form, IMessageFilter
             && item is not null
             && !ReferenceEquals(list, _favoritesSimpleList)
             && (IsPlaylistListFolderButton(list, item)
-                || item is DebridSearchListItem or DebridEpisodeListItem
+                || item is DebridSearchListItem or DebridSeasonListItem or DebridEpisodeListItem or DebridStreamListItem
                 || item is PlaylistItem playlistItem
                     && !((ReferenceEquals(list, _channelsList) || ReferenceEquals(list, _radioList)) && IsCurrentlyPlayingListItem(playlistItem))
                 || item is LocalVideoBrowserItem { IsDirectory: false, IsMessage: false });
@@ -8954,6 +8959,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var searchTerm = (_frontSearchBox.Text ?? string.Empty).Trim();
         return item is DebridSearchListItem { Title.Type: DebridMediaType.Series }
+            || item is DebridSeasonListItem
             || ((_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(searchTerm))
                 && item is PlaylistItem { ItemType: PlaylistItemType.Series } series
                 && string.IsNullOrWhiteSpace(series.Url))
@@ -9017,7 +9023,12 @@ public sealed class MainForm : Form, IMessageFilter
                 return PlaylistListMediaIcon.Folder;
             }
 
-            if (item is DebridEpisodeListItem)
+            if (item is DebridSeasonListItem)
+            {
+                return PlaylistListMediaIcon.Folder;
+            }
+
+            if (item is DebridEpisodeListItem or DebridStreamListItem)
             {
                 return PlaylistListMediaIcon.Video;
             }
@@ -12432,8 +12443,26 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task PlaySelectedDebridTitleAsync()
     {
         var list = _activeDebridMediaType == DebridMediaType.Movie ? _moviesList : _seriesList;
+        if (list.SelectedItem is DebridSeasonListItem seasonItem)
+        {
+            _activeDebridSeriesSeason = seasonItem.Season;
+            _debridSeriesNavigationLevel = 2;
+            _seriesList.Items.Clear();
+            _seriesList.Items.AddRange(_activeDebridSeriesEpisodes
+                .Where(episode => episode.Season == seasonItem.Season)
+                .OrderBy(episode => episode.Episode)
+                .Select(episode => new DebridEpisodeListItem(seasonItem.Title, episode))
+                .Cast<object>().ToArray());
+            return;
+        }
+        if (list.SelectedItem is DebridStreamListItem streamItem)
+        {
+            await PlayDebridStreamAsync(streamItem.Title, streamItem.Stream);
+            return;
+        }
         if (list.SelectedItem is DebridEpisodeListItem episodeItem)
         {
+            _debridSeriesNavigationLevel = 3;
             _activeDebridEpisode = episodeItem.Episode;
             _activeDebridEpisodeListItem = episodeItem;
             var streams = FilterDebridStreams(await _debridClient.GetStreamsAsync(
@@ -12447,12 +12476,30 @@ public sealed class MainForm : Form, IMessageFilter
             _playingDebridSubtitles = _openSubtitlesEnabled
                 ? await _debridClient.GetOpenSubtitlesAsync(episodeItem.Title, episodeItem.Episode.Season, episodeItem.Episode.Episode)
                 : [];
-            await ShowDebridStreamsAsync(episodeItem.Title, streams);
+            _seriesList.Items.Clear();
+            _seriesList.Items.AddRange(streams
+                .OrderByDescending(stream => stream.Seeders)
+                .Select(stream => new DebridStreamListItem(episodeItem.Title, episodeItem.Episode, stream))
+                .Cast<object>().ToArray());
             return;
         }
         if (list.SelectedItem is PlaylistItem serviceItem)
         {
-            await PlaySelectionAsync(serviceItem);
+            if (serviceItem.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(serviceItem.Url))
+            {
+                _activeDebridMediaType = null;
+                UpdateDebridSearchMode();
+                _activeSeriesItem = serviceItem;
+                _activeSeriesSeason = null;
+                _seriesBrowserMode = BrowserMode.Child;
+                _seriesPageIndex = 0;
+                _frontSearchBox.Text = string.Empty;
+                await LoadSelectedSeriesSeasonsAsync();
+            }
+            else
+            {
+                await PlaySelectionAsync(serviceItem);
+            }
             return;
         }
         if (list.SelectedItem is not DebridSearchListItem selected) return;
@@ -12460,9 +12507,12 @@ public sealed class MainForm : Form, IMessageFilter
         if (title.Type == DebridMediaType.Series)
         {
             _activeDebridSeriesTitle = title;
+            _debridSeriesNavigationLevel = 1;
             var episodes = await _debridClient.GetEpisodesAsync(title);
+            _activeDebridSeriesEpisodes = episodes;
             _seriesList.Items.Clear();
-            _seriesList.Items.AddRange(episodes.Select(episode => new DebridEpisodeListItem(title, episode)).Cast<object>().ToArray());
+            _seriesList.Items.AddRange(episodes.Select(episode => episode.Season).Distinct().OrderBy(season => season)
+                .Select(season => new DebridSeasonListItem(title, season)).Cast<object>().ToArray());
             return;
         }
         if (title.Type == DebridMediaType.Movie)
@@ -13492,6 +13542,33 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void NavigateSeriesBack()
     {
+        if (_activeDebridSeriesTitle is not null && _debridSeriesNavigationLevel > 0)
+        {
+            if (_debridSeriesNavigationLevel == 3)
+            {
+                _debridSeriesNavigationLevel = 2;
+                _seriesList.Items.Clear();
+                _seriesList.Items.AddRange(_activeDebridSeriesEpisodes
+                    .Where(episode => episode.Season == _activeDebridSeriesSeason)
+                    .OrderBy(episode => episode.Episode)
+                    .Select(episode => new DebridEpisodeListItem(_activeDebridSeriesTitle, episode)).Cast<object>().ToArray());
+            }
+            else if (_debridSeriesNavigationLevel == 2)
+            {
+                _debridSeriesNavigationLevel = 1;
+                _seriesList.Items.Clear();
+                _seriesList.Items.AddRange(_activeDebridSeriesEpisodes.Select(episode => episode.Season).Distinct().OrderBy(season => season)
+                    .Select(season => new DebridSeasonListItem(_activeDebridSeriesTitle, season)).Cast<object>().ToArray());
+            }
+            else
+            {
+                _activeDebridSeriesTitle = null;
+                _debridSeriesNavigationLevel = 0;
+                BindActiveDebridPage();
+            }
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(_activeSeriesSeason))
         {
             _activeSeriesSeason = null;
@@ -34844,6 +34921,18 @@ public sealed class MainForm : Form, IMessageFilter
                 ?? $"debrid://{Episode.Id}",
             PlaylistItemType.Series,
             SourceKey: (SelectedStream ?? AvailableStreams.FirstOrDefault())?.Scraper is { } scraper ? $"Debrid/{scraper}" : "Debrid");
+    }
+
+    private sealed record DebridSeasonListItem(DebridTitle Title, int Season)
+    {
+        public override string ToString() => $"Sæson {Season}";
+    }
+
+    private sealed record DebridStreamListItem(DebridTitle Title, DebridEpisode Episode, DebridStream Stream)
+    {
+        public override string ToString() => $"{Stream.Quality}  [{Stream.Scraper}]  {Stream.Title}";
+        public PlaylistItem PlaylistProxy { get; } = new(
+            Episode.Name, Stream.Url, PlaylistItemType.Series, SourceKey: $"Debrid/{Stream.Scraper}");
     }
 
     private sealed class AppState
