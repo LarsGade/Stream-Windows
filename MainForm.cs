@@ -811,8 +811,6 @@ public sealed class MainForm : Form, IMessageFilter
     private string? _appTimeZoneId;
     private string? _appTimeZoneLocation;
     private List<TrackOption> _subtitleTracks = [];
-    private bool _externalSubtitleSelected;
-    private int _subtitleDelayTenths;
     private List<TrackOption> _audioTracks = [];
     private bool _defaultTracksAppliedForCurrentMedia;
     private bool _suppressTrackSwitchPauseUi;
@@ -14610,8 +14608,6 @@ public sealed class MainForm : Form, IMessageFilter
             SuppressLiveAutoRestart();
             using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             _defaultTracksAppliedForCurrentMedia = false;
-            _externalSubtitleSelected = false;
-            _subtitleDelayTenths = 0;
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -23960,13 +23956,8 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var menu = new WheelScrollableContextMenuStrip();
+        var menu = CreateContextMenuStrip();
         RegisterContextMenuTheme(menu);
-        // Begræns højden, så ToolStripDropDown viser sine indbyggede
-        // scroll-knapper, når videoen eller OpenSubtitles leverer mange spor.
-        menu.MaximumSize = new Size(520, Math.Max(180, Screen.FromControl(anchor).WorkingArea.Height - 120));
-        var subtitleSettingsItem = CreateSubtitleSettingsMenuItem();
-        menu.Items.Add(subtitleSettingsItem);
         var loadSubtitleItem = new ToolStripMenuItem(L("Indlæs undertekstfil", "Load subtitle file"))
         {
             Font = new Font(menu.Font, FontStyle.Bold)
@@ -23994,91 +23985,51 @@ public sealed class MainForm : Form, IMessageFilter
                 .Select(item => (Label: item.Language, Track: (TrackOption?)item.Track, Subtitle: (DebridSubtitle?)null))
                 .Concat(visibleOpenSubtitles.Select(item => (Label: $"{item.Language} (OS)", Track: (TrackOption?)null, Subtitle: (DebridSubtitle?)item.Subtitle)))
                 .OrderBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase);
+            var entries = new List<SubtitleMenuEntry>();
             foreach (var subtitleItem in subtitleItems)
             {
-                var item = new ToolStripMenuItem(subtitleItem.Label);
                 if (subtitleItem.Track is { } track)
                 {
-                    item.Click += async (_, _) =>
-                    {
-                        _externalSubtitleSelected = false;
-                        _subtitleDelayTenths = 0;
-                        _mediaPlayer.SetSpuDelay(0);
-                        await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
-                    };
-                    item.Checked = track.Id == currentSpu;
+                    var label = track.Id == currentSpu ? $"✓  {subtitleItem.Label}" : subtitleItem.Label;
+                    entries.Add(new SubtitleMenuEntry(label, async () => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection)));
                 }
                 else if (subtitleItem.Subtitle is { } subtitle)
                 {
-                    item.Click += (_, _) =>
+                    entries.Add(new SubtitleMenuEntry(subtitleItem.Label, () =>
                     {
-                        _externalSubtitleSelected = true;
-                        _subtitleDelayTenths = 0;
-                        _mediaPlayer.SetSpuDelay(0);
                         _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
                         _ = RefreshPlayerTracksAsync();
-                    };
+                        return Task.CompletedTask;
+                    }));
                 }
-                menu.Items.Add(item);
             }
+
+            var list = new ListBox
+            {
+                BorderStyle = BorderStyle.None,
+                BackColor = DarkPanel,
+                ForeColor = DarkText,
+                Font = menu.Font,
+                IntegralHeight = false,
+                Width = 300,
+                Height = Math.Max(120, (Screen.FromControl(anchor).WorkingArea.Height - 120) / 2)
+            };
+            list.Items.AddRange(entries.Cast<object>().ToArray());
+            list.MouseClick += async (_, _) => await ActivateSelectedSubtitleEntryAsync();
+            list.KeyDown += async (_, e) =>
+            {
+                if (e.KeyCode == Keys.Enter) await ActivateSelectedSubtitleEntryAsync();
+            };
+            async Task ActivateSelectedSubtitleEntryAsync()
+            {
+                if (list.SelectedItem is not SubtitleMenuEntry entry) return;
+                menu.Close();
+                await entry.ActivateAsync();
+            }
+            menu.Items.Add(new ToolStripControlHost(list) { AutoSize = false, Size = list.Size, Margin = Padding.Empty, Padding = Padding.Empty });
         }
 
-        menu.Opened += (_, _) => subtitleSettingsItem.ShowDropDown();
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
-    }
-
-    private ToolStripMenuItem CreateSubtitleSettingsMenuItem()
-    {
-        var settingsItem = new ToolStripMenuItem(L("Indstillinger for undertekster", "Subtitle settings"));
-        var panel = new TableLayoutPanel
-        {
-            AutoSize = true,
-            BackColor = DarkPanel,
-            ForeColor = DarkText,
-            Padding = new Padding(12),
-            ColumnCount = 3,
-            RowCount = 3
-        };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 86));
-        panel.Controls.Add(new Label { Text = L("Forsinkelse", "Delay"), AutoSize = true, ForeColor = MutedText, Anchor = AnchorStyles.Left }, 0, 0);
-        panel.SetColumnSpan(panel.GetControlFromPosition(0, 0)!, 3);
-        var minus = new Button { Text = "−", Size = new Size(48, 42) };
-        var value = new Label { AutoSize = false, Size = new Size(90, 42), TextAlign = ContentAlignment.MiddleCenter };
-        var plus = new Button { Text = "+", Size = new Size(48, 42) };
-        void RefreshDelayControls()
-        {
-            minus.Enabled = plus.Enabled = _externalSubtitleSelected;
-            value.ForeColor = _externalSubtitleSelected ? DarkText : MutedText;
-            value.Text = _externalSubtitleSelected
-                ? $"{_subtitleDelayTenths / 10d:+0.0;-0.0;0.0} sek."
-                : "--";
-        }
-        void ChangeDelay(int change)
-        {
-            if (!_externalSubtitleSelected) return;
-            _subtitleDelayTenths = Math.Clamp(_subtitleDelayTenths + change, -600, 600);
-            _mediaPlayer.SetSpuDelay(_subtitleDelayTenths * 100_000L);
-            RefreshDelayControls();
-        }
-        minus.Click += (_, _) => ChangeDelay(-1);
-        plus.Click += (_, _) => ChangeDelay(1);
-        foreach (var button in new[] { minus, plus }) StyleDebridButton(button);
-        panel.Controls.Add(minus, 0, 1);
-        panel.Controls.Add(value, 1, 1);
-        panel.Controls.Add(plus, 2, 1);
-        panel.Controls.Add(new Label
-        {
-            Text = L("Kun OpenSubtitles og indlæste filer", "OpenSubtitles and loaded files only"),
-            AutoSize = true,
-            ForeColor = MutedText,
-            Margin = new Padding(0, 8, 0, 0)
-        }, 0, 2);
-        panel.SetColumnSpan(panel.GetControlFromPosition(0, 2)!, 3);
-        RefreshDelayControls();
-        settingsItem.DropDownItems.Add(new ToolStripControlHost(panel) { AutoSize = true, Margin = Padding.Empty, Padding = Padding.Empty });
-        return settingsItem;
     }
 
 
@@ -24159,9 +24110,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            _externalSubtitleSelected = true;
-            _subtitleDelayTenths = 0;
-            _mediaPlayer.SetSpuDelay(0);
             _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(dialog.FileName).AbsoluteUri, true);
             ShowTemporaryStatus(L("Undertekstfil indlæst", "Subtitle file loaded"), 3000);
         }
@@ -35853,14 +35801,10 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => Name;
     }
 
-    private sealed class WheelScrollableContextMenuStrip : ContextMenuStrip
+    private sealed class SubtitleMenuEntry(string label, Func<Task> activateAsync)
     {
-        protected override void OnMouseWheel(MouseEventArgs e)
-        {
-            // ContextMenuStrip already scrolls its overflow viewport like its
-            // arrow buttons. Do not select successive subtitle rows here.
-            base.OnMouseWheel(e);
-        }
+        public Task ActivateAsync() => activateAsync();
+        public override string ToString() => label;
     }
 
     private sealed class HorizontalTouchScrollPanel : Panel
