@@ -11,7 +11,7 @@ internal sealed record DebridTitle(string Id, string Name, DebridMediaType Type)
     public override string ToString() => Name;
 }
 
-internal sealed record DebridStream(string Scraper, string Title, string Quality, string Url)
+internal sealed record DebridStream(string Scraper, string Title, string Quality, string Url, bool IsCached)
 {
     public override string ToString() => $"[{Scraper}] {Quality}  {Title}";
 }
@@ -80,7 +80,10 @@ internal sealed class DebridClient(HttpClient httpClient)
                 .Select(item =>
                 {
                     var display = string.Join(" ", new[] { item.Title, item.Name }.Where(value => !string.IsNullOrWhiteSpace(value)));
-                    return new DebridStream(scraper, display, DetectQuality(display), item.Url!);
+                    var cached = display.Contains("cached", StringComparison.OrdinalIgnoreCase)
+                        || display.Contains("⚡", StringComparison.OrdinalIgnoreCase)
+                        || display.Contains("RD+", StringComparison.OrdinalIgnoreCase);
+                    return new DebridStream(scraper, display, DetectQuality(display), item.Url!, cached);
                 }).ToList() ?? [];
         }
         catch (HttpRequestException) { return []; }
