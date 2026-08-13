@@ -12157,7 +12157,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             // Restore the original pre-Debrid behavior: the complete service
             // catalog is visible and the text box filters it while typing.
-            ApplySearchFilter();
+            RestoreStreamingServiceIndexSearch();
         }
         UpdateTabButtonStates();
         if (_localPictureViewer.Visible || _localPictureViewer.Image is not null)
@@ -12395,13 +12395,35 @@ public sealed class MainForm : Form, IMessageFilter
         }
         else
         {
-            _activeDebridMediaType = null;
-            _activeDebridSeriesTitle = null;
-            _debridSeriesNavigationLevel = 0;
-            _debridSearchResults.Clear();
-            UpdateDebridSearchMode();
-            ApplySearchFilter();
+            RestoreStreamingServiceIndexSearch();
         }
+    }
+
+    private void RestoreStreamingServiceIndexSearch()
+    {
+        _activeDebridMediaType = null;
+        _activeDebridSeriesTitle = null;
+        _activeDebridSeriesEpisodes = [];
+        _activeDebridEpisode = null;
+        _activeDebridEpisodeListItem = null;
+        _debridSeriesNavigationLevel = 0;
+        _debridSearchResults.Clear();
+
+        // Debrid navigation reuses the ordinary Series list. Reset every drill-
+        // down field so indexed service filtering cannot remain trapped inside
+        // a Debrid or service season/episode view after Debrid is disabled.
+        _seriesBrowserMode = BrowserMode.Root;
+        _activeSeriesItem = null;
+        _activeSeriesSeason = null;
+        _seriesEpisodesBySeason.Clear();
+        _moviesPageIndex = 0;
+        _seriesPageIndex = 0;
+        _seriesRootPageBeforeDrilldown = 0;
+        _seriesSeasonsPageBeforeDrilldown = 0;
+        _seriesSearchTermBeforeDrilldown = null;
+
+        UpdateDebridSearchMode();
+        ApplySearchFilter();
     }
 
     private async Task RefreshDebridAsync(bool refreshVisibleSearch)
