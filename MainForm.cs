@@ -24087,6 +24087,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var menu = CreateContextMenuStrip();
+        // Subtitle selection and delay adjustment are multi-step operations.
+        // Keep this particular menu open until the user dismisses it explicitly.
+        menu.AutoClose = false;
         RegisterContextMenuTheme(menu);
 
         var delayPanel = new TableLayoutPanel
@@ -24118,12 +24121,24 @@ public sealed class MainForm : Form, IMessageFilter
             ForeColor = DarkText,
             TextAlign = ContentAlignment.MiddleCenter
         };
-        var delayMinus = new Button { Text = "−", Dock = DockStyle.Fill, Margin = new Padding(0, 2, 4, 2) };
-        var delayPlus = new Button { Text = "+", Dock = DockStyle.Fill, Margin = new Padding(4, 2, 0, 2) };
+        var delayMinus = new Button
+        {
+            AccessibleName = L("Reducer undertekstforsinkelse", "Decrease subtitle delay"),
+            Dock = DockStyle.Fill,
+            Image = GetButtonImage("minus.png", allowInSimpleMode: true),
+            ImageAlign = ContentAlignment.MiddleCenter,
+            Margin = new Padding(0, 2, 4, 2)
+        };
+        var delayPlus = new Button
+        {
+            AccessibleName = L("Forøg undertekstforsinkelse", "Increase subtitle delay"),
+            Dock = DockStyle.Fill,
+            Image = GetButtonImage("plus.png", allowInSimpleMode: true),
+            ImageAlign = ContentAlignment.MiddleCenter,
+            Margin = new Padding(4, 2, 0, 2)
+        };
         StyleDebridButton(delayMinus, preserveLayout: true);
         StyleDebridButton(delayPlus, preserveLayout: true);
-        delayMinus.Font = new Font(delayMinus.Font.FontFamily, delayMinus.Font.Size * 2, FontStyle.Regular, delayMinus.Font.Unit);
-        delayPlus.Font = new Font(delayPlus.Font.FontFamily, delayPlus.Font.Size * 2, FontStyle.Regular, delayPlus.Font.Unit);
         delayPanel.Controls.Add(delayMinus, 0, 1);
         delayPanel.Controls.Add(delayValue, 1, 1);
         delayPanel.Controls.Add(delayPlus, 2, 1);
