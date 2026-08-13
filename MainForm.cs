@@ -13232,6 +13232,14 @@ public sealed class MainForm : Form, IMessageFilter
             return localVideoItem.DisplayName;
         }
 
+        if (ReferenceEquals(list, _seriesList)
+            && item is string seasonKey
+            && _activeSeriesItem is not null
+            && string.IsNullOrWhiteSpace(_activeSeriesSeason))
+        {
+            return FormatFavoriteSeasonName(seasonKey);
+        }
+
         if (item is not PlaylistItem playlistItem)
         {
             return item?.ToString() ?? string.Empty;
@@ -13391,10 +13399,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (_activeSeriesItem is not null && string.IsNullOrWhiteSpace(_activeSeriesSeason))
         {
-            var seasons = _seriesEpisodesBySeason.Keys.OrderBy(x => x).ToList();
+            var seasons = _seriesEpisodesBySeason.Keys
+                .OrderBy(GetSeasonSortKey)
+                .ThenBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
             if (!string.IsNullOrWhiteSpace(term))
             {
-                seasons = seasons.Where(x => x.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+                seasons = seasons.Where(x => FormatFavoriteSeasonName(x).Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
             }
             BindObjectPage(_seriesList, seasons.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
             UpdateSeriesPathLabel();
@@ -35198,7 +35209,7 @@ public sealed class MainForm : Form, IMessageFilter
         public DebridEpisode Episode { get; } = episode;
         public IReadOnlyList<DebridStream> AvailableStreams { get; set; } = [];
         public DebridStream? SelectedStream { get; set; }
-        public override string ToString() => Episode.Name;
+        public override string ToString() => FormatDebridEpisodeTitle(Episode);
         public PlaylistItem PlaylistProxy => new(
             Episode.Name,
             SelectedStream?.Url
@@ -35215,9 +35226,16 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed record DebridStreamListItem(DebridTitle Title, DebridEpisode Episode, DebridStream Stream, bool ShowSource)
     {
-        public override string ToString() => $"{Episode.Name} ({Stream.Quality}){(ShowSource ? $"  [{Stream.Scraper}]" : string.Empty)}";
+        public override string ToString() => $"{FormatDebridEpisodeTitle(Episode)} ({Stream.Quality}){(ShowSource ? $"  [{Stream.Scraper}]" : string.Empty)}";
         public PlaylistItem PlaylistProxy { get; } = new(
             Episode.Name, Stream.Url, PlaylistItemType.Series, SourceKey: $"Debrid/{Stream.Scraper}");
+    }
+
+    private static string FormatDebridEpisodeTitle(DebridEpisode episode)
+    {
+        var episodeNumber = $"S{episode.Season:00}E{episode.Episode:00}";
+        var title = Regex.Replace(episode.Name.Trim(), @"^S\d{1,3}E\d{1,4}\s*[-–:]?\s*", string.Empty, RegexOptions.IgnoreCase);
+        return string.IsNullOrWhiteSpace(title) ? episodeNumber : $"{episodeNumber} {title}";
     }
 
     private sealed class AppState
