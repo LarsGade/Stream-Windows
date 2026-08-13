@@ -2071,6 +2071,7 @@ public sealed class MainForm : Form, IMessageFilter
         _debridSearchButton.AutoSize = false;
         _debridSearchButton.UseCompatibleTextRendering = false;
         _debridSearchButton.TextAlign = ContentAlignment.MiddleCenter;
+        _debridSearchButton.Padding = Padding.Empty;
         _debridSearchButton.Dock = DockStyle.None;
         _debridSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _debridSearchButton.Width = 92;
@@ -4637,7 +4638,12 @@ public sealed class MainForm : Form, IMessageFilter
                 menu.Show(button, new Point(0, button.Height));
             }
         };
-        button.Click += (_, _) => showSelectedTab();
+        button.Click += (_, _) =>
+        {
+            var favoritesOnly = movies ? _movieFavoritesOnly : _seriesFavoritesOnly;
+            if (favoritesOnly) showSelectedTab();
+            else ActivateDebridMode(movies ? DebridMediaType.Movie : DebridMediaType.Series);
+        };
     }
 
     private void AttachRadioListScopeMenu(Button button)
@@ -12049,12 +12055,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Task HandleTabChangedAsync()
     {
-        if (_activeDebridMediaType is { } debridType
-            && !ReferenceEquals(_tabs.SelectedTab, debridType == DebridMediaType.Movie ? _moviesTabPage : _seriesTabPage))
+        if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage) && !_movieFavoritesOnly)
+        {
+            ActivateDebridMode(DebridMediaType.Movie);
+        }
+        else if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage) && !_seriesFavoritesOnly)
+        {
+            ActivateDebridMode(DebridMediaType.Series);
+        }
+        else if (_activeDebridMediaType is not null)
         {
             ExitDebridMode(clearSearch: true);
-            if (debridType == DebridMediaType.Movie) RefreshMoviesBrowser(string.Empty);
-            else RefreshSeriesBrowser(string.Empty);
         }
         UpdateTabButtonStates();
         if (_localPictureViewer.Visible || _localPictureViewer.Image is not null)
@@ -12331,10 +12342,14 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 var streams = await _debridClient.GetStreamsAsync(title, 1, 1, _realDebridApiKey, _enabledDebridScrapers);
                 streams = FilterDebridStreams(streams);
-                var bestQuality = streams.OrderByDescending(stream => GetQualityRank(stream.Quality)).FirstOrDefault()?.Quality;
-                return string.IsNullOrWhiteSpace(bestQuality) ? null : new DebridSearchListItem(title, bestQuality, streams, !_hideSources);
+                return streams.Select(stream => new DebridSearchListItem(
+                    title,
+                    stream.Quality,
+                    stream.Scraper,
+                    streams,
+                    !_hideSources)).ToList();
             });
-            var debridResults = (await Task.WhenAll(debridTasks)).Where(item => item is not null).Cast<object>();
+            var debridResults = (await Task.WhenAll(debridTasks)).SelectMany(items => items).Cast<object>();
             _debridSearchResults = [.. serviceResults, .. debridResults];
             BindActiveDebridPage();
         }
@@ -34723,10 +34738,11 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed record DebridSearchListItem(
         DebridTitle Title,
         string Quality,
+        string Scraper,
         IReadOnlyList<DebridStream> Streams,
         bool ShowSource)
     {
-        public override string ToString() => $"{Title.Name} ({Quality}){(ShowSource ? "  [Debrid]" : string.Empty)}";
+        public override string ToString() => $"{Title.Name} ({Quality}){(ShowSource ? $"  [{Scraper}]" : string.Empty)}";
     }
 
     private sealed class AppState
