@@ -6339,7 +6339,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigurePlaybackControlButton(_subtitleButton);
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         _subtitleButton.Enabled = false;
-        _subtitleButton.Click += (_, _) => ShowSubtitleMenu(_subtitleButton);
+        _subtitleButton.Click += async (_, _) => await ShowSubtitleMenuAsync(_subtitleButton);
 
         _audioButton.Text = "Lydspor";
         ConfigurePlaybackControlButton(_audioButton);
@@ -23209,11 +23209,24 @@ public sealed class MainForm : Form, IMessageFilter
         return tracks.FirstOrDefault(track => needles.Any(needle => track.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private async Task RefreshPlayerTracksAsync()
+    private async Task RefreshPlayerTracksAsync(bool waitForSubtitleTracks = false)
     {
         await Task.Delay(350);
 
         var subtitleTracks = _mediaPlayer.SpuDescription?.ToArray() ?? [];
+        // Adaptive streams can announce their subtitle elementary streams after
+        // VLC has raised Playing.  Re-read the descriptions when the user opens
+        // the menu instead of leaving the list permanently empty.
+        for (var attempt = 0; waitForSubtitleTracks && subtitleTracks.Length == 0 && attempt < 5; attempt++)
+        {
+            await Task.Delay(250);
+            if (!_mediaPlayer.IsPlaying)
+            {
+                break;
+            }
+
+            subtitleTracks = _mediaPlayer.SpuDescription?.ToArray() ?? [];
+        }
         var audioTracks = _mediaPlayer.AudioTrackDescription?.ToArray() ?? [];
 
         _subtitleTracks = [new TrackOption(-1, "Ingen"), .. subtitleTracks.Select(track => new TrackOption(track.Id, track.Name))];
@@ -23233,7 +23246,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
         _playbackSettingsButton.Click += (_, _) => ShowPlaybackSettingsMenu();
 
-        _playbackSubtitlesMenuItem.Click += (_, _) => ShowSubtitleMenu(_playbackSettingsButton);
+        _playbackSubtitlesMenuItem.Click += async (_, _) => await ShowSubtitleMenuAsync(_playbackSettingsButton);
         _playbackAudioMenuItem.Click += (_, _) => ShowAudioMenu(_playbackSettingsButton);
         _playbackVlcMenuItem.Click += async (_, _) => await ToggleVlcPlaybackAsync();
         _playbackRecordMenuItem.Click += async (_, _) => await ToggleLiveRecordingAsync();
@@ -23678,8 +23691,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ShowSubtitleMenu(Control anchor)
+    private async Task ShowSubtitleMenuAsync(Control anchor)
     {
+        // Refresh on demand as streaming-service manifests often expose their
+        // subtitle tracks later than the initial Playing event.
+        await RefreshPlayerTracksAsync(waitForSubtitleTracks: true);
+        if (anchor.IsDisposed || !anchor.Visible)
+        {
+            return;
+        }
+
         var menu = CreateContextMenuStrip();
         // Begræns højden, så ToolStripDropDown viser sine indbyggede
         // scroll-knapper, når videoen eller OpenSubtitles leverer mange spor.
