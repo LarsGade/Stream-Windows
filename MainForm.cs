@@ -5037,14 +5037,19 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateChannelFavoriteListMenu(_toggleFavoriteMenuItem, listIndex => !IsFavoriteInChannelList(selected, listIndex));
             _showChannelEpgMenuItem.Enabled = selected.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite;
         };
-        _playMovieContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
+        _playMovieContextMenuItem.Click += async (_, _) =>
+        {
+            if (_moviesList.SelectedItem is DebridSearchListItem) await PlaySelectedDebridTitleAsync();
+            else await PlaySelectedAsync();
+        };
         _toggleMovieFavoriteMenuItem.Click += (_, _) => ToggleSelectedMovieFavorite();
         _downloadContextMenu.Items.Add(_playMovieContextMenuItem);
         _downloadContextMenu.Items.Add(L("Download", "Download"), null, async (_, _) => await DownloadSelectedAsync());
         _downloadContextMenu.Items.Add(_toggleMovieFavoriteMenuItem);
         _downloadContextMenu.Opening += (_, e) =>
         {
-            if (_moviesList.SelectedItem is not PlaylistItem selectedMovie)
+            var selectedMovie = GetPlaylistProxy(_moviesList.SelectedItem);
+            if (selectedMovie is null)
             {
                 e.Cancel = true;
                 return;
@@ -5060,7 +5065,11 @@ public sealed class MainForm : Form, IMessageFilter
             _addMovieCategoryToFavoritesMenuItem.Visible = false;
         };
 
-        _playSeriesContextMenuItem.Click += async (_, _) => await PlaySelectedAsync();
+        _playSeriesContextMenuItem.Click += async (_, _) =>
+        {
+            if (_seriesList.SelectedItem is DebridEpisodeListItem or DebridStreamListItem) await PlaySelectedDebridTitleAsync();
+            else await PlaySelectedAsync();
+        };
         _toggleSeriesFavoriteMenuItem.Click += (_, _) => ToggleSelectedSeriesFavorite();
         _seriesContextMenu.Items.Add(_playSeriesContextMenuItem);
         _seriesDownloadMenuItem.Click += async (_, _) => await DownloadSelectedAsync();
@@ -5088,7 +5097,8 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            if (_seriesList.SelectedItem is not PlaylistItem selectedSeries)
+            var selectedSeries = GetPlaylistProxy(_seriesList.SelectedItem);
+            if (selectedSeries is null)
             {
                 e.Cancel = true;
                 return;
@@ -12715,9 +12725,13 @@ public sealed class MainForm : Form, IMessageFilter
         var displayName = title.Type == DebridMediaType.Series && _activeDebridEpisode is not null
             ? _activeDebridEpisode.Name
             : title.Name;
-        await PlayItemAsync(new PlaylistItem(displayName, stream.Url,
+        var playable = new PlaylistItem(displayName, stream.Url,
             title.Type == DebridMediaType.Movie ? PlaylistItemType.Movie : PlaylistItemType.Series,
-            SourceKey: $"Debrid/{stream.Scraper}"));
+            SourceKey: $"Debrid/{stream.Scraper}");
+        if (PrepareResumeChoiceForPlayback(playable))
+        {
+            await PlayItemAsync(playable);
+        }
     }
 
     private static int GetQualityRank(string quality) => quality.ToUpperInvariant() switch
@@ -14285,8 +14299,8 @@ public sealed class MainForm : Form, IMessageFilter
     private PlaylistItem? GetSelectedItem()
     {
         if (ReferenceEquals(_tabs.SelectedTab, _channelsTabPage)) return _channelsList.SelectedItem as PlaylistItem;
-        if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)) return _moviesList.SelectedItem as PlaylistItem;
-        if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage)) return _seriesList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)) return GetPlaylistProxy(_moviesList.SelectedItem);
+        if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage)) return GetPlaylistProxy(_seriesList.SelectedItem);
         if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) return _radioList.SelectedItem as PlaylistItem;
         if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
@@ -14297,6 +14311,15 @@ public sealed class MainForm : Form, IMessageFilter
 
         return null;
     }
+
+    private static PlaylistItem? GetPlaylistProxy(object? item) => item switch
+    {
+        PlaylistItem direct => direct,
+        DebridSearchListItem debrid => debrid.PlaylistProxy,
+        DebridEpisodeListItem episode => episode.PlaylistProxy,
+        DebridStreamListItem stream => stream.PlaylistProxy,
+        _ => null
+    };
 
     private async Task PlaySelectedAsync()
     {
@@ -14732,7 +14755,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void AddSelectedMovieCategoryToFavorites()
     {
-        if (_moviesList.SelectedItem is PlaylistItem selectedMovie)
+        if (GetPlaylistProxy(_moviesList.SelectedItem) is { ItemType: PlaylistItemType.Movie } selectedMovie)
         {
             var category = ExtractMovieCategory(selectedMovie.Name);
             if (!string.IsNullOrWhiteSpace(category))
@@ -14776,10 +14799,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ToggleSelectedMovieFavorite()
     {
-        if (_moviesList.SelectedItem is PlaylistItem selectedMovie)
+        if (GetPlaylistProxy(_moviesList.SelectedItem) is { ItemType: PlaylistItemType.Movie } selectedMovie)
         {
             ToggleMovieOrSeriesFavorite(selectedMovie);
-            RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            if (_activeDebridMediaType is not null) BindActiveDebridPage();
+            else RefreshMoviesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
         }
     }
 
@@ -15028,7 +15052,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool CanDownloadSelectedSeriesItem()
     {
-        return _seriesList.SelectedItem is PlaylistItem selected
+        return GetPlaylistProxy(_seriesList.SelectedItem) is { } selected
             && selected.ItemType == PlaylistItemType.Series
             && !string.IsNullOrWhiteSpace(selected.Url);
     }
