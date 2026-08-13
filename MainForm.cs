@@ -2070,13 +2070,12 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateClearSearchIconVisibility();
 
         _clearSearchButton.Visible = false;
-        _debridSearchButton.Text = "Søg";
+        _debridSearchButton.Text = string.Empty;
+        _debridSearchButton.AccessibleName = "Søg";
         _debridSearchButton.AutoSize = false;
         _debridSearchButton.UseCompatibleTextRendering = false;
         _debridSearchButton.TextAlign = ContentAlignment.MiddleCenter;
-        // WinForms placerer teksten en anelse for lavt i den flade knap ved høj DPI.
-        // Bund-padding flytter tekstfeltet op, så hele "Søg" forbliver synligt.
-        _debridSearchButton.Padding = new Padding(0, 0, 0, 4);
+        _debridSearchButton.Padding = Padding.Empty;
         _debridSearchButton.Dock = DockStyle.None;
         _debridSearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         _debridSearchButton.Width = 92;
@@ -2087,6 +2086,17 @@ public sealed class MainForm : Form, IMessageFilter
         _debridSearchButton.Visible = false;
         _debridSearchButton.Cursor = Cursors.Hand;
         StyleDebridButton(_debridSearchButton);
+        _debridSearchButton.Paint += (_, e) =>
+        {
+            var textBounds = new Rectangle(0, -3, _debridSearchButton.ClientSize.Width, _debridSearchButton.ClientSize.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                "Søg",
+                _debridSearchButton.Font,
+                textBounds,
+                _debridSearchButton.ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        };
         _debridSearchButton.Click += async (_, _) => await SearchActiveDebridAsync();
         panel.Controls.Add(_debridSearchButton, 3, 0);
 
