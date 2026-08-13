@@ -14779,7 +14779,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static string FormatFavoriteSeasonName(string seasonKey)
     {
-        var match = Regex.Match(seasonKey.Trim(), @"^S0*(\d+)$", RegexOptions.IgnoreCase);
+        var match = Regex.Match(seasonKey.Trim(), @"^(?:S|Sæson\s+|Season\s+)?0*(\d+)$", RegexOptions.IgnoreCase);
         return match.Success
             ? $"Sæson {int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)}"
             : seasonKey;
@@ -20684,7 +20684,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static int GetSeasonSortKey(string seasonKey)
     {
-        var match = Regex.Match(seasonKey.Trim(), @"^S0*(\d+)$", RegexOptions.IgnoreCase);
+        var match = Regex.Match(seasonKey.Trim(), @"^(?:S|Sæson\s+|Season\s+)?0*(\d+)$", RegexOptions.IgnoreCase);
         return match.Success && int.TryParse(match.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seasonNumber)
             ? seasonNumber
             : int.MaxValue;
