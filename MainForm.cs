@@ -12451,7 +12451,6 @@ public sealed class MainForm : Form, IMessageFilter
             UpdatePageHeader(0, 1, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
         }
 
-        _frontSearchBox.Text = string.Empty;
         UpdateDebridSearchMode();
         _frontSearchBox.Focus();
     }
@@ -12605,13 +12604,14 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (serviceItem.ItemType == PlaylistItemType.Series && string.IsNullOrWhiteSpace(serviceItem.Url))
             {
+                _seriesRootPageBeforeDrilldown = _seriesPageIndex;
+                _seriesSearchTermBeforeDrilldown = (_frontSearchBox.Text ?? string.Empty).Trim();
                 _activeDebridMediaType = null;
                 UpdateDebridSearchMode();
                 _activeSeriesItem = serviceItem;
                 _activeSeriesSeason = null;
                 _seriesBrowserMode = BrowserMode.Child;
                 _seriesPageIndex = 0;
-                _frontSearchBox.Text = string.Empty;
                 await LoadSelectedSeriesSeasonsAsync();
             }
             else
@@ -13362,11 +13362,9 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var term = (_frontSearchBox.Text ?? string.Empty).Trim();
-        var filtered = string.IsNullOrWhiteSpace(term)
-            ? episodes
-            : episodes.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
-        BindPage(_seriesList, filtered.OrderBy(x => x.Name).ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
+        // Keep the search text visible while navigating, but do not apply the
+        // series-title query to its seasons or episodes.
+        BindPage(_seriesList, episodes.OrderBy(x => x.Name).ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
         UpdateSeriesPathLabel();
         SetBackButtonAvailable(_seriesHomeButton, true);
         SetBackButtonAvailable(_seriesBackButton, true);
@@ -13374,7 +13372,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void RefreshSeriesBrowser(string term)
     {
-        if (_seriesBrowserMode == BrowserMode.Root || !string.IsNullOrWhiteSpace(term))
+        if (_seriesBrowserMode == BrowserMode.Root)
         {
             var visibleSeries = (_seriesFavoritesOnly
                     ? _favorites.Where(item => item.ItemType == PlaylistItemType.Series)
@@ -13403,10 +13401,6 @@ public sealed class MainForm : Form, IMessageFilter
                 .OrderBy(GetSeasonSortKey)
                 .ThenBy(x => x, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (!string.IsNullOrWhiteSpace(term))
-            {
-                seasons = seasons.Where(x => FormatFavoriteSeasonName(x).Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
-            }
             BindObjectPage(_seriesList, seasons.Cast<object>().ToList(), ref _seriesPageIndex, _seriesPageLabel, _seriesPrevPageButton, _seriesNextPageButton);
             UpdateSeriesPathLabel();
             SetBackButtonAvailable(_seriesHomeButton, true);
@@ -13456,7 +13450,6 @@ public sealed class MainForm : Form, IMessageFilter
             _activeSeriesSeason = null;
             _seriesBrowserMode = BrowserMode.Child;
             _seriesPageIndex = 0;
-            ClearSearchAndApplyFilter();
             await LoadSelectedSeriesSeasonsAsync();
             ScrollListToTop(_seriesList);
             return;
@@ -13707,6 +13700,14 @@ public sealed class MainForm : Form, IMessageFilter
             _activeSeriesSeason = null;
             _seriesPageIndex = _seriesSeasonsPageBeforeDrilldown;
             RefreshSeriesBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+            return;
+        }
+
+        if (_seriesBrowserMode == BrowserMode.Root || _activeSeriesItem is null)
+        {
+            // Search results are the root for this navigation. Do not let Back
+            // leave or clear the result set; only the clear-search action does.
+            SetBackButtonAvailable(_seriesBackButton, false);
             return;
         }
 
