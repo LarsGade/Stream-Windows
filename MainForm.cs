@@ -2011,10 +2011,10 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchBox.MouseDown += HandleFrontSearchBoxMouseDown;
         _frontSearchBox.KeyDown += async (_, e) =>
         {
-            if (e.KeyCode == Keys.Enter && _activeDebridMediaType is not null)
+            if (e.KeyCode == Keys.Enter && IsMovieOrSeriesTabSelected())
             {
                 e.SuppressKeyPress = true;
-                await SearchActiveDebridAsync();
+                await SearchMovieOrSeriesFromButtonAsync();
             }
         };
 
@@ -2042,6 +2042,10 @@ public sealed class MainForm : Form, IMessageFilter
         _searchDebounceTimer.Tick += (_, _) =>
         {
             _searchDebounceTimer.Stop();
+            if (IsMovieOrSeriesTabSelected())
+            {
+                return;
+            }
             ApplySearchFilter();
         };
         _frontSearchBox.TextChanged += (_, _) =>
@@ -2100,7 +2104,7 @@ public sealed class MainForm : Form, IMessageFilter
                 _debridSearchButton.ForeColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         };
-        _debridSearchButton.Click += async (_, _) => await SearchActiveDebridAsync();
+        _debridSearchButton.Click += async (_, _) => await SearchMovieOrSeriesFromButtonAsync();
         panel.Controls.Add(_debridSearchButton, 3, 0);
 
         ConfigureActiveRecordingsStatusPanel();
@@ -12370,9 +12374,24 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateDebridSearchMode()
     {
-        _debridSearchButton.Visible = _activeDebridMediaType is not null && _frontSearchBoxHost.Visible;
+        _debridSearchButton.Visible = IsMovieOrSeriesTabSelected() && _frontSearchBoxHost.Visible;
         UpdateSearchPlaceholderText();
         ApplySearchBarResponsiveVisibility();
+    }
+
+    private bool IsMovieOrSeriesTabSelected() =>
+        ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)
+        || ReferenceEquals(_tabs.SelectedTab, _seriesTabPage);
+
+    private async Task SearchMovieOrSeriesFromButtonAsync()
+    {
+        if (_activeDebridMediaType is not null)
+        {
+            await SearchActiveDebridAsync();
+            return;
+        }
+
+        ApplySearchFilter();
     }
 
     private async Task SearchActiveDebridAsync()
@@ -26981,7 +27000,7 @@ public sealed class MainForm : Form, IMessageFilter
         _searchLabel.Visible = false;
         _frontSearchBoxHost.Visible = showSearchControls;
         _frontSearchBox.Visible = showSearchControls;
-        _debridSearchButton.Visible = showSearchControls && _activeDebridMediaType is not null;
+        _debridSearchButton.Visible = showSearchControls && IsMovieOrSeriesTabSelected();
         _clearSearchButton.Visible = false;
         UpdateClearSearchIconVisibility();
         ApplyHeaderMenuButtonImage();
@@ -27013,7 +27032,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             searchLayout.ColumnStyles[0].Width = menuColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            var debridButtonWidth = showSearchControls && _activeDebridMediaType is not null ? 100 : 0;
+            var debridButtonWidth = showSearchControls && IsMovieOrSeriesTabSelected() ? 100 : 0;
             searchLayout.ColumnStyles[2].Width = showSearchControls
                 ? Math.Max(0, GetSearchBoxColumnWidth(searchLayout.Padding, menuColumnWidth) - debridButtonWidth)
                 : 0;
