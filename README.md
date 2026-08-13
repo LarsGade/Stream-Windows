@@ -31,7 +31,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Nederst til højre vises teksten: **Udviklet af Lars Gade**
 - Download af film og serier (serie = første episode)
 - Real Debrid-integration med nøglekontrol og valg af Torrentio, Comet og MediaFusion under **Indstillinger > Debrid**
-- Debrid-søgning fra højreklikmenuen i Film og Serier med valg af scraper-resultat, videokvalitet og direkte afspilning
+- Debrid-søgning fra højreklikmenuen på Film- og Serier-fanerne; søgeresultater vises i fanens normale liste med en særskilt Søg-knap og valg af stream ved afspilning
 - Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
 - Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
 
