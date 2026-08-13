@@ -811,6 +811,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string? _appTimeZoneId;
     private string? _appTimeZoneLocation;
     private List<TrackOption> _subtitleTracks = [];
+    private string? _selectedExternalSubtitleUrl;
     private List<TrackOption> _audioTracks = [];
     private bool _defaultTracksAppliedForCurrentMedia;
     private bool _suppressTrackSwitchPauseUi;
@@ -14634,6 +14635,7 @@ public sealed class MainForm : Form, IMessageFilter
             SuppressLiveAutoRestart();
             using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             _defaultTracksAppliedForCurrentMedia = false;
+            _selectedExternalSubtitleUrl = null;
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -24017,12 +24019,20 @@ public sealed class MainForm : Form, IMessageFilter
                 if (subtitleItem.Track is { } track)
                 {
                     var label = track.Id == currentSpu ? $"✓  {subtitleItem.Label}" : subtitleItem.Label;
-                    entries.Add(new SubtitleMenuEntry(label, async () => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection)));
+                    entries.Add(new SubtitleMenuEntry(label, async () =>
+                    {
+                        _selectedExternalSubtitleUrl = null;
+                        await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
+                    }));
                 }
                 else if (subtitleItem.Subtitle is { } subtitle)
                 {
-                    entries.Add(new SubtitleMenuEntry(subtitleItem.Label, () =>
+                    var label = string.Equals(_selectedExternalSubtitleUrl, subtitle.Url, StringComparison.OrdinalIgnoreCase)
+                        ? $"✓  {subtitleItem.Label}"
+                        : subtitleItem.Label;
+                    entries.Add(new SubtitleMenuEntry(label, () =>
                     {
+                        _selectedExternalSubtitleUrl = subtitle.Url;
                         _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitle.Url, true);
                         _ = RefreshPlayerTracksAsync();
                         return Task.CompletedTask;
@@ -24136,7 +24146,9 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(dialog.FileName).AbsoluteUri, true);
+            var subtitleUrl = new Uri(dialog.FileName).AbsoluteUri;
+            _selectedExternalSubtitleUrl = subtitleUrl;
+            _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, subtitleUrl, true);
             ShowTemporaryStatus(L("Undertekstfil indlæst", "Subtitle file loaded"), 3000);
         }
         catch (Exception ex)
