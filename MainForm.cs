@@ -12318,7 +12318,7 @@ public sealed class MainForm : Form, IMessageFilter
         var activateCheck = new CheckBox { Text = "Aktivér", Left = 20, Top = 18, Width = 180, Checked = _debridEnabled };
         var keyLabel = new Label { Text = "Real Debrid API-nøgle", Left = 20, Top = 52, Width = 220 };
         var keyBox = new TextBox { Left = 20, Top = 77, Width = 390, Text = _realDebridApiKey, UseSystemPasswordChar = true };
-        var checkButton = new Button { Text = "Tjek nøgle", Left = 420, Top = 75, Width = 120, Height = 32 };
+        var checkButton = new Button { Text = "Tjek nøgle", Left = 426, Top = 75, Width = 108, Height = 29 };
         var scraperLabel = new Label { Text = "Vælg scrapers", Left = 20, Top = 124, Width = 200 };
         var checks = new[] { "Torrentio", "Comet", "MediaFusion", "Stremthru Torz" }.Select((name, index) => new CheckBox
         {
@@ -12330,7 +12330,7 @@ public sealed class MainForm : Form, IMessageFilter
         var customizeLabel = new Label { Text = "Tilpas", Left = 20, Top = 262, Width = 200 };
         var qualityFilterCheck = new CheckBox { Text = "Frasorter kvaliteter under 720p", Left = 20, Top = 288, Width = 300, Checked = _filterDebridBelow720p };
         var cachedFilterCheck = new CheckBox { Text = "Frasorter ikke-cachede resultater", Left = 20, Top = 315, Width = 320, Checked = _filterDebridUncached };
-        var saveButton = new Button { Text = "Gem", Left = 420, Top = 354, Width = 120, Height = 36, DialogResult = DialogResult.OK };
+        var saveButton = new Button { Text = "Gem", Left = 440, Top = 354, Width = 100, Height = 36, DialogResult = DialogResult.OK };
         Control[] debridFields = [keyLabel, keyBox, checkButton, scraperLabel, .. checks, subtitleLabel, openSubtitlesCheck, customizeLabel, qualityFilterCheck, cachedFilterCheck];
         void UpdateEnabledState() { foreach (var control in debridFields) control.Enabled = activateCheck.Checked; }
         activateCheck.CheckedChanged += (_, _) => UpdateEnabledState();
@@ -12354,10 +12354,12 @@ public sealed class MainForm : Form, IMessageFilter
         dialog.Controls.AddRange([activateCheck, keyLabel, keyBox, checkButton, scraperLabel, .. checks, subtitleLabel, openSubtitlesCheck,
             customizeLabel, qualityFilterCheck, cachedFilterCheck, saveButton]);
         ApplyDebridDialogTheme(dialog);
-        var validationButtonWidth = GetPlaybackTextButtonWidth(checkButton, "Ikke godkendt");
+        var validationButtonWidth = (int)Math.Ceiling(GetPlaybackTextButtonWidth(checkButton, "Ikke godkendt") * 0.9);
         checkButton.MinimumSize = new Size(validationButtonWidth, checkButton.Height);
         checkButton.MaximumSize = checkButton.MinimumSize;
-        checkButton.Width = validationButtonWidth;
+        checkButton.Size = checkButton.MinimumSize;
+        checkButton.Left = dialog.ClientSize.Width - checkButton.Width - 20;
+        saveButton.Left = dialog.ClientSize.Width - saveButton.Width - 20;
         UpdateEnabledState();
         dialog.AcceptButton = saveButton;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
