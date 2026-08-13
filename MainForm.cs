@@ -12332,6 +12332,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task ShowDebridSettingsDialogAsync()
     {
+        var wasDebridEnabled = _debridEnabled;
         using var dialog = new Form
         {
             Text = "Debrid", StartPosition = FormStartPosition.CenterParent,
@@ -12397,6 +12398,21 @@ public sealed class MainForm : Form, IMessageFilter
         _filterDebridBelow720p = qualityFilterCheck.Checked;
         _filterDebridUncached = cachedFilterCheck.Checked;
         SaveState();
+        if (wasDebridEnabled != _debridEnabled)
+        {
+            _suppressPlaybackEventsForRestart = true;
+            _stopRequestedByUser = true;
+            await StopPlaybackForRestartAsync(updatePlaybackUi: true);
+            _allowExitFromTray = true;
+            if (RestartApplicationAfterCurrentProcessExits())
+            {
+                return;
+            }
+
+            _suppressPlaybackEventsForRestart = false;
+            _stopRequestedByUser = false;
+            ShowTemporaryStatus(L("Debrid blev ændret, men genstart fejlede.", "Debrid changed, but restart failed."), 5000);
+        }
         if (_debridEnabled)
         {
             await RefreshDebridAsync(refreshVisibleSearch: true);
@@ -23430,8 +23446,58 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplySubtitlePreference(string primaryPreference, string secondaryPreference)
     {
-        var track = FindPreferredLanguageTrack(_subtitleTracks, primaryPreference, secondaryPreference);
-        _mediaPlayer.SetSpu(track?.Id ?? -1);
+        foreach (var preference in new[] { primaryPreference, secondaryPreference })
+        {
+            if (string.Equals(preference, "Ingen", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var track = FindLanguageTrack(_subtitleTracks, preference);
+            if (track is not null)
+            {
+                _selectedExternalSubtitleUrl = null;
+                _mediaPlayer.SetSpu(track.Id);
+                return;
+            }
+
+            var openSubtitle = FindPreferredOpenSubtitle(preference);
+            if (openSubtitle is not null)
+            {
+                _selectedExternalSubtitleUrl = openSubtitle.Url;
+                _externalSubtitleDelaySeconds = 0;
+                _mediaPlayer.SetSpuDelay(0);
+                _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, openSubtitle.Url, true);
+                return;
+            }
+        }
+
+        _mediaPlayer.SetSpu(-1);
+    }
+
+    private DebridSubtitle? FindPreferredOpenSubtitle(params string[] preferences)
+    {
+        if (!_openSubtitlesEnabled || _playingDebridSubtitles.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var preference in preferences)
+        {
+            if (string.Equals(preference, "Ingen", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var subtitle = _playingDebridSubtitles.FirstOrDefault(item =>
+                string.Equals(FormatSubtitleLanguage(item.Language), preference, StringComparison.OrdinalIgnoreCase));
+            if (subtitle is not null)
+            {
+                return subtitle;
+            }
+        }
+
+        return null;
     }
 
     private void ApplyAudioPreference(string primaryPreference, string secondaryPreference)
