@@ -12368,7 +12368,10 @@ public sealed class MainForm : Form, IMessageFilter
         checkButton.MinimumSize = new Size(validationButtonWidth, checkButton.Height);
         checkButton.MaximumSize = checkButton.MinimumSize;
         checkButton.Size = checkButton.MinimumSize;
-        checkButton.Left = dialog.ClientSize.Width - checkButton.Width - 20;
+        const int keyButtonSpacing = 12;
+        checkButton.Left = dialog.ClientSize.Width - checkButton.Width - keyButtonSpacing;
+        checkButton.Top = keyBox.Top + ((keyBox.Height - checkButton.Height) / 2);
+        keyBox.Width = checkButton.Left - keyBox.Left - keyButtonSpacing;
         saveButton.Left = dialog.ClientSize.Width - saveButton.Width - 20;
         UpdateEnabledState();
         dialog.AcceptButton = saveButton;
