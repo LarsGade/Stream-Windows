@@ -304,6 +304,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _openSubtitlesMenu = new("OpenSubtitles");
     private readonly ToolStripMenuItem _enableOpenSubtitlesButton = new("Aktivér");
     private readonly ToolStripMenuItem _disableOpenSubtitlesButton = new("Deaktiver");
+    private readonly ToolStripMenuItem _openSubtitlesApiKeyButton = new("API-nøgle...");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
@@ -910,6 +911,8 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultSeriesSubtitle = "Dansk";
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
     private bool _openSubtitlesEnabled;
+    private string? _openSubtitlesApiKey;
+    private readonly Dictionary<string, IReadOnlyList<OpenSubtitleOption>> _openSubtitlesSearchCache = new(StringComparer.OrdinalIgnoreCase);
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -6242,7 +6245,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigurePlaybackControlButton(_subtitleButton);
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         _subtitleButton.Enabled = false;
-        _subtitleButton.Click += (_, _) => ShowSubtitleMenu(_subtitleButton);
+        _subtitleButton.Click += async (_, _) => await ShowSubtitleMenuAsync(_subtitleButton);
 
         _audioButton.Text = "Lydspor";
         ConfigurePlaybackControlButton(_audioButton);
@@ -22471,13 +22474,21 @@ public sealed class MainForm : Form, IMessageFilter
         _openSubtitlesMenu.DropDownItems.Clear();
         _enableOpenSubtitlesButton.Text = L("Aktivér", "Enable");
         _disableOpenSubtitlesButton.Text = L("Deaktiver", "Disable");
+        _openSubtitlesApiKeyButton.Text = L("API-nøgle...", "API key...");
         _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
         _disableOpenSubtitlesButton.Checked = !_openSubtitlesEnabled;
         _enableOpenSubtitlesButton.Click -= SetOpenSubtitlesEnabled;
         _disableOpenSubtitlesButton.Click -= SetOpenSubtitlesDisabled;
         _enableOpenSubtitlesButton.Click += SetOpenSubtitlesEnabled;
         _disableOpenSubtitlesButton.Click += SetOpenSubtitlesDisabled;
-        _openSubtitlesMenu.DropDownItems.AddRange([_enableOpenSubtitlesButton, _disableOpenSubtitlesButton]);
+        _openSubtitlesApiKeyButton.Click -= ConfigureOpenSubtitlesApiKey;
+        _openSubtitlesApiKeyButton.Click += ConfigureOpenSubtitlesApiKey;
+        _openSubtitlesMenu.DropDownItems.AddRange([
+            _enableOpenSubtitlesButton,
+            _disableOpenSubtitlesButton,
+            new ToolStripSeparator(),
+            _openSubtitlesApiKeyButton
+        ]);
     }
 
     private void SetOpenSubtitlesEnabled(object? sender, EventArgs e) => SetOpenSubtitlesEnabled(true);
@@ -22486,11 +22497,40 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetOpenSubtitlesEnabled(bool enabled)
     {
+        if (enabled && string.IsNullOrWhiteSpace(GetOpenSubtitlesApiKey()) && !PromptForOpenSubtitlesApiKey())
+        {
+            return;
+        }
         _openSubtitlesEnabled = enabled;
         _enableOpenSubtitlesButton.Checked = enabled;
         _disableOpenSubtitlesButton.Checked = !enabled;
         SaveState();
     }
+
+    private void ConfigureOpenSubtitlesApiKey(object? sender, EventArgs e)
+    {
+        PromptForOpenSubtitlesApiKey();
+    }
+
+    private bool PromptForOpenSubtitlesApiKey()
+    {
+        var key = PromptForText(
+            L("OpenSubtitles API-nøgle", "OpenSubtitles API key"),
+            L("Indtast din API-nøgle fra opensubtitles.com:", "Enter your API key from opensubtitles.com:"),
+            _openSubtitlesApiKey ?? string.Empty)?.Trim();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+        _openSubtitlesApiKey = key;
+        _openSubtitlesSearchCache.Clear();
+        SaveState();
+        return true;
+    }
+
+    private string? GetOpenSubtitlesApiKey() => string.IsNullOrWhiteSpace(_openSubtitlesApiKey)
+        ? Environment.GetEnvironmentVariable("OPENSUBTITLES_API_KEY")
+        : _openSubtitlesApiKey;
 
     private void ApplyDefaultTrackMenuTheme()
     {
@@ -22689,7 +22729,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
         _playbackSettingsButton.Click += (_, _) => ShowPlaybackSettingsMenu();
 
-        _playbackSubtitlesMenuItem.Click += (_, _) => ShowSubtitleMenu(_playbackSettingsButton);
+        _playbackSubtitlesMenuItem.Click += async (_, _) => await ShowSubtitleMenuAsync(_playbackSettingsButton);
         _playbackAudioMenuItem.Click += (_, _) => ShowAudioMenu(_playbackSettingsButton);
         _playbackVlcMenuItem.Click += async (_, _) => await ToggleVlcPlaybackAsync();
         _playbackRecordMenuItem.Click += async (_, _) => await ToggleLiveRecordingAsync();
@@ -23134,7 +23174,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ShowSubtitleMenu(Control anchor)
+    private async Task ShowSubtitleMenuAsync(Control anchor)
     {
         var menu = CreateContextMenuStrip();
         var loadSubtitleItem = new ToolStripMenuItem(L("Indlæs undertekstfil", "Load subtitle file"))
@@ -23164,17 +23204,26 @@ public sealed class MainForm : Form, IMessageFilter
                 menu.Items.Add(item);
             }
 
-            if (_openSubtitlesEnabled)
+            if (_openSubtitlesEnabled && _currentPlayingItem?.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series)
             {
                 menu.Items.Add(new ToolStripSeparator());
                 var openSubtitlesItem = new ToolStripMenuItem("OpenSubtitles");
-                foreach (var track in _subtitleTracks
-                             .Where(track => track.Id >= 0)
-                             .Select(track => new { Track = track, Name = GetSubtitleLanguageDisplayName(track.Name) })
-                             .OrderBy(track => track.Name, StringComparer.Create(new CultureInfo("da-DK"), ignoreCase: true)))
+                IReadOnlyList<OpenSubtitleOption> subtitles = [];
+                try
                 {
-                    var item = new ToolStripMenuItem(track.Name) { Checked = track.Track.Id == currentSpu };
-                    item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Track.Id, keepPlayingAfterSelection);
+                    subtitles = await FindOpenSubtitlesAsync(_currentPlayingItem);
+                }
+                catch (Exception ex)
+                {
+                    ShowTemporaryStatus($"OpenSubtitles: {ex.Message}", 5000);
+                }
+                foreach (var subtitle in subtitles)
+                {
+                    var item = new ToolStripMenuItem(subtitle.DisplayLanguage)
+                    {
+                        Checked = string.Equals(subtitle.LocalPath, _activeOpenSubtitlePath, StringComparison.OrdinalIgnoreCase)
+                    };
+                    item.Click += async (_, _) => await DownloadAndSelectOpenSubtitleAsync(subtitle, keepPlayingAfterSelection);
                     openSubtitlesItem.DropDownItems.Add(item);
                 }
 
@@ -23187,6 +23236,99 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private string? _activeOpenSubtitlePath;
+
+    private async Task<IReadOnlyList<OpenSubtitleOption>> FindOpenSubtitlesAsync(PlaylistItem item)
+    {
+        var apiKey = GetOpenSubtitlesApiKey();
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException(L("API-nøgle mangler", "API key is missing"));
+        }
+        var query = GetOpenSubtitlesSearchTitle(item.Name);
+        var cacheKey = $"{item.ItemType}:{query}";
+        if (_openSubtitlesSearchCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"https://api.opensubtitles.com/api/v1/subtitles?query={Uri.EscapeDataString(query)}");
+        request.Headers.Add("Api-Key", apiKey);
+        request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
+        using var response = await SharedHttpClient.SendAsync(request, _appShutdownCancellation.Token);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        var results = new List<OpenSubtitleOption>();
+        if (json.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var result in data.EnumerateArray())
+            {
+                if (!result.TryGetProperty("attributes", out var attributes)
+                    || !attributes.TryGetProperty("language", out var languageElement)
+                    || !attributes.TryGetProperty("files", out var files)
+                    || files.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+                var file = files.EnumerateArray().FirstOrDefault();
+                if (!file.TryGetProperty("file_id", out var fileIdElement) || !fileIdElement.TryGetInt64(out var fileId))
+                {
+                    continue;
+                }
+                var language = languageElement.GetString() ?? string.Empty;
+                results.Add(new OpenSubtitleOption(fileId, GetSubtitleLanguageDisplayName(language)));
+            }
+        }
+        var sorted = results
+            .GroupBy(result => result.DisplayLanguage, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .OrderBy(result => result.DisplayLanguage, StringComparer.Create(new CultureInfo("da-DK"), true))
+            .ToList();
+        _openSubtitlesSearchCache[cacheKey] = sorted;
+        return sorted;
+    }
+
+    private static string GetOpenSubtitlesSearchTitle(string title)
+    {
+        var cleaned = Regex.Replace(title, @"\.(mkv|mp4|avi|mov|wmv)$", string.Empty, RegexOptions.IgnoreCase);
+        cleaned = Regex.Replace(cleaned, @"[._]+", " ");
+        return Regex.Replace(cleaned, @"\s+", " ").Trim();
+    }
+
+    private async Task DownloadAndSelectOpenSubtitleAsync(OpenSubtitleOption subtitle, bool keepPlayingAfterSelection)
+    {
+        try
+        {
+            var apiKey = GetOpenSubtitlesApiKey() ?? throw new InvalidOperationException("OpenSubtitles API key is missing.");
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.opensubtitles.com/api/v1/download");
+            request.Headers.Add("Api-Key", apiKey);
+            request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
+            request.Content = new StringContent(JsonSerializer.Serialize(new { file_id = subtitle.FileId }), Encoding.UTF8, "application/json");
+            using var response = await SharedHttpClient.SendAsync(request, _appShutdownCancellation.Token);
+            response.EnsureSuccessStatusCode();
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+            if (!json.RootElement.TryGetProperty("link", out var linkElement) || !Uri.TryCreate(linkElement.GetString(), UriKind.Absolute, out var downloadUri))
+            {
+                throw new InvalidOperationException(L("Downloadlink mangler", "Download link is missing"));
+            }
+            var folder = Path.Combine(Path.GetTempPath(), "Stream", "OpenSubtitles");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"{subtitle.FileId}.srt");
+            var bytes = await SharedHttpClient.GetByteArrayAsync(downloadUri, _appShutdownCancellation.Token);
+            await File.WriteAllBytesAsync(path, bytes, _appShutdownCancellation.Token);
+            _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(path).AbsoluteUri, true);
+            subtitle.LocalPath = path;
+            _activeOpenSubtitlePath = path;
+            await SetPlaybackTrackFromUserAsync(() => { }, keepPlayingAfterSelection);
+            ShowTemporaryStatus(L("OpenSubtitles-undertekst indlæst", "OpenSubtitles subtitle loaded"), 3000);
+        }
+        catch (Exception ex)
+        {
+            ShowAppMessage(this, $"OpenSubtitles: {ex.Message}", L("Undertekster", "Subtitles"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private string GetSubtitleLanguageDisplayName(string trackName)
@@ -31179,6 +31321,7 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
             _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
             _openSubtitlesEnabled = state.OpenSubtitlesEnabled;
+            _openSubtitlesApiKey = state.OpenSubtitlesApiKey;
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
             _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
             _defaultSeriesAudio = state.DefaultSeriesAudio ?? "Dansk";
@@ -32259,6 +32402,7 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
                 DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
                 OpenSubtitlesEnabled = _openSubtitlesEnabled,
+                OpenSubtitlesApiKey = _openSubtitlesApiKey,
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
                 DefaultSeriesAudio = _defaultSeriesAudio,
@@ -34434,6 +34578,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultSeriesSubtitle { get; set; }
         public string? DefaultSeriesSubtitleSecondary { get; set; }
         public bool OpenSubtitlesEnabled { get; set; }
+        public string? OpenSubtitlesApiKey { get; set; }
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultMovieAudioSecondary { get; set; }
         public string? DefaultSeriesAudio { get; set; }
@@ -34838,6 +34983,13 @@ public sealed class MainForm : Form, IMessageFilter
         public int Id { get; } = id;
         public string Name { get; } = string.IsNullOrWhiteSpace(name) ? $"Spor {id}" : name;
         public override string ToString() => Name;
+    }
+
+    private sealed class OpenSubtitleOption(long fileId, string displayLanguage)
+    {
+        public long FileId { get; } = fileId;
+        public string DisplayLanguage { get; } = displayLanguage;
+        public string? LocalPath { get; set; }
     }
 
     private sealed class HorizontalTouchScrollPanel : Panel
