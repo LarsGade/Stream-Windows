@@ -22516,7 +22516,9 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var key = PromptForText(
             L("OpenSubtitles API-nøgle", "OpenSubtitles API key"),
-            L("Indtast din API-nøgle fra opensubtitles.com:", "Enter your API key from opensubtitles.com:"),
+            L(
+                "Indtast API-nøglen fra sektionen 'Consumers' på din opensubtitles.com-konto (ikke din adgangskode):",
+                "Enter the API key from the 'Consumers' section of your opensubtitles.com account (not your password):"),
             _openSubtitlesApiKey ?? string.Empty)?.Trim();
         if (string.IsNullOrWhiteSpace(key))
         {
@@ -23253,6 +23255,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var searchBox = new TextBox { Text = GetOpenSubtitlesSearchTitle(item.Name), Dock = DockStyle.Fill };
         var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, Height = 30 };
+        var apiKeyButton = new Button { Text = L("API-nøgle...", "API key..."), AutoSize = true, Height = 30 };
         var resultsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
         var statusLabel = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var buttons = new FlowLayoutPanel
@@ -23267,6 +23270,7 @@ public sealed class MainForm : Form, IMessageFilter
         var loadButton = new Button { Text = L("Indlæs", "Load"), Width = 100, Height = 32, Enabled = false };
         buttons.Controls.Add(cancelButton);
         buttons.Controls.Add(loadButton);
+        buttons.Controls.Add(apiKeyButton);
         layout.Controls.Add(searchLabel, 0, 0);
         layout.SetColumnSpan(searchLabel, 2);
         layout.Controls.Add(searchBox, 0, 1);
@@ -23319,6 +23323,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         searchButton.Click += async (_, _) => await SearchAsync();
+        apiKeyButton.Click += async (_, _) =>
+        {
+            if (PromptForOpenSubtitlesApiKey())
+            {
+                await SearchAsync();
+            }
+        };
         searchBox.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -23354,9 +23365,11 @@ public sealed class MainForm : Form, IMessageFilter
             $"https://api.opensubtitles.com/api/v1/subtitles?query={Uri.EscapeDataString(query)}");
         request.Headers.Add("Api-Key", apiKey);
         request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
+        request.Headers.Accept.ParseAdd("application/json");
         using var response = await SharedHttpClient.SendAsync(request, _appShutdownCancellation.Token);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        var responseContent = await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token);
+        EnsureOpenSubtitlesSuccess(response, responseContent);
+        using var json = JsonDocument.Parse(responseContent);
         var results = new List<OpenSubtitleOption>();
         if (json.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
         {
@@ -23402,10 +23415,12 @@ public sealed class MainForm : Form, IMessageFilter
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.opensubtitles.com/api/v1/download");
             request.Headers.Add("Api-Key", apiKey);
             request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
+            request.Headers.Accept.ParseAdd("application/json");
             request.Content = new StringContent(JsonSerializer.Serialize(new { file_id = subtitle.FileId }), Encoding.UTF8, "application/json");
             using var response = await SharedHttpClient.SendAsync(request, _appShutdownCancellation.Token);
-            response.EnsureSuccessStatusCode();
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+            var responseContent = await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token);
+            EnsureOpenSubtitlesSuccess(response, responseContent);
+            using var json = JsonDocument.Parse(responseContent);
             if (!json.RootElement.TryGetProperty("link", out var linkElement) || !Uri.TryCreate(linkElement.GetString(), UriKind.Absolute, out var downloadUri))
             {
                 throw new InvalidOperationException(L("Downloadlink mangler", "Download link is missing"));
@@ -23425,6 +23440,51 @@ public sealed class MainForm : Form, IMessageFilter
         {
             ShowAppMessage(this, $"OpenSubtitles: {ex.Message}", L("Undertekster", "Subtitles"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private void EnsureOpenSubtitlesSuccess(HttpResponseMessage response, string responseContent)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var serviceMessage = GetOpenSubtitlesErrorMessage(responseContent);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(serviceMessage)
+                ? L(
+                    "API-nøglen blev afvist. Brug en OpenSubtitles API-nøgle fra sektionen 'Consumers' på din opensubtitles.com-konto.",
+                    "The API key was rejected. Use an OpenSubtitles API key from the 'Consumers' section of your opensubtitles.com account.")
+                : string.Format(L(
+                    "API-nøglen blev afvist af OpenSubtitles: {0}. Du kan rette nøglen med knappen 'API-nøgle...'.",
+                    "OpenSubtitles rejected the API key: {0}. You can correct it with the 'API key...' button."), serviceMessage));
+        }
+
+        throw new HttpRequestException(string.IsNullOrWhiteSpace(serviceMessage)
+            ? string.Format(L("OpenSubtitles svarede med fejlkode {0}.", "OpenSubtitles returned error code {0}."), (int)response.StatusCode)
+            : serviceMessage);
+    }
+
+    private static string? GetOpenSubtitlesErrorMessage(string responseContent)
+    {
+        if (string.IsNullOrWhiteSpace(responseContent))
+        {
+            return null;
+        }
+        try
+        {
+            using var json = JsonDocument.Parse(responseContent);
+            if (json.RootElement.TryGetProperty("message", out var message))
+            {
+                return message.GetString()?.Trim();
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore HTML/proxy error bodies and use the localized status-code message instead.
+        }
+        return null;
     }
 
     private string GetSubtitleLanguageDisplayName(string trackName)
