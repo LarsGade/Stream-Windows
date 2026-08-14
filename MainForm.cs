@@ -6245,7 +6245,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigurePlaybackControlButton(_subtitleButton);
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         _subtitleButton.Enabled = false;
-        _subtitleButton.Click += async (_, _) => await ShowSubtitleMenuAsync(_subtitleButton);
+        _subtitleButton.Click += (_, _) => ShowSubtitleMenu(_subtitleButton);
 
         _audioButton.Text = "Lydspor";
         ConfigurePlaybackControlButton(_audioButton);
@@ -22729,7 +22729,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
         _playbackSettingsButton.Click += (_, _) => ShowPlaybackSettingsMenu();
 
-        _playbackSubtitlesMenuItem.Click += async (_, _) => await ShowSubtitleMenuAsync(_playbackSettingsButton);
+        _playbackSubtitlesMenuItem.Click += (_, _) => ShowSubtitleMenu(_playbackSettingsButton);
         _playbackAudioMenuItem.Click += (_, _) => ShowAudioMenu(_playbackSettingsButton);
         _playbackVlcMenuItem.Click += async (_, _) => await ToggleVlcPlaybackAsync();
         _playbackRecordMenuItem.Click += async (_, _) => await ToggleLiveRecordingAsync();
@@ -23174,7 +23174,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task ShowSubtitleMenuAsync(Control anchor)
+    private void ShowSubtitleMenu(Control anchor)
     {
         var menu = CreateContextMenuStrip();
         var loadSubtitleItem = new ToolStripMenuItem(L("Indlæs undertekstfil", "Load subtitle file"))
@@ -23204,33 +23204,12 @@ public sealed class MainForm : Form, IMessageFilter
                 menu.Items.Add(item);
             }
 
-            if (_openSubtitlesEnabled && _currentPlayingItem?.ItemType is PlaylistItemType.Movie or PlaylistItemType.Series)
+            if (_openSubtitlesEnabled
+                && _currentPlayingItem is { ItemType: PlaylistItemType.Movie or PlaylistItemType.Series } openSubtitleMedia)
             {
                 menu.Items.Add(new ToolStripSeparator());
                 var openSubtitlesItem = new ToolStripMenuItem("OpenSubtitles");
-                IReadOnlyList<OpenSubtitleOption> subtitles = [];
-                try
-                {
-                    subtitles = await FindOpenSubtitlesAsync(_currentPlayingItem);
-                }
-                catch (Exception ex)
-                {
-                    ShowTemporaryStatus($"OpenSubtitles: {ex.Message}", 5000);
-                }
-                foreach (var subtitle in subtitles)
-                {
-                    var item = new ToolStripMenuItem(subtitle.DisplayLanguage)
-                    {
-                        Checked = string.Equals(subtitle.LocalPath, _activeOpenSubtitlePath, StringComparison.OrdinalIgnoreCase)
-                    };
-                    item.Click += async (_, _) => await DownloadAndSelectOpenSubtitleAsync(subtitle, keepPlayingAfterSelection);
-                    openSubtitlesItem.DropDownItems.Add(item);
-                }
-
-                if (openSubtitlesItem.DropDownItems.Count == 0)
-                {
-                    openSubtitlesItem.DropDownItems.Add(L("Ingen undertekster fundet", "No subtitles found")).Enabled = false;
-                }
+                openSubtitlesItem.Click += (_, _) => ShowOpenSubtitlesSearchDialog(openSubtitleMedia, keepPlayingAfterSelection);
                 menu.Items.Add(openSubtitlesItem);
             }
         }
@@ -23240,15 +23219,132 @@ public sealed class MainForm : Form, IMessageFilter
 
     private string? _activeOpenSubtitlePath;
 
-    private async Task<IReadOnlyList<OpenSubtitleOption>> FindOpenSubtitlesAsync(PlaylistItem item)
+    private void ShowOpenSubtitlesSearchDialog(PlaylistItem item, bool keepPlayingAfterSelection)
+    {
+        using var form = new Form
+        {
+            Text = "OpenSubtitles",
+            ClientSize = new Size(560, 430),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(12),
+            ColumnCount = 2,
+            RowCount = 4
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var searchLabel = new Label
+        {
+            Text = L("Søg efter film eller serieepisode:", "Search for a movie or series episode:"),
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        var searchBox = new TextBox { Text = GetOpenSubtitlesSearchTitle(item.Name), Dock = DockStyle.Fill };
+        var searchButton = new Button { Text = L("Søg", "Search"), AutoSize = true, Height = 30 };
+        var resultsList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var statusLabel = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var buttons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 10, 0, 0)
+        };
+        var cancelButton = new Button { Text = L("Annuller", "Cancel"), DialogResult = DialogResult.Cancel, Width = 100, Height = 32 };
+        var loadButton = new Button { Text = L("Indlæs", "Load"), Width = 100, Height = 32, Enabled = false };
+        buttons.Controls.Add(cancelButton);
+        buttons.Controls.Add(loadButton);
+        layout.Controls.Add(searchLabel, 0, 0);
+        layout.SetColumnSpan(searchLabel, 2);
+        layout.Controls.Add(searchBox, 0, 1);
+        layout.Controls.Add(searchButton, 1, 1);
+        layout.Controls.Add(resultsList, 0, 2);
+        layout.SetColumnSpan(resultsList, 2);
+        layout.Controls.Add(statusLabel, 0, 3);
+        layout.Controls.Add(buttons, 1, 3);
+        form.Controls.Add(layout);
+        form.CancelButton = cancelButton;
+
+        async Task SearchAsync()
+        {
+            var query = searchBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return;
+            }
+            searchButton.Enabled = false;
+            loadButton.Enabled = false;
+            resultsList.Items.Clear();
+            statusLabel.Text = L("Søger...", "Searching...");
+            try
+            {
+                var subtitles = await FindOpenSubtitlesAsync(query);
+                resultsList.Items.AddRange(subtitles.Cast<object>().ToArray());
+                statusLabel.Text = subtitles.Count == 0
+                    ? L("Ingen undertekster fundet.", "No subtitles found.")
+                    : string.Format(L("{0} sprog fundet.", "{0} languages found."), subtitles.Count);
+            }
+            catch (Exception ex)
+            {
+                statusLabel.Text = $"OpenSubtitles: {ex.Message}";
+            }
+            finally
+            {
+                searchButton.Enabled = true;
+            }
+        }
+
+        async Task LoadSelectedAsync()
+        {
+            if (resultsList.SelectedItem is not OpenSubtitleOption subtitle)
+            {
+                return;
+            }
+            loadButton.Enabled = false;
+            await DownloadAndSelectOpenSubtitleAsync(subtitle, keepPlayingAfterSelection);
+            form.Close();
+        }
+
+        searchButton.Click += async (_, _) => await SearchAsync();
+        searchBox.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await SearchAsync();
+            }
+        };
+        resultsList.SelectedIndexChanged += (_, _) => loadButton.Enabled = resultsList.SelectedItem is OpenSubtitleOption;
+        resultsList.DoubleClick += async (_, _) => await LoadSelectedAsync();
+        loadButton.Click += async (_, _) => await LoadSelectedAsync();
+        form.Shown += async (_, _) => await SearchAsync();
+        CenterButtonTextRecursive(form);
+        ApplyDialogTheme(form);
+        ShowInMainWindowDialog(form);
+    }
+
+    private async Task<IReadOnlyList<OpenSubtitleOption>> FindOpenSubtitlesAsync(string query)
     {
         var apiKey = GetOpenSubtitlesApiKey();
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException(L("API-nøgle mangler", "API key is missing"));
         }
-        var query = GetOpenSubtitlesSearchTitle(item.Name);
-        var cacheKey = $"{item.ItemType}:{query}";
+        query = GetOpenSubtitlesSearchTitle(query);
+        var cacheKey = query;
         if (_openSubtitlesSearchCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -34990,6 +35086,7 @@ public sealed class MainForm : Form, IMessageFilter
         public long FileId { get; } = fileId;
         public string DisplayLanguage { get; } = displayLanguage;
         public string? LocalPath { get; set; }
+        public override string ToString() => DisplayLanguage;
     }
 
     private sealed class HorizontalTouchScrollPanel : Panel
