@@ -19271,17 +19271,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Rectangle GetPlaylistListActionButtonBounds(ListBox list, object item, Rectangle itemBounds)
     {
-        if (!IsPlaylistListFolderButton(list, item))
-        {
-            return GetFavoritePlayButtonBounds(itemBounds);
-        }
-
-        var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
-        return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
-            FavoritePlayButtonWidth,
-            buttonHeight);
+        // Folder rows use the exact same action-button geometry as playable rows.
+        return GetFavoritePlayButtonBounds(itemBounds);
     }
 
     private Font CreateFavoritePlayButtonFont()
@@ -23138,13 +23129,11 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 menu.Items.Add(item);
             }
+
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
     }
-
-
-
 
     private async Task SetSubtitleTrackFromUserAsync(int trackId, bool keepPlayingAfterSelection)
     {
