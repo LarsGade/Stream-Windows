@@ -301,6 +301,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
+    private readonly ToolStripMenuItem _openSubtitlesMenu = new("OpenSubtitles");
+    private readonly ToolStripMenuItem _enableOpenSubtitlesButton = new("Aktivér");
+    private readonly ToolStripMenuItem _disableOpenSubtitlesButton = new("Deaktiver");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
@@ -906,6 +909,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultMovieSubtitleSecondary = "Engelsk";
     private string _defaultSeriesSubtitle = "Dansk";
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
+    private bool _openSubtitlesEnabled;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -19271,17 +19275,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Rectangle GetPlaylistListActionButtonBounds(ListBox list, object item, Rectangle itemBounds)
     {
-        if (!IsPlaylistListFolderButton(list, item))
-        {
-            return GetFavoritePlayButtonBounds(itemBounds);
-        }
-
-        var buttonHeight = GetFavoriteActionButtonHeight(itemBounds);
-        return new Rectangle(
-            itemBounds.Right - FavoritePlayButtonWidth - FavoritePlayButtonRightMargin,
-            itemBounds.Top + Math.Max(2, (itemBounds.Height - buttonHeight) / 2),
-            FavoritePlayButtonWidth,
-            buttonHeight);
+        // Folder rows use the exact same action-button geometry as playable rows.
+        return GetFavoritePlayButtonBounds(itemBounds);
     }
 
     private Font CreateFavoritePlayButtonFont()
@@ -22427,6 +22422,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildDefaultTrackMenus()
     {
         _subtitleDefaultsMenu.DropDownItems.Clear();
+        ConfigureOpenSubtitlesMenu();
+        _subtitleDefaultsMenu.DropDownItems.Add(_openSubtitlesMenu);
+        _subtitleDefaultsMenu.DropDownItems.Add(new ToolStripSeparator());
         AddSubtitleDefaultSubMenu(
             _subtitleDefaultsMenu,
             "Kanaler",
@@ -22465,6 +22463,33 @@ public sealed class MainForm : Form, IMessageFilter
             value => _defaultSeriesAudioSecondary = value,
             () => _defaultSeriesAudioSecondary);
         ApplyDefaultTrackMenuTheme();
+    }
+
+    private void ConfigureOpenSubtitlesMenu()
+    {
+        _openSubtitlesMenu.Text = "OpenSubtitles";
+        _openSubtitlesMenu.DropDownItems.Clear();
+        _enableOpenSubtitlesButton.Text = L("Aktivér", "Enable");
+        _disableOpenSubtitlesButton.Text = L("Deaktiver", "Disable");
+        _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
+        _disableOpenSubtitlesButton.Checked = !_openSubtitlesEnabled;
+        _enableOpenSubtitlesButton.Click -= SetOpenSubtitlesEnabled;
+        _disableOpenSubtitlesButton.Click -= SetOpenSubtitlesDisabled;
+        _enableOpenSubtitlesButton.Click += SetOpenSubtitlesEnabled;
+        _disableOpenSubtitlesButton.Click += SetOpenSubtitlesDisabled;
+        _openSubtitlesMenu.DropDownItems.AddRange([_enableOpenSubtitlesButton, _disableOpenSubtitlesButton]);
+    }
+
+    private void SetOpenSubtitlesEnabled(object? sender, EventArgs e) => SetOpenSubtitlesEnabled(true);
+
+    private void SetOpenSubtitlesDisabled(object? sender, EventArgs e) => SetOpenSubtitlesEnabled(false);
+
+    private void SetOpenSubtitlesEnabled(bool enabled)
+    {
+        _openSubtitlesEnabled = enabled;
+        _enableOpenSubtitlesButton.Checked = enabled;
+        _disableOpenSubtitlesButton.Checked = !enabled;
+        SaveState();
     }
 
     private void ApplyDefaultTrackMenuTheme()
@@ -23138,9 +23163,55 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 menu.Items.Add(item);
             }
+
+            if (_openSubtitlesEnabled)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                var openSubtitlesItem = new ToolStripMenuItem("OpenSubtitles");
+                foreach (var track in _subtitleTracks
+                             .Where(track => track.Id >= 0)
+                             .Select(track => new { Track = track, Name = GetSubtitleLanguageDisplayName(track.Name) })
+                             .OrderBy(track => track.Name, StringComparer.Create(new CultureInfo("da-DK"), ignoreCase: true)))
+                {
+                    var item = new ToolStripMenuItem(track.Name) { Checked = track.Track.Id == currentSpu };
+                    item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Track.Id, keepPlayingAfterSelection);
+                    openSubtitlesItem.DropDownItems.Add(item);
+                }
+
+                if (openSubtitlesItem.DropDownItems.Count == 0)
+                {
+                    openSubtitlesItem.DropDownItems.Add(L("Ingen undertekster fundet", "No subtitles found")).Enabled = false;
+                }
+                menu.Items.Add(openSubtitlesItem);
+            }
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private string GetSubtitleLanguageDisplayName(string trackName)
+    {
+        var normalized = trackName.Trim().ToLowerInvariant();
+        var languageNames = new (string Danish, string English, string[] Aliases)[]
+        {
+            ("Dansk", "Danish", ["da", "dan", "dansk", "danish"]),
+            ("Engelsk", "English", ["en", "eng", "engelsk", "english"]),
+            ("Fransk", "French", ["fr", "fre", "fra", "fransk", "french"]),
+            ("Italiensk", "Italian", ["it", "ita", "italiensk", "italian"]),
+            ("Norsk", "Norwegian", ["no", "nor", "norsk", "norwegian"]),
+            ("Spansk", "Spanish", ["es", "spa", "spansk", "spanish"]),
+            ("Svensk", "Swedish", ["sv", "swe", "svensk", "swedish"]),
+            ("Tysk", "German", ["de", "deu", "ger", "tysk", "german"])
+        };
+        foreach (var language in languageNames)
+        {
+            if (language.Aliases.Any(alias => normalized == alias
+                    || Regex.IsMatch(normalized, $@"(^|[^a-z]){Regex.Escape(alias)}([^a-z]|$)", RegexOptions.IgnoreCase)))
+            {
+                return _appLanguage == AppLanguage.English ? language.English : language.Danish;
+            }
+        }
+        return trackName;
     }
 
 
@@ -31107,6 +31178,7 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultMovieSubtitleSecondary = state.DefaultMovieSubtitleSecondary ?? "Engelsk";
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
             _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
+            _openSubtitlesEnabled = state.OpenSubtitlesEnabled;
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
             _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
             _defaultSeriesAudio = state.DefaultSeriesAudio ?? "Dansk";
@@ -32186,6 +32258,7 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultMovieSubtitleSecondary = _defaultMovieSubtitleSecondary,
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
                 DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
+                OpenSubtitlesEnabled = _openSubtitlesEnabled,
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
                 DefaultSeriesAudio = _defaultSeriesAudio,
@@ -34360,6 +34433,7 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultMovieSubtitleSecondary { get; set; }
         public string? DefaultSeriesSubtitle { get; set; }
         public string? DefaultSeriesSubtitleSecondary { get; set; }
+        public bool OpenSubtitlesEnabled { get; set; }
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultMovieAudioSecondary { get; set; }
         public string? DefaultSeriesAudio { get; set; }
