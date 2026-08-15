@@ -304,7 +304,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _subSenseMenu = new("SubSense");
     private readonly ToolStripMenuItem _enableSubSenseButton = new("Aktivér");
     private readonly ToolStripMenuItem _disableSubSenseButton = new("Deaktiver");
-    private readonly ToolStripMenuItem _configureSubSenseApisButton = new("Tilføj API-nøgler...");
+    private readonly ToolStripMenuItem _configureSubDlApiButton = new("Tilføj SubDL API-nøgle...");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
@@ -911,7 +911,6 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultSeriesSubtitle = "Dansk";
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
     private bool _subSenseEnabled;
-    private string? _subSourceApi;
     private string? _subDlApi;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
@@ -22475,21 +22474,21 @@ public sealed class MainForm : Form, IMessageFilter
         _subSenseMenu.DropDownItems.Clear();
         _enableSubSenseButton.Text = L("Aktivér", "Enable");
         _disableSubSenseButton.Text = L("Deaktiver", "Disable");
-        _configureSubSenseApisButton.Text = L("Tilføj API-nøgler...", "Add API keys...");
+        _configureSubDlApiButton.Text = L("Tilføj SubDL API-nøgle...", "Add SubDL API key...");
         _enableSubSenseButton.Checked = _subSenseEnabled;
         _disableSubSenseButton.Checked = !_subSenseEnabled;
 
         _enableSubSenseButton.Click -= EnableSubSense;
         _disableSubSenseButton.Click -= DisableSubSense;
-        _configureSubSenseApisButton.Click -= ConfigureSubSenseApis;
+        _configureSubDlApiButton.Click -= ConfigureSubDlApi;
         _enableSubSenseButton.Click += EnableSubSense;
         _disableSubSenseButton.Click += DisableSubSense;
-        _configureSubSenseApisButton.Click += ConfigureSubSenseApis;
+        _configureSubDlApiButton.Click += ConfigureSubDlApi;
         _subSenseMenu.DropDownItems.AddRange([
             _enableSubSenseButton,
             _disableSubSenseButton,
             new ToolStripSeparator(),
-            _configureSubSenseApisButton
+            _configureSubDlApiButton
         ]);
     }
 
@@ -22513,42 +22512,31 @@ public sealed class MainForm : Form, IMessageFilter
         _disableSubSenseButton.Checked = !_subSenseEnabled;
     }
 
-    private void ConfigureSubSenseApis(object? sender, EventArgs e) => ShowSubtitleProviderApiDialog();
+    private void ConfigureSubDlApi(object? sender, EventArgs e) => ShowSubtitleProviderApiDialog();
 
     private void ShowSubtitleProviderApiDialog()
     {
         using var form = new Form
         {
             Text = "SubSense",
-            ClientSize = new Size(620, 205),
+            ClientSize = new Size(620, 150),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
             MaximizeBox = false,
             MinimizeBox = false
         };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 5 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 3 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var subSourceLabel = new Label
-        {
-            Text = "SubSource API-nøgle:",
-            AutoSize = true,
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 6)
-        };
-        var subSourceApiField = new TextBox { Text = _subSourceApi ?? string.Empty, Dock = DockStyle.Fill };
-        var checkSubSourceButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = subSourceApiField.PreferredHeight + 6 };
         var subDlLabel = new Label
         {
             Text = "SubDL API-nøgle:",
             AutoSize = true,
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 8, 0, 6)
+            Margin = new Padding(0, 0, 0, 6)
         };
         var subDlApiField = new TextBox { Text = _subDlApi ?? string.Empty, Dock = DockStyle.Fill };
         var checkSubDlButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = subDlApiField.PreferredHeight + 6 };
@@ -22564,38 +22552,32 @@ public sealed class MainForm : Form, IMessageFilter
         var saveButton = new Button { Text = L("Gem", "Save"), DialogResult = DialogResult.OK, Width = 100, Height = 32 };
         buttons.Controls.Add(cancelButton);
         buttons.Controls.Add(saveButton);
-        layout.Controls.Add(subSourceLabel, 0, 0);
-        layout.SetColumnSpan(subSourceLabel, 2);
-        layout.Controls.Add(subSourceApiField, 0, 1);
-        layout.Controls.Add(checkSubSourceButton, 1, 1);
-        layout.Controls.Add(subDlLabel, 0, 2);
+        layout.Controls.Add(subDlLabel, 0, 0);
         layout.SetColumnSpan(subDlLabel, 2);
-        layout.Controls.Add(subDlApiField, 0, 3);
-        layout.Controls.Add(checkSubDlButton, 1, 3);
-        layout.Controls.Add(buttons, 0, 4);
+        layout.Controls.Add(subDlApiField, 0, 1);
+        layout.Controls.Add(checkSubDlButton, 1, 1);
+        layout.Controls.Add(buttons, 0, 2);
         layout.SetColumnSpan(buttons, 2);
         form.Controls.Add(layout);
         form.AcceptButton = saveButton;
         form.CancelButton = cancelButton;
 
-        ConfigureApiCheckButton(checkSubSourceButton, subSourceApiField, SubtitleApiProvider.SubSource);
-        ConfigureApiCheckButton(checkSubDlButton, subDlApiField, SubtitleApiProvider.SubDl);
+        ConfigureApiCheckButton(checkSubDlButton, subDlApiField);
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
         if (ShowInMainWindowDialog(form) == DialogResult.OK)
         {
-            _subSourceApi = subSourceApiField.Text.Trim();
             _subDlApi = subDlApiField.Text.Trim();
             SaveState();
         }
     }
 
-    private void ConfigureApiCheckButton(Button button, TextBox apiField, SubtitleApiProvider provider)
+    private void ConfigureApiCheckButton(Button button, TextBox apiField)
     {
         button.Click += async (_, _) =>
         {
             button.Enabled = false;
-            var works = await CheckApiAsync(provider, apiField.Text);
+            var works = await CheckSubDlApiAsync(apiField.Text);
             button.Text = works ? "OK" : L("Fejl", "Error");
             button.ForeColor = works ? Color.Green : Color.Red;
             button.Enabled = true;
@@ -22607,7 +22589,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
-    private async Task<bool> CheckApiAsync(SubtitleApiProvider provider, string apiKey)
+    private async Task<bool> CheckSubDlApiAsync(string apiKey)
     {
         apiKey = apiKey.Trim();
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -22618,7 +22600,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             cancellation.CancelAfter(TimeSpan.FromSeconds(10));
-            using var request = CreateSubtitleApiCheckRequest(provider, apiKey);
+            using var request = CreateSubDlRequest(apiKey, "The Matrix");
             using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
             return response.IsSuccessStatusCode;
         }
@@ -22632,31 +22614,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static HttpRequestMessage CreateSubtitleApiCheckRequest(SubtitleApiProvider provider, string apiKey)
+    private static HttpRequestMessage CreateSubDlRequest(string apiKey, string title)
     {
-        if (provider == SubtitleApiProvider.SubDl)
-        {
-            var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name=The%20Matrix");
-            request.Headers.Accept.ParseAdd("application/json");
-            return request;
-        }
-
-        var subSourceRequest = new HttpRequestMessage(HttpMethod.Post, "https://api.subsource.net/api/searchMovie");
-        subSourceRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
-        subSourceRequest.Headers.Accept.ParseAdd("application/json");
-        subSourceRequest.Content = new StringContent(
-            JsonSerializer.Serialize(new { query = "The Matrix" }),
-            Encoding.UTF8,
-            "application/json");
-        return subSourceRequest;
-    }
-
-    private enum SubtitleApiProvider
-    {
-        SubSource,
-        SubDl
+        var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name={Uri.EscapeDataString(title)}");
+        request.Headers.Accept.ParseAdd("application/json");
+        return request;
     }
 
     private void ApplyDefaultTrackMenuTheme()
@@ -23330,10 +23294,126 @@ public sealed class MainForm : Form, IMessageFilter
                 }
                 menu.Items.Add(item);
             }
+        }
 
+        if (_subSenseEnabled)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            var subDlItem = new ToolStripMenuItem("SubDL");
+            subDlItem.Click += (_, _) => ShowSubDlSearchDialog();
+            menu.Items.Add(subDlItem);
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private void ShowSubDlSearchDialog()
+    {
+        using var form = new Form
+        {
+            Text = "SubDL",
+            ClientSize = new Size(620, 430),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 4 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var label = new Label
+        {
+            Text = L("Søg efter film eller serieepisode:", "Search for a movie or series episode:"),
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        var searchBox = new TextBox { Text = _currentPlayingItem?.Name ?? string.Empty, Dock = DockStyle.Fill };
+        var searchButton = new Button { Text = L("Søg", "Search"), Width = 100, Height = searchBox.PreferredHeight + 6 };
+        var results = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var status = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var closeButton = new Button { Text = L("Luk", "Close"), DialogResult = DialogResult.Cancel, Width = 100, Height = 32 };
+        layout.Controls.Add(label, 0, 0);
+        layout.SetColumnSpan(label, 2);
+        layout.Controls.Add(searchBox, 0, 1);
+        layout.Controls.Add(searchButton, 1, 1);
+        layout.Controls.Add(results, 0, 2);
+        layout.SetColumnSpan(results, 2);
+        layout.Controls.Add(status, 0, 3);
+        layout.Controls.Add(closeButton, 1, 3);
+        form.Controls.Add(layout);
+        form.CancelButton = closeButton;
+
+        async Task SearchAsync()
+        {
+            var title = searchBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                return;
+            }
+            searchButton.Enabled = false;
+            results.Items.Clear();
+            status.Text = L("Søger...", "Searching...");
+            try
+            {
+                var matches = await SearchSubDlAsync(title);
+                results.Items.AddRange(matches.Cast<object>().ToArray());
+                status.Text = matches.Count == 0
+                    ? L("Ingen undertekster fundet.", "No subtitles found.")
+                    : string.Format(L("{0} undertekster fundet.", "{0} subtitles found."), matches.Count);
+            }
+            catch (Exception ex)
+            {
+                status.Text = $"SubDL: {ex.Message}";
+            }
+            finally
+            {
+                searchButton.Enabled = true;
+            }
+        }
+
+        searchButton.Click += async (_, _) => await SearchAsync();
+        searchBox.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await SearchAsync();
+            }
+        };
+        CenterButtonTextRecursive(form);
+        ApplyDialogTheme(form);
+        ShowInMainWindowDialog(form);
+    }
+
+    private async Task<IReadOnlyList<SubDlSearchResult>> SearchSubDlAsync(string title)
+    {
+        if (string.IsNullOrWhiteSpace(_subDlApi))
+        {
+            throw new InvalidOperationException(L("SubDL API-nøglen mangler.", "The SubDL API key is missing."));
+        }
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        cancellation.CancelAfter(TimeSpan.FromSeconds(15));
+        using var request = CreateSubDlRequest(_subDlApi.Trim(), title);
+        using var response = await SharedHttpClient.SendAsync(request, cancellation.Token);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation.Token));
+        if (!json.RootElement.TryGetProperty("subtitles", out var subtitles) || subtitles.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return subtitles.EnumerateArray()
+            .Select(subtitle => new SubDlSearchResult(
+                subtitle.TryGetProperty("language", out var language) ? language.GetString() : null,
+                subtitle.TryGetProperty("release_name", out var release) ? release.GetString() : null,
+                subtitle.TryGetProperty("name", out var name) ? name.GetString() : null))
+            .OrderBy(subtitle => subtitle.Language, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(subtitle => subtitle.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
     }
 
     private async Task SetSubtitleTrackFromUserAsync(int trackId, bool keepPlayingAfterSelection)
@@ -31298,7 +31378,6 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
             _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
             _subSenseEnabled = state.SubSenseEnabled;
-            _subSourceApi = state.SubSourceApi;
             _subDlApi = state.SubDlApi;
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
             _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
@@ -32380,7 +32459,6 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
                 DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
                 SubSenseEnabled = _subSenseEnabled,
-                SubSourceApi = _subSourceApi,
                 SubDlApi = _subDlApi,
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
@@ -34557,7 +34635,6 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultSeriesSubtitle { get; set; }
         public string? DefaultSeriesSubtitleSecondary { get; set; }
         public bool SubSenseEnabled { get; set; }
-        public string? SubSourceApi { get; set; }
         public string? SubDlApi { get; set; }
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultMovieAudioSecondary { get; set; }
@@ -34963,6 +35040,15 @@ public sealed class MainForm : Form, IMessageFilter
         public int Id { get; } = id;
         public string Name { get; } = string.IsNullOrWhiteSpace(name) ? $"Spor {id}" : name;
         public override string ToString() => Name;
+    }
+
+    private sealed class SubDlSearchResult(string? language, string? releaseName, string? name)
+    {
+        public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "Ukendt sprog" : language;
+        public string Title { get; } = !string.IsNullOrWhiteSpace(releaseName)
+            ? releaseName
+            : string.IsNullOrWhiteSpace(name) ? "Undertekst" : name;
+        public override string ToString() => $"{Language} — {Title}";
     }
 
     private sealed class HorizontalTouchScrollPanel : Panel
