@@ -22600,7 +22600,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             cancellation.CancelAfter(TimeSpan.FromSeconds(10));
-            using var request = CreateSubDlRequest(apiKey, "The Matrix");
+            using var request = CreateSubDlRequest(apiKey, "The Matrix", "EN");
             using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
             return response.IsSuccessStatusCode;
         }
@@ -22614,11 +22614,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static HttpRequestMessage CreateSubDlRequest(string apiKey, string title)
+    private static HttpRequestMessage CreateSubDlRequest(string apiKey, string title, string language)
     {
         var request = new HttpRequestMessage(
             HttpMethod.Get,
-            $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name={Uri.EscapeDataString(title)}&languages=DA,EN");
+            $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name={Uri.EscapeDataString(title)}&languages={Uri.EscapeDataString(language)}");
         request.Headers.Accept.ParseAdd("application/json");
         return request;
     }
@@ -23432,21 +23432,28 @@ public sealed class MainForm : Form, IMessageFilter
         }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
         cancellation.CancelAfter(TimeSpan.FromSeconds(15));
-        using var request = CreateSubDlRequest(_subDlApi.Trim(), title);
-        using var response = await SharedHttpClient.SendAsync(request, cancellation.Token);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation.Token));
-        if (!json.RootElement.TryGetProperty("subtitles", out var subtitles) || subtitles.ValueKind != JsonValueKind.Array)
+        var matches = new List<SubDlSearchResult>();
+        foreach (var languageCode in new[] { "DA", "EN" })
         {
-            return [];
+            using var request = CreateSubDlRequest(_subDlApi.Trim(), title, languageCode);
+            using var response = await SharedHttpClient.SendAsync(request, cancellation.Token);
+            response.EnsureSuccessStatusCode();
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation.Token));
+            if (!json.RootElement.TryGetProperty("subtitles", out var subtitles) || subtitles.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+            matches.AddRange(subtitles.EnumerateArray()
+                .Select(subtitle => new SubDlSearchResult(
+                    subtitle.TryGetProperty("language", out var language) ? language.GetString() : languageCode,
+                    subtitle.TryGetProperty("release_name", out var release) ? release.GetString() : null,
+                    subtitle.TryGetProperty("name", out var name) ? name.GetString() : null,
+                    subtitle.TryGetProperty("url", out var url) ? url.GetString() : null)));
         }
-        return subtitles.EnumerateArray()
-            .Select(subtitle => new SubDlSearchResult(
-                subtitle.TryGetProperty("language", out var language) ? language.GetString() : null,
-                subtitle.TryGetProperty("release_name", out var release) ? release.GetString() : null,
-                subtitle.TryGetProperty("name", out var name) ? name.GetString() : null,
-                subtitle.TryGetProperty("url", out var url) ? url.GetString() : null))
+        return matches
             .Where(subtitle => IsDanishOrEnglishSubtitle(subtitle.Language) && !string.IsNullOrWhiteSpace(subtitle.DownloadUrl))
+            .GroupBy(subtitle => subtitle.DownloadUrl, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
             .OrderBy(subtitle => subtitle.Language, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(subtitle => subtitle.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
@@ -23455,6 +23462,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static bool IsDanishOrEnglishSubtitle(string language)
     {
         return language.Equals("DA", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("DK", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("DAN", StringComparison.OrdinalIgnoreCase)
             || language.Equals("Danish", StringComparison.OrdinalIgnoreCase)
             || language.Equals("Dansk", StringComparison.OrdinalIgnoreCase)
             || language.Equals("EN", StringComparison.OrdinalIgnoreCase)
