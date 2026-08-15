@@ -301,6 +301,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
+    private readonly ToolStripMenuItem _subSenseMenu = new("SubSense");
+    private readonly ToolStripMenuItem _enableSubSenseButton = new("Aktivér");
+    private readonly ToolStripMenuItem _disableSubSenseButton = new("Deaktiver");
+    private readonly ToolStripMenuItem _configureSubSenseApiButton = new("Tilføj SubSense API...");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
@@ -906,6 +910,8 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultMovieSubtitleSecondary = "Engelsk";
     private string _defaultSeriesSubtitle = "Dansk";
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
+    private bool _subSenseEnabled;
+    private string? _subSenseApi;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -22418,6 +22424,9 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildDefaultTrackMenus()
     {
         _subtitleDefaultsMenu.DropDownItems.Clear();
+        ConfigureSubSenseMenu();
+        _subtitleDefaultsMenu.DropDownItems.Add(_subSenseMenu);
+        _subtitleDefaultsMenu.DropDownItems.Add(new ToolStripSeparator());
         AddSubtitleDefaultSubMenu(
             _subtitleDefaultsMenu,
             "Kanaler",
@@ -22456,6 +22465,147 @@ public sealed class MainForm : Form, IMessageFilter
             value => _defaultSeriesAudioSecondary = value,
             () => _defaultSeriesAudioSecondary);
         ApplyDefaultTrackMenuTheme();
+    }
+
+    private void ConfigureSubSenseMenu()
+    {
+        _subSenseMenu.Text = "SubSense";
+        _subSenseMenu.DropDownItems.Clear();
+        _enableSubSenseButton.Text = L("Aktivér", "Enable");
+        _disableSubSenseButton.Text = L("Deaktiver", "Disable");
+        _configureSubSenseApiButton.Text = L("Tilføj SubSense API...", "Add SubSense API...");
+        _enableSubSenseButton.Checked = _subSenseEnabled;
+        _disableSubSenseButton.Checked = !_subSenseEnabled;
+
+        _enableSubSenseButton.Click -= EnableSubSense;
+        _disableSubSenseButton.Click -= DisableSubSense;
+        _configureSubSenseApiButton.Click -= ConfigureSubSenseApi;
+        _enableSubSenseButton.Click += EnableSubSense;
+        _disableSubSenseButton.Click += DisableSubSense;
+        _configureSubSenseApiButton.Click += ConfigureSubSenseApi;
+        _subSenseMenu.DropDownItems.AddRange([
+            _enableSubSenseButton,
+            _disableSubSenseButton,
+            new ToolStripSeparator(),
+            _configureSubSenseApiButton
+        ]);
+    }
+
+    private void EnableSubSense(object? sender, EventArgs e)
+    {
+        _subSenseEnabled = true;
+        UpdateSubSenseMenuChecks();
+        SaveState();
+    }
+
+    private void DisableSubSense(object? sender, EventArgs e)
+    {
+        _subSenseEnabled = false;
+        UpdateSubSenseMenuChecks();
+        SaveState();
+    }
+
+    private void UpdateSubSenseMenuChecks()
+    {
+        _enableSubSenseButton.Checked = _subSenseEnabled;
+        _disableSubSenseButton.Checked = !_subSenseEnabled;
+    }
+
+    private void ConfigureSubSenseApi(object? sender, EventArgs e) => ShowSubSenseApiDialog();
+
+    private void ShowSubSenseApiDialog()
+    {
+        using var form = new Form
+        {
+            Text = "SubSense API",
+            ClientSize = new Size(570, 150),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 3 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var label = new Label
+        {
+            Text = L("SubSense API-adresse:", "SubSense API address:"),
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        var apiField = new TextBox { Text = _subSenseApi ?? string.Empty, Dock = DockStyle.Fill };
+        var checkButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = apiField.PreferredHeight + 6 };
+        var buttons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 12, 0, 0)
+        };
+        var cancelButton = new Button { Text = L("Annuller", "Cancel"), DialogResult = DialogResult.Cancel, Width = 100, Height = 32 };
+        var saveButton = new Button { Text = L("Gem", "Save"), DialogResult = DialogResult.OK, Width = 100, Height = 32 };
+        buttons.Controls.Add(cancelButton);
+        buttons.Controls.Add(saveButton);
+        layout.Controls.Add(label, 0, 0);
+        layout.SetColumnSpan(label, 2);
+        layout.Controls.Add(apiField, 0, 1);
+        layout.Controls.Add(checkButton, 1, 1);
+        layout.Controls.Add(buttons, 0, 2);
+        layout.SetColumnSpan(buttons, 2);
+        form.Controls.Add(layout);
+        form.AcceptButton = saveButton;
+        form.CancelButton = cancelButton;
+
+        checkButton.Click += async (_, _) =>
+        {
+            checkButton.Enabled = false;
+            var works = await CheckSubSenseApiAsync(apiField.Text);
+            checkButton.Text = works ? "OK" : L("Fejl", "Error");
+            checkButton.ForeColor = works ? Color.Green : Color.Red;
+            checkButton.Enabled = true;
+        };
+        apiField.TextChanged += (_, _) =>
+        {
+            checkButton.Text = L("Tjek API", "Check API");
+            checkButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        };
+        CenterButtonTextRecursive(form);
+        ApplyDialogTheme(form);
+        if (ShowInMainWindowDialog(form) == DialogResult.OK)
+        {
+            _subSenseApi = apiField.Text.Trim();
+            SaveState();
+        }
+    }
+
+    private async Task<bool> CheckSubSenseApiAsync(string api)
+    {
+        if (!Uri.TryCreate(api.Trim(), UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+        {
+            return false;
+        }
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+            cancellation.CancelAfter(TimeSpan.FromSeconds(10));
+            using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     private void ApplyDefaultTrackMenuTheme()
@@ -31096,6 +31246,8 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultMovieSubtitleSecondary = state.DefaultMovieSubtitleSecondary ?? "Engelsk";
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
             _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
+            _subSenseEnabled = state.SubSenseEnabled;
+            _subSenseApi = state.SubSenseApi;
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
             _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
             _defaultSeriesAudio = state.DefaultSeriesAudio ?? "Dansk";
@@ -32175,6 +32327,8 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultMovieSubtitleSecondary = _defaultMovieSubtitleSecondary,
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
                 DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
+                SubSenseEnabled = _subSenseEnabled,
+                SubSenseApi = _subSenseApi,
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
                 DefaultSeriesAudio = _defaultSeriesAudio,
@@ -34349,6 +34503,8 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultMovieSubtitleSecondary { get; set; }
         public string? DefaultSeriesSubtitle { get; set; }
         public string? DefaultSeriesSubtitleSecondary { get; set; }
+        public bool SubSenseEnabled { get; set; }
+        public string? SubSenseApi { get; set; }
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultMovieAudioSecondary { get; set; }
         public string? DefaultSeriesAudio { get; set; }
