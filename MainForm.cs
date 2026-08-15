@@ -6444,19 +6444,20 @@ public sealed class MainForm : Form, IMessageFilter
         _progressLabel.Visible = false;
 
         _progressRow.Dock = DockStyle.Top;
-        _progressRow.Height = 36;
-        _progressRow.ColumnCount = 2;
+        _progressRow.Height = 44;
+        _progressRow.ColumnCount = 1;
+        _progressRow.RowCount = 2;
         _progressRow.Visible = false;
         _progressRow.Margin = new Padding(0);
         _progressRow.Padding = new Padding(8, 0, 8, 0);
         _progressRow.ColumnStyles.Clear();
         _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var progressTimeWidth = Math.Max(120, TextRenderer.MeasureText("00:00:00 / 00:00:00", _progressLabel.Font).Width + 8);
-        _progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, progressTimeWidth));
+        _progressRow.RowStyles.Clear();
+        _progressRow.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+        _progressRow.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         _progressSlider.Dock = DockStyle.Fill;
-        _progressSlider.Margin = new Padding(0, 0, 8, 0);
+        _progressSlider.Margin = new Padding(0);
         _progressLabel.Dock = DockStyle.Fill;
-        _progressLabel.MinimumSize = new Size(progressTimeWidth, 0);
         _progressLabel.Margin = new Padding(0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
         ConfigurePlaybackControlButton(_localPicturePreviousButton);
@@ -6473,7 +6474,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureSlideshowButton.Click += (_, _) => ToggleLocalPictureSlideshow();
         _progressRow.Controls.Clear();
         _progressRow.Controls.Add(_progressSlider, 0, 0);
-        _progressRow.Controls.Add(_progressLabel, 1, 0);
+        _progressRow.Controls.Add(_progressLabel, 0, 1);
 
         _playbackButtonsFlow.Controls.Add(_localPicturePreviousButton);
         _playbackButtonsFlow.Controls.Add(_localPictureNextButton);
