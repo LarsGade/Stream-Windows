@@ -22618,7 +22618,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var request = new HttpRequestMessage(
             HttpMethod.Get,
-            $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name={Uri.EscapeDataString(title)}");
+            $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name={Uri.EscapeDataString(title)}&languages=DA,EN");
         request.Headers.Accept.ParseAdd("application/json");
         return request;
     }
@@ -23337,6 +23337,16 @@ public sealed class MainForm : Form, IMessageFilter
         var results = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
         var status = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var closeButton = new Button { Text = L("Luk", "Close"), DialogResult = DialogResult.Cancel, Width = 100, Height = 32 };
+        var addButton = new Button { Text = L("Tilføj", "Add"), Width = 100, Height = 32, Enabled = false };
+        var buttons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false
+        };
+        buttons.Controls.Add(closeButton);
+        buttons.Controls.Add(addButton);
         layout.Controls.Add(label, 0, 0);
         layout.SetColumnSpan(label, 2);
         layout.Controls.Add(searchBox, 0, 1);
@@ -23344,7 +23354,7 @@ public sealed class MainForm : Form, IMessageFilter
         layout.Controls.Add(results, 0, 2);
         layout.SetColumnSpan(results, 2);
         layout.Controls.Add(status, 0, 3);
-        layout.Controls.Add(closeButton, 1, 3);
+        layout.Controls.Add(buttons, 1, 3);
         form.Controls.Add(layout);
         form.CancelButton = closeButton;
 
@@ -23376,7 +23386,31 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
+        async Task AddSelectedAsync()
+        {
+            if (results.SelectedItem is not SubDlSearchResult subtitle)
+            {
+                return;
+            }
+            addButton.Enabled = false;
+            status.Text = L("Tilføjer undertekst...", "Adding subtitle...");
+            try
+            {
+                await AddSubDlSubtitleAsync(subtitle);
+                status.Text = L("Underteksten er tilføjet.", "The subtitle was added.");
+                form.Close();
+            }
+            catch (Exception ex)
+            {
+                status.Text = $"SubDL: {ex.Message}";
+                addButton.Enabled = true;
+            }
+        }
+
         searchButton.Click += async (_, _) => await SearchAsync();
+        results.SelectedIndexChanged += (_, _) => addButton.Enabled = results.SelectedItem is SubDlSearchResult;
+        results.DoubleClick += async (_, _) => await AddSelectedAsync();
+        addButton.Click += async (_, _) => await AddSelectedAsync();
         searchBox.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -23410,10 +23444,60 @@ public sealed class MainForm : Form, IMessageFilter
             .Select(subtitle => new SubDlSearchResult(
                 subtitle.TryGetProperty("language", out var language) ? language.GetString() : null,
                 subtitle.TryGetProperty("release_name", out var release) ? release.GetString() : null,
-                subtitle.TryGetProperty("name", out var name) ? name.GetString() : null))
+                subtitle.TryGetProperty("name", out var name) ? name.GetString() : null,
+                subtitle.TryGetProperty("url", out var url) ? url.GetString() : null))
+            .Where(subtitle => IsDanishOrEnglishSubtitle(subtitle.Language) && !string.IsNullOrWhiteSpace(subtitle.DownloadUrl))
             .OrderBy(subtitle => subtitle.Language, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(subtitle => subtitle.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+    }
+
+    private static bool IsDanishOrEnglishSubtitle(string language)
+    {
+        return language.Equals("DA", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("Danish", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("Dansk", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("EN", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("English", StringComparison.OrdinalIgnoreCase)
+            || language.Equals("Engelsk", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task AddSubDlSubtitleAsync(SubDlSearchResult subtitle)
+    {
+        var downloadUrl = subtitle.DownloadUrl!;
+        var uri = Uri.TryCreate(downloadUrl, UriKind.Absolute, out var absoluteUri)
+            ? absoluteUri
+            : new Uri(new Uri("https://dl.subdl.com"), downloadUrl);
+        var bytes = await SharedHttpClient.GetByteArrayAsync(uri, _appShutdownCancellation.Token);
+        var folder = Path.Combine(Path.GetTempPath(), "Stream", "SubDL");
+        Directory.CreateDirectory(folder);
+        var subtitlePath = ExtractSubDlSubtitle(bytes, folder, subtitle.Title);
+        if (!_mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(subtitlePath).AbsoluteUri, true))
+        {
+            throw new InvalidOperationException(L("Underteksten kunne ikke indlæses.", "The subtitle could not be loaded."));
+        }
+        await RefreshPlayerTracksAsync();
+        ShowTemporaryStatus(L("SubDL-undertekst tilføjet", "SubDL subtitle added"), 3000);
+    }
+
+    private static string ExtractSubDlSubtitle(byte[] bytes, string folder, string title)
+    {
+        var safeTitle = Regex.Replace(title, @"[^\p{L}\p{N}._-]+", "_").Trim('_');
+        safeTitle = string.IsNullOrWhiteSpace(safeTitle) ? Guid.NewGuid().ToString("N") : safeTitle;
+        if (bytes.Length >= 4 && bytes[0] == (byte)'P' && bytes[1] == (byte)'K')
+        {
+            using var archiveStream = new MemoryStream(bytes);
+            using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read);
+            var entry = archive.Entries.FirstOrDefault(item =>
+                Path.GetExtension(item.Name).ToLowerInvariant() is ".srt" or ".vtt" or ".ass" or ".ssa")
+                ?? throw new InvalidDataException("Arkivet indeholder ingen understøttet undertekstfil.");
+            var path = Path.Combine(folder, $"{safeTitle}{Path.GetExtension(entry.Name)}");
+            entry.ExtractToFile(path, overwrite: true);
+            return path;
+        }
+        var directPath = Path.Combine(folder, $"{safeTitle}.srt");
+        File.WriteAllBytes(directPath, bytes);
+        return directPath;
     }
 
     private async Task SetSubtitleTrackFromUserAsync(int trackId, bool keepPlayingAfterSelection)
@@ -35042,12 +35126,13 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => Name;
     }
 
-    private sealed class SubDlSearchResult(string? language, string? releaseName, string? name)
+    private sealed class SubDlSearchResult(string? language, string? releaseName, string? name, string? downloadUrl)
     {
         public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "Ukendt sprog" : language;
         public string Title { get; } = !string.IsNullOrWhiteSpace(releaseName)
             ? releaseName
             : string.IsNullOrWhiteSpace(name) ? "Undertekst" : name;
+        public string? DownloadUrl { get; } = downloadUrl;
         public override string ToString() => $"{Language} — {Title}";
     }
 
