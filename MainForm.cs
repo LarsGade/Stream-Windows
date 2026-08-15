@@ -23286,11 +23286,24 @@ public sealed class MainForm : Form, IMessageFilter
         {
             var currentSpu = _mediaPlayer.Spu;
             var keepPlayingAfterSelection = _currentPlayingItem is not null && _mediaPlayer.IsPlaying;
+            var openSubtitleLanguageCounts = _subtitleTracks
+                .Where(track => _openSubtitleTrackNames.ContainsKey(track.Id))
+                .Select(track => _openSubtitleTrackNames[track.Id])
+                .GroupBy(language => language, StringComparer.CurrentCultureIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.CurrentCultureIgnoreCase);
+            var openSubtitleLanguageIndexes = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
             foreach (var track in _subtitleTracks)
             {
-                var displayName = _openSubtitleTrackNames.TryGetValue(track.Id, out var openSubtitleLanguage)
-                    ? openSubtitleLanguage
-                    : track.Name;
+                var displayName = track.Name;
+                if (_openSubtitleTrackNames.TryGetValue(track.Id, out var openSubtitleLanguage))
+                {
+                    openSubtitleLanguageIndexes.TryGetValue(openSubtitleLanguage, out var languageIndex);
+                    languageIndex++;
+                    openSubtitleLanguageIndexes[openSubtitleLanguage] = languageIndex;
+                    displayName = openSubtitleLanguageCounts[openSubtitleLanguage] > 1
+                        ? $"{openSubtitleLanguage} ({languageIndex})"
+                        : openSubtitleLanguage;
+                }
                 var item = new ToolStripMenuItem(displayName);
                 item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
                 if (track.Id == currentSpu)
@@ -23343,7 +23356,8 @@ public sealed class MainForm : Form, IMessageFilter
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, 0, 6)
         };
-        var searchBox = new TextBox { Text = _currentPlayingItem?.Name ?? string.Empty, Dock = DockStyle.Fill };
+        var searchTitle = GetOpenSubtitlesMovieTitle(_currentPlayingItem?.OriginalName ?? _currentPlayingItem?.Name);
+        var searchBox = new TextBox { Text = searchTitle, Dock = DockStyle.Fill };
         var searchButton = new Button { Text = L("Søg", "Search"), Width = 100, Height = searchBox.PreferredHeight + 6 };
         var results = new ListView
         {
@@ -23457,6 +23471,19 @@ public sealed class MainForm : Form, IMessageFilter
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
         ShowInMainWindowDialog(form);
+    }
+
+    private static string GetOpenSubtitlesMovieTitle(string? itemName)
+    {
+        var title = (itemName ?? string.Empty).Trim();
+        title = Regex.Replace(title, @"\.(mkv|mp4|avi|mov|wmv|m4v)$", string.Empty, RegexOptions.IgnoreCase);
+        title = Regex.Replace(
+            title,
+            @"^\s*(?:\[[a-z]{2,3}\]|[a-z]{2,3}|dansk|engelsk|danish|english)\s*[-–—:|]\s*",
+            string.Empty,
+            RegexOptions.IgnoreCase);
+        title = Regex.Replace(title, @"\s*[\(\[](?:19|20)\d{2}[\)\]](?:\s+.*)?$", string.Empty);
+        return Regex.Replace(title, @"\s+", " ").Trim();
     }
 
     private async Task<IReadOnlyList<OpenSubtitleSearchResult>> SearchOpenSubtitlesAsync(string title)
