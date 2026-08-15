@@ -301,10 +301,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
-    private readonly ToolStripMenuItem _subSenseMenu = new("SubSense");
-    private readonly ToolStripMenuItem _enableSubSenseButton = new("Aktivér");
-    private readonly ToolStripMenuItem _disableSubSenseButton = new("Deaktiver");
-    private readonly ToolStripMenuItem _configureSubDlApiButton = new("Tilføj SubDL API-nøgle...");
+    private readonly ToolStripMenuItem _openSubtitlesMenu = new("OpenSubtitles");
+    private readonly ToolStripMenuItem _enableOpenSubtitlesButton = new("Aktivér");
+    private readonly ToolStripMenuItem _disableOpenSubtitlesButton = new("Deaktiver");
+    private readonly ToolStripMenuItem _configureOpenSubtitlesApiButton = new("Tilføj OpenSubtitles API-nøgle...");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
@@ -910,8 +910,8 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultMovieSubtitleSecondary = "Engelsk";
     private string _defaultSeriesSubtitle = "Dansk";
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
-    private bool _subSenseEnabled;
-    private string? _subDlApi;
+    private bool _openSubtitlesEnabled;
+    private string? _openSubtitlesApiKey;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -22425,8 +22425,8 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildDefaultTrackMenus()
     {
         _subtitleDefaultsMenu.DropDownItems.Clear();
-        ConfigureSubSenseMenu();
-        _subtitleDefaultsMenu.DropDownItems.Add(_subSenseMenu);
+        ConfigureOpenSubtitlesMenu();
+        _subtitleDefaultsMenu.DropDownItems.Add(_openSubtitlesMenu);
         _subtitleDefaultsMenu.DropDownItems.Add(new ToolStripSeparator());
         AddSubtitleDefaultSubMenu(
             _subtitleDefaultsMenu,
@@ -22468,57 +22468,57 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyDefaultTrackMenuTheme();
     }
 
-    private void ConfigureSubSenseMenu()
+    private void ConfigureOpenSubtitlesMenu()
     {
-        _subSenseMenu.Text = "SubSense";
-        _subSenseMenu.DropDownItems.Clear();
-        _enableSubSenseButton.Text = L("Aktivér", "Enable");
-        _disableSubSenseButton.Text = L("Deaktiver", "Disable");
-        _configureSubDlApiButton.Text = L("Tilføj SubDL API-nøgle...", "Add SubDL API key...");
-        _enableSubSenseButton.Checked = _subSenseEnabled;
-        _disableSubSenseButton.Checked = !_subSenseEnabled;
+        _openSubtitlesMenu.Text = "OpenSubtitles";
+        _openSubtitlesMenu.DropDownItems.Clear();
+        _enableOpenSubtitlesButton.Text = L("Aktivér", "Enable");
+        _disableOpenSubtitlesButton.Text = L("Deaktiver", "Disable");
+        _configureOpenSubtitlesApiButton.Text = L("Tilføj OpenSubtitles API-nøgle...", "Add OpenSubtitles API key...");
+        _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
+        _disableOpenSubtitlesButton.Checked = !_openSubtitlesEnabled;
 
-        _enableSubSenseButton.Click -= EnableSubSense;
-        _disableSubSenseButton.Click -= DisableSubSense;
-        _configureSubDlApiButton.Click -= ConfigureSubDlApi;
-        _enableSubSenseButton.Click += EnableSubSense;
-        _disableSubSenseButton.Click += DisableSubSense;
-        _configureSubDlApiButton.Click += ConfigureSubDlApi;
-        _subSenseMenu.DropDownItems.AddRange([
-            _enableSubSenseButton,
-            _disableSubSenseButton,
+        _enableOpenSubtitlesButton.Click -= EnableOpenSubtitles;
+        _disableOpenSubtitlesButton.Click -= DisableOpenSubtitles;
+        _configureOpenSubtitlesApiButton.Click -= ConfigureOpenSubtitlesApi;
+        _enableOpenSubtitlesButton.Click += EnableOpenSubtitles;
+        _disableOpenSubtitlesButton.Click += DisableOpenSubtitles;
+        _configureOpenSubtitlesApiButton.Click += ConfigureOpenSubtitlesApi;
+        _openSubtitlesMenu.DropDownItems.AddRange([
+            _enableOpenSubtitlesButton,
+            _disableOpenSubtitlesButton,
             new ToolStripSeparator(),
-            _configureSubDlApiButton
+            _configureOpenSubtitlesApiButton
         ]);
     }
 
-    private void EnableSubSense(object? sender, EventArgs e)
+    private void EnableOpenSubtitles(object? sender, EventArgs e)
     {
-        _subSenseEnabled = true;
-        UpdateSubSenseMenuChecks();
+        _openSubtitlesEnabled = true;
+        UpdateOpenSubtitlesMenuChecks();
         SaveState();
     }
 
-    private void DisableSubSense(object? sender, EventArgs e)
+    private void DisableOpenSubtitles(object? sender, EventArgs e)
     {
-        _subSenseEnabled = false;
-        UpdateSubSenseMenuChecks();
+        _openSubtitlesEnabled = false;
+        UpdateOpenSubtitlesMenuChecks();
         SaveState();
     }
 
-    private void UpdateSubSenseMenuChecks()
+    private void UpdateOpenSubtitlesMenuChecks()
     {
-        _enableSubSenseButton.Checked = _subSenseEnabled;
-        _disableSubSenseButton.Checked = !_subSenseEnabled;
+        _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
+        _disableOpenSubtitlesButton.Checked = !_openSubtitlesEnabled;
     }
 
-    private void ConfigureSubDlApi(object? sender, EventArgs e) => ShowSubtitleProviderApiDialog();
+    private void ConfigureOpenSubtitlesApi(object? sender, EventArgs e) => ShowSubtitleProviderApiDialog();
 
     private void ShowSubtitleProviderApiDialog()
     {
         using var form = new Form
         {
-            Text = "SubSense",
+            Text = "OpenSubtitles",
             ClientSize = new Size(620, 150),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
@@ -22531,15 +22531,15 @@ public sealed class MainForm : Form, IMessageFilter
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var subDlLabel = new Label
+        var apiLabel = new Label
         {
-            Text = "SubDL API-nøgle:",
+            Text = "OpenSubtitles API-nøgle:",
             AutoSize = true,
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, 0, 6)
         };
-        var subDlApiField = new TextBox { Text = _subDlApi ?? string.Empty, Dock = DockStyle.Fill };
-        var checkSubDlButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = subDlApiField.PreferredHeight + 6 };
+        var apiField = new TextBox { Text = _openSubtitlesApiKey ?? string.Empty, Dock = DockStyle.Fill };
+        var checkApiButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = apiField.PreferredHeight + 6 };
         var buttons = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -22552,22 +22552,22 @@ public sealed class MainForm : Form, IMessageFilter
         var saveButton = new Button { Text = L("Gem", "Save"), DialogResult = DialogResult.OK, Width = 100, Height = 32 };
         buttons.Controls.Add(cancelButton);
         buttons.Controls.Add(saveButton);
-        layout.Controls.Add(subDlLabel, 0, 0);
-        layout.SetColumnSpan(subDlLabel, 2);
-        layout.Controls.Add(subDlApiField, 0, 1);
-        layout.Controls.Add(checkSubDlButton, 1, 1);
+        layout.Controls.Add(apiLabel, 0, 0);
+        layout.SetColumnSpan(apiLabel, 2);
+        layout.Controls.Add(apiField, 0, 1);
+        layout.Controls.Add(checkApiButton, 1, 1);
         layout.Controls.Add(buttons, 0, 2);
         layout.SetColumnSpan(buttons, 2);
         form.Controls.Add(layout);
         form.AcceptButton = saveButton;
         form.CancelButton = cancelButton;
 
-        ConfigureApiCheckButton(checkSubDlButton, subDlApiField);
+        ConfigureApiCheckButton(checkApiButton, apiField);
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
         if (ShowInMainWindowDialog(form) == DialogResult.OK)
         {
-            _subDlApi = subDlApiField.Text.Trim();
+            _openSubtitlesApiKey = apiField.Text.Trim();
             SaveState();
         }
     }
@@ -22577,7 +22577,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.Click += async (_, _) =>
         {
             button.Enabled = false;
-            var works = await CheckSubDlApiAsync(apiField.Text);
+            var works = await CheckOpenSubtitlesApiAsync(apiField.Text);
             button.Text = works ? "OK" : L("Fejl", "Error");
             button.ForeColor = works ? Color.Green : Color.Red;
             button.Enabled = true;
@@ -22589,7 +22589,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
     }
 
-    private async Task<bool> CheckSubDlApiAsync(string apiKey)
+    private async Task<bool> CheckOpenSubtitlesApiAsync(string apiKey)
     {
         apiKey = apiKey.Trim();
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -22600,7 +22600,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
             cancellation.CancelAfter(TimeSpan.FromSeconds(10));
-            using var request = CreateSubDlRequest(apiKey, "The Matrix", "EN");
+            using var request = CreateOpenSubtitlesSearchRequest(apiKey, "The Matrix", "en");
             using var response = await SharedHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
             return response.IsSuccessStatusCode;
         }
@@ -22614,11 +22614,13 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static HttpRequestMessage CreateSubDlRequest(string apiKey, string title, string language)
+    private static HttpRequestMessage CreateOpenSubtitlesSearchRequest(string apiKey, string title, string language)
     {
         var request = new HttpRequestMessage(
             HttpMethod.Get,
-            $"https://api.subdl.com/api/v1/subtitles?api_key={Uri.EscapeDataString(apiKey)}&film_name={Uri.EscapeDataString(title)}&languages={Uri.EscapeDataString(language)}");
+            $"https://api.opensubtitles.com/api/v1/subtitles?query={Uri.EscapeDataString(title)}&languages={Uri.EscapeDataString(language)}");
+        request.Headers.Add("Api-Key", apiKey);
+        request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
         request.Headers.Accept.ParseAdd("application/json");
         return request;
     }
@@ -23296,22 +23298,22 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        if (_subSenseEnabled)
+        if (_openSubtitlesEnabled)
         {
             menu.Items.Add(new ToolStripSeparator());
-            var subDlItem = new ToolStripMenuItem("SubDL");
-            subDlItem.Click += (_, _) => ShowSubDlSearchDialog();
-            menu.Items.Add(subDlItem);
+            var openSubtitlesItem = new ToolStripMenuItem("OpenSubtitles");
+            openSubtitlesItem.Click += (_, _) => ShowOpenSubtitlesSearchDialog();
+            menu.Items.Add(openSubtitlesItem);
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
     }
 
-    private void ShowSubDlSearchDialog()
+    private void ShowOpenSubtitlesSearchDialog()
     {
         using var form = new Form
         {
-            Text = "SubDL",
+            Text = "OpenSubtitles",
             ClientSize = new Size(620, 430),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
@@ -23370,7 +23372,7 @@ public sealed class MainForm : Form, IMessageFilter
             status.Text = L("Søger...", "Searching...");
             try
             {
-                var matches = await SearchSubDlAsync(title);
+                var matches = await SearchOpenSubtitlesAsync(title);
                 results.Items.AddRange(matches.Cast<object>().ToArray());
                 status.Text = matches.Count == 0
                     ? L("Ingen undertekster fundet.", "No subtitles found.")
@@ -23378,7 +23380,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             catch (Exception ex)
             {
-                status.Text = $"SubDL: {ex.Message}";
+                status.Text = $"OpenSubtitles: {ex.Message}";
             }
             finally
             {
@@ -23388,7 +23390,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         async Task AddSelectedAsync()
         {
-            if (results.SelectedItem is not SubDlSearchResult subtitle)
+            if (results.SelectedItem is not OpenSubtitleSearchResult subtitle)
             {
                 return;
             }
@@ -23396,19 +23398,19 @@ public sealed class MainForm : Form, IMessageFilter
             status.Text = L("Tilføjer undertekst...", "Adding subtitle...");
             try
             {
-                await AddSubDlSubtitleAsync(subtitle);
+                await AddOpenSubtitleAsync(subtitle);
                 status.Text = L("Underteksten er tilføjet.", "The subtitle was added.");
                 form.Close();
             }
             catch (Exception ex)
             {
-                status.Text = $"SubDL: {ex.Message}";
+                status.Text = $"OpenSubtitles: {ex.Message}";
                 addButton.Enabled = true;
             }
         }
 
         searchButton.Click += async (_, _) => await SearchAsync();
-        results.SelectedIndexChanged += (_, _) => addButton.Enabled = results.SelectedItem is SubDlSearchResult;
+        results.SelectedIndexChanged += (_, _) => addButton.Enabled = results.SelectedItem is OpenSubtitleSearchResult;
         results.DoubleClick += async (_, _) => await AddSelectedAsync();
         addButton.Click += async (_, _) => await AddSelectedAsync();
         searchBox.KeyDown += async (_, e) =>
@@ -23424,35 +23426,48 @@ public sealed class MainForm : Form, IMessageFilter
         ShowInMainWindowDialog(form);
     }
 
-    private async Task<IReadOnlyList<SubDlSearchResult>> SearchSubDlAsync(string title)
+    private async Task<IReadOnlyList<OpenSubtitleSearchResult>> SearchOpenSubtitlesAsync(string title)
     {
-        if (string.IsNullOrWhiteSpace(_subDlApi))
+        if (string.IsNullOrWhiteSpace(_openSubtitlesApiKey))
         {
-            throw new InvalidOperationException(L("SubDL API-nøglen mangler.", "The SubDL API key is missing."));
+            throw new InvalidOperationException(L("OpenSubtitles API-nøglen mangler.", "The OpenSubtitles API key is missing."));
         }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
         cancellation.CancelAfter(TimeSpan.FromSeconds(15));
-        var matches = new List<SubDlSearchResult>();
-        foreach (var languageCode in new[] { "DA", "EN" })
+        var matches = new List<OpenSubtitleSearchResult>();
+        foreach (var languageCode in new[] { "da", "en" })
         {
-            using var request = CreateSubDlRequest(_subDlApi.Trim(), title, languageCode);
+            using var request = CreateOpenSubtitlesSearchRequest(_openSubtitlesApiKey.Trim(), title, languageCode);
             using var response = await SharedHttpClient.SendAsync(request, cancellation.Token);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation.Token));
-            if (!json.RootElement.TryGetProperty("subtitles", out var subtitles) || subtitles.ValueKind != JsonValueKind.Array)
+            if (!json.RootElement.TryGetProperty("data", out var subtitles) || subtitles.ValueKind != JsonValueKind.Array)
             {
                 continue;
             }
-            matches.AddRange(subtitles.EnumerateArray()
-                .Select(subtitle => new SubDlSearchResult(
-                    subtitle.TryGetProperty("language", out var language) ? language.GetString() : languageCode,
-                    subtitle.TryGetProperty("release_name", out var release) ? release.GetString() : null,
-                    subtitle.TryGetProperty("name", out var name) ? name.GetString() : null,
-                    subtitle.TryGetProperty("url", out var url) ? url.GetString() : null)));
+            foreach (var subtitle in subtitles.EnumerateArray())
+            {
+                if (!subtitle.TryGetProperty("attributes", out var attributes)
+                    || !attributes.TryGetProperty("files", out var files)
+                    || files.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+                var file = files.EnumerateArray().FirstOrDefault();
+                if (!file.TryGetProperty("file_id", out var fileIdElement) || !fileIdElement.TryGetInt64(out var fileId))
+                {
+                    continue;
+                }
+                matches.Add(new OpenSubtitleSearchResult(
+                    attributes.TryGetProperty("language", out var language) ? language.GetString() : languageCode,
+                    attributes.TryGetProperty("release", out var release) ? release.GetString() : null,
+                    file.TryGetProperty("file_name", out var name) ? name.GetString() : null,
+                    fileId));
+            }
         }
         return matches
-            .Where(subtitle => IsDanishOrEnglishSubtitle(subtitle.Language) && !string.IsNullOrWhiteSpace(subtitle.DownloadUrl))
-            .GroupBy(subtitle => subtitle.DownloadUrl, StringComparer.OrdinalIgnoreCase)
+            .Where(subtitle => IsDanishOrEnglishSubtitle(subtitle.Language))
+            .GroupBy(subtitle => subtitle.FileId)
             .Select(group => group.First())
             .OrderBy(subtitle => subtitle.Language, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(subtitle => subtitle.Title, StringComparer.CurrentCultureIgnoreCase)
@@ -23471,25 +23486,33 @@ public sealed class MainForm : Form, IMessageFilter
             || language.Equals("Engelsk", StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task AddSubDlSubtitleAsync(SubDlSearchResult subtitle)
+    private async Task AddOpenSubtitleAsync(OpenSubtitleSearchResult subtitle)
     {
-        var downloadUrl = subtitle.DownloadUrl!;
-        var uri = Uri.TryCreate(downloadUrl, UriKind.Absolute, out var absoluteUri)
-            ? absoluteUri
-            : new Uri(new Uri("https://dl.subdl.com"), downloadUrl);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.opensubtitles.com/api/v1/download");
+        request.Headers.Add("Api-Key", _openSubtitlesApiKey!);
+        request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Content = new StringContent(JsonSerializer.Serialize(new { file_id = subtitle.FileId }), Encoding.UTF8, "application/json");
+        using var response = await SharedHttpClient.SendAsync(request, _appShutdownCancellation.Token);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_appShutdownCancellation.Token));
+        if (!json.RootElement.TryGetProperty("link", out var link) || !Uri.TryCreate(link.GetString(), UriKind.Absolute, out var uri))
+        {
+            throw new InvalidOperationException(L("Downloadlink mangler.", "The download link is missing."));
+        }
         var bytes = await SharedHttpClient.GetByteArrayAsync(uri, _appShutdownCancellation.Token);
-        var folder = Path.Combine(Path.GetTempPath(), "Stream", "SubDL");
+        var folder = Path.Combine(Path.GetTempPath(), "Stream", "OpenSubtitles");
         Directory.CreateDirectory(folder);
-        var subtitlePath = ExtractSubDlSubtitle(bytes, folder, subtitle.Title);
+        var subtitlePath = SaveOpenSubtitle(bytes, folder, subtitle.Title);
         if (!_mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(subtitlePath).AbsoluteUri, true))
         {
             throw new InvalidOperationException(L("Underteksten kunne ikke indlæses.", "The subtitle could not be loaded."));
         }
         await RefreshPlayerTracksAsync();
-        ShowTemporaryStatus(L("SubDL-undertekst tilføjet", "SubDL subtitle added"), 3000);
+        ShowTemporaryStatus(L("OpenSubtitles-undertekst tilføjet", "OpenSubtitles subtitle added"), 3000);
     }
 
-    private static string ExtractSubDlSubtitle(byte[] bytes, string folder, string title)
+    private static string SaveOpenSubtitle(byte[] bytes, string folder, string title)
     {
         var safeTitle = Regex.Replace(title, @"[^\p{L}\p{N}._-]+", "_").Trim('_');
         safeTitle = string.IsNullOrWhiteSpace(safeTitle) ? Guid.NewGuid().ToString("N") : safeTitle;
@@ -23503,6 +23526,15 @@ public sealed class MainForm : Form, IMessageFilter
             var path = Path.Combine(folder, $"{safeTitle}{Path.GetExtension(entry.Name)}");
             entry.ExtractToFile(path, overwrite: true);
             return path;
+        }
+        if (bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
+        {
+            var gzipPath = Path.Combine(folder, $"{safeTitle}.srt");
+            using var compressed = new MemoryStream(bytes);
+            using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+            using var output = File.Create(gzipPath);
+            gzip.CopyTo(output);
+            return gzipPath;
         }
         var directPath = Path.Combine(folder, $"{safeTitle}.srt");
         File.WriteAllBytes(directPath, bytes);
@@ -31470,8 +31502,8 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultMovieSubtitleSecondary = state.DefaultMovieSubtitleSecondary ?? "Engelsk";
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
             _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
-            _subSenseEnabled = state.SubSenseEnabled;
-            _subDlApi = state.SubDlApi;
+            _openSubtitlesEnabled = state.OpenSubtitlesEnabled;
+            _openSubtitlesApiKey = state.OpenSubtitlesApiKey;
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
             _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
             _defaultSeriesAudio = state.DefaultSeriesAudio ?? "Dansk";
@@ -32551,8 +32583,8 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultMovieSubtitleSecondary = _defaultMovieSubtitleSecondary,
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
                 DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
-                SubSenseEnabled = _subSenseEnabled,
-                SubDlApi = _subDlApi,
+                OpenSubtitlesEnabled = _openSubtitlesEnabled,
+                OpenSubtitlesApiKey = _openSubtitlesApiKey,
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
                 DefaultSeriesAudio = _defaultSeriesAudio,
@@ -34727,8 +34759,8 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultMovieSubtitleSecondary { get; set; }
         public string? DefaultSeriesSubtitle { get; set; }
         public string? DefaultSeriesSubtitleSecondary { get; set; }
-        public bool SubSenseEnabled { get; set; }
-        public string? SubDlApi { get; set; }
+        public bool OpenSubtitlesEnabled { get; set; }
+        public string? OpenSubtitlesApiKey { get; set; }
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultMovieAudioSecondary { get; set; }
         public string? DefaultSeriesAudio { get; set; }
@@ -35135,13 +35167,13 @@ public sealed class MainForm : Form, IMessageFilter
         public override string ToString() => Name;
     }
 
-    private sealed class SubDlSearchResult(string? language, string? releaseName, string? name, string? downloadUrl)
+    private sealed class OpenSubtitleSearchResult(string? language, string? releaseName, string? name, long fileId)
     {
         public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "Ukendt sprog" : language;
         public string Title { get; } = !string.IsNullOrWhiteSpace(releaseName)
             ? releaseName
             : string.IsNullOrWhiteSpace(name) ? "Undertekst" : name;
-        public string? DownloadUrl { get; } = downloadUrl;
+        public long FileId { get; } = fileId;
         public override string ToString() => $"{Language} — {Title}";
     }
 
