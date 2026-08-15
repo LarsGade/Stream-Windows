@@ -912,6 +912,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
     private bool _openSubtitlesEnabled;
     private string? _openSubtitlesApiKey;
+    private readonly Dictionary<int, string> _openSubtitleTrackNames = [];
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -13851,6 +13852,7 @@ public sealed class MainForm : Form, IMessageFilter
             SuppressLiveAutoRestart();
             using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             _defaultTracksAppliedForCurrentMedia = false;
+            _openSubtitleTrackNames.Clear();
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -22798,7 +22800,12 @@ public sealed class MainForm : Form, IMessageFilter
         var subtitleTracks = _mediaPlayer.SpuDescription?.ToArray() ?? [];
         var audioTracks = _mediaPlayer.AudioTrackDescription?.ToArray() ?? [];
 
-        _subtitleTracks = [new TrackOption(-1, "Ingen"), .. subtitleTracks.Select(track => new TrackOption(track.Id, track.Name))];
+        _subtitleTracks = [
+            new TrackOption(-1, "Ingen"),
+            .. subtitleTracks
+                .Where(track => track.Id >= 0 && !IsDisabledSubtitleTrackName(track.Name))
+                .Select(track => new TrackOption(track.Id, track.Name))
+        ];
         _audioTracks = [.. audioTracks.Select(track => new TrackOption(track.Id, track.Name))];
         if (!_defaultTracksAppliedForCurrentMedia)
         {
@@ -23281,7 +23288,10 @@ public sealed class MainForm : Form, IMessageFilter
             var keepPlayingAfterSelection = _currentPlayingItem is not null && _mediaPlayer.IsPlaying;
             foreach (var track in _subtitleTracks)
             {
-                var item = new ToolStripMenuItem(track.Name);
+                var displayName = _openSubtitleTrackNames.TryGetValue(track.Id, out var openSubtitleLanguage)
+                    ? openSubtitleLanguage
+                    : track.Name;
+                var item = new ToolStripMenuItem(displayName);
                 item.Click += async (_, _) => await SetSubtitleTrackFromUserAsync(track.Id, keepPlayingAfterSelection);
                 if (track.Id == currentSpu)
                 {
@@ -23300,6 +23310,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private static bool IsDisabledSubtitleTrackName(string? name)
+    {
+        return string.Equals(name?.Trim(), "Disable", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name?.Trim(), "Disabled", StringComparison.OrdinalIgnoreCase);
     }
 
     private void ShowOpenSubtitlesSearchDialog()
@@ -23505,6 +23521,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task AddOpenSubtitleAsync(OpenSubtitleSearchResult subtitle)
     {
+        var existingTrackIds = _subtitleTracks.Select(track => track.Id).ToHashSet();
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.opensubtitles.com/api/v1/download");
         request.Headers.Add("Api-Key", _openSubtitlesApiKey!);
         request.Headers.UserAgent.ParseAdd("Stream-IPTVPlayer/1.0");
@@ -23526,6 +23543,13 @@ public sealed class MainForm : Form, IMessageFilter
             throw new InvalidOperationException(L("Underteksten kunne ikke indlæses.", "The subtitle could not be loaded."));
         }
         await RefreshPlayerTracksAsync();
+        var addedTrack = _subtitleTracks.LastOrDefault(track => track.Id >= 0 && !existingTrackIds.Contains(track.Id));
+        var selectedTrackId = addedTrack?.Id ?? _mediaPlayer.Spu;
+        if (selectedTrackId >= 0)
+        {
+            _openSubtitleTrackNames[selectedTrackId] = subtitle.DisplayLanguage;
+            _mediaPlayer.SetSpu(selectedTrackId);
+        }
         ShowTemporaryStatus(L("OpenSubtitles-undertekst tilføjet", "OpenSubtitles subtitle added"), 3000);
     }
 
