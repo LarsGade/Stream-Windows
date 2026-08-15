@@ -304,7 +304,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _subSenseMenu = new("SubSense");
     private readonly ToolStripMenuItem _enableSubSenseButton = new("Aktivér");
     private readonly ToolStripMenuItem _disableSubSenseButton = new("Deaktiver");
-    private readonly ToolStripMenuItem _configureSubSenseApiButton = new("Tilføj SubSense API...");
+    private readonly ToolStripMenuItem _configureSubSenseApisButton = new("Tilføj API'er...");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
     private readonly ToolStripMenuItem _showMoviesTabButton = new("Vis Film");
@@ -911,7 +911,8 @@ public sealed class MainForm : Form, IMessageFilter
     private string _defaultSeriesSubtitle = "Dansk";
     private string _defaultSeriesSubtitleSecondary = "Engelsk";
     private bool _subSenseEnabled;
-    private string? _subSenseApi;
+    private string? _subSourceApi;
+    private string? _subDlApi;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -22473,21 +22474,21 @@ public sealed class MainForm : Form, IMessageFilter
         _subSenseMenu.DropDownItems.Clear();
         _enableSubSenseButton.Text = L("Aktivér", "Enable");
         _disableSubSenseButton.Text = L("Deaktiver", "Disable");
-        _configureSubSenseApiButton.Text = L("Tilføj SubSense API...", "Add SubSense API...");
+        _configureSubSenseApisButton.Text = L("Tilføj API'er...", "Add APIs...");
         _enableSubSenseButton.Checked = _subSenseEnabled;
         _disableSubSenseButton.Checked = !_subSenseEnabled;
 
         _enableSubSenseButton.Click -= EnableSubSense;
         _disableSubSenseButton.Click -= DisableSubSense;
-        _configureSubSenseApiButton.Click -= ConfigureSubSenseApi;
+        _configureSubSenseApisButton.Click -= ConfigureSubSenseApis;
         _enableSubSenseButton.Click += EnableSubSense;
         _disableSubSenseButton.Click += DisableSubSense;
-        _configureSubSenseApiButton.Click += ConfigureSubSenseApi;
+        _configureSubSenseApisButton.Click += ConfigureSubSenseApis;
         _subSenseMenu.DropDownItems.AddRange([
             _enableSubSenseButton,
             _disableSubSenseButton,
             new ToolStripSeparator(),
-            _configureSubSenseApiButton
+            _configureSubSenseApisButton
         ]);
     }
 
@@ -22511,34 +22512,45 @@ public sealed class MainForm : Form, IMessageFilter
         _disableSubSenseButton.Checked = !_subSenseEnabled;
     }
 
-    private void ConfigureSubSenseApi(object? sender, EventArgs e) => ShowSubSenseApiDialog();
+    private void ConfigureSubSenseApis(object? sender, EventArgs e) => ShowSubtitleProviderApiDialog();
 
-    private void ShowSubSenseApiDialog()
+    private void ShowSubtitleProviderApiDialog()
     {
         using var form = new Form
         {
-            Text = "SubSense API",
-            ClientSize = new Size(570, 150),
+            Text = "SubSense",
+            ClientSize = new Size(620, 205),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
             MaximizeBox = false,
             MinimizeBox = false
         };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 3 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 5 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var label = new Label
+        var subSourceLabel = new Label
         {
-            Text = L("SubSense API-adresse:", "SubSense API address:"),
+            Text = "SubSource API:",
             AutoSize = true,
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, 0, 6)
         };
-        var apiField = new TextBox { Text = _subSenseApi ?? string.Empty, Dock = DockStyle.Fill };
-        var checkButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = apiField.PreferredHeight + 6 };
+        var subSourceApiField = new TextBox { Text = _subSourceApi ?? string.Empty, Dock = DockStyle.Fill };
+        var checkSubSourceButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = subSourceApiField.PreferredHeight + 6 };
+        var subDlLabel = new Label
+        {
+            Text = "SubDL API:",
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 8, 0, 6)
+        };
+        var subDlApiField = new TextBox { Text = _subDlApi ?? string.Empty, Dock = DockStyle.Fill };
+        var checkSubDlButton = new Button { Text = L("Tjek API", "Check API"), Width = 100, Height = subDlApiField.PreferredHeight + 6 };
         var buttons = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -22551,39 +22563,50 @@ public sealed class MainForm : Form, IMessageFilter
         var saveButton = new Button { Text = L("Gem", "Save"), DialogResult = DialogResult.OK, Width = 100, Height = 32 };
         buttons.Controls.Add(cancelButton);
         buttons.Controls.Add(saveButton);
-        layout.Controls.Add(label, 0, 0);
-        layout.SetColumnSpan(label, 2);
-        layout.Controls.Add(apiField, 0, 1);
-        layout.Controls.Add(checkButton, 1, 1);
-        layout.Controls.Add(buttons, 0, 2);
+        layout.Controls.Add(subSourceLabel, 0, 0);
+        layout.SetColumnSpan(subSourceLabel, 2);
+        layout.Controls.Add(subSourceApiField, 0, 1);
+        layout.Controls.Add(checkSubSourceButton, 1, 1);
+        layout.Controls.Add(subDlLabel, 0, 2);
+        layout.SetColumnSpan(subDlLabel, 2);
+        layout.Controls.Add(subDlApiField, 0, 3);
+        layout.Controls.Add(checkSubDlButton, 1, 3);
+        layout.Controls.Add(buttons, 0, 4);
         layout.SetColumnSpan(buttons, 2);
         form.Controls.Add(layout);
         form.AcceptButton = saveButton;
         form.CancelButton = cancelButton;
 
-        checkButton.Click += async (_, _) =>
-        {
-            checkButton.Enabled = false;
-            var works = await CheckSubSenseApiAsync(apiField.Text);
-            checkButton.Text = works ? "OK" : L("Fejl", "Error");
-            checkButton.ForeColor = works ? Color.Green : Color.Red;
-            checkButton.Enabled = true;
-        };
-        apiField.TextChanged += (_, _) =>
-        {
-            checkButton.Text = L("Tjek API", "Check API");
-            checkButton.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
-        };
+        ConfigureApiCheckButton(checkSubSourceButton, subSourceApiField);
+        ConfigureApiCheckButton(checkSubDlButton, subDlApiField);
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
         if (ShowInMainWindowDialog(form) == DialogResult.OK)
         {
-            _subSenseApi = apiField.Text.Trim();
+            _subSourceApi = subSourceApiField.Text.Trim();
+            _subDlApi = subDlApiField.Text.Trim();
             SaveState();
         }
     }
 
-    private async Task<bool> CheckSubSenseApiAsync(string api)
+    private void ConfigureApiCheckButton(Button button, TextBox apiField)
+    {
+        button.Click += async (_, _) =>
+        {
+            button.Enabled = false;
+            var works = await CheckApiAsync(apiField.Text);
+            button.Text = works ? "OK" : L("Fejl", "Error");
+            button.ForeColor = works ? Color.Green : Color.Red;
+            button.Enabled = true;
+        };
+        apiField.TextChanged += (_, _) =>
+        {
+            button.Text = L("Tjek API", "Check API");
+            button.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        };
+    }
+
+    private async Task<bool> CheckApiAsync(string api)
     {
         if (!Uri.TryCreate(api.Trim(), UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https"))
@@ -31247,7 +31270,8 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultSeriesSubtitle = state.DefaultSeriesSubtitle ?? "Dansk";
             _defaultSeriesSubtitleSecondary = state.DefaultSeriesSubtitleSecondary ?? "Engelsk";
             _subSenseEnabled = state.SubSenseEnabled;
-            _subSenseApi = state.SubSenseApi;
+            _subSourceApi = state.SubSourceApi;
+            _subDlApi = state.SubDlApi;
             _defaultMovieAudio = state.DefaultMovieAudio ?? "Dansk";
             _defaultMovieAudioSecondary = state.DefaultMovieAudioSecondary ?? "Engelsk";
             _defaultSeriesAudio = state.DefaultSeriesAudio ?? "Dansk";
@@ -32328,7 +32352,8 @@ public sealed class MainForm : Form, IMessageFilter
                 DefaultSeriesSubtitle = _defaultSeriesSubtitle,
                 DefaultSeriesSubtitleSecondary = _defaultSeriesSubtitleSecondary,
                 SubSenseEnabled = _subSenseEnabled,
-                SubSenseApi = _subSenseApi,
+                SubSourceApi = _subSourceApi,
+                SubDlApi = _subDlApi,
                 DefaultMovieAudio = _defaultMovieAudio,
                 DefaultMovieAudioSecondary = _defaultMovieAudioSecondary,
                 DefaultSeriesAudio = _defaultSeriesAudio,
@@ -34504,7 +34529,8 @@ public sealed class MainForm : Form, IMessageFilter
         public string? DefaultSeriesSubtitle { get; set; }
         public string? DefaultSeriesSubtitleSecondary { get; set; }
         public bool SubSenseEnabled { get; set; }
-        public string? SubSenseApi { get; set; }
+        public string? SubSourceApi { get; set; }
+        public string? SubDlApi { get; set; }
         public string? DefaultMovieAudio { get; set; }
         public string? DefaultMovieAudioSecondary { get; set; }
         public string? DefaultSeriesAudio { get; set; }
