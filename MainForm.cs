@@ -3843,7 +3843,7 @@ public sealed class MainForm : Form, IMessageFilter
             _resetAppButton
         ]);
         _menu.Items.Add(_settingsMenu);
-        KeepSettingsOpenForCheckItems(_settingsMenu);
+        KeepSettingsMenuOpenForItemClicks(_settingsMenu);
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
@@ -3874,28 +3874,21 @@ public sealed class MainForm : Form, IMessageFilter
         header.TextAlign = ContentAlignment.MiddleLeft;
     }
 
-    private static void KeepSettingsOpenForCheckItems(ToolStripDropDownItem menu)
+    private static void KeepSettingsMenuOpenForItemClicks(ToolStripDropDownItem menu)
     {
-        var keepOpen = false;
-        menu.DropDown.ItemClicked += (_, e) =>
-        {
-            keepOpen = e.ClickedItem is ToolStripMenuItem { CheckOnClick: true };
-        };
         menu.DropDown.Closing += (_, e) =>
         {
-            if (keepOpen && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked)
+            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked)
             {
                 e.Cancel = true;
             }
-
-            keepOpen = false;
         };
 
         foreach (ToolStripItem item in menu.DropDownItems)
         {
             if (item is ToolStripDropDownItem childMenu)
             {
-                KeepSettingsOpenForCheckItems(childMenu);
+                KeepSettingsMenuOpenForItemClicks(childMenu);
             }
         }
     }
@@ -22519,7 +22512,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var form = new Form
         {
             Text = "OpenSubtitles",
-            ClientSize = new Size(620, 150),
+            ClientSize = new Size(620, 190),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
             MaximizeBox = false,
@@ -22530,7 +22523,7 @@ public sealed class MainForm : Form, IMessageFilter
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
         var apiLabel = new Label
         {
             Text = "OpenSubtitles API-nøgle:",
@@ -23336,7 +23329,16 @@ public sealed class MainForm : Form, IMessageFilter
         };
         var searchBox = new TextBox { Text = _currentPlayingItem?.Name ?? string.Empty, Dock = DockStyle.Fill };
         var searchButton = new Button { Text = L("Søg", "Search"), Width = 100, Height = searchBox.PreferredHeight + 6 };
-        var results = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+        var results = new ListView
+        {
+            Dock = DockStyle.Fill,
+            View = View.Details,
+            FullRowSelect = true,
+            MultiSelect = false,
+            HideSelection = false
+        };
+        results.Columns.Add(L("Sprog", "Language"), 110, HorizontalAlignment.Left);
+        results.Columns.Add(L("Titel", "Title"), 450, HorizontalAlignment.Left);
         var status = new Label { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var closeButton = new Button { Text = L("Luk", "Close"), DialogResult = DialogResult.Cancel, Width = 100, Height = 32 };
         var addButton = new Button { Text = L("Tilføj", "Add"), Width = 100, Height = 32, Enabled = false };
@@ -23373,7 +23375,12 @@ public sealed class MainForm : Form, IMessageFilter
             try
             {
                 var matches = await SearchOpenSubtitlesAsync(title);
-                results.Items.AddRange(matches.Cast<object>().ToArray());
+                foreach (var match in matches)
+                {
+                    var row = new ListViewItem(match.DisplayLanguage) { Tag = match };
+                    row.SubItems.Add(match.Title);
+                    results.Items.Add(row);
+                }
                 status.Text = matches.Count == 0
                     ? L("Ingen undertekster fundet.", "No subtitles found.")
                     : string.Format(L("{0} undertekster fundet.", "{0} subtitles found."), matches.Count);
@@ -23390,7 +23397,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         async Task AddSelectedAsync()
         {
-            if (results.SelectedItem is not OpenSubtitleSearchResult subtitle)
+            if (results.SelectedItems.Count == 0
+                || results.SelectedItems[0].Tag is not OpenSubtitleSearchResult subtitle)
             {
                 return;
             }
@@ -23410,7 +23418,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         searchButton.Click += async (_, _) => await SearchAsync();
-        results.SelectedIndexChanged += (_, _) => addButton.Enabled = results.SelectedItem is OpenSubtitleSearchResult;
+        results.SelectedIndexChanged += (_, _) =>
+            addButton.Enabled = results.SelectedItems.Count > 0
+                && results.SelectedItems[0].Tag is OpenSubtitleSearchResult;
         results.DoubleClick += async (_, _) => await AddSelectedAsync();
         addButton.Click += async (_, _) => await AddSelectedAsync();
         searchBox.KeyDown += async (_, e) =>
@@ -23419,6 +23429,13 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 e.SuppressKeyPress = true;
                 await SearchAsync();
+            }
+        };
+        results.SizeChanged += (_, _) =>
+        {
+            if (results.Columns.Count == 2)
+            {
+                results.Columns[1].Width = Math.Max(120, results.ClientSize.Width - results.Columns[0].Width - 4);
             }
         };
         CenterButtonTextRecursive(form);
@@ -35170,6 +35187,11 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed class OpenSubtitleSearchResult(string? language, string? releaseName, string? name, long fileId)
     {
         public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "Ukendt sprog" : language;
+        public string DisplayLanguage { get; } = language?.Equals("da", StringComparison.OrdinalIgnoreCase) == true
+            || language?.Equals("dan", StringComparison.OrdinalIgnoreCase) == true
+            || language?.Equals("danish", StringComparison.OrdinalIgnoreCase) == true
+                ? "Dansk"
+                : "Engelsk";
         public string Title { get; } = !string.IsNullOrWhiteSpace(releaseName)
             ? releaseName
             : string.IsNullOrWhiteSpace(name) ? "Undertekst" : name;
