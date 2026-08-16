@@ -22576,7 +22576,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureApiCheckButton(checkApiButton, apiField);
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
-        MatchButtonHeightToTextBox(checkApiButton, apiField);
+        MatchButtonHeightToTextBox(checkApiButton, apiField, 1.5f);
         if (ShowInMainWindowDialog(form) == DialogResult.OK)
         {
             _openSubtitlesApiKey = apiField.Text.Trim();
@@ -23599,10 +23599,10 @@ public sealed class MainForm : Form, IMessageFilter
         ShowInMainWindowDialog(form);
     }
 
-    private static void MatchButtonHeightToTextBox(Button button, TextBox textBox)
+    private static void MatchButtonHeightToTextBox(Button button, TextBox textBox, float heightScale = 1f)
     {
         textBox.Parent?.PerformLayout();
-        var height = textBox.Height;
+        var height = Math.Max(1, (int)Math.Round(textBox.Height * heightScale));
         button.Font = textBox.Font;
         button.Padding = Padding.Empty;
         button.TextAlign = ContentAlignment.MiddleCenter;
@@ -23611,10 +23611,16 @@ public sealed class MainForm : Form, IMessageFilter
         button.MaximumSize = new Size(button.Width, height);
         button.Height = height;
         button.Margin = textBox.Margin;
+        if (heightScale > 1f)
+        {
+            textBox.Dock = DockStyle.None;
+            textBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            button.Anchor = AnchorStyles.None;
+        }
 
         textBox.SizeChanged += (_, _) =>
         {
-            var currentHeight = textBox.Height;
+            var currentHeight = Math.Max(1, (int)Math.Round(textBox.Height * heightScale));
             button.MinimumSize = new Size(72, currentHeight);
             button.MaximumSize = new Size(button.Width, currentHeight);
             button.Height = currentHeight;
