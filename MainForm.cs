@@ -26931,7 +26931,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task StartCastingAsync(string rendererName, RendererItem renderer)
     {
-        var resumeTime = _mediaPlayer.Time;
+        var resumeTime = _isSeekableContent ? _mediaPlayer.Time : 0;
         _mediaPlayer.SetRenderer(renderer);
         _activeRendererName = rendererName;
 
@@ -26962,6 +26962,10 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task StopCastingAsync()
     {
         var rendererName = _activeRendererName;
+        var resumeTime = _isSeekableContent ? _mediaPlayer.Time : 0;
+        var resumeLocalMedia = !IsLocalPictureModeActive()
+            && _currentPlayingItem is not null
+            && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url);
 
         // Stop and detach immediately when the Cast button is pressed; the delayed calls below are only safety retries.
         _mediaPlayer.Pause();
@@ -27004,27 +27008,54 @@ public sealed class MainForm : Form, IMessageFilter
         _mediaPlayer.SetRenderer(null);
         _mediaPlayer.Stop();
 
-        if (!string.IsNullOrWhiteSpace(rendererName) && _currentPlayingItem is not null && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url))
+        if (resumeLocalMedia)
         {
             await Task.Delay(300);
-            await ResumeLocalPlaybackFromCurrentItemAsync(rendererName);
+            await ResumeLocalPlaybackFromCurrentItemAsync(rendererName, resumeTime);
         }
     }
 
-    private Task ResumeLocalPlaybackFromCurrentItemAsync(string rendererName)
+    private async Task ResumeLocalPlaybackFromCurrentItemAsync(string? rendererName, long resumeTime)
     {
         try
         {
+            _mediaPlayer.SetRenderer(null);
             using var media = CreatePlaybackMedia(_currentPlayingItem!.Url, _currentPlayingItem.Name);
-            _mediaPlayer.Play(media);
-            _statusLabel.Text = $"Casting stoppet på {rendererName}. Afspiller nu lokalt i appen.";
+            var started = _mediaPlayer.Play(media);
+            if (!started)
+            {
+                await Task.Delay(250);
+                _mediaPlayer.SetRenderer(null);
+                started = _mediaPlayer.Play(media);
+            }
+            if (!started)
+            {
+                throw new InvalidOperationException(L("Afspilleren kunne ikke starte streamen.", "The player could not start the stream."));
+            }
+
+            for (var attempt = 0; attempt < 20 && resumeTime > 0; attempt++)
+            {
+                await Task.Delay(100);
+                if (_mediaPlayer.IsSeekable)
+                {
+                    _mediaPlayer.Time = resumeTime;
+                    break;
+                }
+            }
+
+            ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
+            _playbackTimer.Start();
+            UpdatePlayPauseButtonText();
+            _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
+                ? L("Casting stoppet. Afspiller nu lokalt i appen.", "Casting stopped. Now playing locally in the app.")
+                : string.Format(
+                    L("Casting stoppet på {0}. Afspiller nu lokalt i appen.", "Casting stopped on {0}. Now playing locally in the app."),
+                    rendererName);
         }
         catch (Exception ex)
         {
-            _statusLabel.Text = $"Casting stoppet, men lokal afspilning fejlede: {ex.Message}";
+            _statusLabel.Text = $"{L("Casting stoppet, men lokal afspilning fejlede", "Casting stopped, but local playback failed")}: {ex.Message}";
         }
-
-        return Task.CompletedTask;
     }
 
     private void ApplySidebarHiddenState()
