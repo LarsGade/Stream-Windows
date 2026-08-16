@@ -1153,7 +1153,10 @@ public sealed class MainForm : Form, IMessageFilter
         RegisterAppContextMenus();
 
         Core.Initialize();
-        _libVlc = new LibVLC();
+        // Chromecast does not render subtitle tracks unless VLC's Chromecast
+        // output explicitly includes them. This applies to both local subtitle
+        // files and subtitle slaves downloaded from OpenSubtitles.
+        _libVlc = new LibVLC("--sout-chromecast-subtitles");
         _mediaPlayer = new MediaPlayer(_libVlc);
         ConfigureVideoFitMode();
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
