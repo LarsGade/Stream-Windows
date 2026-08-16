@@ -87,6 +87,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const string LowVolumeButtonImageFileName = "lydlidt.png";
     private const string SoundOnButtonImageFileName = "lyd.png";
     private const string SubtitlesButtonImageFileName = "undertekster.png";
+    private const string SubtitleDelayMinusImageFileName = "minus.png";
+    private const string SubtitleDelayPlusImageFileName = "plus.png";
     private const string AudioTrackButtonImageFileName = "lydspor.png";
     private const string PlaybackSettingsButtonImageFileName = "settings.png";
     private const string FullscreenButtonImageFileName = "fuld.png";
@@ -914,6 +916,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string? _openSubtitlesApiKey;
     private readonly Dictionary<int, string> _openSubtitleTrackNames = [];
     private string? _selectedExternalSubtitlePath;
+    private long _subtitleDelayMicroseconds;
     private int _castVolumeApplyToken;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
@@ -13864,6 +13867,7 @@ public sealed class MainForm : Form, IMessageFilter
             _defaultTracksAppliedForCurrentMedia = false;
             _openSubtitleTrackNames.Clear();
             _selectedExternalSubtitlePath = null;
+            _subtitleDelayMicroseconds = 0;
             using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
@@ -23282,6 +23286,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ShowSubtitleMenu(Control anchor)
     {
         var menu = CreateContextMenuStrip();
+        AddSubtitleDelayControls(menu);
 
         if (_openSubtitlesEnabled)
         {
@@ -23335,6 +23340,79 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         menu.Show(anchor, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private void AddSubtitleDelayControls(ContextMenuStrip menu)
+    {
+        var heading = new ToolStripMenuItem(L("Forsinkelse", "Delay"))
+        {
+            Enabled = false,
+            Font = new Font(menu.Font, FontStyle.Bold)
+        };
+        menu.Items.Add(heading);
+
+        var buttonPanel = new TableLayoutPanel
+        {
+            AutoSize = false,
+            BackColor = DarkSurface,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            Size = new Size(190, 34)
+        };
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        buttonPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var decreaseButton = CreateSubtitleDelayButton(
+            SubtitleDelayMinusImageFileName,
+            L("Vis undertekster 0,1 sekund tidligere", "Show subtitles 0.1 seconds earlier"));
+        var increaseButton = CreateSubtitleDelayButton(
+            SubtitleDelayPlusImageFileName,
+            L("Forsink undertekster 0,1 sekund", "Delay subtitles by 0.1 seconds"));
+        decreaseButton.Click += (_, _) => ChangeSubtitleDelay(-100_000);
+        increaseButton.Click += (_, _) => ChangeSubtitleDelay(100_000);
+        buttonPanel.Controls.Add(decreaseButton, 0, 0);
+        buttonPanel.Controls.Add(increaseButton, 1, 0);
+
+        menu.Items.Add(new ToolStripControlHost(buttonPanel)
+        {
+            AutoSize = false,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            Size = buttonPanel.Size
+        });
+    }
+
+    private Button CreateSubtitleDelayButton(string imageFileName, string accessibleName)
+    {
+        var button = new Button
+        {
+            AccessibleName = accessibleName,
+            BackColor = DarkSurface,
+            Cursor = Cursors.Hand,
+            Dock = DockStyle.Fill,
+            FlatStyle = FlatStyle.Flat,
+            Image = GetButtonImage(imageFileName, 0.7f, allowInSimpleMode: true),
+            Margin = new Padding(2),
+            TabStop = false,
+            Text = string.Empty
+        };
+        button.FlatAppearance.BorderSize = 0;
+        return button;
+    }
+
+    private void ChangeSubtitleDelay(long deltaMicroseconds)
+    {
+        _subtitleDelayMicroseconds += deltaMicroseconds;
+        _mediaPlayer.SetSpuDelay(_subtitleDelayMicroseconds);
+        var seconds = _subtitleDelayMicroseconds / 1_000_000d;
+        ShowTemporaryStatus(
+            string.Format(
+                L("Undertekstforskydning: {0:+0.0;-0.0;0.0} sek.", "Subtitle offset: {0:+0.0;-0.0;0.0} sec."),
+                seconds),
+            1800);
     }
 
     private static bool IsDisabledSubtitleTrackName(string? name)
