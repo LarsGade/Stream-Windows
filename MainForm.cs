@@ -913,6 +913,8 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _openSubtitlesEnabled;
     private string? _openSubtitlesApiKey;
     private readonly Dictionary<int, string> _openSubtitleTrackNames = [];
+    private string? _selectedExternalSubtitlePath;
+    private int _castVolumeApplyToken;
     private string _defaultMovieAudio = "Dansk";
     private string _defaultMovieAudioSecondary = "Engelsk";
     private string _defaultSeriesAudio = "Dansk";
@@ -3192,6 +3194,11 @@ public sealed class MainForm : Form, IMessageFilter
         // as a LibVLC startup argument. Some bundled VLC builds reject that global
         // argument and then fail to initialize the native LibVLC instance.
         media.AddOption(":sout-chromecast-subtitles");
+        if (!string.IsNullOrWhiteSpace(_selectedExternalSubtitlePath)
+            && File.Exists(_selectedExternalSubtitlePath))
+        {
+            media.AddOption($":sub-file={_selectedExternalSubtitlePath}");
+        }
         ApplyPlaybackMediaDisplayTitle(media, displayTitle);
         return media;
     }
@@ -13854,9 +13861,10 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             SuppressLiveAutoRestart();
-            using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             _defaultTracksAppliedForCurrentMedia = false;
             _openSubtitleTrackNames.Clear();
+            _selectedExternalSubtitlePath = null;
+            using var media = CreatePlaybackMedia(playable.Url, playable.Name);
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -23581,6 +23589,7 @@ public sealed class MainForm : Form, IMessageFilter
             _openSubtitleTrackNames[selectedTrackId] = subtitle.DisplayLanguage;
             _mediaPlayer.SetSpu(selectedTrackId);
         }
+        _selectedExternalSubtitlePath = subtitlePath;
         ShowTemporaryStatus(L("OpenSubtitles-undertekst tilføjet", "OpenSubtitles subtitle added"), 3000);
     }
 
@@ -23615,6 +23624,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task SetSubtitleTrackFromUserAsync(int trackId, bool keepPlayingAfterSelection)
     {
+        if (trackId < 0)
+        {
+            _selectedExternalSubtitlePath = null;
+        }
         await SetPlaybackTrackFromUserAsync(() => _mediaPlayer.SetSpu(trackId), keepPlayingAfterSelection);
     }
 
@@ -23688,7 +23701,11 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            _mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(dialog.FileName).AbsoluteUri, true);
+            if (!_mediaPlayer.AddSlave(MediaSlaveType.Subtitle, new Uri(dialog.FileName).AbsoluteUri, true))
+            {
+                throw new InvalidOperationException(L("Undertekstfilen kunne ikke indlæses.", "The subtitle file could not be loaded."));
+            }
+            _selectedExternalSubtitlePath = dialog.FileName;
             ShowTemporaryStatus(L("Undertekstfil indlæst", "Subtitle file loaded"), 3000);
         }
         catch (Exception ex)
@@ -24150,7 +24167,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _activePlaybackHoverControl = control;
-        if (_playerControls.Contains(control))
+        if (IsPlaybackControlBarControl(control))
         {
             _playbackHoverMenu.Hide();
             _playbackControlHoverLabel.Text = text;
@@ -24185,7 +24202,7 @@ public sealed class MainForm : Form, IMessageFilter
                 : control.PointToScreen(new Point((control.Width - preferredSize.Width) / 2, -preferredSize.Height));
         if (!showBelowIcon
             && !ShouldShowHoverMenuRightOfIcon(control)
-            && _playerControls.Contains(control))
+            && IsPlaybackControlBarControl(control))
         {
             screenLocation.Y = _playerControls.PointToScreen(Point.Empty).Y;
         }
@@ -24209,6 +24226,19 @@ public sealed class MainForm : Form, IMessageFilter
             && (ReferenceEquals(control, _toggleSidebarImageButton)
                 || ReferenceEquals(control, _restoreWindowImageButton)
                 || ReferenceEquals(control, _restoreWindowButton));
+    }
+
+    private bool IsPlaybackControlBarControl(Control control)
+    {
+        for (Control? current = control; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, _playerControls))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool ShouldShowHoverMenuRightOfIcon(Control control)
@@ -26163,6 +26193,10 @@ public sealed class MainForm : Form, IMessageFilter
     {
         UpdateVolumeHoverLabel();
         ApplyVolumeState(unmuteWhenVolumeAboveZero);
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        {
+            _ = ReapplyCastVolumeAsync(++_castVolumeApplyToken);
+        }
         if (!_isLoadingState)
         {
             ScheduleStateSave();
@@ -26211,6 +26245,24 @@ public sealed class MainForm : Form, IMessageFilter
         _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(_volumeSlider.Value);
         _mediaPlayer.Mute = _isMuted;
         UpdateMuteButtonIcon();
+    }
+
+    private async Task ReapplyCastVolumeAsync(int token)
+    {
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            await Task.Delay(attempt == 0 ? 150 : 300);
+            if (token != _castVolumeApplyToken
+                || string.IsNullOrWhiteSpace(_activeRendererName)
+                || _isClosing
+                || IsDisposed)
+            {
+                return;
+            }
+
+            _mediaPlayer.Volume = MapVolumePercentToPlayerVolume(_volumeSlider.Value);
+            _mediaPlayer.Mute = _isMuted;
+        }
     }
 
     private void SetupRendererDiscovery()
@@ -26303,7 +26355,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         ApplyContextMenuTheme(menu);
-        menu.Show(_castButton, new Point(0, _castButton.Height));
+        menu.Show(_castButton, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
     }
 
     private void RefreshLocalPictureCastDevices()
@@ -26723,20 +26775,42 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (var pair in _renderers.OrderBy(x => x.Key))
             {
-                menu.Items.Add(pair.Key, null, (_, _) =>
-                {
-                    _mediaPlayer.SetRenderer(pair.Value);
-                    _activeRendererName = pair.Key;
-                    ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
-                    ShowCastImage();
-                    ApplyCastButtonVisualState();
-                    _statusLabel.Text = $"Caster til: {pair.Key}";
-                });
+                menu.Items.Add(pair.Key, null, async (_, _) => await StartCastingAsync(pair.Key, pair.Value));
             }
         }
 
         ApplyContextMenuTheme(menu);
-        menu.Show(_castButton, new Point(0, _castButton.Height));
+        menu.Show(_castButton, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private async Task StartCastingAsync(string rendererName, RendererItem renderer)
+    {
+        var resumeTime = _mediaPlayer.Time;
+        _mediaPlayer.SetRenderer(renderer);
+        _activeRendererName = rendererName;
+
+        // A renderer attached to an already running input does not always rebuild
+        // its stream-output chain when an external subtitle was added afterwards.
+        // Restart that input with the subtitle file attached as a media option so
+        // Chromecast receives the selected subtitle from the beginning of casting.
+        if (_currentPlayingItem is not null
+            && !string.IsNullOrWhiteSpace(_selectedExternalSubtitlePath)
+            && File.Exists(_selectedExternalSubtitlePath))
+        {
+            using var media = CreatePlaybackMedia(_currentPlayingItem.Url, _currentPlayingItem.Name);
+            _mediaPlayer.Play(media);
+            await Task.Delay(500);
+            if (resumeTime > 0 && _mediaPlayer.IsSeekable)
+            {
+                _mediaPlayer.Time = resumeTime;
+            }
+        }
+
+        ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
+        _ = ReapplyCastVolumeAsync(++_castVolumeApplyToken);
+        ShowCastImage();
+        ApplyCastButtonVisualState();
+        _statusLabel.Text = $"Caster til: {rendererName}";
     }
 
     private async Task StopCastingAsync()
@@ -26766,6 +26840,7 @@ public sealed class MainForm : Form, IMessageFilter
         DeleteLocalPictureCastVideo();
 
         _activeRendererName = null;
+        _castVolumeApplyToken++;
         HideCastImage();
         _castButton.Text = "Cast";
         _castButton.AccessibleName = "Cast";
