@@ -23593,6 +23593,8 @@ public sealed class MainForm : Form, IMessageFilter
     {
         textBox.Parent?.PerformLayout();
         var height = textBox.Height;
+        button.Padding = new Padding(8, 0, 8, 0);
+        button.TextAlign = ContentAlignment.MiddleCenter;
         button.MinimumSize = new Size(72, height);
         button.MaximumSize = new Size(button.Width, height);
         button.Height = height;
