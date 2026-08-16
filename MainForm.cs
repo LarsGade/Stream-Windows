@@ -26963,64 +26963,73 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var rendererName = _activeRendererName;
         var resumeTime = _isSeekableContent ? _mediaPlayer.Time : 0;
-        var resumeLocalMedia = !IsLocalPictureModeActive()
-            && _currentPlayingItem is not null
-            && !string.IsNullOrWhiteSpace(_currentPlayingItem.Url);
+        var itemToResume = IsLocalPictureModeActive() ? null : _currentPlayingItem;
+        var resumeLocalMedia = itemToResume is not null
+            && !string.IsNullOrWhiteSpace(itemToResume.Url);
 
         // Stop and detach immediately when the Cast button is pressed; the delayed calls below are only safety retries.
-        _mediaPlayer.Pause();
-        _mediaPlayer.Stop();
-        _mediaPlayer.SetRenderer(null);
-        _localPictureCastMedia?.Dispose();
-        _localPictureCastMedia = null;
+        _mediaPlayer.Stopped -= HandleMediaPlayerStopped;
         try
         {
-            _localPictureGoogleCastSender?.StopAsync().GetAwaiter().GetResult();
-        }
-        catch
-        {
-            // The Chromecast connection may already be gone; stopping casting must never crash the app.
+            _mediaPlayer.Pause();
+            _mediaPlayer.Stop();
+            _mediaPlayer.SetRenderer(null);
+            _localPictureCastMedia?.Dispose();
+            _localPictureCastMedia = null;
+            try
+            {
+                _localPictureGoogleCastSender?.StopAsync().GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // The Chromecast connection may already be gone; stopping casting must never crash the app.
+            }
+            finally
+            {
+                _localPictureGoogleCastSender?.Dispose();
+                _localPictureGoogleCastSender = null;
+            }
+            StopLocalPictureCastServer();
+            DeleteLocalPictureCastVideo();
+
+            _activeRendererName = null;
+            _castVolumeApplyToken++;
+            HideCastImage();
+            _castButton.Text = "Cast";
+            _castButton.AccessibleName = "Cast";
+            ApplyCastButtonVisualState();
+            _playbackTimer.Stop();
+            UpdatePlayPauseButtonText();
+            _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
+                ? "Cast stoppet og Chromecast-forbindelse afbrudt."
+                : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
+
+            await Task.Delay(120);
+            _mediaPlayer.SetRenderer(null);
+            _mediaPlayer.Stop();
+            await Task.Delay(240);
+            _mediaPlayer.SetRenderer(null);
+            _mediaPlayer.Stop();
         }
         finally
         {
-            _localPictureGoogleCastSender?.Dispose();
-            _localPictureGoogleCastSender = null;
+            _mediaPlayer.Stopped += HandleMediaPlayerStopped;
         }
-        StopLocalPictureCastServer();
-        DeleteLocalPictureCastVideo();
-
-        _activeRendererName = null;
-        _castVolumeApplyToken++;
-        HideCastImage();
-        _castButton.Text = "Cast";
-        _castButton.AccessibleName = "Cast";
-        ApplyCastButtonVisualState();
-        _playbackTimer.Stop();
-        UpdatePlayPauseButtonText();
-        _statusLabel.Text = string.IsNullOrWhiteSpace(rendererName)
-            ? "Cast stoppet og Chromecast-forbindelse afbrudt."
-            : $"Cast stoppet på {rendererName}, og Chromecast-forbindelse afbrudt.";
-
-        await Task.Delay(120);
-        _mediaPlayer.SetRenderer(null);
-        _mediaPlayer.Stop();
-        await Task.Delay(240);
-        _mediaPlayer.SetRenderer(null);
-        _mediaPlayer.Stop();
 
         if (resumeLocalMedia)
         {
             await Task.Delay(300);
-            await ResumeLocalPlaybackFromCurrentItemAsync(rendererName, resumeTime);
+            await ResumeLocalPlaybackFromCurrentItemAsync(itemToResume!, rendererName, resumeTime);
         }
     }
 
-    private async Task ResumeLocalPlaybackFromCurrentItemAsync(string? rendererName, long resumeTime)
+    private async Task ResumeLocalPlaybackFromCurrentItemAsync(PlaylistItem item, string? rendererName, long resumeTime)
     {
         try
         {
             _mediaPlayer.SetRenderer(null);
-            using var media = CreatePlaybackMedia(_currentPlayingItem!.Url, _currentPlayingItem.Name);
+            _currentPlayingItem = item;
+            using var media = CreatePlaybackMedia(item.Url, item.Name);
             var started = _mediaPlayer.Play(media);
             if (!started)
             {
