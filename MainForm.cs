@@ -24291,9 +24291,10 @@ public sealed class MainForm : Form, IMessageFilter
                 : control.Width / 2;
             var controlCenter = _playerControls.PointToClient(
                 control.PointToScreen(new Point(anchorX, 0))).X;
+            var controlTop = _playerControls.PointToClient(control.PointToScreen(Point.Empty)).Y;
             _playbackControlHoverLabel.Bounds = new Rectangle(
                 Math.Max(0, Math.Min(_playerControls.ClientSize.Width - controlLabelSize.Width, controlCenter - (controlLabelSize.Width / 2))),
-                0,
+                Math.Max(0, controlTop - controlLabelSize.Height),
                 controlLabelSize.Width,
                 controlLabelSize.Height);
             _playbackControlHoverLabel.Visible = true;
