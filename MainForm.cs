@@ -1153,10 +1153,7 @@ public sealed class MainForm : Form, IMessageFilter
         RegisterAppContextMenus();
 
         Core.Initialize();
-        // Chromecast does not render subtitle tracks unless VLC's Chromecast
-        // output explicitly includes them. This applies to both local subtitle
-        // files and subtitle slaves downloaded from OpenSubtitles.
-        _libVlc = new LibVLC("--sout-chromecast-subtitles");
+        _libVlc = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVlc);
         ConfigureVideoFitMode();
         var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -3191,6 +3188,10 @@ public sealed class MainForm : Form, IMessageFilter
         media.AddOption(":no-video-title-show");
         // Let LibVLC use hardware decoding when available to shorten first-frame startup.
         media.AddOption(":avcodec-hw=any");
+        // Apply Chromecast subtitle output to playback media instead of passing it
+        // as a LibVLC startup argument. Some bundled VLC builds reject that global
+        // argument and then fail to initialize the native LibVLC instance.
+        media.AddOption(":sout-chromecast-subtitles");
         ApplyPlaybackMediaDisplayTitle(media, displayTitle);
         return media;
     }
