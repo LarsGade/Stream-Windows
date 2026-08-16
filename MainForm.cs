@@ -23344,10 +23344,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void AddSubtitleDelayControls(ContextMenuStrip menu)
     {
-        var heading = new ToolStripMenuItem(L("Forsinkelse", "Delay"))
+        var heading = new ToolStripLabel(L("Forsinkelse", "Delay"))
         {
-            Enabled = false,
-            Font = new Font(menu.Font, FontStyle.Bold)
+            Font = new Font(menu.Font, FontStyle.Bold),
+            ForeColor = Color.White
         };
         menu.Items.Add(heading);
 
@@ -23355,15 +23355,26 @@ public sealed class MainForm : Form, IMessageFilter
         {
             AutoSize = false,
             BackColor = DarkSurface,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 1,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
-            Size = new Size(190, 34)
+            Size = new Size(210, 36)
         };
-        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
         buttonPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var delayLabel = new Label
+        {
+            BackColor = DarkSurface,
+            Dock = DockStyle.Fill,
+            ForeColor = Color.White,
+            Margin = Padding.Empty,
+            Text = FormatSubtitleDelay(),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
 
         var decreaseButton = CreateSubtitleDelayButton(
             SubtitleDelayMinusImageFileName,
@@ -23371,10 +23382,11 @@ public sealed class MainForm : Form, IMessageFilter
         var increaseButton = CreateSubtitleDelayButton(
             SubtitleDelayPlusImageFileName,
             L("Forsink undertekster 0,1 sekund", "Delay subtitles by 0.1 seconds"));
-        decreaseButton.Click += (_, _) => ChangeSubtitleDelay(-100_000);
-        increaseButton.Click += (_, _) => ChangeSubtitleDelay(100_000);
+        decreaseButton.Click += (_, _) => ChangeSubtitleDelay(-100_000, delayLabel);
+        increaseButton.Click += (_, _) => ChangeSubtitleDelay(100_000, delayLabel);
         buttonPanel.Controls.Add(decreaseButton, 0, 0);
-        buttonPanel.Controls.Add(increaseButton, 1, 0);
+        buttonPanel.Controls.Add(delayLabel, 1, 0);
+        buttonPanel.Controls.Add(increaseButton, 2, 0);
 
         menu.Items.Add(new ToolStripControlHost(buttonPanel)
         {
@@ -23399,20 +23411,31 @@ public sealed class MainForm : Form, IMessageFilter
             TabStop = false,
             Text = string.Empty
         };
-        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.BorderColor = Color.White;
+        button.FlatAppearance.BorderSize = 1;
         return button;
     }
 
-    private void ChangeSubtitleDelay(long deltaMicroseconds)
+    private void ChangeSubtitleDelay(long deltaMicroseconds, Label delayLabel)
     {
         _subtitleDelayMicroseconds += deltaMicroseconds;
         _mediaPlayer.SetSpuDelay(_subtitleDelayMicroseconds);
-        var seconds = _subtitleDelayMicroseconds / 1_000_000d;
+        delayLabel.Text = FormatSubtitleDelay();
         ShowTemporaryStatus(
             string.Format(
-                L("Undertekstforskydning: {0:+0.0;-0.0;0.0} sek.", "Subtitle offset: {0:+0.0;-0.0;0.0} sec."),
-                seconds),
+                L("Undertekstforskydning: {0}", "Subtitle offset: {0}"),
+                delayLabel.Text),
             1800);
+    }
+
+    private string FormatSubtitleDelay()
+    {
+        var culture = IsEnglish ? CultureInfo.InvariantCulture : CultureInfo.GetCultureInfo("da-DK");
+        var seconds = _subtitleDelayMicroseconds / 1_000_000d;
+        return string.Format(
+            culture,
+            IsEnglish ? "{0:+0.0;-0.0;0.0} sec." : "{0:+0.0;-0.0;0.0} sek.",
+            seconds);
     }
 
     private static bool IsDisabledSubtitleTrackName(string? name)
