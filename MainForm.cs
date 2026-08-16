@@ -22576,6 +22576,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureApiCheckButton(checkApiButton, apiField);
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
+        MatchButtonHeightToTextBox(checkApiButton, apiField);
         if (ShowInMainWindowDialog(form) == DialogResult.OK)
         {
             _openSubtitlesApiKey = apiField.Text.Trim();
@@ -23287,6 +23288,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var menu = CreateContextMenuStrip();
         AddSubtitleDelayControls(menu);
+        menu.Items.Add(new ToolStripSeparator());
 
         if (_openSubtitlesEnabled)
         {
@@ -23583,7 +23585,17 @@ public sealed class MainForm : Form, IMessageFilter
         };
         CenterButtonTextRecursive(form);
         ApplyDialogTheme(form);
+        MatchButtonHeightToTextBox(searchButton, searchBox);
         ShowInMainWindowDialog(form);
+    }
+
+    private static void MatchButtonHeightToTextBox(Button button, TextBox textBox)
+    {
+        var height = textBox.PreferredHeight;
+        button.MinimumSize = new Size(72, height);
+        button.MaximumSize = new Size(button.Width, height);
+        button.Height = height;
+        button.Margin = textBox.Margin;
     }
 
     private static string GetOpenSubtitlesMovieTitle(string? itemName)
