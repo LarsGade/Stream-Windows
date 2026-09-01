@@ -5903,7 +5903,9 @@ public sealed class MainForm : Form, IMessageFilter
         var playButtonHoverIndex = IsPlaylistListPlayButtonHit(list, e.Location, index) ? index : -1;
         list.Cursor = playButtonHoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
         UpdatePlaylistPlayButtonHover(list, playButtonHoverIndex);
-        if (playButtonHoverIndex >= 0 || _hideListContextMenus)
+        // Radio favorites already show their full station names. Avoid showing a
+        // second hover badge for the row while keeping the play-button hover state.
+        if (playButtonHoverIndex >= 0 || _hideListContextMenus || (ReferenceEquals(list, _radioList) && _radioFavoritesOnly))
         {
             HidePlaylistItemTooltip(list);
             return;
@@ -8709,7 +8711,8 @@ public sealed class MainForm : Form, IMessageFilter
                 buttonBounds,
                 IsPlaylistListFolderButton(list, item),
                 isPlayingItem && _mediaPlayer.IsPlaying,
-                isPlayButtonHovered);
+                isPlayButtonHovered,
+                stationLogoDrawn);
         }
 
         if (_favoriteDragInsertIndexes.TryGetValue(list, out var insertIndex)
@@ -8965,11 +8968,11 @@ public sealed class MainForm : Form, IMessageFilter
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 
-    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool showPause, bool isHovered)
+    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool showPause, bool isHovered, bool useLargePlaybackIcon)
     {
         if (!showFolder)
         {
-            DrawFavoriteActionButton(graphics, bounds, PlayIconText, showPause: showPause, isHovered: isHovered);
+            DrawFavoriteActionButton(graphics, bounds, PlayIconText, showPause: showPause, isHovered: isHovered, useLargePlaybackIcon: useLargePlaybackIcon);
             return;
         }
 
@@ -19298,12 +19301,14 @@ public sealed class MainForm : Form, IMessageFilter
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int horizontalOffset = 0, int verticalOffset = 0)
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int horizontalOffset = 0, int verticalOffset = 0, float scale = 1f)
     {
         var sourceBounds = GetVisibleImageBounds(image);
-        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width + 1) / 2) + horizontalOffset;
-        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height + 1) / 2) + verticalOffset;
-        graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
+        var width = Math.Min(bounds.Width, Math.Max(1, (int)Math.Round(sourceBounds.Width * scale)));
+        var height = Math.Min(bounds.Height, Math.Max(1, (int)Math.Round(sourceBounds.Height * scale)));
+        var x = bounds.Left + Math.Max(0, (bounds.Width - width + 1) / 2) + horizontalOffset;
+        var y = bounds.Top + Math.Max(0, (bounds.Height - height + 1) / 2) + verticalOffset;
+        graphics.DrawImage(image, new Rectangle(x, y, width, height), sourceBounds, GraphicsUnit.Pixel);
     }
 
     private Image? GetListPlaybackIcon(string imageFileName)
@@ -19329,13 +19334,13 @@ public sealed class MainForm : Form, IMessageFilter
         return cropped;
     }
 
-    private static void DrawFavoritePlayIcon(Graphics graphics, Rectangle bounds)
+    private static void DrawFavoritePlayIcon(Graphics graphics, Rectangle bounds, bool useLargePlaybackIcon = false)
     {
         var previousSmoothingMode = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         try
         {
-            var iconHeight = Math.Max(8f, Math.Min(18f, bounds.Height * 0.46f));
+            var iconHeight = Math.Max(8f, Math.Min(useLargePlaybackIcon ? 36f : 18f, bounds.Height * (useLargePlaybackIcon ? 0.92f : 0.46f)));
             var iconWidth = iconHeight * 0.88f;
             var centerX = bounds.Left + (bounds.Width / 2f) + ListPlaybackIconHorizontalOffset;
             var centerY = bounds.Top + (bounds.Height / 2f);
@@ -19360,12 +19365,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void DrawFavoritePauseIcon(Graphics graphics, Rectangle bounds)
+    private void DrawFavoritePauseIcon(Graphics graphics, Rectangle bounds, bool useLargePlaybackIcon = false)
     {
         var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset);
+            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset, useLargePlaybackIcon ? 2f : 1f);
         }
     }
 
@@ -19476,7 +19481,8 @@ public sealed class MainForm : Form, IMessageFilter
                 GetFavoritePlaybackToggleButtonBounds(bounds, item),
                 PlayIconText,
                 showPause: _mediaPlayer.IsPlaying,
-                isHovered: _favoritesSimplePlayButtonHoverIndex == index);
+                isHovered: _favoritesSimplePlayButtonHoverIndex == index,
+                useLargePlaybackIcon: HasFavoriteChannelImage(item));
             return;
         }
 
@@ -19493,11 +19499,12 @@ public sealed class MainForm : Form, IMessageFilter
                 graphics,
                 GetFavoritePlayButtonBounds(bounds, item),
                 PlayIconText,
-                isHovered: _favoritesSimplePlayButtonHoverIndex == index);
+                isHovered: _favoritesSimplePlayButtonHoverIndex == index,
+                useLargePlaybackIcon: HasFavoriteChannelImage(item));
         }
     }
 
-    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool showPause = false, bool isHovered = false)
+    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool showPause = false, bool isHovered = false, bool useLargePlaybackIcon = false)
     {
         var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
         using var backBrush = new SolidBrush(isNowPlaying
@@ -19520,18 +19527,18 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (showPause)
             {
-                DrawFavoritePauseIcon(graphics, bounds);
+                DrawFavoritePauseIcon(graphics, bounds, useLargePlaybackIcon);
             }
             else
             {
                 var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
                 if (playImage is not null)
                 {
-                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset);
+                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset, useLargePlaybackIcon ? 2f : 1f);
                 }
                 else
                 {
-                    DrawFavoritePlayIcon(graphics, bounds);
+                    DrawFavoritePlayIcon(graphics, bounds, useLargePlaybackIcon);
                 }
             }
             return;
