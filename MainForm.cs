@@ -242,7 +242,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _epgTimezoneMinusButton = new("−1 time");
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
     private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
-    private readonly ToolStripMenuItem _epgTimezoneLocationButton = new("Lokation...");
+    private readonly ToolStripMenuItem _epgTimezoneLocationButton = new("Lokation");
     private readonly ToolStripMenuItem _convertTimezoneButton = new("Konverter tidszone");
     private readonly ToolStripMenuItem _bufferSizeMenu = new("Bufferstørrelse");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
@@ -3329,8 +3329,8 @@ public sealed class MainForm : Form, IMessageFilter
         _epgTimezoneLocationButton.Click += async (_, _) => await ShowTimezoneLocationDialogAsync();
         _convertTimezoneButton.Click += (_, _) => ShowTimezoneConversionDialog();
         _epgTimezoneCurrentLabel.Enabled = false;
-        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
         _epgTimezoneMenu.DropDownItems.Add(_convertTimezoneButton);
+        _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
         _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
@@ -28095,7 +28095,7 @@ public sealed class MainForm : Form, IMessageFilter
         _sportsEventsButton.Text = L("Søg i TV-Guide", "Search TV Guide");
         _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
-        _epgTimezoneLocationButton.Text = L("Lokation...", "Location...");
+        _epgTimezoneLocationButton.Text = L("Lokation", "Location");
         _convertTimezoneButton.Text = L("Konverter tidszone", "Convert time zone");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
@@ -29080,7 +29080,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Text = L("Konverter tidszone", "Convert time zone"),
             StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(470, 260),
+            ClientSize = new Size(470, 280),
             MinimizeBox = false,
             MaximizeBox = false,
             FormBorderStyle = FormBorderStyle.FixedDialog
@@ -29099,7 +29099,7 @@ public sealed class MainForm : Form, IMessageFilter
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
 
         var timePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
         var hourInput = new NumericUpDown { Minimum = 1, Maximum = 12, Value = 12, Width = 58 };
@@ -29133,7 +29133,13 @@ public sealed class MainForm : Form, IMessageFilter
             TextAlign = ContentAlignment.MiddleLeft,
             Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
         };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 4, 0, 4)
+        };
         var closeButton = new Button { Text = L("Luk", "Close"), AutoSize = true, DialogResult = DialogResult.Cancel };
         buttons.Controls.Add(closeButton);
 
