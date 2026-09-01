@@ -8712,7 +8712,8 @@ public sealed class MainForm : Form, IMessageFilter
                 IsPlaylistListFolderButton(list, item),
                 isPlayingItem && _mediaPlayer.IsPlaying,
                 isPlayButtonHovered,
-                stationLogoDrawn);
+                stationLogoDrawn,
+                IsVerticalScrollBarVisible(list));
         }
 
         if (_favoriteDragInsertIndexes.TryGetValue(list, out var insertIndex)
@@ -8968,11 +8969,11 @@ public sealed class MainForm : Form, IMessageFilter
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 
-    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool showPause, bool isHovered, bool useLargePlaybackIcon)
+    private void DrawPlaylistListActionButton(Graphics graphics, Rectangle bounds, bool showFolder, bool showPause, bool isHovered, bool useLargePlaybackIcon, bool showRightBorder)
     {
         if (!showFolder)
         {
-            DrawFavoriteActionButton(graphics, bounds, PlayIconText, showPause: showPause, isHovered: isHovered, useLargePlaybackIcon: useLargePlaybackIcon);
+            DrawFavoriteActionButton(graphics, bounds, PlayIconText, showPause: showPause, isHovered: isHovered, useLargePlaybackIcon: useLargePlaybackIcon, showRightBorder: showRightBorder);
             return;
         }
 
@@ -18992,7 +18993,8 @@ public sealed class MainForm : Form, IMessageFilter
                     GetFavoritePlayButtonBounds(e.Bounds, item),
                     PlayIconText,
                     showPause: _mediaPlayer.IsPlaying,
-                    isHovered: _favoritesSimplePlayButtonHoverIndex == e.Index);
+                    isHovered: _favoritesSimplePlayButtonHoverIndex == e.Index,
+                    showRightBorder: IsVerticalScrollBarVisible(_favoritesSimpleList));
             }
 
             return;
@@ -19484,7 +19486,8 @@ public sealed class MainForm : Form, IMessageFilter
                 PlayIconText,
                 showPause: _mediaPlayer.IsPlaying,
                 isHovered: _favoritesSimplePlayButtonHoverIndex == index,
-                useLargePlaybackIcon: HasFavoriteChannelImage(item));
+                useLargePlaybackIcon: HasFavoriteChannelImage(item),
+                showRightBorder: IsVerticalScrollBarVisible(_favoritesSimpleList));
             return;
         }
 
@@ -19502,11 +19505,12 @@ public sealed class MainForm : Form, IMessageFilter
                 GetFavoritePlayButtonBounds(bounds, item),
                 PlayIconText,
                 isHovered: _favoritesSimplePlayButtonHoverIndex == index,
-                useLargePlaybackIcon: HasFavoriteChannelImage(item));
+                useLargePlaybackIcon: HasFavoriteChannelImage(item),
+                showRightBorder: IsVerticalScrollBarVisible(_favoritesSimpleList));
         }
     }
 
-    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool showPause = false, bool isHovered = false, bool useLargePlaybackIcon = false)
+    private void DrawFavoriteActionButton(Graphics graphics, Rectangle bounds, string text, bool isNowPlaying = false, bool showPause = false, bool isHovered = false, bool useLargePlaybackIcon = false, bool showRightBorder = false)
     {
         var isPlayButton = string.Equals(text, PlayIconText, StringComparison.Ordinal);
         using var backBrush = new SolidBrush(isNowPlaying
@@ -19519,7 +19523,7 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.FillRectangle(backBrush, bounds);
         if (isPlayButton)
         {
-            DrawFavoritePlayButtonBorder(graphics, bounds, borderPen);
+            DrawFavoritePlayButtonBorder(graphics, bounds, borderPen, showRightBorder);
         }
         else
         {
@@ -19559,14 +19563,23 @@ public sealed class MainForm : Form, IMessageFilter
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
-    private static void DrawFavoritePlayButtonBorder(Graphics graphics, Rectangle bounds, Pen pen)
+    private static void DrawFavoritePlayButtonBorder(Graphics graphics, Rectangle bounds, Pen pen, bool showRightBorder = false)
     {
         var right = bounds.Right - 1;
         var bottom = bounds.Bottom - 1;
         graphics.DrawLine(pen, bounds.Left, bounds.Top, right, bounds.Top);
         graphics.DrawLine(pen, bounds.Left, bounds.Top, bounds.Left, bottom);
         graphics.DrawLine(pen, bounds.Left, bottom, right, bottom);
-        graphics.DrawLine(pen, right, bounds.Top, right, bottom);
+        if (showRightBorder)
+        {
+            graphics.DrawLine(pen, right, bounds.Top, right, bottom);
+        }
+    }
+
+    private static bool IsVerticalScrollBarVisible(ListBox list)
+    {
+        return list.Items.Count > 0
+            && (long)list.Items.Count * list.ItemHeight > list.ClientSize.Height;
     }
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
