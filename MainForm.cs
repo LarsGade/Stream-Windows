@@ -18439,7 +18439,7 @@ public sealed class MainForm : Form, IMessageFilter
         playButton.Paint += (_, e) =>
         {
             using var borderPen = new Pen(GetFavoritePlayButtonBorderColor());
-            DrawBorderWithoutRightEdge(e.Graphics, playButton.ClientRectangle, borderPen);
+            DrawFavoritePlayButtonBorder(e.Graphics, playButton.ClientRectangle, borderPen);
         };
         playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName, HasFavoriteChannelImage(favorite));
         if (playButton.Image is not null)
@@ -19519,7 +19519,7 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.FillRectangle(backBrush, bounds);
         if (isPlayButton)
         {
-            DrawBorderWithoutRightEdge(graphics, bounds, borderPen);
+            DrawFavoritePlayButtonBorder(graphics, bounds, borderPen);
         }
         else
         {
@@ -19559,13 +19559,14 @@ public sealed class MainForm : Form, IMessageFilter
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 
-    private static void DrawBorderWithoutRightEdge(Graphics graphics, Rectangle bounds, Pen pen)
+    private static void DrawFavoritePlayButtonBorder(Graphics graphics, Rectangle bounds, Pen pen)
     {
         var right = bounds.Right - 1;
         var bottom = bounds.Bottom - 1;
         graphics.DrawLine(pen, bounds.Left, bounds.Top, right, bounds.Top);
         graphics.DrawLine(pen, bounds.Left, bounds.Top, bounds.Left, bottom);
         graphics.DrawLine(pen, bounds.Left, bottom, right, bottom);
+        graphics.DrawLine(pen, right, bounds.Top, right, bottom);
     }
 
     private FavoriteEpisodeAction GetFavoriteEpisodeActionAt(Point location, int index)
