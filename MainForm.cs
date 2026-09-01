@@ -9000,7 +9000,7 @@ public sealed class MainForm : Form, IMessageFilter
             buttonFont,
             bounds,
             Color.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 
     private bool IsPlaylistListPlayButtonHit(ListBox list, Point location, int index)
