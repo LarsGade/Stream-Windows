@@ -18441,7 +18441,7 @@ public sealed class MainForm : Form, IMessageFilter
             using var borderPen = new Pen(GetFavoritePlayButtonBorderColor());
             DrawBorderWithoutRightEdge(e.Graphics, playButton.ClientRectangle, borderPen);
         };
-        playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName);
+        playButton.Image = GetListPlaybackIcon(PlayButtonImageFileName, HasFavoriteChannelImage(favorite));
         if (playButton.Image is not null)
         {
             playButton.Text = string.Empty;
@@ -18600,7 +18600,9 @@ public sealed class MainForm : Form, IMessageFilter
                 var buttonBounds = GetFavoritePlayButtonBounds(control.ClientRectangle, favorite);
                 var showPause = isNowPlaying && _mediaPlayer.IsPlaying;
                 button.Bounds = buttonBounds;
-                button.Image = GetListPlaybackIcon(showPause ? PauseButtonImageFileName : PlayButtonImageFileName);
+                button.Image = GetListPlaybackIcon(
+                    showPause ? PauseButtonImageFileName : PlayButtonImageFileName,
+                    HasFavoriteChannelImage(favorite));
                 button.AccessibleName = showPause ? L("Pause", "Pause") : L("Afspil", "Play");
                 button.Text = button.Image is null ? button.AccessibleName : string.Empty;
                 button.BackColor = GetFavoritePlayButtonBackColor();
@@ -19301,25 +19303,24 @@ public sealed class MainForm : Form, IMessageFilter
         return new Font(_favoritesSimpleList.Font.FontFamily, _favoritesSimpleList.Font.Size * 0.9f, _favoritesSimpleList.Font.Style);
     }
 
-    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int horizontalOffset = 0, int verticalOffset = 0, float scale = 1f)
+    private static void DrawCenteredImage(Graphics graphics, Image image, Rectangle bounds, int horizontalOffset = 0, int verticalOffset = 0)
     {
         var sourceBounds = GetVisibleImageBounds(image);
-        var width = Math.Min(bounds.Width, Math.Max(1, (int)Math.Round(sourceBounds.Width * scale)));
-        var height = Math.Min(bounds.Height, Math.Max(1, (int)Math.Round(sourceBounds.Height * scale)));
-        var x = bounds.Left + Math.Max(0, (bounds.Width - width + 1) / 2) + horizontalOffset;
-        var y = bounds.Top + Math.Max(0, (bounds.Height - height + 1) / 2) + verticalOffset;
-        graphics.DrawImage(image, new Rectangle(x, y, width, height), sourceBounds, GraphicsUnit.Pixel);
+        var x = bounds.Left + Math.Max(0, (bounds.Width - sourceBounds.Width + 1) / 2) + horizontalOffset;
+        var y = bounds.Top + Math.Max(0, (bounds.Height - sourceBounds.Height + 1) / 2) + verticalOffset;
+        graphics.DrawImage(image, new Rectangle(x, y, sourceBounds.Width, sourceBounds.Height), sourceBounds, GraphicsUnit.Pixel);
     }
 
-    private Image? GetListPlaybackIcon(string imageFileName)
+    private Image? GetListPlaybackIcon(string imageFileName, bool matchControlBarIconSize = false)
     {
-        var cacheKey = $"list-playback-icon:{_appColor}:{imageFileName}";
+        var iconScale = matchControlBarIconSize ? PlaybackControlBarIconScale : 0.75f;
+        var cacheKey = $"list-playback-icon:{_appColor}:{imageFileName}:{iconScale:0.##}";
         if (_buttonImages.TryGetValue(cacheKey, out var cachedImage))
         {
             return cachedImage;
         }
 
-        var image = GetButtonImage(imageFileName, 0.75f, allowInSimpleMode: true);
+        var image = GetButtonImage(imageFileName, iconScale, allowInSimpleMode: true);
         if (image is null)
         {
             return null;
@@ -19340,7 +19341,8 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         try
         {
-            var iconHeight = Math.Max(8f, Math.Min(useLargePlaybackIcon ? 36f : 18f, bounds.Height * (useLargePlaybackIcon ? 0.92f : 0.46f)));
+            var controlBarIconSize = (int)Math.Round(Math.Min(PlaybackIconButtonSize.Width - 18, PlaybackIconButtonSize.Height - 12) * PlaybackControlBarIconScale);
+            var iconHeight = Math.Max(8f, Math.Min(useLargePlaybackIcon ? controlBarIconSize : 18f, bounds.Height * (useLargePlaybackIcon ? 0.92f : 0.46f)));
             var iconWidth = iconHeight * 0.88f;
             var centerX = bounds.Left + (bounds.Width / 2f) + ListPlaybackIconHorizontalOffset;
             var centerY = bounds.Top + (bounds.Height / 2f);
@@ -19367,10 +19369,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void DrawFavoritePauseIcon(Graphics graphics, Rectangle bounds, bool useLargePlaybackIcon = false)
     {
-        var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName);
+        var pauseImage = GetListPlaybackIcon(PauseButtonImageFileName, useLargePlaybackIcon);
         if (pauseImage is not null)
         {
-            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset, useLargePlaybackIcon ? 2f : 1f);
+            DrawCenteredImage(graphics, pauseImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset);
         }
     }
 
@@ -19531,10 +19533,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else
             {
-                var playImage = GetListPlaybackIcon(PlayButtonImageFileName);
+                var playImage = GetListPlaybackIcon(PlayButtonImageFileName, useLargePlaybackIcon);
                 if (playImage is not null)
                 {
-                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset, useLargePlaybackIcon ? 2f : 1f);
+                    DrawCenteredImage(graphics, playImage, bounds, ListPlaybackIconHorizontalOffset, ListPlaybackIconVerticalOffset);
                 }
                 else
                 {
