@@ -6008,7 +6008,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var index = list.IndexFromPoint(e.Location);
-        if (index < 0 || index >= list.Items.Count || _hideListContextMenus)
+        if (index < 0 || index >= list.Items.Count)
+        {
+            list.Cursor = Cursors.Default;
+            UpdatePlaylistPlayButtonHover(list, -1);
+            HidePlaylistItemTooltip(list);
+            return;
+        }
+
+        var actionButtonHoverIndex = IsPlaylistListPlayButtonHit(list, e.Location, index) ? index : -1;
+        list.Cursor = actionButtonHoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
+        UpdatePlaylistPlayButtonHover(list, actionButtonHoverIndex);
+        if (actionButtonHoverIndex >= 0 || _hideListContextMenus)
         {
             HidePlaylistItemTooltip(list);
             return;
@@ -8981,7 +8992,7 @@ public sealed class MainForm : Form, IMessageFilter
         using var backBrush = new SolidBrush(backColor);
         using var borderPen = new Pen(GetFavoritePlayButtonBorderColor());
         graphics.FillRectangle(backBrush, bounds);
-        graphics.DrawRectangle(borderPen, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        DrawFavoritePlayButtonBorder(graphics, bounds, borderPen, showRightBorder);
         using var buttonFont = CreateFavoritePlayButtonFont();
         TextRenderer.DrawText(
             graphics,
