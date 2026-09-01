@@ -243,6 +243,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
     private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
     private readonly ToolStripMenuItem _epgTimezoneLocationButton = new("Lokation...");
+    private readonly ToolStripMenuItem _convertTimezoneButton = new("Konverter tidszone");
     private readonly ToolStripMenuItem _bufferSizeMenu = new("Bufferstørrelse");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
@@ -3326,8 +3327,11 @@ public sealed class MainForm : Form, IMessageFilter
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneLocationButton.Click += async (_, _) => await ShowTimezoneLocationDialogAsync();
+        _convertTimezoneButton.Click += (_, _) => ShowTimezoneConversionDialog();
         _epgTimezoneCurrentLabel.Enabled = false;
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
+        _epgTimezoneMenu.DropDownItems.Add(_convertTimezoneButton);
+        _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneCurrentLabel);
@@ -28092,6 +28096,7 @@ public sealed class MainForm : Form, IMessageFilter
         _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
         _epgTimezoneLocationButton.Text = L("Lokation...", "Location...");
+        _convertTimezoneButton.Text = L("Konverter tidszone", "Convert time zone");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
@@ -29067,6 +29072,142 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateEpgTimezoneMenuText();
         SaveState();
         _ = RefreshFavoritesGridAsync();
+    }
+
+    private void ShowTimezoneConversionDialog()
+    {
+        using var dialog = new Form
+        {
+            Text = L("Konverter tidszone", "Convert time zone"),
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(470, 260),
+            MinimizeBox = false,
+            MaximizeBox = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog
+        };
+
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 5,
+            Padding = new Padding(16)
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+
+        var timePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
+        var hourInput = new NumericUpDown { Minimum = 1, Maximum = 12, Value = 12, Width = 58 };
+        var minuteInput = new NumericUpDown { Minimum = 0, Maximum = 59, Width = 58 };
+        var periodBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 62 };
+        periodBox.Items.AddRange(["AM", "PM"]);
+        periodBox.SelectedIndex = 0;
+        timePanel.Controls.Add(hourInput);
+        timePanel.Controls.Add(new Label { Text = ":", AutoSize = true, Margin = new Padding(3, 6, 3, 0) });
+        timePanel.Controls.Add(minuteInput);
+        timePanel.Controls.Add(periodBox);
+
+        var zoneBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        var zoneChoices = new[]
+        {
+            new TimeZoneConversionChoice(L("USA – Eastern Time", "US – Eastern Time"), ["America/New_York", "Eastern Standard Time"]),
+            new TimeZoneConversionChoice(L("USA – Central Time", "US – Central Time"), ["America/Chicago", "Central Standard Time"]),
+            new TimeZoneConversionChoice(L("USA – Mountain Time", "US – Mountain Time"), ["America/Denver", "Mountain Standard Time"]),
+            new TimeZoneConversionChoice(L("USA – Pacific Time", "US – Pacific Time"), ["America/Los_Angeles", "Pacific Standard Time"]),
+            new TimeZoneConversionChoice(L("USA – Alaska", "US – Alaska"), ["America/Anchorage", "Alaskan Standard Time"]),
+            new TimeZoneConversionChoice(L("USA – Hawaii", "US – Hawaii"), ["Pacific/Honolulu", "Hawaiian Standard Time"]),
+            new TimeZoneConversionChoice(L("Storbritannien", "United Kingdom"), ["Europe/London", "GMT Standard Time"])
+        };
+        zoneBox.Items.AddRange(zoneChoices);
+        zoneBox.SelectedIndex = 0;
+
+        var resultLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(Font, FontStyle.Bold)
+        };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var closeButton = new Button { Text = L("Luk", "Close"), AutoSize = true, DialogResult = DialogResult.Cancel };
+        buttons.Controls.Add(closeButton);
+
+        root.Controls.Add(new Label { Text = L("Klokkeslæt", "Time"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        root.Controls.Add(timePanel, 1, 0);
+        root.Controls.Add(new Label { Text = L("Tidszone", "Time zone"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+        root.Controls.Add(zoneBox, 1, 1);
+        root.Controls.Add(new Label { Text = L("Dansk tid", "Danish time"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
+        root.Controls.Add(resultLabel, 1, 2);
+        root.Controls.Add(buttons, 0, 4);
+        root.SetColumnSpan(buttons, 2);
+        dialog.Controls.Add(root);
+        dialog.CancelButton = closeButton;
+
+        void UpdateConversion()
+        {
+            if (zoneBox.SelectedItem is not TimeZoneConversionChoice choice
+                || FindTimeZoneByIds(choice.TimeZoneIds) is not TimeZoneInfo sourceTimeZone
+                || GetCopenhagenTimeZone() is not TimeZoneInfo danishTimeZone)
+            {
+                resultLabel.Text = L("Tidszonen kunne ikke findes.", "The time zone could not be found.");
+                return;
+            }
+
+            var sourceDate = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, sourceTimeZone).Date;
+            var hour = (int)hourInput.Value % 12;
+            if (periodBox.SelectedIndex == 1)
+            {
+                hour += 12;
+            }
+
+            var sourceTime = DateTime.SpecifyKind(sourceDate.AddHours(hour).AddMinutes((int)minuteInput.Value), DateTimeKind.Unspecified);
+            if (sourceTimeZone.IsInvalidTime(sourceTime))
+            {
+                resultLabel.Text = L("Klokkeslættet findes ikke på grund af sommertid.", "This time does not exist due to daylight saving time.");
+                return;
+            }
+
+            var danishTime = TimeZoneInfo.ConvertTimeFromUtc(TimeZoneInfo.ConvertTimeToUtc(sourceTime, sourceTimeZone), danishTimeZone);
+            var culture = _appLanguage == AppLanguage.English ? CultureInfo.GetCultureInfo("en-GB") : CultureInfo.GetCultureInfo("da-DK");
+            resultLabel.Text = danishTime.ToString(_appLanguage == AppLanguage.English ? "dddd, d MMMM yyyy HH:mm" : "dddd 'den' d. MMMM yyyy 'kl.' HH:mm", culture);
+        }
+
+        hourInput.ValueChanged += (_, _) => UpdateConversion();
+        minuteInput.ValueChanged += (_, _) => UpdateConversion();
+        periodBox.SelectedIndexChanged += (_, _) => UpdateConversion();
+        zoneBox.SelectedIndexChanged += (_, _) => UpdateConversion();
+        UpdateConversion();
+        ApplyDialogTheme(dialog);
+        ShowInMainWindowDialog(dialog);
+    }
+
+    private static TimeZoneInfo? FindTimeZoneByIds(IEnumerable<string> timeZoneIds)
+    {
+        foreach (var timeZoneId in timeZoneIds)
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+            }
+            catch (InvalidTimeZoneException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    private sealed record TimeZoneConversionChoice(string DisplayName, string[] TimeZoneIds)
+    {
+        public override string ToString() => DisplayName;
     }
 
     private async Task ShowTimezoneLocationDialogAsync()
