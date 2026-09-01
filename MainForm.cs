@@ -29103,8 +29103,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         var timePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
         var hourInput = new NumericUpDown { Minimum = 1, Maximum = 12, Value = 12, Width = 58 };
-        var minuteInput = new NumericUpDown { Minimum = 0, Maximum = 59, Width = 58 };
-        var periodBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 62 };
+        var minuteInput = new ZeroPaddedNumericUpDown { Minimum = 0, Maximum = 59, Width = 58 };
+        var periodBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         periodBox.Items.AddRange(["AM", "PM"]);
         periodBox.SelectedIndex = 0;
         timePanel.Controls.Add(hourInput);
@@ -29131,7 +29131,7 @@ public sealed class MainForm : Form, IMessageFilter
             Dock = DockStyle.Fill,
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font, FontStyle.Bold)
+            Font = new Font(Font.FontFamily, Font.Size * 2f, FontStyle.Bold)
         };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         var closeButton = new Button { Text = L("Luk", "Close"), AutoSize = true, DialogResult = DialogResult.Cancel };
@@ -29173,8 +29173,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var danishTime = TimeZoneInfo.ConvertTimeFromUtc(TimeZoneInfo.ConvertTimeToUtc(sourceTime, sourceTimeZone), danishTimeZone);
-            var culture = _appLanguage == AppLanguage.English ? CultureInfo.GetCultureInfo("en-GB") : CultureInfo.GetCultureInfo("da-DK");
-            resultLabel.Text = danishTime.ToString(_appLanguage == AppLanguage.English ? "dddd, d MMMM yyyy HH:mm" : "dddd 'den' d. MMMM yyyy 'kl.' HH:mm", culture);
+            resultLabel.Text = danishTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
         hourInput.ValueChanged += (_, _) => UpdateConversion();
@@ -29208,6 +29207,14 @@ public sealed class MainForm : Form, IMessageFilter
     private sealed record TimeZoneConversionChoice(string DisplayName, string[] TimeZoneIds)
     {
         public override string ToString() => DisplayName;
+    }
+
+    private sealed class ZeroPaddedNumericUpDown : NumericUpDown
+    {
+        protected override void UpdateEditText()
+        {
+            Text = Value.ToString("00", CultureInfo.InvariantCulture);
+        }
     }
 
     private async Task ShowTimezoneLocationDialogAsync()
