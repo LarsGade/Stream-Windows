@@ -1005,6 +1005,13 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color LightFavoriteAccent => DarkAccent;
     private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
     private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
+    private static Color PlaybackControlSurface => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(20, 22, 28) : DarkSurface;
+    private static Color PlaybackControlInput => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(35, 39, 46) : DarkInput;
+    private static Color PlaybackControlBorder => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(64, 71, 84) : DarkBorder;
+    private static Color PlaybackControlAccent => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(32, 69, 131) : DarkAccent;
+    private static Color PlaybackControlAccentHover => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(44, 87, 158) : DarkAccentHover;
+    private static Color PlaybackControlBrightAccent => _appColor == AppColor.BlueAndBlack ? Color.DodgerBlue : BrightAccent;
+    private static Color PlaybackControlText => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(240, 244, 252) : DarkText;
     private static Color PositiveColor => _appColor == AppColor.BlueAndBlack
         ? Color.DodgerBlue
         : BrightAccent;
@@ -24522,12 +24529,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyStandardPlaybackButtonColors(Button button)
     {
-        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-        button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        button.FlatAppearance.BorderColor = _darkMode ? PlaybackControlBorder : Color.Silver;
+        button.FlatAppearance.MouseOverBackColor = _darkMode ? PlaybackControlAccentHover : SystemColors.ControlLight;
+        button.FlatAppearance.MouseDownBackColor = _darkMode ? PlaybackControlAccent : SystemColors.ControlDark;
+        button.BackColor = _darkMode ? PlaybackControlInput : SystemColors.ControlLight;
         button.ForeColor = button.Enabled
-            ? _darkMode ? DarkText : SystemColors.ControlText
+            ? _darkMode ? PlaybackControlText : SystemColors.ControlText
             : Color.FromArgb(96, 96, 96);
     }
 
@@ -31591,11 +31598,11 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySpecialSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
-        _progressSlider.FilledTrackColor = BrightAccent;
-        _progressSlider.ThumbColor = BrightAccent;
+        _progressSlider.FilledTrackColor = PlaybackControlBrightAccent;
+        _progressSlider.ThumbColor = PlaybackControlBrightAccent;
         _progressSlider.Invalidate();
-        _volumeSlider.FilledTrackColor = BrightAccent;
-        _volumeSlider.ThumbColor = BrightAccent;
+        _volumeSlider.FilledTrackColor = PlaybackControlBrightAccent;
+        _volumeSlider.ThumbColor = PlaybackControlBrightAccent;
         _volumeSlider.Invalidate();
         _inAppDialogOverlay.BackColor = DarkSurface;
         _nextEpisodePlayNowButton.BackColor = DarkAccent;
@@ -33544,7 +33551,13 @@ public sealed class MainForm : Form, IMessageFilter
                     b.ImageAlign = ContentAlignment.MiddleCenter;
                 }
 
-                if (_simpleMode && IsSimpleModePlaybackButton(b))
+                if (IsPlaybackControlBarButton(b) && !ReferenceEquals(b, _muteButton))
+                {
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.FlatAppearance.BorderSize = 1;
+                    ApplyStandardPlaybackButtonColors(b);
+                }
+                else if (_simpleMode && IsSimpleModePlaybackButton(b))
                 {
                     b.FlatStyle = FlatStyle.Flat;
                     b.FlatAppearance.BorderSize = 1;
@@ -33605,6 +33618,14 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 framePanel.BackColor = useDark ? DarkBorder : Color.Silver;
                 framePanel.ForeColor = fore;
+            }
+            else if (ReferenceEquals(c, _playerControlsLayout)
+                || ReferenceEquals(c, _progressRow)
+                || ReferenceEquals(c, _playbackButtonsContainer)
+                || ReferenceEquals(c, _playbackButtonsFlow))
+            {
+                c.BackColor = _darkMode ? PlaybackControlSurface : SystemColors.Control;
+                c.ForeColor = _darkMode ? PlaybackControlText : fore;
             }
             else if (_simpleMode && ReferenceEquals(c, _volumePanel))
             {
