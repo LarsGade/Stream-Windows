@@ -1005,9 +1005,16 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color LightFavoriteAccent => DarkAccent;
     private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
     private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
+    private static Color PlaybackControlInput => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(35, 39, 46) : DarkInput;
+    private static Color PlaybackControlBorder => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(64, 71, 84) : DarkBorder;
+    private static Color PlaybackControlAccent => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(32, 69, 131) : DarkAccent;
+    private static Color PlaybackControlAccentHover => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(44, 87, 158) : DarkAccentHover;
+    private static Color PlaybackControlBrightAccent => _appColor == AppColor.BlueAndBlack ? Color.DodgerBlue : BrightAccent;
+    private static Color PlaybackControlText => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(240, 244, 252) : DarkText;
     private static Color PositiveColor => _appColor == AppColor.BlueAndBlack
         ? Color.DodgerBlue
         : BrightAccent;
+    private static readonly Color UpdateCompletedColor = Color.LimeGreen;
     // Status dots keep their semantic colors regardless of the selected app color.
     private static readonly Color WatchedColor = Color.LimeGreen;
     private static Color CurrentProgramColor => DarkAccent;
@@ -3381,7 +3388,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _checkExpiryButton.Click += async (_, _) => await ShowCheckExpiryDialogAsync();
         _importFavoritesButton.Click += async (_, _) => await ImportFavoritesAsync();
-        _exportFavoritesButton.Click += (_, _) => ExportFavorites();
+        _exportFavoritesButton.Click += async (_, _) => await ExportFavoritesAsync();
         _compactFavoritesViewButton.CheckOnClick = true;
         _compactFavoritesViewButton.Checked = _compactFavoritesView;
         _compactFavoritesViewButton.CheckedChanged += (_, _) =>
@@ -3814,7 +3821,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
-        ApplyDestructiveSettingsMenuTextColors();
+        ApplySpecialSettingsMenuTextColors();
         ConfigureDotsMenu();
         ConfigureSettingsSectionHeader(_playbackSettingsHeader);
         ConfigureSettingsSectionHeader(_contentSettingsHeader);
@@ -10437,7 +10444,10 @@ public sealed class MainForm : Form, IMessageFilter
         else
         {
             await RefreshAsync();
-            _statusLabel.Text = "Streamingtjeneste slettet. Resterende streamingtjenester er opdateret.";
+            SetStatusLabelPlainText(
+                "Streamingtjeneste slettet. Resterende streamingtjenester er opdateret.",
+                UpdateCompletedColor,
+                force: true);
         }
 
         SaveState();
@@ -10926,8 +10936,7 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
     {
         const int displayMilliseconds = 5000;
-        var successColor = PositiveColor;
-        CompleteExclusiveStatus(statusToken, "Alt er opdateret", successColor);
+        CompleteExclusiveStatus(statusToken, "Alt er opdateret", UpdateCompletedColor);
         await Task.Delay(displayMilliseconds);
         if (_statusMessageToken == statusToken && !_isClosing && !IsDisposed)
         {
@@ -10998,7 +11007,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (!silent)
             {
-                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", PositiveColor);
+                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", UpdateCompletedColor);
             }
 
             _ = CheckAndShowExpiryWarningsAsync();
@@ -11525,7 +11534,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 if (updateStatus)
                 {
-                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", PositiveColor);
+                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", UpdateCompletedColor);
                 }
                 return;
             }
@@ -12447,7 +12456,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (showRadioTab) ShowRadioTab();
             else if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
             SaveState();
-            if (manageStatus) CompleteExclusiveStatus(statusToken, "Radiostationer opdateret", Color.DodgerBlue);
+            if (manageStatus) CompleteExclusiveStatus(statusToken, "Radiostationer opdateret", UpdateCompletedColor);
         }
         catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
         {
@@ -16934,7 +16943,65 @@ public sealed class MainForm : Form, IMessageFilter
                 && string.Equals(item.Url, assignment.Url, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void ExportFavorites()
+    private PlaylistItem CreateFavoriteExportSnapshot(PlaylistItem favorite)
+    {
+        var original = FindOriginalPlaylistItem(favorite);
+        return favorite with
+        {
+            LogoUrl = string.IsNullOrWhiteSpace(favorite.LogoUrl) ? original?.LogoUrl : favorite.LogoUrl,
+            EpgChannelId = string.IsNullOrWhiteSpace(favorite.EpgChannelId) ? original?.EpgChannelId : favorite.EpgChannelId,
+            CategoryId = string.IsNullOrWhiteSpace(favorite.CategoryId) ? original?.CategoryId : favorite.CategoryId,
+            CategoryName = string.IsNullOrWhiteSpace(favorite.CategoryName) ? original?.CategoryName : favorite.CategoryName
+        };
+    }
+
+    private async Task<Dictionary<string, FavoriteChannelImage>> BuildFavoriteImagesForExportAsync(IReadOnlyList<PlaylistItem> favorites)
+    {
+        var images = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value);
+        var downloadableLogos = favorites
+            .Where(item => item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio)
+            .Select(item => (Key: GetFavoriteImageKey(item), item.LogoUrl))
+            .Where(entry => !images.ContainsKey(entry.Key) && !string.IsNullOrWhiteSpace(entry.LogoUrl))
+            .DistinctBy(entry => entry.Key)
+            .ToList();
+        using var downloadLimit = new SemaphoreSlim(4);
+        var downloadTasks = downloadableLogos.Select(async entry =>
+        {
+            await downloadLimit.WaitAsync();
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                var bytes = await SharedHttpClient.GetByteArrayAsync(entry.LogoUrl!, timeout.Token);
+                using var input = new MemoryStream(bytes);
+                using var source = Image.FromStream(input);
+                using var bitmap = new Bitmap(source);
+                using var output = new MemoryStream();
+                bitmap.Save(output, ImageFormat.Png);
+                return (entry.Key, Image: new FavoriteChannelImage { ImagePngBase64 = Convert.ToBase64String(output.ToArray()) });
+            }
+            catch
+            {
+                return (entry.Key, Image: (FavoriteChannelImage?)null);
+            }
+            finally
+            {
+                downloadLimit.Release();
+            }
+        });
+
+        foreach (var result in await Task.WhenAll(downloadTasks))
+        {
+            if (result.Image is not null)
+            {
+                images[result.Key] = result.Image;
+            }
+        }
+
+        return images;
+    }
+
+    private async Task ExportFavoritesAsync()
     {
         if (_favorites.Count == 0 && _localVideoFavoritePaths.Count == 0)
         {
@@ -16956,14 +17023,19 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var favorites = _favorites.Select(CreateFavoriteExportSnapshot).ToList();
         var export = new FavoritesExport
         {
             ExportedAtUtc = DateTime.UtcNow,
-            Favorites = _favorites.ToList(),
+            Favorites = favorites,
+            ChannelFavorites = favorites.Where(IsChannelFavorite).ToList(),
+            MovieFavorites = favorites.Where(item => item.ItemType == PlaylistItemType.Movie).ToList(),
+            SeriesFavorites = favorites.Where(item => item.ItemType == PlaylistItemType.Series).ToList(),
+            RadioFavorites = favorites.Where(item => item.ItemType == PlaylistItemType.Radio).ToList(),
             LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
             FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
             FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
-            FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
+            FavoriteChannelImages = await BuildFavoriteImagesForExportAsync(favorites)
         };
 
         try
@@ -17014,9 +17086,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         import ??= new FavoritesExport();
-        var importedFavorites = import.Favorites?
+        var importedFavorites = import.GetFavoritesFromAllTabs()
             .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !string.IsNullOrWhiteSpace(item.Url))
-            .ToList() ?? [];
+            .ToList();
         var importedLocalVideoFavorites = (import.LocalVideoFavoritePaths ?? [])
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => path.Trim())
@@ -24519,12 +24591,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyStandardPlaybackButtonColors(Button button)
     {
-        button.FlatAppearance.BorderColor = _darkMode ? DarkBorder : Color.Silver;
-        button.FlatAppearance.MouseOverBackColor = _darkMode ? DarkAccentHover : SystemColors.ControlLight;
-        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
-        button.BackColor = _darkMode ? DarkInput : SystemColors.ControlLight;
+        button.FlatAppearance.BorderColor = _darkMode ? PlaybackControlBorder : Color.Silver;
+        button.FlatAppearance.MouseOverBackColor = _darkMode ? PlaybackControlAccentHover : SystemColors.ControlLight;
+        button.FlatAppearance.MouseDownBackColor = _darkMode ? PlaybackControlAccent : SystemColors.ControlDark;
+        button.BackColor = _darkMode ? PlaybackControlInput : SystemColors.ControlLight;
         button.ForeColor = button.Enabled
-            ? _darkMode ? DarkText : SystemColors.ControlText
+            ? _darkMode ? PlaybackControlText : SystemColors.ControlText
             : Color.FromArgb(96, 96, 96);
     }
 
@@ -27421,7 +27493,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDeveloperCreditTextColor()
     {
-        _developerLabel.ForeColor = _placeholderAndCreditText;
+        _developerLabel.ForeColor = ControlPaint.Dark(_placeholderAndCreditText, 0.1f);
     }
 
     private void ChooseStartupSplashImage()
@@ -28792,6 +28864,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             item.ForeColor = foreColor;
         }
+
+        ApplySpecialSettingsMenuTextColors();
     }
 
     private void PopulateRefreshPlaylistNowMenu()
@@ -31381,14 +31455,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetStatusLabelSuccessText(string text)
     {
-        var successColor = PositiveColor;
         if (InvokeRequired)
         {
-            BeginInvokeIfReady(() => ShowTemporaryStatus(text, 5000, successColor));
+            BeginInvokeIfReady(() => ShowTemporaryStatus(text, 5000, UpdateCompletedColor));
             return;
         }
 
-        ShowTemporaryStatus(text, 5000, successColor);
+        ShowTemporaryStatus(text, 5000, UpdateCompletedColor);
     }
 
     private void SetStatusLabelPlainText(string text, Color? color)
@@ -31584,14 +31657,14 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDown.ForeColor = DarkText;
         StyleMenuItems(_settingsMenu.DropDownItems, DarkText, dark: true);
         ApplyDeveloperCreditTextColor();
-        ApplyDestructiveSettingsMenuTextColors();
+        ApplySpecialSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
-        _progressSlider.FilledTrackColor = BrightAccent;
-        _progressSlider.ThumbColor = BrightAccent;
+        _progressSlider.FilledTrackColor = PlaybackControlBrightAccent;
+        _progressSlider.ThumbColor = PlaybackControlBrightAccent;
         _progressSlider.Invalidate();
-        _volumeSlider.FilledTrackColor = BrightAccent;
-        _volumeSlider.ThumbColor = BrightAccent;
+        _volumeSlider.FilledTrackColor = PlaybackControlBrightAccent;
+        _volumeSlider.ThumbColor = PlaybackControlBrightAccent;
         _volumeSlider.Invalidate();
         _inAppDialogOverlay.BackColor = DarkSurface;
         _nextEpisodePlayNowButton.BackColor = DarkAccent;
@@ -31850,11 +31923,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
+    private void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
     {
         foreach (ToolStripItem item in items)
         {
-            if (IsDestructiveSettingsMenuItem(item))
+            if (IsSpecialColoredSettingsMenuItem(item))
             {
                 continue;
             }
@@ -31867,15 +31940,22 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ApplyDestructiveSettingsMenuTextColors()
+    private void ApplySpecialSettingsMenuTextColors()
     {
-        _clearCacheButton.ForeColor = Color.White;
+        _clearCacheButton.ForeColor = Color.Orange;
         _resetAppButton.ForeColor = Color.Red;
+        _refreshAllButton.ForeColor = Color.LimeGreen;
+        _refreshAllNowButton.ForeColor = Color.LimeGreen;
+        _refreshAllOnStartupButton.ForeColor = Color.LimeGreen;
     }
 
-    private static bool IsDestructiveSettingsMenuItem(ToolStripItem item)
+    private bool IsSpecialColoredSettingsMenuItem(ToolStripItem item)
     {
-        return item.Text is "Ryd cache" or "Clear cache" or "Nulstil app" or "Reset app";
+        return ReferenceEquals(item, _clearCacheButton)
+            || ReferenceEquals(item, _resetAppButton)
+            || ReferenceEquals(item, _refreshAllButton)
+            || ReferenceEquals(item, _refreshAllNowButton)
+            || ReferenceEquals(item, _refreshAllOnStartupButton);
     }
 
     private void ConfigureMenuHoverColors(ToolStripItemCollection items, bool forceDark = false)
@@ -31886,7 +31966,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 item.MouseEnter += (_, _) =>
                 {
-                    if (IsDestructiveSettingsMenuItem(item))
+                    if (IsSpecialColoredSettingsMenuItem(item))
                     {
                         return;
                     }
@@ -31898,9 +31978,9 @@ public sealed class MainForm : Form, IMessageFilter
                 };
                 item.MouseLeave += (_, _) =>
                 {
-                    if (IsDestructiveSettingsMenuItem(item))
+                    if (IsSpecialColoredSettingsMenuItem(item))
                     {
-                        ApplyDestructiveSettingsMenuTextColors();
+                        ApplySpecialSettingsMenuTextColors();
                         return;
                     }
 
@@ -33533,7 +33613,13 @@ public sealed class MainForm : Form, IMessageFilter
                     b.ImageAlign = ContentAlignment.MiddleCenter;
                 }
 
-                if (_simpleMode && IsSimpleModePlaybackButton(b))
+                if (IsPlaybackControlBarButton(b) && !ReferenceEquals(b, _muteButton))
+                {
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.FlatAppearance.BorderSize = 1;
+                    ApplyStandardPlaybackButtonColors(b);
+                }
+                else if (_simpleMode && IsSimpleModePlaybackButton(b))
                 {
                     b.FlatStyle = FlatStyle.Flat;
                     b.FlatAppearance.BorderSize = 1;
@@ -33595,6 +33681,14 @@ public sealed class MainForm : Form, IMessageFilter
                 framePanel.BackColor = useDark ? DarkBorder : Color.Silver;
                 framePanel.ForeColor = fore;
             }
+            else if (ReferenceEquals(c, _playerControlsLayout)
+                || ReferenceEquals(c, _progressRow)
+                || ReferenceEquals(c, _playbackButtonsContainer)
+                || ReferenceEquals(c, _playbackButtonsFlow))
+            {
+                c.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
+                c.ForeColor = _darkMode ? PlaybackControlText : fore;
+            }
             else if (_simpleMode && ReferenceEquals(c, _volumePanel))
             {
                 c.BackColor = Color.Transparent;
@@ -33602,7 +33696,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             else if (c is Panel panel && ReferenceEquals(panel, _playerControls))
             {
-                panel.BackColor = Color.Black;
+                panel.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
                 panel.ForeColor = fore;
             }
             else if (string.Equals(c.AccessibleName, CurrentEpgTimeLineAccessibleName, StringComparison.Ordinal))
@@ -35215,10 +35309,22 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public DateTime ExportedAtUtc { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
+        public List<PlaylistItem>? ChannelFavorites { get; set; }
+        public List<PlaylistItem>? MovieFavorites { get; set; }
+        public List<PlaylistItem>? SeriesFavorites { get; set; }
+        public List<PlaylistItem>? RadioFavorites { get; set; }
         public List<string>? LocalVideoFavoritePaths { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
+
+        public IEnumerable<PlaylistItem> GetFavoritesFromAllTabs()
+        {
+            var groupedFavorites = new[] { ChannelFavorites, MovieFavorites, SeriesFavorites, RadioFavorites };
+            return groupedFavorites.Any(group => group is not null)
+                ? groupedFavorites.Where(group => group is not null).SelectMany(group => group!)
+                : Favorites ?? [];
+        }
     }
 
     private sealed class StreamingSettingsExport
