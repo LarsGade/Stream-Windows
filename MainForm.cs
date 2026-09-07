@@ -1008,6 +1008,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color PositiveColor => _appColor == AppColor.BlueAndBlack
         ? Color.DodgerBlue
         : BrightAccent;
+    private static readonly Color UpdateCompletedColor = Color.LimeGreen;
     // Status dots keep their semantic colors regardless of the selected app color.
     private static readonly Color WatchedColor = Color.LimeGreen;
     private static Color CurrentProgramColor => DarkAccent;
@@ -3814,7 +3815,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
-        ApplyDestructiveSettingsMenuTextColors();
+        ApplySpecialSettingsMenuTextColors();
         ConfigureDotsMenu();
         ConfigureSettingsSectionHeader(_playbackSettingsHeader);
         ConfigureSettingsSectionHeader(_contentSettingsHeader);
@@ -10437,7 +10438,10 @@ public sealed class MainForm : Form, IMessageFilter
         else
         {
             await RefreshAsync();
-            _statusLabel.Text = "Streamingtjeneste slettet. Resterende streamingtjenester er opdateret.";
+            SetStatusLabelPlainText(
+                "Streamingtjeneste slettet. Resterende streamingtjenester er opdateret.",
+                UpdateCompletedColor,
+                force: true);
         }
 
         SaveState();
@@ -10926,8 +10930,7 @@ public sealed class MainForm : Form, IMessageFilter
     private async Task ShowUpdateAllCompletedStatusAsync(int statusToken)
     {
         const int displayMilliseconds = 5000;
-        var successColor = PositiveColor;
-        CompleteExclusiveStatus(statusToken, "Alt er opdateret", successColor);
+        CompleteExclusiveStatus(statusToken, "Alt er opdateret", UpdateCompletedColor);
         await Task.Delay(displayMilliseconds);
         if (_statusMessageToken == statusToken && !_isClosing && !IsDisposed)
         {
@@ -10998,7 +11001,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (!silent)
             {
-                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", PositiveColor);
+                CompleteExclusiveStatus(statusToken, "Streamingtjeneste opdateret", UpdateCompletedColor);
             }
 
             _ = CheckAndShowExpiryWarningsAsync();
@@ -11525,7 +11528,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 if (updateStatus)
                 {
-                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", PositiveColor);
+                    CompleteExclusiveStatus(statusToken, "TV-Guide opdateret", UpdateCompletedColor);
                 }
                 return;
             }
@@ -12447,7 +12450,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (showRadioTab) ShowRadioTab();
             else if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
             SaveState();
-            if (manageStatus) CompleteExclusiveStatus(statusToken, "Radiostationer opdateret", Color.DodgerBlue);
+            if (manageStatus) CompleteExclusiveStatus(statusToken, "Radiostationer opdateret", UpdateCompletedColor);
         }
         catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
         {
@@ -28792,6 +28795,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             item.ForeColor = foreColor;
         }
+
+        ApplySpecialSettingsMenuTextColors();
     }
 
     private void PopulateRefreshPlaylistNowMenu()
@@ -31381,14 +31386,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetStatusLabelSuccessText(string text)
     {
-        var successColor = PositiveColor;
         if (InvokeRequired)
         {
-            BeginInvokeIfReady(() => ShowTemporaryStatus(text, 5000, successColor));
+            BeginInvokeIfReady(() => ShowTemporaryStatus(text, 5000, UpdateCompletedColor));
             return;
         }
 
-        ShowTemporaryStatus(text, 5000, successColor);
+        ShowTemporaryStatus(text, 5000, UpdateCompletedColor);
     }
 
     private void SetStatusLabelPlainText(string text, Color? color)
@@ -31584,7 +31588,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDown.ForeColor = DarkText;
         StyleMenuItems(_settingsMenu.DropDownItems, DarkText, dark: true);
         ApplyDeveloperCreditTextColor();
-        ApplyDestructiveSettingsMenuTextColors();
+        ApplySpecialSettingsMenuTextColors();
         ConfigureMenuHoverColors(_settingsMenu.DropDownItems, forceDark: true);
         ApplyContextMenuTheme(_notifyIconMenu);
         _progressSlider.FilledTrackColor = BrightAccent;
@@ -31850,11 +31854,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
+    private void StyleMenuItems(ToolStripItemCollection items, Color fore, bool dark)
     {
         foreach (ToolStripItem item in items)
         {
-            if (IsDestructiveSettingsMenuItem(item))
+            if (IsSpecialColoredSettingsMenuItem(item))
             {
                 continue;
             }
@@ -31867,15 +31871,22 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ApplyDestructiveSettingsMenuTextColors()
+    private void ApplySpecialSettingsMenuTextColors()
     {
-        _clearCacheButton.ForeColor = Color.White;
+        _clearCacheButton.ForeColor = Color.Orange;
         _resetAppButton.ForeColor = Color.Red;
+        _refreshAllButton.ForeColor = Color.LimeGreen;
+        _refreshAllNowButton.ForeColor = Color.LimeGreen;
+        _refreshAllOnStartupButton.ForeColor = Color.LimeGreen;
     }
 
-    private static bool IsDestructiveSettingsMenuItem(ToolStripItem item)
+    private bool IsSpecialColoredSettingsMenuItem(ToolStripItem item)
     {
-        return item.Text is "Ryd cache" or "Clear cache" or "Nulstil app" or "Reset app";
+        return ReferenceEquals(item, _clearCacheButton)
+            || ReferenceEquals(item, _resetAppButton)
+            || ReferenceEquals(item, _refreshAllButton)
+            || ReferenceEquals(item, _refreshAllNowButton)
+            || ReferenceEquals(item, _refreshAllOnStartupButton);
     }
 
     private void ConfigureMenuHoverColors(ToolStripItemCollection items, bool forceDark = false)
@@ -31886,7 +31897,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 item.MouseEnter += (_, _) =>
                 {
-                    if (IsDestructiveSettingsMenuItem(item))
+                    if (IsSpecialColoredSettingsMenuItem(item))
                     {
                         return;
                     }
@@ -31898,9 +31909,9 @@ public sealed class MainForm : Form, IMessageFilter
                 };
                 item.MouseLeave += (_, _) =>
                 {
-                    if (IsDestructiveSettingsMenuItem(item))
+                    if (IsSpecialColoredSettingsMenuItem(item))
                     {
-                        ApplyDestructiveSettingsMenuTextColors();
+                        ApplySpecialSettingsMenuTextColors();
                         return;
                     }
 
