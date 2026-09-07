@@ -1008,7 +1008,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color PositiveColor => _appColor == AppColor.BlueAndBlack
         ? Color.DodgerBlue
         : BrightAccent;
-    private static Color WatchedColor => BrightAccent;
+    // Status dots keep their semantic colors regardless of the selected app color.
+    private static readonly Color WatchedColor = Color.LimeGreen;
     private static Color CurrentProgramColor => DarkAccent;
     private static Color AppLinkColor(bool darkMode) => _appColor switch
     {
