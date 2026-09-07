@@ -3389,7 +3389,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _checkExpiryButton.Click += async (_, _) => await ShowCheckExpiryDialogAsync();
         _importFavoritesButton.Click += async (_, _) => await ImportFavoritesAsync();
-        _exportFavoritesButton.Click += (_, _) => ExportFavorites();
+        _exportFavoritesButton.Click += async (_, _) => await ExportFavoritesAsync();
         _compactFavoritesViewButton.CheckOnClick = true;
         _compactFavoritesViewButton.Checked = _compactFavoritesView;
         _compactFavoritesViewButton.CheckedChanged += (_, _) =>
@@ -16944,7 +16944,65 @@ public sealed class MainForm : Form, IMessageFilter
                 && string.Equals(item.Url, assignment.Url, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void ExportFavorites()
+    private PlaylistItem CreateFavoriteExportSnapshot(PlaylistItem favorite)
+    {
+        var original = FindOriginalPlaylistItem(favorite);
+        return favorite with
+        {
+            LogoUrl = string.IsNullOrWhiteSpace(favorite.LogoUrl) ? original?.LogoUrl : favorite.LogoUrl,
+            EpgChannelId = string.IsNullOrWhiteSpace(favorite.EpgChannelId) ? original?.EpgChannelId : favorite.EpgChannelId,
+            CategoryId = string.IsNullOrWhiteSpace(favorite.CategoryId) ? original?.CategoryId : favorite.CategoryId,
+            CategoryName = string.IsNullOrWhiteSpace(favorite.CategoryName) ? original?.CategoryName : favorite.CategoryName
+        };
+    }
+
+    private async Task<Dictionary<string, FavoriteChannelImage>> BuildFavoriteImagesForExportAsync(IReadOnlyList<PlaylistItem> favorites)
+    {
+        var images = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value);
+        var downloadableLogos = favorites
+            .Where(item => item.ItemType is PlaylistItemType.Live or PlaylistItemType.Favorite or PlaylistItemType.Radio)
+            .Select(item => (Key: GetFavoriteImageKey(item), item.LogoUrl))
+            .Where(entry => !images.ContainsKey(entry.Key) && !string.IsNullOrWhiteSpace(entry.LogoUrl))
+            .DistinctBy(entry => entry.Key)
+            .ToList();
+        using var downloadLimit = new SemaphoreSlim(4);
+        var downloadTasks = downloadableLogos.Select(async entry =>
+        {
+            await downloadLimit.WaitAsync();
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                var bytes = await SharedHttpClient.GetByteArrayAsync(entry.LogoUrl!, timeout.Token);
+                using var input = new MemoryStream(bytes);
+                using var source = Image.FromStream(input);
+                using var bitmap = new Bitmap(source);
+                using var output = new MemoryStream();
+                bitmap.Save(output, ImageFormat.Png);
+                return (entry.Key, Image: new FavoriteChannelImage { ImagePngBase64 = Convert.ToBase64String(output.ToArray()) });
+            }
+            catch
+            {
+                return (entry.Key, Image: (FavoriteChannelImage?)null);
+            }
+            finally
+            {
+                downloadLimit.Release();
+            }
+        });
+
+        foreach (var result in await Task.WhenAll(downloadTasks))
+        {
+            if (result.Image is not null)
+            {
+                images[result.Key] = result.Image;
+            }
+        }
+
+        return images;
+    }
+
+    private async Task ExportFavoritesAsync()
     {
         if (_favorites.Count == 0 && _localVideoFavoritePaths.Count == 0)
         {
@@ -16966,14 +17024,19 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        var favorites = _favorites.Select(CreateFavoriteExportSnapshot).ToList();
         var export = new FavoritesExport
         {
             ExportedAtUtc = DateTime.UtcNow,
-            Favorites = _favorites.ToList(),
+            Favorites = favorites,
+            ChannelFavorites = favorites.Where(IsChannelFavorite).ToList(),
+            MovieFavorites = favorites.Where(item => item.ItemType == PlaylistItemType.Movie).ToList(),
+            SeriesFavorites = favorites.Where(item => item.ItemType == PlaylistItemType.Series).ToList(),
+            RadioFavorites = favorites.Where(item => item.ItemType == PlaylistItemType.Radio).ToList(),
             LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
             FavoriteEpgOverrides = _favoriteEpgOverrides.ToDictionary(x => x.Key, x => x.Value),
             FavoriteEpgAssignments = BuildFavoriteEpgAssignments(),
-            FavoriteChannelImages = _favoriteChannelImages.ToDictionary(x => x.Key, x => x.Value)
+            FavoriteChannelImages = await BuildFavoriteImagesForExportAsync(favorites)
         };
 
         try
@@ -17024,9 +17087,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         import ??= new FavoritesExport();
-        var importedFavorites = import.Favorites?
+        var importedFavorites = import.GetFavoritesFromAllTabs()
             .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !string.IsNullOrWhiteSpace(item.Url))
-            .ToList() ?? [];
+            .ToList();
         var importedLocalVideoFavorites = (import.LocalVideoFavoritePaths ?? [])
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => path.Trim())
@@ -35247,10 +35310,22 @@ public sealed class MainForm : Form, IMessageFilter
     {
         public DateTime ExportedAtUtc { get; set; }
         public List<PlaylistItem>? Favorites { get; set; }
+        public List<PlaylistItem>? ChannelFavorites { get; set; }
+        public List<PlaylistItem>? MovieFavorites { get; set; }
+        public List<PlaylistItem>? SeriesFavorites { get; set; }
+        public List<PlaylistItem>? RadioFavorites { get; set; }
         public List<string>? LocalVideoFavoritePaths { get; set; }
         public Dictionary<int, string>? FavoriteEpgOverrides { get; set; }
         public List<FavoriteEpgAssignment>? FavoriteEpgAssignments { get; set; }
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
+
+        public IEnumerable<PlaylistItem> GetFavoritesFromAllTabs()
+        {
+            var groupedFavorites = new[] { ChannelFavorites, MovieFavorites, SeriesFavorites, RadioFavorites };
+            return groupedFavorites.Any(group => group is not null)
+                ? groupedFavorites.Where(group => group is not null).SelectMany(group => group!)
+                : Favorites ?? [];
+        }
     }
 
     private sealed class StreamingSettingsExport
