@@ -3254,17 +3254,20 @@ public sealed class MainForm : Form, IMessageFilter
             graphics.DrawImage(source, 0, 0, screen.Width, screen.Height);
 
             var scale = Math.Max(1f, screen.Width / 1280f);
-            using var prefixFont = new Font(Font.FontFamily, 22 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-            using var stationFont = new Font(Font.FontFamily, 22 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var prefixFont = new Font(Font.FontFamily, 44 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var stationFont = new Font(Font.FontFamily, 44 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
             using var textBrush = new SolidBrush(Color.White);
-            var prefix = L("Afspiller nu:", "Now playing:");
-            var prefixWidth = graphics.MeasureString(prefix, prefixFont).Width;
-            var stationWidth = graphics.MeasureString(station.Name, stationFont).Width;
-            var gap = 8 * scale;
-            var textX = Math.Max(0, (screen.Width - prefixWidth - gap - stationWidth) / 2f);
+            var prefix = L("Afspiller nu: ", "Now playing: ");
+            using var textFormat = new StringFormat(StringFormat.GenericTypographic)
+            {
+                FormatFlags = StringFormatFlags.MeasureTrailingSpaces
+            };
+            var prefixWidth = graphics.MeasureString(prefix, prefixFont, PointF.Empty, textFormat).Width;
+            var stationWidth = graphics.MeasureString(station.Name, stationFont, PointF.Empty, textFormat).Width;
+            var textX = Math.Max(0, (screen.Width - prefixWidth - stationWidth) / 2f);
             var textY = screen.Height * 0.85f;
-            graphics.DrawString(prefix, prefixFont, textBrush, textX, textY);
-            graphics.DrawString(station.Name, stationFont, textBrush, textX + prefixWidth + gap, textY);
+            graphics.DrawString(prefix, prefixFont, textBrush, textX, textY, textFormat);
+            graphics.DrawString(station.Name, stationFont, textBrush, textX + prefixWidth, textY, textFormat);
 
             Directory.CreateDirectory(_playlistChannelLogoCacheFolder);
             var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -6731,14 +6734,14 @@ public sealed class MainForm : Form, IMessageFilter
         _radioNowPlayingLabel.AutoSize = true;
         _radioNowPlayingLabel.BackColor = Color.Transparent;
         _radioNowPlayingLabel.ForeColor = Color.White;
-        _radioNowPlayingLabel.Font = new Font(Font.FontFamily, 11, FontStyle.Regular);
-        _radioNowPlayingLabel.Margin = new Padding(0, 0, 6, 0);
-        _radioNowPlayingLabel.Text = L("Afspiller nu:", "Now playing:");
+        _radioNowPlayingLabel.Font = new Font(Font.FontFamily, 22, FontStyle.Regular);
+        _radioNowPlayingLabel.Margin = Padding.Empty;
+        _radioNowPlayingLabel.Text = L("Afspiller nu: ", "Now playing: ");
 
         _radioStationNameLabel.AutoSize = true;
         _radioStationNameLabel.BackColor = Color.Transparent;
         _radioStationNameLabel.ForeColor = Color.White;
-        _radioStationNameLabel.Font = new Font(Font.FontFamily, 11, FontStyle.Bold);
+        _radioStationNameLabel.Font = new Font(Font.FontFamily, 22, FontStyle.Bold);
         _radioStationNameLabel.Margin = Padding.Empty;
 
         _radioNowPlayingPanel.Controls.Add(_radioNowPlayingLabel);
@@ -26419,7 +26422,7 @@ public sealed class MainForm : Form, IMessageFilter
         _castImageBox.Visible = false;
         _radioImageBox.Visible = true;
         _radioImageBox.BringToFront();
-        _radioNowPlayingLabel.Text = L("Afspiller nu:", "Now playing:");
+        _radioNowPlayingLabel.Text = L("Afspiller nu: ", "Now playing: ");
         _radioStationNameLabel.Text = _currentPlayingItem?.Name ?? string.Empty;
         _radioNowPlayingPanel.PerformLayout();
         PositionRadioNowPlayingLabel();
