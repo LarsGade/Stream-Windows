@@ -74,7 +74,15 @@
     <Content Include="stopoptag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stopoptag.png')" />
     <Content Include="vlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc.png')" />
     <Content Include="vlc-dansk.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk.png')" />
-    <Content Include="vlc-en.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-en.png')" />
+    <Content Include="vlc-eng.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng.png')" />
+    <Content Include="vlc-dansk-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-gron.png')" />
+    <Content Include="vlc-eng-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-gron.png')" />
+    <Content Include="vlc-dansk-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-graa.png')" />
+    <Content Include="vlc-eng-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-graa.png')" />
+    <Content Include="vlc-dansk-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-rod.png')" />
+    <Content Include="vlc-eng-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-rod.png')" />
+    <Content Include="vlc-dansk-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-gul.png')" />
+    <Content Include="vlc-eng-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-gul.png')" />
     <Content Include="lukvlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc.png')" />
     <Content Include="lukvlc-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-gron.png')" />
     <Content Include="lukvlc-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-graa.png')" />

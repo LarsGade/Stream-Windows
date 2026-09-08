@@ -26534,7 +26534,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowVlcPlaybackImage()
     {
-        var imagePath = GetBundledImagePath(IsEnglish ? "vlc-en.png" : "vlc-dansk.png");
+        var imagePath = GetBundledImagePath(GetVlcPlaybackImageFileName());
         if (!string.IsNullOrWhiteSpace(imagePath))
         {
             try
@@ -26560,6 +26560,21 @@ public sealed class MainForm : Form, IMessageFilter
             _videoSurfacePanel.BringToFront();
         }
         EnsurePlaybackControlsVisible();
+    }
+
+    private string GetVlcPlaybackImageFileName()
+    {
+        var language = IsEnglish ? "eng" : "dansk";
+        var colorSuffix = _appColor switch
+        {
+            AppColor.Green => "-gron",
+            AppColor.BlackAndGray => "-graa",
+            AppColor.Red => "-rod",
+            AppColor.Yellow => "-gul",
+            AppColor.Blue or AppColor.BlueAndBlack => string.Empty,
+            _ => string.Empty
+        };
+        return $"vlc-{language}{colorSuffix}.png";
     }
 
     private void HideVlcPlaybackImage()
