@@ -1020,6 +1020,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color LightFavoriteAccent => DarkAccent;
     private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Standard => Color.FromArgb(218, 198, 232), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
     private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Standard => Color.DarkOrchid, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
+    private static Color ButtonAccent => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(32, 69, 131) : DarkAccent;
+    private static Color ButtonAccentHover => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(44, 87, 158) : DarkAccentHover;
     private static Color PlaybackControlInput => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(35, 39, 46) : DarkInput;
     private static Color PlaybackControlBorder => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(64, 71, 84) : DarkBorder;
     private static Color PlaybackControlAccent => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(32, 69, 131) : DarkAccent;
@@ -4665,7 +4667,7 @@ public sealed class MainForm : Form, IMessageFilter
         button.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         button.FlatAppearance.BorderColor = button.BackColor;
         button.FlatAppearance.MouseOverBackColor = button.BackColor;
-        button.FlatAppearance.MouseDownBackColor = _darkMode ? DarkAccent : SystemColors.ControlDark;
+        button.FlatAppearance.MouseDownBackColor = _darkMode ? ButtonAccent : SystemColors.ControlDark;
         button.TextAlign = ContentAlignment.MiddleCenter;
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.Image = string.Equals(imageFileName, SidebarFavoriteTabImageFileName, StringComparison.OrdinalIgnoreCase)
@@ -18907,7 +18909,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Color GetFavoritePlayButtonBackColor() => _darkMode ? DarkInput : SystemColors.ControlLight;
 
-    private Color GetFavoritePlayButtonHoverColor() => DarkAccentHover;
+    private Color GetFavoritePlayButtonHoverColor() => ButtonAccentHover;
 
     private Color GetFavoritePlayButtonBorderColor() => _darkMode ? DarkBorder : Color.Silver;
 
@@ -21997,10 +21999,10 @@ public sealed class MainForm : Form, IMessageFilter
         _nextEpisodePlayNowButton.Anchor = AnchorStyles.None;
         _nextEpisodePlayNowButton.Text = "Afspil nu";
         _nextEpisodePlayNowButton.Font = new Font(Font.FontFamily, Font.Size * 1.2f, FontStyle.Bold);
-        _nextEpisodePlayNowButton.BackColor = DarkAccent;
+        _nextEpisodePlayNowButton.BackColor = ButtonAccent;
         _nextEpisodePlayNowButton.ForeColor = Color.White;
         _nextEpisodePlayNowButton.FlatStyle = FlatStyle.Flat;
-        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = DarkAccentHover;
+        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = ButtonAccentHover;
         _nextEpisodePlayNowButton.Cursor = Cursors.Hand;
         _nextEpisodePlayNowButton.Click += async (_, _) => await PlayPendingNextEpisodeNowAsync();
 
@@ -31973,8 +31975,8 @@ public sealed class MainForm : Form, IMessageFilter
         _volumeSlider.ThumbColor = PlaybackControlBrightAccent;
         _volumeSlider.Invalidate();
         _inAppDialogOverlay.BackColor = DarkSurface;
-        _nextEpisodePlayNowButton.BackColor = DarkAccent;
-        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = DarkAccentHover;
+        _nextEpisodePlayNowButton.BackColor = ButtonAccent;
+        _nextEpisodePlayNowButton.FlatAppearance.BorderColor = ButtonAccentHover;
 
         _favoritesGrid.EnableHeadersVisualStyles = false;
         _favoritesGrid.BackgroundColor = _darkMode ? DarkSurface : SystemColors.Control;
@@ -33794,8 +33796,8 @@ public sealed class MainForm : Form, IMessageFilter
                 b.FlatStyle = FlatStyle.Flat;
                 b.FlatAppearance.BorderSize = 1;
                 b.FlatAppearance.BorderColor = useDark ? DarkBorder : Color.Silver;
-                b.FlatAppearance.MouseOverBackColor = useDark ? DarkAccentHover : SystemColors.ControlLight;
-                b.FlatAppearance.MouseDownBackColor = useDark ? DarkAccent : SystemColors.ControlDark;
+                b.FlatAppearance.MouseOverBackColor = useDark ? ButtonAccentHover : SystemColors.ControlLight;
+                b.FlatAppearance.MouseDownBackColor = useDark ? ButtonAccent : SystemColors.ControlDark;
                 b.BackColor = useDark ? DarkInput : SystemColors.ControlLight;
                 b.ForeColor = _simpleMode ? Color.White : fore;
                 b.Padding = new Padding(8, 4, 8, 4);
