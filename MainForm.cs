@@ -3257,17 +3257,18 @@ public sealed class MainForm : Form, IMessageFilter
             using var prefixFont = new Font(Font.FontFamily, 44 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             using var stationFont = new Font(Font.FontFamily, 44 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
             using var textBrush = new SolidBrush(Color.White);
-            var prefix = L("Afspiller nu: ", "Now playing: ");
+            var prefix = L("Afspiller nu:", "Now playing:");
             using var textFormat = new StringFormat(StringFormat.GenericTypographic)
             {
                 FormatFlags = StringFormatFlags.MeasureTrailingSpaces
             };
             var prefixWidth = graphics.MeasureString(prefix, prefixFont, PointF.Empty, textFormat).Width;
             var stationWidth = graphics.MeasureString(station.Name, stationFont, PointF.Empty, textFormat).Width;
-            var textX = Math.Max(0, (screen.Width - prefixWidth - stationWidth) / 2f);
+            var gap = 3 * scale;
+            var textX = Math.Max(0, (screen.Width - prefixWidth - gap - stationWidth) / 2f);
             var textY = screen.Height * 0.85f;
             graphics.DrawString(prefix, prefixFont, textBrush, textX, textY, textFormat);
-            graphics.DrawString(station.Name, stationFont, textBrush, textX + prefixWidth, textY, textFormat);
+            graphics.DrawString(station.Name, stationFont, textBrush, textX + prefixWidth + gap, textY, textFormat);
 
             Directory.CreateDirectory(_playlistChannelLogoCacheFolder);
             var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -6725,24 +6726,24 @@ public sealed class MainForm : Form, IMessageFilter
 
         _radioNowPlayingPanel.AutoSize = true;
         _radioNowPlayingPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _radioNowPlayingPanel.BackColor = Color.Transparent;
+        _radioNowPlayingPanel.BackColor = Color.Black;
         _radioNowPlayingPanel.FlowDirection = FlowDirection.LeftToRight;
         _radioNowPlayingPanel.Padding = new Padding(10, 6, 10, 6);
         _radioNowPlayingPanel.WrapContents = false;
         _radioNowPlayingPanel.Visible = false;
 
         _radioNowPlayingLabel.AutoSize = true;
-        _radioNowPlayingLabel.BackColor = Color.Transparent;
+        _radioNowPlayingLabel.BackColor = Color.Black;
         _radioNowPlayingLabel.ForeColor = Color.White;
         _radioNowPlayingLabel.Font = new Font(Font.FontFamily, 22, FontStyle.Regular);
         _radioNowPlayingLabel.Margin = Padding.Empty;
-        _radioNowPlayingLabel.Text = L("Afspiller nu: ", "Now playing: ");
+        _radioNowPlayingLabel.Text = L("Afspiller nu:", "Now playing:");
 
         _radioStationNameLabel.AutoSize = true;
-        _radioStationNameLabel.BackColor = Color.Transparent;
+        _radioStationNameLabel.BackColor = Color.Black;
         _radioStationNameLabel.ForeColor = Color.White;
         _radioStationNameLabel.Font = new Font(Font.FontFamily, 22, FontStyle.Bold);
-        _radioStationNameLabel.Margin = Padding.Empty;
+        _radioStationNameLabel.Margin = new Padding(3, 0, 0, 0);
 
         _radioNowPlayingPanel.Controls.Add(_radioNowPlayingLabel);
         _radioNowPlayingPanel.Controls.Add(_radioStationNameLabel);
@@ -26422,7 +26423,7 @@ public sealed class MainForm : Form, IMessageFilter
         _castImageBox.Visible = false;
         _radioImageBox.Visible = true;
         _radioImageBox.BringToFront();
-        _radioNowPlayingLabel.Text = L("Afspiller nu: ", "Now playing: ");
+        _radioNowPlayingLabel.Text = L("Afspiller nu:", "Now playing:");
         _radioStationNameLabel.Text = _currentPlayingItem?.Name ?? string.Empty;
         _radioNowPlayingPanel.PerformLayout();
         PositionRadioNowPlayingLabel();
