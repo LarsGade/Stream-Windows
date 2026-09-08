@@ -1009,6 +1009,12 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Yellow => Color.FromArgb(205, 154, 0),
         _ => Color.FromArgb(116, 116, 116)
     };
+    // Navigation and list/menu selections stay neutral across every app color.
+    // Button accents and playback controls continue to use the selected app color.
+    private static readonly Color DarkSelection = Color.FromArgb(88, 88, 88);
+    private static readonly Color DarkSelectionHover = Color.FromArgb(116, 116, 116);
+    private static readonly Color LightSelection = Color.FromArgb(160, 160, 160);
+    private static readonly Color LightSelectionHover = Color.FromArgb(205, 205, 205);
     private static Color DarkFavoriteAccent => DarkAccent;
     private static Color DarkFavoriteAccentHover => DarkAccentHover;
     private static Color LightFavoriteAccent => DarkAccent;
@@ -1039,9 +1045,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color AppActiveLinkColor(bool darkMode) => darkMode
         ? Color.White
         : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Standard => Color.Indigo, AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
-    private static Color DarkFavoriteSelection => DarkAccent;
-    private static Color LightFavoriteSelection => LightFavoriteAccent;
-    private static Color FavoriteListMenuSelected => DarkAccentHover;
+    private static Color DarkFavoriteSelection => DarkSelection;
+    private static Color LightFavoriteSelection => LightSelection;
+    private static Color FavoriteListMenuSelected => DarkSelection;
     private static Color DarkText => _appColor switch
     {
         AppColor.Green => Color.FromArgb(240, 248, 242),
@@ -4761,8 +4767,8 @@ public sealed class MainForm : Form, IMessageFilter
                 DarkInput,
                 GetListFrameBorderColor(),
                 favoritesOnly ? 1 : 0,
-                DarkAccent,
-                DarkAccentHover);
+                DarkSelection,
+                DarkSelectionHover);
         };
         ApplyListScopeMenuTheme(menu);
         button.MouseUp += (_, e) =>
@@ -4813,8 +4819,8 @@ public sealed class MainForm : Form, IMessageFilter
                 DarkInput,
                 GetListFrameBorderColor(),
                 _radioFavoritesOnly ? 1 : 0,
-                DarkAccent,
-                DarkAccentHover);
+                DarkSelection,
+                DarkSelectionHover);
         };
         ApplyListScopeMenuTheme(menu);
         button.MouseUp += (_, e) =>
@@ -4869,8 +4875,8 @@ public sealed class MainForm : Form, IMessageFilter
                 DarkInput,
                 GetListFrameBorderColor(),
                 _localVideoFavoritesOnly ? 1 : 0,
-                DarkAccent,
-                DarkAccentHover);
+                DarkSelection,
+                DarkSelectionHover);
         };
         ApplyListScopeMenuTheme(menu);
         button.MouseUp += (_, e) =>
@@ -4976,8 +4982,8 @@ public sealed class MainForm : Form, IMessageFilter
             DarkInput,
             GetListFrameBorderColor(),
             _selectedTvListScope,
-            DarkAccent,
-            DarkAccentHover);
+            DarkSelection,
+            DarkSelectionHover);
     }
 
     private void ShowFavoriteSidebarTab(string tabName)
@@ -5399,8 +5405,8 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var bounds = GetFilledTabBounds(_tabs, e);
         var back = _darkMode
-            ? (selected ? DarkAccent : DarkPanel)
-            : (selected ? SystemColors.ControlLightLight : SystemColors.Control);
+            ? (selected ? DarkSelection : DarkPanel)
+            : (selected ? LightSelection : SystemColors.Control);
         var fore = _darkMode ? DarkText : SystemColors.ControlText;
         var separator = _darkMode ? DarkBorder : Color.Silver;
 
@@ -5506,10 +5512,10 @@ public sealed class MainForm : Form, IMessageFilter
         _favoriteChannelListContextMenu.ForeColor = menuForeColor;
         _favoriteChannelListContextMenu.Renderer = new FavoriteChannelListMenuRenderer(
             menuBackColor,
-            _darkMode ? DarkAccent : LightFavoriteAccent,
+            _darkMode ? DarkSelection : LightSelection,
             _activeChannelFavoriteList,
             FavoriteListMenuSelected,
-            LightFavoriteAccentHover);
+            _darkMode ? DarkSelectionHover : LightSelectionHover);
         foreach (ToolStripItem menuItem in _favoriteChannelListContextMenu.Items)
         {
             ApplyFavoriteChannelListMenuItemColor(menuItem, hovered: false);
@@ -5534,7 +5540,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         menuItem.BackColor = selected
             ? FavoriteListMenuSelected
-            : hovered ? LightFavoriteAccentHover : menuBackColor;
+            : hovered ? (_darkMode ? DarkSelectionHover : LightSelectionHover) : menuBackColor;
         menuItem.ForeColor = selected
             ? Color.White
             : _darkMode ? DarkText : SystemColors.ControlText;
@@ -5581,8 +5587,8 @@ public sealed class MainForm : Form, IMessageFilter
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var bounds = GetFilledTabBounds(_favoritesSubTabs, e);
         var back = _darkMode
-            ? (selected ? DarkAccent : DarkPanel)
-            : (selected ? SystemColors.Highlight : SystemColors.Control);
+            ? (selected ? DarkSelection : DarkPanel)
+            : (selected ? LightSelection : SystemColors.Control);
         var fore = _darkMode
             ? DarkText
             : (selected ? Color.White : SystemColors.ControlText);
@@ -11884,18 +11890,14 @@ public sealed class MainForm : Form, IMessageFilter
         button.ImageAlign = ContentAlignment.MiddleCenter;
         button.TextImageRelation = TextImageRelation.Overlay;
         button.Cursor = isSimpleNavigationButton ? Cursors.Hand : button.Cursor;
-        var selectedBack = useFavoriteAccent
-            ? (_darkMode ? DarkFavoriteAccent : LightFavoriteAccent)
-            : (_darkMode ? DarkAccent : SystemColors.Highlight);
-        var hoverBack = useFavoriteAccent
-            ? DarkFavoriteAccentHover
-            : (_darkMode ? DarkAccentHover : SystemColors.ControlLight);
+        var selectedBack = _darkMode ? DarkSelection : LightSelection;
+        var hoverBack = _darkMode ? DarkSelectionHover : LightSelectionHover;
 
         if (isSimpleNavigationButton)
         {
-            var simpleTabSelectedBack = DarkAccent;
+            var simpleTabSelectedBack = DarkSelection;
             var simpleTabHoverBack = _simpleTabs
-                ? (selected ? simpleTabSelectedBack : DarkAccentHover)
+                ? (selected ? simpleTabSelectedBack : DarkSelectionHover)
                 : hoverBack;
             var simpleTabBack = selected ? simpleTabSelectedBack : DarkInput;
             button.BackColor = (_simpleMode || _simpleTabs)
@@ -15119,7 +15121,7 @@ public sealed class MainForm : Form, IMessageFilter
                 }
 
                 var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-                using var backgroundBrush = new SolidBrush(selected ? DarkAccent : DarkInput);
+                using var backgroundBrush = new SolidBrush(selected ? DarkSelection : DarkInput);
                 e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
                 var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
                 TextRenderer.DrawText(e.Graphics, comboBox.Items[e.Index]?.ToString() ?? string.Empty, e.Font ?? comboBox.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -15174,7 +15176,7 @@ public sealed class MainForm : Form, IMessageFilter
         listView.DrawSubItem += (_, e) =>
         {
             var selected = e.Item?.Selected == true;
-            using var backgroundBrush = new SolidBrush(selected ? DarkAccent : DarkInput);
+            using var backgroundBrush = new SolidBrush(selected ? DarkSelection : DarkInput);
             e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
             var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? string.Empty, listView.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -16365,7 +16367,12 @@ public sealed class MainForm : Form, IMessageFilter
             var item = list.Items[e.Index];
             var bounds = e.Bounds;
             var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            if (isCurrent?.Invoke(item) == true && !selected)
+            if (selected)
+            {
+                using var selectionBrush = new SolidBrush(DarkSelection);
+                e.Graphics.FillRectangle(selectionBrush, bounds);
+            }
+            else if (isCurrent?.Invoke(item) == true)
             {
                 using var currentProgramBrush = new SolidBrush(CurrentProgramColor);
                 e.Graphics.FillRectangle(currentProgramBrush, bounds);
@@ -29753,7 +29760,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
         var backColor = selected
-            ? (_darkMode ? DarkAccent : LightFavoriteAccent)
+            ? (_darkMode ? DarkSelection : LightSelection)
             : list.BackColor;
         var foreColor = selected
             ? Color.White
@@ -36273,13 +36280,13 @@ public sealed class MainForm : Form, IMessageFilter
             _borderColor = borderColor;
         }
 
-        public override Color MenuItemSelected => DarkAccent;
-        public override Color MenuItemSelectedGradientBegin => DarkAccent;
-        public override Color MenuItemSelectedGradientEnd => DarkAccent;
-        public override Color MenuItemPressedGradientBegin => DarkAccent;
-        public override Color MenuItemPressedGradientMiddle => DarkAccent;
-        public override Color MenuItemPressedGradientEnd => DarkAccent;
-        public override Color MenuItemBorder => DarkAccent;
+        public override Color MenuItemSelected => DarkSelectionHover;
+        public override Color MenuItemSelectedGradientBegin => DarkSelectionHover;
+        public override Color MenuItemSelectedGradientEnd => DarkSelectionHover;
+        public override Color MenuItemPressedGradientBegin => DarkSelection;
+        public override Color MenuItemPressedGradientMiddle => DarkSelection;
+        public override Color MenuItemPressedGradientEnd => DarkSelection;
+        public override Color MenuItemBorder => DarkSelectionHover;
         public override Color MenuBorder => _borderColor;
         public override Color ToolStripDropDownBackground => _background;
         public override Color ToolStripGradientBegin => _background;
@@ -36292,13 +36299,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     private sealed class DarkColorTable : ProfessionalColorTable
     {
-        public override Color MenuItemSelected => DarkAccent;
-        public override Color MenuItemSelectedGradientBegin => DarkAccent;
-        public override Color MenuItemSelectedGradientEnd => DarkAccent;
-        public override Color MenuItemPressedGradientBegin => DarkAccent;
-        public override Color MenuItemPressedGradientMiddle => DarkAccent;
-        public override Color MenuItemPressedGradientEnd => DarkAccent;
-        public override Color MenuItemBorder => DarkAccent;
+        public override Color MenuItemSelected => DarkSelectionHover;
+        public override Color MenuItemSelectedGradientBegin => DarkSelectionHover;
+        public override Color MenuItemSelectedGradientEnd => DarkSelectionHover;
+        public override Color MenuItemPressedGradientBegin => DarkSelection;
+        public override Color MenuItemPressedGradientMiddle => DarkSelection;
+        public override Color MenuItemPressedGradientEnd => DarkSelection;
+        public override Color MenuItemBorder => DarkSelectionHover;
         public override Color MenuBorder => DarkBorder;
         public override Color ToolStripDropDownBackground => DarkPanel;
         public override Color ToolStripGradientBegin => DarkPanel;
@@ -36454,7 +36461,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 var isHighlighted = e.Item.Selected || (e.Item is ToolStripMenuItem menuItem && menuItem.Pressed);
                 var backgroundColor = isHighlighted
-                    ? (_darkMode ? DarkAccentHover : SystemColors.ControlLight)
+                    ? (_darkMode ? DarkSelectionHover : LightSelectionHover)
                     : e.ToolStrip?.BackColor ?? SystemColors.Control;
 
                 var bounds = new Rectangle(Point.Empty, e.Item.Size);
