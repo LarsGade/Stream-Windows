@@ -14,38 +14,50 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
-    <ApplicationIcon Condition="Exists('ikon.ico')">ikon.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('ikon-stan.ico')">ikon-stan.ico</ApplicationIcon>
+    <ApplicationIcon Condition="!Exists('ikon-stan.ico') And Exists('ikon.ico')">ikon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
+    <Content Include="banner-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-stan.png')" />
     <Content Include="banner-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-gron.png')" />
     <Content Include="banner-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-graa.png')" />
     <Content Include="banner-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-rod.png')" />
     <Content Include="banner-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-gul.png')" />
     <Content Include="ikon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon.ico')" />
+    <Content Include="ikon-stan.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon-stan.ico')" />
     <Content Include="ikon-gron.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon-gron.ico')" />
     <Content Include="ikon-graa.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon-graa.ico')" />
     <Content Include="ikon-rod.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon-rod.ico')" />
     <Content Include="ikon-gul.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon-gul.ico')" />
     <Content Include="ikon.ico" Link="favicon.ico" TargetPath="favicon.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('ikon.ico')" />
     <Content Include="opstart.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart.png')" />
+    <Content Include="opstart-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-stan.png')" />
     <Content Include="opstart-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-gron.png')" />
     <Content Include="opstart-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-graa.png')" />
     <Content Include="opstart-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-rod.png')" />
     <Content Include="opstart-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-gul.png')" />
     <Content Include="opstart-eng.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng.png')" />
+    <Content Include="opstart-eng-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng-stan.png')" />
     <Content Include="opstart-eng-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng-gron.png')" />
     <Content Include="opstart-eng-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng-graa.png')" />
     <Content Include="opstart-eng-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng-rod.png')" />
     <Content Include="opstart-eng-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng-gul.png')" />
     <Content Include="Screen.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Screen.png')" />
     <Content Include="radio.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio.png')" />
+    <Content Include="radio-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-stan.png')" />
+    <Content Include="radio-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-gron.png')" />
+    <Content Include="radio-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-graa.png')" />
+    <Content Include="radio-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-rod.png')" />
+    <Content Include="radio-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-gul.png')" />
     <Content Include="screen-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-gron.png')" />
+    <Content Include="screen-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-stan.png')" />
     <Content Include="screen-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-graa.png')" />
     <Content Include="screen-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-rod.png')" />
     <Content Include="screen-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-gul.png')" />
     <Content Include="cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast.png')" />
+    <Content Include="cast-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-stan.png')" />
     <Content Include="cast-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-gron.png')" />
     <Content Include="cast-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-graa.png')" />
     <Content Include="cast-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-rod.png')" />
@@ -69,7 +81,20 @@
     <Content Include="optag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('optag.png')" />
     <Content Include="stopoptag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stopoptag.png')" />
     <Content Include="vlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc.png')" />
+    <Content Include="vlc-dansk.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk.png')" />
+    <Content Include="vlc-dansk-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-stan.png')" />
+    <Content Include="vlc-eng.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng.png')" />
+    <Content Include="vlc-eng-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-stan.png')" />
+    <Content Include="vlc-dansk-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-gron.png')" />
+    <Content Include="vlc-eng-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-gron.png')" />
+    <Content Include="vlc-dansk-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-graa.png')" />
+    <Content Include="vlc-eng-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-graa.png')" />
+    <Content Include="vlc-dansk-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-rod.png')" />
+    <Content Include="vlc-eng-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-rod.png')" />
+    <Content Include="vlc-dansk-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk-gul.png')" />
+    <Content Include="vlc-eng-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-eng-gul.png')" />
     <Content Include="lukvlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc.png')" />
+    <Content Include="lukvlc-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-stan.png')" />
     <Content Include="lukvlc-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-gron.png')" />
     <Content Include="lukvlc-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-graa.png')" />
     <Content Include="lukvlc-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-rod.png')" />
