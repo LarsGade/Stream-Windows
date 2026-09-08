@@ -23152,7 +23152,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackAudioMenuItem.Enabled = _audioButton.Enabled;
         _playbackVlcMenuItem.Text = IsVlcPlaybackActive()
             ? L("Afspil i Stream", "Play in Stream")
-            : L("Åbn i VLC", "Open in VLC");
+            : L("Afspil i VLC", "Play in VLC");
         _playbackVlcMenuItem.Image = GetButtonImage(IsVlcPlaybackActive() ? StreamButtonImageFileName : VlcButtonImageFileName, PlaybackControlBarIconScale);
         _playbackVlcMenuItem.Enabled = _vlcButton.Enabled;
         _playbackRecordMenuItem.Text = IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record");
