@@ -339,6 +339,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _languageDanishButton = new("Dansk");
     private readonly ToolStripMenuItem _languageEnglishButton = new("English");
     private readonly ToolStripMenuItem _appColorMenu = new("App-farve");
+    private readonly ToolStripMenuItem _appColorStandardButton = new("Standard");
     private readonly ToolStripMenuItem _appColorGreenButton = new("Grøn");
     private readonly ToolStripMenuItem _appColorBlueButton = new("Blå");
     private readonly ToolStripMenuItem _appColorBlueBlackButton = new("Sort/Blå");
@@ -952,14 +953,14 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Dictionary<ListBox, int> _playlistPlayButtonHoverIndexes = [];
     private readonly Dictionary<ListBox, int> _favoriteDragInsertIndexes = [];
     private BufferSizePreset _bufferSizePreset = BufferSizePreset.Small;
-    private static AppColor _appColor = AppColor.Blue;
+    private static AppColor _appColor = AppColor.Standard;
     private static Color DarkSurface => _appColor switch
     {
         AppColor.Green => Color.FromArgb(7, 24, 14),
         AppColor.Blue => Color.FromArgb(20, 22, 28),
         AppColor.Red => Color.FromArgb(27, 10, 10),
         AppColor.Yellow => Color.FromArgb(27, 23, 8),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(18, 18, 18),
+        AppColor.Standard or AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(18, 18, 18),
         _ => Color.FromArgb(10, 10, 10)
     };
     private static Color DarkPanel => _appColor switch
@@ -968,7 +969,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(28, 31, 38),
         AppColor.Red => Color.FromArgb(38, 17, 17),
         AppColor.Yellow => Color.FromArgb(39, 34, 14),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(24, 24, 24),
+        AppColor.Standard or AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(24, 24, 24),
         _ => Color.FromArgb(24, 24, 24)
     };
     private static Color DarkInput => _appColor switch
@@ -977,7 +978,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(35, 39, 46),
         AppColor.Red => Color.FromArgb(50, 24, 24),
         AppColor.Yellow => Color.FromArgb(51, 44, 20),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(36, 36, 36),
+        AppColor.Standard or AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(36, 36, 36),
         _ => Color.FromArgb(36, 36, 36)
     };
     private static Color DarkBorder => _appColor switch
@@ -986,13 +987,13 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(64, 71, 84),
         AppColor.Red => Color.FromArgb(88, 52, 52),
         AppColor.Yellow => Color.FromArgb(91, 79, 42),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(76, 76, 76),
+        AppColor.Standard or AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(76, 76, 76),
         _ => Color.FromArgb(76, 76, 76)
     };
     private static Color DarkAccent => _appColor switch
     {
         AppColor.Green => Color.FromArgb(25, 105, 55),
-        AppColor.Blue => Color.FromArgb(32, 69, 131),
+        AppColor.Standard or AppColor.Blue => Color.FromArgb(32, 69, 131),
         AppColor.Red => Color.FromArgb(145, 36, 36),
         AppColor.Yellow => Color.FromArgb(150, 112, 0),
         _ => Color.FromArgb(88, 88, 88)
@@ -1000,7 +1001,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color DarkAccentHover => _appColor switch
     {
         AppColor.Green => Color.FromArgb(34, 139, 74),
-        AppColor.Blue => Color.FromArgb(44, 87, 158),
+        AppColor.Standard or AppColor.Blue => Color.FromArgb(44, 87, 158),
         AppColor.Red => Color.FromArgb(190, 48, 48),
         AppColor.Yellow => Color.FromArgb(205, 154, 0),
         _ => Color.FromArgb(116, 116, 116)
@@ -1008,8 +1009,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color DarkFavoriteAccent => DarkAccent;
     private static Color DarkFavoriteAccentHover => DarkAccentHover;
     private static Color LightFavoriteAccent => DarkAccent;
-    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
-    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
+    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Standard or AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
+    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Standard or AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
     private static Color PlaybackControlInput => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(35, 39, 46) : DarkInput;
     private static Color PlaybackControlBorder => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(64, 71, 84) : DarkBorder;
     private static Color PlaybackControlAccent => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(32, 69, 131) : DarkAccent;
@@ -1026,14 +1027,14 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color AppLinkColor(bool darkMode) => _appColor switch
     {
         AppColor.Green => darkMode ? Color.LightGreen : Color.ForestGreen,
-        AppColor.Blue => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
+        AppColor.Standard or AppColor.Blue => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
         AppColor.Red => darkMode ? Color.LightCoral : Color.Firebrick,
         AppColor.Yellow => darkMode ? Color.Gold : Color.DarkGoldenrod,
         _ => darkMode ? Color.LightGray : Color.DimGray
     };
     private static Color AppActiveLinkColor(bool darkMode) => darkMode
         ? Color.White
-        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
+        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Standard or AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
     private static Color DarkFavoriteSelection => DarkAccent;
     private static Color LightFavoriteSelection => LightFavoriteAccent;
     private static Color FavoriteListMenuSelected => DarkAccentHover;
@@ -1043,7 +1044,7 @@ public sealed class MainForm : Form, IMessageFilter
         AppColor.Blue => Color.FromArgb(240, 244, 252),
         AppColor.Red => Color.FromArgb(252, 241, 241),
         AppColor.Yellow => Color.FromArgb(252, 248, 232),
-        AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(244, 244, 244),
+        AppColor.Standard or AppColor.BlueAndBlack or AppColor.BlackAndGray => Color.FromArgb(244, 244, 244),
         _ => Color.FromArgb(244, 244, 244)
     };
     private static readonly Color MutedText = Color.FromArgb(128, 128, 128);
@@ -1146,6 +1147,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private enum AppColor
     {
+        Standard,
         Green,
         Blue,
         BlueAndBlack,
@@ -1326,23 +1328,25 @@ public sealed class MainForm : Form, IMessageFilter
 
     private static AppColor ParseAppColor(string? value) => value?.ToUpperInvariant() switch
     {
+        "STANDARD" => AppColor.Standard,
         "GREEN" => AppColor.Green,
         "BLUE" => AppColor.Blue,
         "BLUEANDBLACK" => AppColor.BlueAndBlack,
         "BLACKANDGRAY" => AppColor.BlackAndGray,
         "RED" => AppColor.Red,
         "YELLOW" => AppColor.Yellow,
-        _ => AppColor.Blue
+        _ => AppColor.Standard
     };
 
     private static string SerializeAppColor(AppColor color) => color switch
     {
+        AppColor.Standard => "Standard",
         AppColor.Green => "Green",
         AppColor.BlueAndBlack => "BlueAndBlack",
         AppColor.BlackAndGray => "BlackAndGray",
         AppColor.Red => "Red",
         AppColor.Yellow => "Yellow",
-        _ => "Blue"
+        _ => "Standard"
     };
 
     private void ApplyBundledBrandingAssets()
@@ -1688,6 +1692,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var suffix = _appColor switch
         {
+            AppColor.Standard => "-stan",
             AppColor.Blue => string.Empty,
             AppColor.Green => "-gron",
             AppColor.BlackAndGray => "-graa",
@@ -3821,6 +3826,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupSplashUseDefaultButton.Click += (_, _) => UseDefaultStartupSplash();
         _languageDanishButton.Click += async (_, _) => await SetAppLanguageAsync(AppLanguage.Danish);
         _languageEnglishButton.Click += async (_, _) => await SetAppLanguageAsync(AppLanguage.English);
+        _appColorStandardButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Standard);
         _appColorGreenButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Green);
         _appColorBlueButton.Click += async (_, _) => await SetAppColorAsync(AppColor.Blue);
         _appColorBlueBlackButton.Click += async (_, _) => await SetAppColorAsync(AppColor.BlueAndBlack);
@@ -3860,6 +3866,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         _languageMenu.DropDownItems.Add(_languageDanishButton);
         _languageMenu.DropDownItems.Add(_languageEnglishButton);
+        _appColorMenu.DropDownItems.Add(_appColorStandardButton);
         _appColorMenu.DropDownItems.Add(_appColorBlueButton);
         _appColorMenu.DropDownItems.Add(_appColorBlueBlackButton);
         _appColorMenu.DropDownItems.Add(_appColorGreenButton);
@@ -12019,7 +12026,7 @@ public sealed class MainForm : Form, IMessageFilter
         var tint = _appColor switch
         {
             AppColor.Green => Color.FromArgb(102, 220, 140),
-            AppColor.Blue => Color.FromArgb(99, 204, 255),
+            AppColor.Standard or AppColor.Blue => Color.FromArgb(99, 204, 255),
             AppColor.Red => Color.FromArgb(245, 105, 105),
             AppColor.Yellow => Color.Gold,
             _ => Color.LightGray
@@ -15458,7 +15465,7 @@ public sealed class MainForm : Form, IMessageFilter
                 selectedPlaybackChannelControl.BackColor = _appColor switch
                 {
                     AppColor.Green => Color.FromArgb(45, 85, 60),
-                    AppColor.Blue => Color.FromArgb(54, 70, 95),
+                    AppColor.Standard or AppColor.Blue => Color.FromArgb(54, 70, 95),
                     AppColor.Red => Color.FromArgb(95, 50, 50),
                     AppColor.Yellow => Color.FromArgb(88, 75, 38),
                     _ => Color.FromArgb(62, 62, 62)
@@ -21695,7 +21702,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color GetLightProgressTrackColor() => _appColor switch
     {
         AppColor.Green => Color.FromArgb(235, 245, 238),
-        AppColor.Blue => Color.FromArgb(235, 240, 248),
+        AppColor.Standard or AppColor.Blue => Color.FromArgb(235, 240, 248),
         AppColor.Red => Color.FromArgb(248, 235, 235),
         AppColor.Yellow => Color.FromArgb(250, 246, 225),
         _ => Color.FromArgb(235, 235, 235)
@@ -26579,6 +26586,7 @@ public sealed class MainForm : Form, IMessageFilter
         var language = IsEnglish ? "eng" : "dansk";
         var colorSuffix = _appColor switch
         {
+            AppColor.Standard => "-stan",
             AppColor.Green => "-gron",
             AppColor.BlackAndGray => "-graa",
             AppColor.Red => "-rod",
@@ -28366,6 +28374,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _appColorGreenButton.Enabled = false;
+        _appColorStandardButton.Enabled = false;
         _appColorBlueButton.Enabled = false;
         _appColorBlueBlackButton.Enabled = false;
         _appColorGrayButton.Enabled = false;
@@ -28389,6 +28398,7 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressPlaybackEventsForRestart = false;
             _stopRequestedByUser = false;
             _appColorGreenButton.Enabled = true;
+            _appColorStandardButton.Enabled = true;
             _appColorBlueButton.Enabled = true;
             _appColorBlueBlackButton.Enabled = true;
             _appColorGrayButton.Enabled = true;
@@ -28404,12 +28414,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateAppColorMenuChecks()
     {
+        _appColorStandardButton.Checked = _appColor == AppColor.Standard;
         _appColorGreenButton.Checked = _appColor == AppColor.Green;
         _appColorBlueButton.Checked = _appColor == AppColor.Blue;
         _appColorBlueBlackButton.Checked = _appColor == AppColor.BlueAndBlack;
         _appColorGrayButton.Checked = _appColor == AppColor.BlackAndGray;
         _appColorRedButton.Checked = _appColor == AppColor.Red;
         _appColorYellowButton.Checked = _appColor == AppColor.Yellow;
+        _appColorStandardButton.CheckOnClick = false;
         _appColorGreenButton.CheckOnClick = false;
         _appColorBlueButton.CheckOnClick = false;
         _appColorBlueBlackButton.CheckOnClick = false;
@@ -28538,6 +28550,7 @@ public sealed class MainForm : Form, IMessageFilter
         _personalSettingsHeader.Text = L("Personligt", "Personal");
         _appearanceSettingsHeader.Text = L("Udseende og sprog", "Appearance and language");
         _appColorMenu.Text = L("App-farve", "App color");
+        _appColorStandardButton.Text = L("Standard", "Standard");
         _appColorGreenButton.Text = L("Grøn", "Green");
         _appColorBlueButton.Text = L("Blå", "Blue");
         _appColorBlueBlackButton.Text = L("Sort/Blå", "Black/Blue");
@@ -29127,6 +29140,7 @@ public sealed class MainForm : Form, IMessageFilter
             _languageDanishButton,
             _languageEnglishButton,
             _appColorMenu,
+            _appColorStandardButton,
             _appColorGreenButton,
             _appColorBlueButton,
             _appColorBlueBlackButton,
@@ -30227,7 +30241,7 @@ public sealed class MainForm : Form, IMessageFilter
             MessageBoxIcon.Error => Color.OrangeRed,
             MessageBoxIcon.Warning => Color.Gold,
             MessageBoxIcon.Question => BrightAccent,
-            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Blue => Color.LightSkyBlue, AppColor.Red => Color.LightCoral, AppColor.Yellow => Color.Gold, _ => Color.LightGray }
+            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Standard or AppColor.Blue => Color.LightSkyBlue, AppColor.Red => Color.LightCoral, AppColor.Yellow => Color.Gold, _ => Color.LightGray }
         };
     }
 
@@ -33167,7 +33181,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         var previousAppColor = _appColor;
         _stateSaveDebounceTimer.Stop();
-        _appColor = AppColor.Blue;
+        _appColor = AppColor.Standard;
         SaveAppColorPreference();
         _allowExitFromTray = true;
         if (!RestartApplicationAfterCurrentProcessExits("--restart --reset-app-state"))
