@@ -994,7 +994,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color DarkAccent => _appColor switch
     {
         AppColor.Green => Color.FromArgb(25, 105, 55),
-        AppColor.Standard or AppColor.Blue => Color.FromArgb(32, 69, 131),
+        AppColor.Standard => Color.FromArgb(72, 38, 104),
+        AppColor.Blue => Color.FromArgb(32, 69, 131),
         AppColor.Red => Color.FromArgb(145, 36, 36),
         AppColor.Yellow => Color.FromArgb(150, 112, 0),
         _ => Color.FromArgb(88, 88, 88)
@@ -1002,7 +1003,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color DarkAccentHover => _appColor switch
     {
         AppColor.Green => Color.FromArgb(34, 139, 74),
-        AppColor.Standard or AppColor.Blue => Color.FromArgb(44, 87, 158),
+        AppColor.Standard => Color.FromArgb(94, 50, 134),
+        AppColor.Blue => Color.FromArgb(44, 87, 158),
         AppColor.Red => Color.FromArgb(190, 48, 48),
         AppColor.Yellow => Color.FromArgb(205, 154, 0),
         _ => Color.FromArgb(116, 116, 116)
@@ -1010,8 +1012,8 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color DarkFavoriteAccent => DarkAccent;
     private static Color DarkFavoriteAccentHover => DarkAccentHover;
     private static Color LightFavoriteAccent => DarkAccent;
-    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Standard or AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
-    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Standard or AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
+    private static Color LightFavoriteAccentHover => _appColor switch { AppColor.Green => Color.FromArgb(198, 239, 206), AppColor.Standard => Color.FromArgb(218, 198, 232), AppColor.Blue => Color.FromArgb(173, 216, 255), AppColor.Red => Color.FromArgb(255, 200, 200), AppColor.Yellow => Color.FromArgb(255, 239, 170), _ => Color.FromArgb(205, 205, 205) };
+    private static Color BrightAccent => _appColor switch { AppColor.Green => Color.MediumSeaGreen, AppColor.Standard => Color.DarkOrchid, AppColor.Blue => Color.DodgerBlue, AppColor.Red => Color.IndianRed, AppColor.Yellow => Color.Gold, _ => Color.Gray };
     private static Color PlaybackControlInput => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(35, 39, 46) : DarkInput;
     private static Color PlaybackControlBorder => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(64, 71, 84) : DarkBorder;
     private static Color PlaybackControlAccent => _appColor == AppColor.BlueAndBlack ? Color.FromArgb(32, 69, 131) : DarkAccent;
@@ -1028,14 +1030,15 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color AppLinkColor(bool darkMode) => _appColor switch
     {
         AppColor.Green => darkMode ? Color.LightGreen : Color.ForestGreen,
-        AppColor.Standard or AppColor.Blue => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
+        AppColor.Standard => darkMode ? Color.MediumPurple : Color.DarkMagenta,
+        AppColor.Blue => darkMode ? Color.LightSkyBlue : Color.RoyalBlue,
         AppColor.Red => darkMode ? Color.LightCoral : Color.Firebrick,
         AppColor.Yellow => darkMode ? Color.Gold : Color.DarkGoldenrod,
         _ => darkMode ? Color.LightGray : Color.DimGray
     };
     private static Color AppActiveLinkColor(bool darkMode) => darkMode
         ? Color.White
-        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Standard or AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
+        : _appColor switch { AppColor.Green => Color.DarkGreen, AppColor.Standard => Color.Indigo, AppColor.Blue => Color.Navy, AppColor.Red => Color.DarkRed, AppColor.Yellow => Color.SaddleBrown, _ => Color.Black };
     private static Color DarkFavoriteSelection => DarkAccent;
     private static Color LightFavoriteSelection => LightFavoriteAccent;
     private static Color FavoriteListMenuSelected => DarkAccentHover;
@@ -12032,7 +12035,8 @@ public sealed class MainForm : Form, IMessageFilter
         var tint = _appColor switch
         {
             AppColor.Green => Color.FromArgb(102, 220, 140),
-            AppColor.Standard or AppColor.Blue => Color.FromArgb(99, 204, 255),
+            AppColor.Standard => Color.FromArgb(177, 116, 218),
+            AppColor.Blue => Color.FromArgb(99, 204, 255),
             AppColor.Red => Color.FromArgb(245, 105, 105),
             AppColor.Yellow => Color.Gold,
             _ => Color.LightGray
@@ -15471,7 +15475,8 @@ public sealed class MainForm : Form, IMessageFilter
                 selectedPlaybackChannelControl.BackColor = _appColor switch
                 {
                     AppColor.Green => Color.FromArgb(45, 85, 60),
-                    AppColor.Standard or AppColor.Blue => Color.FromArgb(54, 70, 95),
+                    AppColor.Standard => Color.FromArgb(67, 48, 82),
+                    AppColor.Blue => Color.FromArgb(54, 70, 95),
                     AppColor.Red => Color.FromArgb(95, 50, 50),
                     AppColor.Yellow => Color.FromArgb(88, 75, 38),
                     _ => Color.FromArgb(62, 62, 62)
@@ -21708,7 +21713,7 @@ public sealed class MainForm : Form, IMessageFilter
     private static Color GetLightProgressTrackColor() => _appColor switch
     {
         AppColor.Green => Color.FromArgb(235, 245, 238),
-        AppColor.Standard or AppColor.Blue => Color.FromArgb(235, 240, 248),
+        AppColor.Blue => Color.FromArgb(235, 240, 248),
         AppColor.Red => Color.FromArgb(248, 235, 235),
         AppColor.Yellow => Color.FromArgb(250, 246, 225),
         _ => Color.FromArgb(235, 235, 235)
@@ -30247,7 +30252,7 @@ public sealed class MainForm : Form, IMessageFilter
             MessageBoxIcon.Error => Color.OrangeRed,
             MessageBoxIcon.Warning => Color.Gold,
             MessageBoxIcon.Question => BrightAccent,
-            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Standard or AppColor.Blue => Color.LightSkyBlue, AppColor.Red => Color.LightCoral, AppColor.Yellow => Color.Gold, _ => Color.LightGray }
+            _ => _appColor switch { AppColor.Green => Color.LightGreen, AppColor.Standard => Color.MediumPurple, AppColor.Blue => Color.LightSkyBlue, AppColor.Red => Color.LightCoral, AppColor.Yellow => Color.Gold, _ => Color.LightGray }
         };
     }
 
