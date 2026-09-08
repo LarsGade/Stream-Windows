@@ -3270,14 +3270,17 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.DrawImage(source, 0, 0, screen.Width, screen.Height);
 
         var scale = Math.Max(1f, screen.Width / 1280f);
-        using var prefixFont = new Font(Font.FontFamily, 44 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var stationFont = new Font(Font.FontFamily, 44 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var prefixFont = new Font(Font.FontFamily, 39.6f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var stationFont = new Font(Font.FontFamily, 39.6f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
         using var textBrush = new SolidBrush(Color.White);
-        using var textFormat = new StringFormat(StringFormat.GenericTypographic);
+        using var textFormat = new StringFormat(StringFormat.GenericTypographic)
+        {
+            FormatFlags = StringFormatFlags.MeasureTrailingSpaces
+        };
         var prefix = L("Afspiller nu:", "Now playing:");
         var prefixWidth = graphics.MeasureString(prefix, prefixFont, PointF.Empty, textFormat).Width;
         var stationWidth = graphics.MeasureString(station.Name, stationFont, PointF.Empty, textFormat).Width;
-        var gap = scale;
+        var gap = graphics.MeasureString(" ", prefixFont, PointF.Empty, textFormat).Width;
         var textX = Math.Max(0, (screen.Width - prefixWidth - gap - stationWidth) / 2f);
         var textY = screen.Height * 0.85f;
         graphics.DrawString(prefix, prefixFont, textBrush, textX, textY, textFormat);
