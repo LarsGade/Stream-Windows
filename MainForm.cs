@@ -3223,13 +3223,18 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Media CreateRadioCastingMedia(PlaylistItem station)
     {
+        if (_hideRadioScreen)
+        {
+            return CreatePlaybackMedia(station.Url, station.Name);
+        }
+
         var radioImagePath = GetBundledImagePath("radio.png");
         if (string.IsNullOrWhiteSpace(radioImagePath))
         {
             return CreatePlaybackMedia(station.Url, station.Name);
         }
 
-        radioImagePath = CreateRadioCastingScreen(station, radioImagePath);
+        radioImagePath = CreateRadioCastingScreen(station, radioImagePath, showStationName: !_hideRadioStationName);
 
         // Chromecast needs a video stream in order to show anything alongside an
         // audio-only station. Use the radio screen as an endless, low-frame-rate
@@ -3245,15 +3250,15 @@ public sealed class MainForm : Form, IMessageFilter
         return media;
     }
 
-    private string CreateRadioCastingScreen(PlaylistItem station, string radioImagePath)
+    private string CreateRadioCastingScreen(PlaylistItem station, string radioImagePath, bool showStationName)
     {
         try
         {
-            using var screen = CreateRadioScreenImage(station, radioImagePath);
+            using var screen = CreateRadioScreenImage(station, radioImagePath, showStationName);
 
             Directory.CreateDirectory(_playlistChannelLogoCacheFolder);
             var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                Encoding.UTF8.GetBytes($"{_appColor}:{station.Url}:{station.Name}")));
+                Encoding.UTF8.GetBytes($"{_appColor}:{station.Url}:{station.Name}:{showStationName}")));
             var outputPath = Path.Combine(_playlistChannelLogoCacheFolder, $"radio-cast-{key}.png");
             var temporaryPath = outputPath + ".tmp";
             screen.Save(temporaryPath, ImageFormat.Png);
@@ -25090,7 +25095,29 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 startInfo.ArgumentList.Add($"--start-time={Math.Max(0, startTime / 1000d).ToString(CultureInfo.InvariantCulture)}");
             }
-            startInfo.ArgumentList.Add(item.Url);
+            if (item.ItemType == PlaylistItemType.Radio && !_hideRadioScreen)
+            {
+                var radioImagePath = GetBundledImagePath("radio.png");
+                if (!string.IsNullOrWhiteSpace(radioImagePath))
+                {
+                    var vlcRadioScreenPath = CreateRadioCastingScreen(
+                        item,
+                        radioImagePath,
+                        showStationName: !_hideRadioStationName);
+                    startInfo.ArgumentList.Add("--image-duration=-1");
+                    startInfo.ArgumentList.Add("--image-fps=1/1");
+                    startInfo.ArgumentList.Add($"--input-slave={item.Url}");
+                    startInfo.ArgumentList.Add(vlcRadioScreenPath);
+                }
+                else
+                {
+                    startInfo.ArgumentList.Add(item.Url);
+                }
+            }
+            else
+            {
+                startInfo.ArgumentList.Add(item.Url);
+            }
             var process = Process.Start(startInfo);
             if (process is null)
             {
