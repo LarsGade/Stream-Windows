@@ -14,7 +14,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
-    <ApplicationIcon Condition="Exists('ikon.ico')">ikon.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('ikon-stan.ico')">ikon-stan.ico</ApplicationIcon>
+    <ApplicationIcon Condition="!Exists('ikon-stan.ico') And Exists('ikon.ico')">ikon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
