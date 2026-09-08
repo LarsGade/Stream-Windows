@@ -41,6 +41,10 @@
     <Content Include="opstart-eng-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('opstart-eng-gul.png')" />
     <Content Include="Screen.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Screen.png')" />
     <Content Include="radio.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio.png')" />
+    <Content Include="radio-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-gron.png')" />
+    <Content Include="radio-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-graa.png')" />
+    <Content Include="radio-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-rod.png')" />
+    <Content Include="radio-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('radio-gul.png')" />
     <Content Include="screen-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-gron.png')" />
     <Content Include="screen-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-graa.png')" />
     <Content Include="screen-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-rod.png')" />

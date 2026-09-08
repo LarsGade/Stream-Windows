@@ -299,7 +299,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideTvGuideMenuItem = new("Skjul TV-Guide-knap");
     private readonly ToolStripMenuItem _hideStatusFieldButton = new("Skjul beskedfelt");
     private readonly ToolStripMenuItem _hideCreditTextButton = new("Skjul krediteringstekst");
-    private readonly ToolStripMenuItem _hideCastingAndRadioScreenButton = new("Skjul casting- og radioskærm");
+    private readonly ToolStripMenuItem _hideCastingAndRadioScreenButton = new("Skjul casting-skærm");
     private readonly ToolStripMenuItem _showLogoScreenButton = new("Skjul logoskærm");
     private readonly ToolStripMenuItem _simpleTabsButton = new("Simple faner");
     private readonly ToolStripMenuItem _resetWatchedEpisodesButton = new("Nulstil sete");
@@ -502,6 +502,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _radioImageBox = new();
+    private readonly Label _radioNowPlayingLabel = new();
     private readonly PictureBox _castImageBox = new();
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
@@ -1675,6 +1676,7 @@ public sealed class MainForm : Form, IMessageFilter
                 "opstart.png" => "opstart.png",
                 "opstart-eng.png" => "opstart-eng.png",
                 "screen.png" => "screen.png",
+                "radio.png" => "radio.png",
                 "banner.png" => "banner.png",
                 _ => fileName
             };
@@ -1703,6 +1705,7 @@ public sealed class MainForm : Form, IMessageFilter
             "opstart.png" => $"opstart{suffix}.png",
             "opstart-eng.png" => $"opstart-eng{suffix}.png",
             "screen.png" => $"screen{suffix}.png",
+            "radio.png" => $"radio{suffix}.png",
             _ => fileName
         };
     }
@@ -3212,6 +3215,36 @@ public sealed class MainForm : Form, IMessageFilter
             media.AddOption($":sub-file={_selectedExternalSubtitlePath}");
         }
         ApplyPlaybackMediaDisplayTitle(media, displayTitle);
+        return media;
+    }
+
+    private Media CreateRadioCastingMedia(PlaylistItem station)
+    {
+        var radioImagePath = GetBundledImagePath("radio.png");
+        if (string.IsNullOrWhiteSpace(radioImagePath))
+        {
+            return CreatePlaybackMedia(station.Url, station.Name);
+        }
+
+        // Chromecast needs a video stream in order to show anything alongside an
+        // audio-only station. Use the radio screen as an endless, low-frame-rate
+        // video input and attach the station as its audio source.
+        var media = new Media(_libVlc, new Uri(radioImagePath));
+        var bufferMs = GetBufferDurationMilliseconds();
+        media.AddOption(":image-duration=-1");
+        media.AddOption(":image-fps=1/1");
+        media.AddOption($":input-slave={station.Url}");
+        media.AddOption($":network-caching={bufferMs}");
+        media.AddOption(":video-filter=marq");
+        media.AddOption($":marq-marquee={L("Nu afspilles", "Now playing")}: {station.Name}");
+        media.AddOption(":marq-position=9");
+        media.AddOption(":marq-x=24");
+        media.AddOption(":marq-y=24");
+        media.AddOption(":marq-size=28");
+        media.AddOption(":marq-color=16777215");
+        media.AddOption(":marq-opacity=255");
+        media.AddOption(":no-video-title-show");
+        ApplyPlaybackMediaDisplayTitle(media, station.Name);
         return media;
     }
 
@@ -6268,6 +6301,7 @@ public sealed class MainForm : Form, IMessageFilter
         _videoHost.Resize += (_, _) => UpdateNormalVideoSurfaceBounds();
         _videoHost.Resize += (_, _) => PositionNextEpisodeCountdownLabel();
         _videoSurfacePanel.Resize += (_, _) => PositionNextEpisodeCountdownLabel();
+        _videoSurfacePanel.Resize += (_, _) => PositionRadioNowPlayingLabel();
         _playerControls.SizeChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
         _playerControls.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
         _downloadProgressRow.VisibleChanged += (_, _) => UpdateNormalVideoSurfaceBounds();
@@ -6653,6 +6687,17 @@ public sealed class MainForm : Form, IMessageFilter
         _radioImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _radioImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
+        _radioNowPlayingLabel.AutoSize = true;
+        _radioNowPlayingLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+        _radioNowPlayingLabel.BackColor = Color.Black;
+        _radioNowPlayingLabel.ForeColor = Color.White;
+        _radioNowPlayingLabel.Font = new Font(Font.FontFamily, 11, FontStyle.Bold);
+        _radioNowPlayingLabel.Padding = new Padding(10, 6, 10, 6);
+        _radioNowPlayingLabel.Location = new Point(12, 12);
+        _radioNowPlayingLabel.Visible = false;
+        _radioNowPlayingLabel.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _radioNowPlayingLabel.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+
         _castImageBox.Dock = DockStyle.Fill;
         _castImageBox.BackColor = Color.Black;
         _castImageBox.SizeMode = PictureBoxSizeMode.Zoom;
@@ -6705,6 +6750,7 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
         _videoSurfacePanel.Controls.Add(_radioImageBox);
+        _videoSurfacePanel.Controls.Add(_radioNowPlayingLabel);
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
         _videoHost.Controls.Add(_videoSurfacePanel);
@@ -13897,7 +13943,9 @@ public sealed class MainForm : Form, IMessageFilter
             _openSubtitleTrackNames.Clear();
             _selectedExternalSubtitlePath = null;
             _subtitleDelayMicroseconds = 0;
-            using var media = CreatePlaybackMedia(playable.Url, playable.Name);
+            using var media = playable.ItemType == PlaylistItemType.Radio && !string.IsNullOrWhiteSpace(_activeRendererName)
+                ? CreateRadioCastingMedia(playable)
+                : CreatePlaybackMedia(playable.Url, playable.Name);
             ConfigureVideoFitMode();
             _livePlaybackBehindLiveEdge = false;
             _mutedForInstantPause = false;
@@ -22028,7 +22076,7 @@ public sealed class MainForm : Form, IMessageFilter
             _videoHost.Controls.Add(_nextEpisodeCountdownPanel);
         }
         RestoreControlToOriginalParent(_playerControls, _playerControlsOriginalParent, _playerControlsOriginalChildIndex);
-        surfaceControl.Dock = DockStyle.Fill;
+        surfaceControl.Dock = ReferenceEquals(surfaceControl, _videoSurfacePanel) ? DockStyle.None : DockStyle.Fill;
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Visible = true;
         PositionNextEpisodeCountdownLabel();
@@ -22083,6 +22131,11 @@ public sealed class MainForm : Form, IMessageFilter
         if (_localPictureViewer.Visible)
         {
             return _localPictureViewer;
+        }
+
+        if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+        {
+            return _videoSurfacePanel;
         }
 
         return _videoView;
@@ -22286,7 +22339,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void HandlePlaybackSingleClickTimerTick()
     {
         _playbackSingleClickTimer.Stop();
-        if (_currentPlayingItem is not null)
+        if (_currentPlayingItem is not null && _currentPlayingItem.ItemType != PlaylistItemType.Radio)
         {
             TogglePlayPause();
         }
@@ -26301,14 +26354,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowRadioPlaybackImage()
     {
-        if (_hideCastingAndRadioScreen)
-        {
-            _radioImageBox.Visible = false;
-            _videoView.BringToFront();
-            EnsurePlaybackControlsVisible();
-            return;
-        }
-
         if (_radioImageBox.Image is null)
         {
             var radioImagePath = GetBundledImagePath("radio.png");
@@ -26319,15 +26364,17 @@ public sealed class MainForm : Form, IMessageFilter
             }
         }
 
-        if (_radioImageBox.Image is null)
-        {
-            return;
-        }
-
         _screenImageBox.Visible = false;
         _castImageBox.Visible = false;
         _radioImageBox.Visible = true;
         _radioImageBox.BringToFront();
+        _radioNowPlayingLabel.Text = string.Format(
+            CultureInfo.CurrentCulture,
+            L("Nu afspilles: {0}", "Now playing: {0}"),
+            _currentPlayingItem?.Name ?? string.Empty);
+        PositionRadioNowPlayingLabel();
+        _radioNowPlayingLabel.Visible = true;
+        _radioNowPlayingLabel.BringToFront();
         _videoSurfacePanel.BringToFront();
         _statusLabel.BringToFront();
         _downloadProgressRow.BringToFront();
@@ -26337,6 +26384,14 @@ public sealed class MainForm : Form, IMessageFilter
     private void HideRadioPlaybackImage()
     {
         _radioImageBox.Visible = false;
+        _radioNowPlayingLabel.Visible = false;
+    }
+
+    private void PositionRadioNowPlayingLabel()
+    {
+        _radioNowPlayingLabel.Location = new Point(
+            12,
+            Math.Max(0, _videoSurfacePanel.ClientSize.Height - _radioNowPlayingLabel.Height - 12));
     }
 
     private void ShowCastImage()
@@ -26393,6 +26448,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyCastingAndRadioScreenVisibility()
     {
+        if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+        {
+            ShowRadioPlaybackImage();
+            return;
+        }
+
         if (_hideCastingAndRadioScreen)
         {
             _castImageBox.Visible = false;
@@ -26405,10 +26466,6 @@ public sealed class MainForm : Form, IMessageFilter
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
             ShowCastImage();
-        }
-        else if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
-        {
-            ShowRadioPlaybackImage();
         }
     }
 
@@ -27050,7 +27107,13 @@ public sealed class MainForm : Form, IMessageFilter
         // its stream-output chain when an external subtitle was added afterwards.
         // Restart that input with the subtitle file attached as a media option so
         // Chromecast receives the selected subtitle from the beginning of casting.
-        if (_currentPlayingItem is not null
+        if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+        {
+            using var media = CreateRadioCastingMedia(_currentPlayingItem);
+            _mediaPlayer.Play(media);
+            await Task.Delay(500);
+        }
+        else if (_currentPlayingItem is not null
             && !string.IsNullOrWhiteSpace(_selectedExternalSubtitlePath)
             && File.Exists(_selectedExternalSubtitlePath))
         {
@@ -27065,7 +27128,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyVolumeState(unmuteWhenVolumeAboveZero: true);
         _ = ReapplyCastVolumeAsync(++_castVolumeApplyToken);
-        ShowCastImage();
+        if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+        {
+            ShowRadioPlaybackImage();
+        }
+        else
+        {
+            ShowCastImage();
+        }
         ApplyCastButtonVisualState();
         _statusLabel.Text = $"Caster til: {rendererName}";
     }
@@ -27788,7 +27858,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul TV-Guide-knap"] = "Hide TV Guide button",
         ["Skjul beskedfelt"] = "Hide message field",
         ["Skjul krediteringstekst"] = "Hide credit text",
-        ["Skjul casting- og radioskærm"] = "Hide casting and radio screen",
+        ["Skjul casting-skærm"] = "Hide casting screen",
         ["Skjul TV- og radiologoer"] = "Hide TV and radio logos",
         ["Vis Kanaler"] = "Show Channels",
         ["Vis TV"] = "Show TV",
@@ -28213,7 +28283,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideTvGuideMenuItem.Text = L("Skjul TV-Guide-knap", "Hide TV Guide button");
         _hideStatusFieldButton.Text = L("Skjul beskedfelt", "Hide message field");
         _hideCreditTextButton.Text = L("Skjul krediteringstekst", "Hide credit text");
-        _hideCastingAndRadioScreenButton.Text = L("Skjul casting- og radioskærm", "Hide casting and radio screen");
+        _hideCastingAndRadioScreenButton.Text = L("Skjul casting-skærm", "Hide casting screen");
         _hideTvLogosButton.Text = L("Skjul TV-logoer", "Hide TV logos");
         _hideRadioLogosButton.Text = L("Skjul radiologoer", "Hide radio logos");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
@@ -31033,8 +31103,9 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Visible = true;
         _audioButton.Visible = true;
         UpdateEpisodesButtonVisibility();
-        _subtitleButton.Enabled = _mediaPlayer.IsPlaying;
-        _audioButton.Enabled = _mediaPlayer.IsPlaying && _audioTracks.Count > 1;
+        var isRadio = _currentPlayingItem?.ItemType == PlaylistItemType.Radio;
+        _subtitleButton.Enabled = _mediaPlayer.IsPlaying && !isRadio;
+        _audioButton.Enabled = _mediaPlayer.IsPlaying && !isRadio && _audioTracks.Count > 1;
     }
 
 
@@ -32728,6 +32799,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _ = KeepPlaybackRunningAfterTrackSwitchAsync(_currentPlayingItem, _trackSwitchResumeToken);
                 return;
+            }
+
+            if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+            {
+                ShowRadioPlaybackImage();
             }
 
             UpdatePlayPauseButtonText();
