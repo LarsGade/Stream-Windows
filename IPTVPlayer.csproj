@@ -73,6 +73,8 @@
     <Content Include="optag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('optag.png')" />
     <Content Include="stopoptag.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stopoptag.png')" />
     <Content Include="vlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc.png')" />
+    <Content Include="vlc-dansk.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-dansk.png')" />
+    <Content Include="vlc-en.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vlc-en.png')" />
     <Content Include="lukvlc.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc.png')" />
     <Content Include="lukvlc-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-gron.png')" />
     <Content Include="lukvlc-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lukvlc-graa.png')" />

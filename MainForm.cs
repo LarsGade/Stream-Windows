@@ -504,6 +504,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly VideoView _videoView = new();
     private readonly PictureBox _screenImageBox = new();
     private readonly PictureBox _radioImageBox = new();
+    private readonly PictureBox _vlcImageBox = new();
     private readonly PictureBox _castImageBox = new();
     private readonly Panel _sportsBrowserPanel = new();
     private readonly WebView2 _sportsBrowser = new();
@@ -6783,6 +6784,13 @@ public sealed class MainForm : Form, IMessageFilter
         _radioImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
         _radioImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
 
+        _vlcImageBox.Dock = DockStyle.Fill;
+        _vlcImageBox.BackColor = Color.Black;
+        _vlcImageBox.SizeMode = PictureBoxSizeMode.Zoom;
+        _vlcImageBox.Visible = false;
+        _vlcImageBox.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
+        _vlcImageBox.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
+
         _castImageBox.Dock = DockStyle.Fill;
         _castImageBox.BackColor = Color.Black;
         _castImageBox.SizeMode = PictureBoxSizeMode.Zoom;
@@ -6835,6 +6843,7 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
         _videoSurfacePanel.Controls.Add(_radioImageBox);
+        _videoSurfacePanel.Controls.Add(_vlcImageBox);
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
         _videoHost.Controls.Add(_videoSurfacePanel);
@@ -14040,6 +14049,7 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyVolumeState();
             CloseSportsStreamBrowser();
             HideCastImage();
+            HideVlcPlaybackImage();
             HideStartupScreenImage();
             HideRadioPlaybackImage();
             HideLocalPictureViewer();
@@ -22207,6 +22217,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Control GetActiveFullscreenSurfaceControl()
     {
+        if (_vlcImageBox.Visible)
+        {
+            return _vlcImageBox;
+        }
+
         if (_castImageBox.Visible)
         {
             return _castImageBox;
@@ -24184,6 +24199,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (IsVlcPlaybackActive())
+        {
+            ShowVlcPlaybackImage();
+            return;
+        }
+
         _playbackTimer.Stop();
         if (_nextEpisodeCountdownInProgress)
         {
@@ -25135,6 +25156,7 @@ public sealed class MainForm : Form, IMessageFilter
             SuppressLiveAutoRestart();
             _mediaPlayer.Pause();
             _mediaPlayer.Stop();
+            ShowVlcPlaybackImage();
             UpdatePlayPauseButtonText();
             UpdateVlcButtonState();
             _statusLabel.Text = $"Afspiller i VLC: {item.Name}";
@@ -25245,6 +25267,7 @@ public sealed class MainForm : Form, IMessageFilter
         _vlcPlaybackItem = null;
         _vlcPlaybackStartTimeMs = 0;
         _vlcPlaybackStopwatch.Reset();
+        HideVlcPlaybackImage();
         UpdateVlcButtonState();
     }
 
@@ -26411,6 +26434,7 @@ public sealed class MainForm : Form, IMessageFilter
             && !_mediaPlayer.IsPlaying
             && string.IsNullOrWhiteSpace(_activeRendererName)
             && !_castImageBox.Visible
+            && !_vlcImageBox.Visible
             && !_localPictureViewer.Visible
             && _localPictureViewer.Image is null
             && !_sportsBrowserPanel.Visible;
@@ -26427,6 +26451,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void ShowStartupScreenImage()
     {
         HideRadioPlaybackImage();
+        HideVlcPlaybackImage();
         if (_simpleMode || !_showLogoScreen)
         {
             _screenImageBox.Visible = false;
@@ -26464,6 +26489,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowRadioPlaybackImage()
     {
+        HideVlcPlaybackImage();
         if (_hideRadioScreen)
         {
             _radioImageBox.Visible = false;
@@ -26506,9 +26532,45 @@ public sealed class MainForm : Form, IMessageFilter
         _radioImageBox.Visible = false;
     }
 
+    private void ShowVlcPlaybackImage()
+    {
+        var imagePath = GetBundledImagePath(IsEnglish ? "vlc-en.png" : "vlc-dansk.png");
+        if (!string.IsNullOrWhiteSpace(imagePath))
+        {
+            try
+            {
+                using var image = Image.FromFile(imagePath);
+                var previousImage = _vlcImageBox.Image;
+                _vlcImageBox.Image = new Bitmap(image);
+                previousImage?.Dispose();
+            }
+            catch
+            {
+                // External VLC playback must continue even if its status image is unreadable.
+            }
+        }
+
+        _screenImageBox.Visible = false;
+        _radioImageBox.Visible = false;
+        _castImageBox.Visible = false;
+        _vlcImageBox.Visible = _vlcImageBox.Image is not null;
+        if (_vlcImageBox.Visible)
+        {
+            _vlcImageBox.BringToFront();
+            _videoSurfacePanel.BringToFront();
+        }
+        EnsurePlaybackControlsVisible();
+    }
+
+    private void HideVlcPlaybackImage()
+    {
+        _vlcImageBox.Visible = false;
+    }
+
     private void ShowCastImage()
     {
         HideRadioPlaybackImage();
+        HideVlcPlaybackImage();
         if (_simpleMode || _hideCastingAndRadioScreen)
         {
             _screenImageBox.Visible = false;
@@ -34328,6 +34390,8 @@ public sealed class MainForm : Form, IMessageFilter
             _screenImageBox.Image = null;
             _radioImageBox.Image?.Dispose();
             _radioImageBox.Image = null;
+            _vlcImageBox.Image?.Dispose();
+            _vlcImageBox.Image = null;
             _localPictureCastMedia?.Dispose();
             _localPictureCastMedia = null;
             _localPictureGoogleCastSender?.Dispose();
