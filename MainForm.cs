@@ -292,6 +292,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _hideSearchBarButton = new("Skjul søgebjælke");
     private readonly ToolStripMenuItem _hideTvLogosButton = new("Skjul TV-logoer");
     private readonly ToolStripMenuItem _hideRadioLogosButton = new("Skjul radiologoer");
+    private readonly ToolStripMenuItem _hideRadioStationNameButton = new("Skjul radiostationsnavn");
     private readonly ToolStripMenuItem _hideListIconsButton = new("Skjul ikoner");
     private readonly ToolStripMenuItem _hideSourcesButton = new("Skjul kilder");
     private readonly ToolStripMenuItem _hideListContextMenusButton = new("Skjul kontekstmenuer");
@@ -703,6 +704,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _compactFavoritesView;
     private bool _hideTvLogos;
     private bool _hideRadioLogos;
+    private bool _hideRadioStationName;
     private bool _hideListIcons;
     private bool _hideSources;
     private bool _hideListContextMenus;
@@ -3262,12 +3264,17 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Bitmap CreateRadioScreenImage(PlaylistItem station, string radioImagePath)
+    private Bitmap CreateRadioScreenImage(PlaylistItem station, string radioImagePath, bool showStationName = true)
     {
         using var source = Image.FromFile(radioImagePath);
         var screen = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
         using var graphics = Graphics.FromImage(screen);
         graphics.DrawImage(source, 0, 0, screen.Width, screen.Height);
+
+        if (!showStationName)
+        {
+            return screen;
+        }
 
         var scale = Math.Max(1f, screen.Width / 1280f);
         using var prefixFont = new Font(Font.FontFamily, 39.6f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -3539,6 +3546,20 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateListHorizontalExtent(_radioList);
             SaveState();
             RefreshRadioBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
+        };
+        _hideRadioStationNameButton.CheckOnClick = true;
+        _hideRadioStationNameButton.Checked = _hideRadioStationName;
+        _hideRadioStationNameButton.CheckedChanged += (_, _) =>
+        {
+            _hideRadioStationName = _hideRadioStationNameButton.Checked;
+            if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+            {
+                ShowRadioPlaybackImage();
+            }
+            if (!_isLoadingState)
+            {
+                SaveState();
+            }
         };
         _hideSourcesButton.CheckOnClick = true;
         _hideSourcesButton.Checked = _hideSources;
@@ -3880,6 +3901,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_hideSourcesButton);
         _hideMenu.DropDownItems.Add(_hideTvLogosButton);
         _hideMenu.DropDownItems.Add(_hideRadioLogosButton);
+        _hideMenu.DropDownItems.Add(_hideRadioStationNameButton);
         _hideMenu.DropDownItems.Add(_hideListIconsButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideSearchBarButton);
@@ -26390,7 +26412,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             try
             {
-                var image = CreateRadioScreenImage(_currentPlayingItem, radioImagePath);
+                var image = CreateRadioScreenImage(
+                    _currentPlayingItem,
+                    radioImagePath,
+                    showStationName: !_hideRadioStationName);
                 var previousImage = _radioImageBox.Image;
                 _radioImageBox.Image = image;
                 previousImage?.Dispose();
@@ -28308,6 +28333,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideCastingAndRadioScreenButton.Text = L("Skjul casting-skærm", "Hide casting screen");
         _hideTvLogosButton.Text = L("Skjul TV-logoer", "Hide TV logos");
         _hideRadioLogosButton.Text = L("Skjul radiologoer", "Hide radio logos");
+        _hideRadioStationNameButton.Text = L("Skjul radiostationsnavn", "Hide radio station name");
         _hideListIconsButton.Text = L("Skjul ikoner", "Hide icons");
         _hideSourcesButton.Text = L("Skjul kilder", "Hide sources");
         _showChannelsTabButton.Text = L("Vis TV", "Show TV");
@@ -32236,8 +32262,10 @@ public sealed class MainForm : Form, IMessageFilter
             _suppressLocalVideosToggle = false;
             _hideTvLogos = state.HideTvLogos ?? state.HideChannelLogos;
             _hideRadioLogos = state.HideRadioLogos ?? state.HideChannelLogos;
+            _hideRadioStationName = state.HideRadioStationName;
             _hideTvLogosButton.Checked = _hideTvLogos;
             _hideRadioLogosButton.Checked = _hideRadioLogos;
+            _hideRadioStationNameButton.Checked = _hideRadioStationName;
             _hideListIcons = state.HideListIcons;
             _hideListIconsButton.Checked = _hideListIcons;
             _hideSources = state.HideSources ?? state.HideStreamingServiceNames;
@@ -33298,6 +33326,7 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalPicturesFolderPath = null,
                 HideTvLogos = _hideTvLogos,
                 HideRadioLogos = _hideRadioLogos,
+                HideRadioStationName = _hideRadioStationName,
                 HideListIcons = _hideListIcons,
                 HideSources = _hideSources,
                 HideListContextMenus = _hideListContextMenus,
@@ -35498,6 +35527,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideChannelLogos { get; set; }
         public bool? HideTvLogos { get; set; }
         public bool? HideRadioLogos { get; set; }
+        public bool HideRadioStationName { get; set; }
         public bool HideListIcons { get; set; }
         public bool HideStreamingServiceNames { get; set; }
         public bool? HideSources { get; set; }
