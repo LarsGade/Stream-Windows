@@ -3945,10 +3945,12 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _hideMenu.DropDownItems.Add(_showAppBannerButton);
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
+        SortHideMenuItemsAlphabetically();
         _hideMenu.DropDownOpening += (_, _) =>
         {
             _hideRadioScreenButton.Available = true;
             _hideRadioScreenButton.Checked = _hideRadioScreen;
+            SortHideMenuItemsAlphabetically();
         };
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
@@ -4020,6 +4022,16 @@ public sealed class MainForm : Form, IMessageFilter
         _playlistItemToolTipTimer.Tick += (_, _) => ShowPendingPlaylistItemToolTip();
         _epgScrollAnimationTimer.Interval = 16;
         _epgScrollAnimationTimer.Tick += (_, _) => AnimateEpgScroll();
+    }
+
+    private void SortHideMenuItemsAlphabetically()
+    {
+        var sortedItems = _hideMenu.DropDownItems
+            .Cast<ToolStripItem>()
+            .OrderBy(item => item.Text, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+        _hideMenu.DropDownItems.Clear();
+        _hideMenu.DropDownItems.AddRange(sortedItems);
     }
 
     private static void ConfigureSettingsSectionHeader(ToolStripMenuItem header)
