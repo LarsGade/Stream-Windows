@@ -3279,8 +3279,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var scale = Math.Max(1f, screen.Width / 1280f);
-        using var prefixFont = new Font(Font.FontFamily, 35.64f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var stationFont = new Font(Font.FontFamily, 35.64f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var prefixFont = new Font(Font.FontFamily, 33.858f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var stationFont = new Font(Font.FontFamily, 33.858f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
         using var textBrush = new SolidBrush(Color.White);
         using var textFormat = new StringFormat(StringFormat.GenericTypographic)
         {
@@ -3291,7 +3291,7 @@ public sealed class MainForm : Form, IMessageFilter
         var stationWidth = graphics.MeasureString(station.Name, stationFont, PointF.Empty, textFormat).Width;
         var gap = graphics.MeasureString(" ", prefixFont, PointF.Empty, textFormat).Width;
         var textX = Math.Max(0, (screen.Width - prefixWidth - gap - stationWidth) / 2f);
-        var textY = screen.Height * 0.85f;
+        var textY = screen.Height * 0.83f;
         graphics.DrawString(prefix, prefixFont, textBrush, textX, textY, textFormat);
         graphics.DrawString(station.Name, stationFont, textBrush, textX + prefixWidth + gap, textY, textFormat);
         return screen;
