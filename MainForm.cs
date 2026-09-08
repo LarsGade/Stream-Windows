@@ -3921,12 +3921,12 @@ public sealed class MainForm : Form, IMessageFilter
         _radioMenu.DropDownItems.Add(new ToolStripSeparator());
         _radioMenu.DropDownItems.Add(_scanRadioStationsButton);
         _hideMenu.DropDownItems.Add(_toggleSidebarButton);
+        _hideMenu.DropDownItems.Add(_hideRadioScreenButton);
         _hideMenu.DropDownItems.Add(_hideCategoriesButton);
         _hideMenu.DropDownItems.Add(_hideSourcesButton);
         _hideMenu.DropDownItems.Add(_hideTvLogosButton);
         _hideMenu.DropDownItems.Add(_hideRadioLogosButton);
         _hideMenu.DropDownItems.Add(_hideRadioStationNameButton);
-        _hideMenu.DropDownItems.Add(_hideRadioScreenButton);
         _hideMenu.DropDownItems.Add(_hideListIconsButton);
         _hideMenu.DropDownItems.Add(_hideTabsButton);
         _hideMenu.DropDownItems.Add(_hideSearchBarButton);
@@ -3939,6 +3939,11 @@ public sealed class MainForm : Form, IMessageFilter
         _hideMenu.DropDownItems.Add(_startupSplashEnabledButton);
         _hideMenu.DropDownItems.Add(_showAppBannerButton);
         _hideMenu.DropDownItems.Add(_showLogoScreenButton);
+        _hideMenu.DropDownOpening += (_, _) =>
+        {
+            _hideRadioScreenButton.Available = true;
+            _hideRadioScreenButton.Checked = _hideRadioScreen;
+        };
         _clearCacheButton.Click += async (_, _) => await ClearAppCacheAndRestartAsync();
         _resetAppButton.Click += async (_, _) => await ResetAppAndRestartAsync();
         ApplySpecialSettingsMenuTextColors();
