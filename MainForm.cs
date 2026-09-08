@@ -504,7 +504,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly PictureBox _radioImageBox = new();
     private readonly FlowLayoutPanel _radioNowPlayingPanel = new();
     private readonly Label _radioNowPlayingLabel = new();
-    private readonly PictureBox _radioStationLogoBox = new();
     private readonly Label _radioStationNameLabel = new();
     private readonly PictureBox _castImageBox = new();
     private readonly Panel _sportsBrowserPanel = new();
@@ -3255,33 +3254,25 @@ public sealed class MainForm : Form, IMessageFilter
             graphics.DrawImage(source, 0, 0, screen.Width, screen.Height);
 
             var scale = Math.Max(1f, screen.Width / 1280f);
-            var padding = (int)Math.Round(24 * scale);
-            var logoSize = (int)Math.Round(56 * scale);
-            var barHeight = logoSize + padding * 2;
-            using var barBrush = new SolidBrush(Color.FromArgb(220, Color.Black));
-            graphics.FillRectangle(barBrush, 0, screen.Height - barHeight, screen.Width, barHeight);
-            using var font = new Font(Font.FontFamily, 22 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var prefixFont = new Font(Font.FontFamily, 22 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var stationFont = new Font(Font.FontFamily, 22 * scale, FontStyle.Bold, GraphicsUnit.Pixel);
             using var textBrush = new SolidBrush(Color.White);
-            var textY = screen.Height - barHeight + (barHeight - font.Height) / 2f;
             var prefix = L("Afspiller nu:", "Now playing:");
-            graphics.DrawString(prefix, font, textBrush, padding, textY);
-            var prefixWidth = graphics.MeasureString(prefix, font).Width;
-            var logoX = padding + (int)Math.Ceiling(prefixWidth) + padding / 2;
-
-            var stationLogo = GetFavoriteChannelImage(station, ignoreVisibilitySetting: true);
-            if (stationLogo is not null)
-            {
-                graphics.DrawImage(stationLogo, logoX, screen.Height - barHeight + padding, logoSize, logoSize);
-            }
-
-            var nameX = logoX + (stationLogo is null ? 0 : logoSize + padding / 2);
-            graphics.DrawString(station.Name, font, textBrush, nameX, textY);
+            var prefixWidth = graphics.MeasureString(prefix, prefixFont).Width;
+            var stationWidth = graphics.MeasureString(station.Name, stationFont).Width;
+            var gap = 8 * scale;
+            var textX = Math.Max(0, (screen.Width - prefixWidth - gap - stationWidth) / 2f);
+            var textY = screen.Height * 0.85f;
+            graphics.DrawString(prefix, prefixFont, textBrush, textX, textY);
+            graphics.DrawString(station.Name, stationFont, textBrush, textX + prefixWidth + gap, textY);
 
             Directory.CreateDirectory(_playlistChannelLogoCacheFolder);
             var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 Encoding.UTF8.GetBytes($"{_appColor}:{station.Url}:{station.Name}")));
             var outputPath = Path.Combine(_playlistChannelLogoCacheFolder, $"radio-cast-{key}.png");
-            screen.Save(outputPath, ImageFormat.Png);
+            var temporaryPath = outputPath + ".tmp";
+            screen.Save(temporaryPath, ImageFormat.Png);
+            File.Move(temporaryPath, outputPath, overwrite: true);
             return outputPath;
         }
         catch
@@ -6731,33 +6722,28 @@ public sealed class MainForm : Form, IMessageFilter
 
         _radioNowPlayingPanel.AutoSize = true;
         _radioNowPlayingPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _radioNowPlayingPanel.BackColor = Color.Black;
+        _radioNowPlayingPanel.BackColor = Color.Transparent;
         _radioNowPlayingPanel.FlowDirection = FlowDirection.LeftToRight;
         _radioNowPlayingPanel.Padding = new Padding(10, 6, 10, 6);
         _radioNowPlayingPanel.WrapContents = false;
         _radioNowPlayingPanel.Visible = false;
 
         _radioNowPlayingLabel.AutoSize = true;
-        _radioNowPlayingLabel.BackColor = Color.Black;
+        _radioNowPlayingLabel.BackColor = Color.Transparent;
         _radioNowPlayingLabel.ForeColor = Color.White;
-        _radioNowPlayingLabel.Font = new Font(Font.FontFamily, 11, FontStyle.Bold);
-        _radioNowPlayingLabel.Margin = new Padding(0, 7, 6, 0);
+        _radioNowPlayingLabel.Font = new Font(Font.FontFamily, 11, FontStyle.Regular);
+        _radioNowPlayingLabel.Margin = new Padding(0, 0, 6, 0);
         _radioNowPlayingLabel.Text = L("Afspiller nu:", "Now playing:");
 
-        _radioStationLogoBox.Size = new Size(32, 32);
-        _radioStationLogoBox.Margin = new Padding(0, 0, 6, 0);
-        _radioStationLogoBox.SizeMode = PictureBoxSizeMode.Zoom;
-
         _radioStationNameLabel.AutoSize = true;
-        _radioStationNameLabel.BackColor = Color.Black;
+        _radioStationNameLabel.BackColor = Color.Transparent;
         _radioStationNameLabel.ForeColor = Color.White;
         _radioStationNameLabel.Font = new Font(Font.FontFamily, 11, FontStyle.Bold);
-        _radioStationNameLabel.Margin = new Padding(0, 7, 0, 0);
+        _radioStationNameLabel.Margin = Padding.Empty;
 
         _radioNowPlayingPanel.Controls.Add(_radioNowPlayingLabel);
-        _radioNowPlayingPanel.Controls.Add(_radioStationLogoBox);
         _radioNowPlayingPanel.Controls.Add(_radioStationNameLabel);
-        foreach (Control control in new Control[] { _radioNowPlayingPanel, _radioNowPlayingLabel, _radioStationLogoBox, _radioStationNameLabel })
+        foreach (Control control in new Control[] { _radioNowPlayingPanel, _radioNowPlayingLabel, _radioStationNameLabel })
         {
             control.MouseDown += (_, _) => FocusPlaybackWindowForShortcuts();
             control.MouseDoubleClick += (_, e) => HandleVideoDoubleClickForFullscreen(e.Button);
@@ -14008,10 +13994,6 @@ public sealed class MainForm : Form, IMessageFilter
             _openSubtitleTrackNames.Clear();
             _selectedExternalSubtitlePath = null;
             _subtitleDelayMicroseconds = 0;
-            if (playable.ItemType == PlaylistItemType.Radio && !string.IsNullOrWhiteSpace(_activeRendererName))
-            {
-                await EnsureRadioStationLogoAvailableAsync(playable);
-            }
             using var media = playable.ItemType == PlaylistItemType.Radio && !string.IsNullOrWhiteSpace(_activeRendererName)
                 ? CreateRadioCastingMedia(playable)
                 : CreatePlaybackMedia(playable.Url, playable.Name);
@@ -14690,9 +14672,9 @@ public sealed class MainForm : Form, IMessageFilter
         return $"{item.ItemType}:{item.ItemId}:{item.Url}";
     }
 
-    private Image? GetFavoriteChannelImage(PlaylistItem item, bool ignoreVisibilitySetting = false)
+    private Image? GetFavoriteChannelImage(PlaylistItem item)
     {
-        if (!ignoreVisibilitySetting && (item.ItemType == PlaylistItemType.Radio ? _hideRadioLogos : _hideTvLogos))
+        if (item.ItemType == PlaylistItemType.Radio ? _hideRadioLogos : _hideTvLogos)
         {
             return null;
         }
@@ -14807,11 +14789,6 @@ public sealed class MainForm : Form, IMessageFilter
                 // Repaint only rows that use this logo. Invalidating the complete
                 // list for every download makes all visible channel rows flash.
                 InvalidatePlaylistChannelLogoRows(logoUrl);
-                if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio
-                    && string.Equals(GetPlaylistChannelLogoUrl(_currentPlayingItem), logoUrl, StringComparison.OrdinalIgnoreCase))
-                {
-                    ShowRadioPlaybackImage();
-                }
             });
         }
         catch
@@ -26444,11 +26421,6 @@ public sealed class MainForm : Form, IMessageFilter
         _radioImageBox.BringToFront();
         _radioNowPlayingLabel.Text = L("Afspiller nu:", "Now playing:");
         _radioStationNameLabel.Text = _currentPlayingItem?.Name ?? string.Empty;
-        var stationLogo = _currentPlayingItem is null ? null : GetFavoriteChannelImage(_currentPlayingItem, ignoreVisibilitySetting: true);
-        var previousLogo = _radioStationLogoBox.Image;
-        _radioStationLogoBox.Image = stationLogo is null ? null : new Bitmap(stationLogo);
-        previousLogo?.Dispose();
-        _radioStationLogoBox.Visible = _radioStationLogoBox.Image is not null;
         _radioNowPlayingPanel.PerformLayout();
         PositionRadioNowPlayingLabel();
         _radioNowPlayingPanel.Visible = true;
@@ -26468,8 +26440,10 @@ public sealed class MainForm : Form, IMessageFilter
     private void PositionRadioNowPlayingLabel()
     {
         _radioNowPlayingPanel.Location = new Point(
-            12,
-            Math.Max(0, _videoSurfacePanel.ClientSize.Height - _radioNowPlayingPanel.Height - 12));
+            Math.Max(0, (_videoSurfacePanel.ClientSize.Width - _radioNowPlayingPanel.Width) / 2),
+            Math.Max(0, Math.Min(
+                _videoSurfacePanel.ClientSize.Height - _radioNowPlayingPanel.Height,
+                (int)Math.Round(_videoSurfacePanel.ClientSize.Height * 0.85))));
     }
 
     private void ShowCastImage()
@@ -27187,7 +27161,6 @@ public sealed class MainForm : Form, IMessageFilter
         // Chromecast receives the selected subtitle from the beginning of casting.
         if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
         {
-            await EnsureRadioStationLogoAvailableAsync(_currentPlayingItem);
             using var media = CreateRadioCastingMedia(_currentPlayingItem);
             _mediaPlayer.Play(media);
             await Task.Delay(500);
@@ -27217,17 +27190,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
         ApplyCastButtonVisualState();
         _statusLabel.Text = $"Caster til: {rendererName}";
-    }
-
-    private async Task EnsureRadioStationLogoAvailableAsync(PlaylistItem station)
-    {
-        var logoUrl = GetPlaylistChannelLogoUrl(station);
-        if (string.IsNullOrWhiteSpace(logoUrl) || File.Exists(GetPlaylistChannelLogoCachePath(logoUrl)))
-        {
-            return;
-        }
-
-        await LoadPlaylistChannelLogoAsync(logoUrl);
     }
 
     private async Task StopCastingAsync()
@@ -34294,8 +34256,6 @@ public sealed class MainForm : Form, IMessageFilter
             _screenImageBox.Image = null;
             _radioImageBox.Image?.Dispose();
             _radioImageBox.Image = null;
-            _radioStationLogoBox.Image?.Dispose();
-            _radioStationLogoBox.Image = null;
             _localPictureCastMedia?.Dispose();
             _localPictureCastMedia = null;
             _localPictureGoogleCastSender?.Dispose();
