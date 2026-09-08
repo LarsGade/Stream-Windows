@@ -24231,6 +24231,10 @@ public sealed class MainForm : Form, IMessageFilter
         HideStartupScreenImage();
         RestoreAudioBeforeResume();
         _mediaPlayer.SetPause(false);
+        if (_currentPlayingItem.ItemType == PlaylistItemType.Radio)
+        {
+            ShowRadioPlaybackImage();
+        }
         UpdatePlayPauseButtonText();
         EnsurePlaybackControlsVisible();
     }
@@ -32799,6 +32803,10 @@ public sealed class MainForm : Form, IMessageFilter
                 UpdatePlaybackControlVisibility();
                 UpdatePlayPauseButtonText();
             });
+            if (_currentPlayingItem?.ItemType == PlaylistItemType.Radio)
+            {
+                ShowRadioPlaybackImage();
+            }
             RestorePlaybackStatus();
             InvalidatePlaybackListHighlights();
         });
