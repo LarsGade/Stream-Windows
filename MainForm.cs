@@ -27783,7 +27783,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ApplyDeveloperCreditTextColor()
     {
-        _developerLabel.ForeColor = ControlPaint.Dark(_placeholderAndCreditText, 0.1f);
+        _developerLabel.ForeColor = ControlPaint.Dark(_placeholderAndCreditText, 0.15f);
     }
 
     private void ChooseStartupSplashImage()
