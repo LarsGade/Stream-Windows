@@ -9338,13 +9338,15 @@ public sealed class MainForm : Form, IMessageFilter
                 mainFont,
                 bounds,
                 mainColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             return;
         }
 
         using var sourceFont = new Font(mainFont.FontFamily, 9f, FontStyle.Regular);
         var sourceColor = selected ? Color.Gainsboro : Color.Gray;
-        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+        // List entries are content, not control captions. Preserve ampersands instead of
+        // interpreting them as Windows mnemonic markers.
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         var sourceSize = TextRenderer.MeasureText(graphics, sourceLabel, sourceFont, bounds.Size, flags);
         var availableTitleWidth = Math.Max(0, bounds.Width - sourceSize.Width - 4);
         var titleBounds = new Rectangle(bounds.X, bounds.Y, availableTitleWidth, bounds.Height);
@@ -9354,9 +9356,9 @@ public sealed class MainForm : Form, IMessageFilter
             mainFont,
             titleBounds,
             mainColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
-        var titleSize = TextRenderer.MeasureText(graphics, title, mainFont, titleBounds.Size, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        var titleSize = TextRenderer.MeasureText(graphics, title, mainFont, titleBounds.Size, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         var sourceX = Math.Min(bounds.Right - sourceSize.Width, bounds.X + Math.Min(titleSize.Width, availableTitleWidth) + 4);
         var sourceBounds = new Rectangle(sourceX, bounds.Y, Math.Max(0, bounds.Right - sourceX), bounds.Height);
         TextRenderer.DrawText(graphics, sourceLabel, sourceFont, sourceBounds, sourceColor, flags | TextFormatFlags.EndEllipsis);
@@ -13764,16 +13766,19 @@ public sealed class MainForm : Form, IMessageFilter
         if (TrySplitTrailingBracketLabel(displayText, out var title, out var sourceLabel))
         {
             using var sourceFont = new Font(list.Font.FontFamily, 9f, FontStyle.Regular);
-            return TextRenderer.MeasureText(title, list.Font).Width + TextRenderer.MeasureText(sourceLabel, sourceFont).Width + 4;
+            return TextRenderer.MeasureText(title, list.Font, Size.Empty, TextFormatFlags.NoPrefix).Width
+                + TextRenderer.MeasureText(sourceLabel, sourceFont, Size.Empty, TextFormatFlags.NoPrefix).Width
+                + 4;
         }
 
-        return TextRenderer.MeasureText(displayText, list.Font).Width;
+        return TextRenderer.MeasureText(displayText, list.Font, Size.Empty, TextFormatFlags.NoPrefix).Width;
     }
 
     private int MeasureFavoriteListItemTextWidth(PlaylistItem favorite, Font baseFont)
     {
         var imageWidth = HasFavoriteChannelImage(favorite) ? FavoriteChannelImageSize + FavoriteChannelImageMargin : 0;
-        var nameWidth = TextRenderer.MeasureText(favorite.Name, baseFont).Width + imageWidth;
+        var nameWidth = TextRenderer.MeasureText(favorite.Name, baseFont, Size.Empty, TextFormatFlags.NoPrefix).Width
+            + imageWidth;
         if (!_showCurrentProgramInFavorites)
         {
             return _simpleMode
@@ -13809,8 +13814,8 @@ public sealed class MainForm : Form, IMessageFilter
             return 0;
         }
 
-        return TextRenderer.MeasureText($" {label} ", labelFont).Width
-            + TextRenderer.MeasureText(title, programFont).Width;
+        return TextRenderer.MeasureText($" {label} ", labelFont, Size.Empty, TextFormatFlags.NoPrefix).Width
+            + TextRenderer.MeasureText(title, programFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
     }
 
     private void InvalidateListWidthCache(ListBox list)
@@ -15160,7 +15165,7 @@ public sealed class MainForm : Form, IMessageFilter
                 using var backgroundBrush = new SolidBrush(selected ? DarkSelection : DarkInput);
                 e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
                 var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
-                TextRenderer.DrawText(e.Graphics, comboBox.Items[e.Index]?.ToString() ?? string.Empty, e.Font ?? comboBox.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics, comboBox.Items[e.Index]?.ToString() ?? string.Empty, e.Font ?? comboBox.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             };
         }
     }
@@ -15206,7 +15211,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             using var backgroundBrush = new SolidBrush(DarkPanel);
             e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, e.Header?.Text ?? string.Empty, listView.Font, e.Bounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, e.Header?.Text ?? string.Empty, listView.Font, e.Bounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         listView.DrawItem += (_, e) => e.DrawDefault = false;
         listView.DrawSubItem += (_, e) =>
@@ -15215,7 +15220,7 @@ public sealed class MainForm : Form, IMessageFilter
             using var backgroundBrush = new SolidBrush(selected ? DarkSelection : DarkInput);
             e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
             var textBounds = new Rectangle(e.Bounds.Left + 4, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? string.Empty, listView.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? string.Empty, listView.Font, textBounds, DarkText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
     }
 
@@ -16434,7 +16439,7 @@ public sealed class MainForm : Form, IMessageFilter
                 list.Font,
                 textBounds,
                 foreColor,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
     }
 
@@ -19285,7 +19290,7 @@ public sealed class MainForm : Form, IMessageFilter
                 titleFont,
                 compactTextBounds,
                 foreColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
             if (showCompactPlaybackButton && item is not null)
             {
@@ -19348,7 +19353,7 @@ public sealed class MainForm : Form, IMessageFilter
                     itemFont,
                     textBounds,
                     foreColor,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
             else
             {
@@ -19398,7 +19403,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var nameFont = baseFont;
-        var nameSize = TextRenderer.MeasureText(item.Name, nameFont);
+        var nameSize = TextRenderer.MeasureText(item.Name, nameFont, Size.Empty, TextFormatFlags.NoPrefix);
         var nameWidth = Math.Min(nameSize.Width, bounds.Width);
         var nameBounds = new Rectangle(bounds.Left, bounds.Top, nameWidth, bounds.Height);
         TextRenderer.DrawText(
@@ -19407,7 +19412,7 @@ public sealed class MainForm : Form, IMessageFilter
             nameFont,
             nameBounds,
             foreColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
         var programInfo = GetCachedFavoriteProgramInfo(item);
         if (IsFavoriteProgramInfoEmptyForDisplay(programInfo))
@@ -19481,7 +19486,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var labelText = $" {label} ";
-        var labelWidth = Math.Min(TextRenderer.MeasureText(labelText, labelFont).Width, bounds.Width);
+        var labelWidth = Math.Min(TextRenderer.MeasureText(labelText, labelFont, Size.Empty, TextFormatFlags.NoPrefix).Width, bounds.Width);
         var labelBounds = new Rectangle(bounds.Left, bounds.Top, labelWidth, bounds.Height);
         TextRenderer.DrawText(
             graphics,
@@ -26844,14 +26849,17 @@ public sealed class MainForm : Form, IMessageFilter
     {
         void SyncRendererCache(Action update)
         {
-            if (IsDisposed)
+            // LibVLC can raise discovery events while its discoverers are being
+            // stopped during shutdown. Never queue those callbacks on a handle
+            // that is closing or has already been destroyed.
+            if (_isClosing || IsDisposed)
             {
                 return;
             }
 
             if (IsHandleCreated)
             {
-                BeginInvoke(update);
+                BeginInvokeIfReady(update);
                 return;
             }
 
@@ -29825,7 +29833,7 @@ public sealed class MainForm : Form, IMessageFilter
             e.Font ?? list.Font,
             textBounds,
             foreColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     private static IEnumerable<TimeZoneChoice> GetCapitalTimeZoneChoices(IReadOnlyList<TimeZoneInfo> systemTimeZones, string summerTimeLabel, string winterTimeLabel)
@@ -34428,8 +34436,10 @@ public sealed class MainForm : Form, IMessageFilter
                 }
             }
 
+            // Background operations can still inspect this token while their
+            // cancellation paths unwind. Keep the source alive until process
+            // exit rather than racing those operations by disposing it here.
             _appShutdownCancellation.Cancel();
-            _appShutdownCancellation.Dispose();
             foreach (var recording in _scheduledRecordings.Values)
             {
                 recording.Cancellation.Cancel();
