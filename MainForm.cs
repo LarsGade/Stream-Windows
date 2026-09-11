@@ -243,6 +243,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _epgTimezonePlusButton = new("+1 time");
     private readonly ToolStripMenuItem _epgTimezoneCurrentLabel = new();
     private readonly ToolStripMenuItem _epgTimezoneLocationButton = new("Lokation");
+    private readonly ToolStripMenuItem _clockTimeFormatMenu = new("Tidsformat");
+    private readonly ToolStripMenuItem _clock12HourFormatButton = new("12-timer");
+    private readonly ToolStripMenuItem _clock24HourFormatButton = new("24-timer");
     private readonly ToolStripMenuItem _convertTimezoneButton = new("Konverter tidszone");
     private readonly ToolStripMenuItem _bufferSizeMenu = new("Bufferstørrelse");
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
@@ -799,6 +802,7 @@ public sealed class MainForm : Form, IMessageFilter
     private int _epgTimeOffsetHours;
     private string? _appTimeZoneId;
     private string? _appTimeZoneLocation;
+    private bool _clockUses24HourFormat = true;
     private List<TrackOption> _subtitleTracks = [];
     private List<TrackOption> _audioTracks = [];
     private bool _defaultTracksAppliedForCurrentMedia;
@@ -2398,9 +2402,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateClockAndDateLabels()
     {
         var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
-        var clockText = IsEnglish
-            ? FormatEnglishClock(now)
-            : now.ToString("HH':'mm", CultureInfo.GetCultureInfo("da-DK"));
+        var clockText = FormatClock(now);
         var dateText = IsEnglish
             ? FormatEnglishDate(now)
             : now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
@@ -2416,9 +2418,35 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private static string FormatEnglishClock(DateTime now)
+    private static string Format12HourClock(DateTime now)
     {
         return $"{now.ToString("h':'mm", CultureInfo.InvariantCulture)} {now.ToString("tt", CultureInfo.InvariantCulture).ToUpperInvariant()}";
+    }
+
+    private string FormatClock(DateTime now)
+    {
+        return _clockUses24HourFormat
+            ? now.ToString("HH':'mm", CultureInfo.InvariantCulture)
+            : Format12HourClock(now);
+    }
+
+    private void SetClockTimeFormat(bool use24HourFormat)
+    {
+        if (_clockUses24HourFormat == use24HourFormat)
+        {
+            return;
+        }
+
+        _clockUses24HourFormat = use24HourFormat;
+        UpdateClockTimeFormatMenuChecks();
+        UpdateClockAndDateLabels();
+        SaveState();
+    }
+
+    private void UpdateClockTimeFormatMenuChecks()
+    {
+        _clock12HourFormatButton.Checked = !_clockUses24HourFormat;
+        _clock24HourFormatButton.Checked = _clockUses24HourFormat;
     }
 
     private static string FormatEnglishDate(DateTime date)
@@ -3440,14 +3468,20 @@ public sealed class MainForm : Form, IMessageFilter
         _epgTimezoneMinusButton.Click += (_, _) => AdjustEpgTimezoneHours(-1);
         _epgTimezonePlusButton.Click += (_, _) => AdjustEpgTimezoneHours(1);
         _epgTimezoneLocationButton.Click += async (_, _) => await ShowTimezoneLocationDialogAsync();
+        _clock12HourFormatButton.Click += (_, _) => SetClockTimeFormat(use24HourFormat: false);
+        _clock24HourFormatButton.Click += (_, _) => SetClockTimeFormat(use24HourFormat: true);
         _convertTimezoneButton.Click += (_, _) => ShowTimezoneConversionDialog();
         _epgTimezoneCurrentLabel.Enabled = false;
         _epgTimezoneMenu.DropDownItems.Add(_convertTimezoneButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneLocationButton);
+        _clockTimeFormatMenu.DropDownItems.Add(_clock12HourFormatButton);
+        _clockTimeFormatMenu.DropDownItems.Add(_clock24HourFormatButton);
+        _epgTimezoneMenu.DropDownItems.Add(_clockTimeFormatMenu);
         _epgTimezoneMenu.DropDownItems.Add(new ToolStripSeparator());
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneMinusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezonePlusButton);
         _epgTimezoneMenu.DropDownItems.Add(_epgTimezoneCurrentLabel);
+        UpdateClockTimeFormatMenuChecks();
         UpdateEpgTimezoneMenuText();
         _bufferSizeSmallButton.CheckOnClick = true;
         _bufferSizeMediumButton.CheckOnClick = true;
@@ -15431,9 +15465,7 @@ public sealed class MainForm : Form, IMessageFilter
         void UpdateTvGuideClock()
         {
             var now = ConvertUtcToConfiguredTime(DateTime.UtcNow);
-            tvGuideClockLabel.Text = IsEnglish
-                ? FormatEnglishClock(now)
-                : now.ToString("HH':'mm", CultureInfo.GetCultureInfo("da-DK"));
+            tvGuideClockLabel.Text = FormatClock(now);
             tvGuideDateLabel.Text = IsEnglish
                 ? FormatEnglishDate(now)
                 : now.ToString("d'.' MMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
@@ -28038,6 +28070,9 @@ public sealed class MainForm : Form, IMessageFilter
         ["Opdatér TV-Guide ved opstart"] = "Update TV Guide on startup",
         ["Tidszone"] = "Time zone",
         ["Lokation..."] = "Location...",
+        ["Tidsformat"] = "Time format",
+        ["12-timer"] = "12-hour",
+        ["24-timer"] = "24-hour",
         ["Bufferstørrelse"] = "Buffer size",
         ["Lille"] = "Small",
         ["Mellem"] = "Medium",
@@ -28190,6 +28225,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Streamingtjeneste opdateres..."] = "Streaming service updating...",
         ["Opdatér alt"] = "Update all",
         ["Er du sikker på, at du ønsker at opdatere alt? Dette vil opdatere både streamingtjenester og TV-Guides"] = "Are you sure you want to update all? This will update both streaming services and TV Guides",
+        ["Er du sikker på, at du ønsker at opdatere alt? Dette vil opdatere streamingtjenester, TV-Guides og radiostationer"] = "Are you sure you want to update all? This will update streaming services, TV Guides, and radio stations",
         ["Stop opdatering af alt"] = "Stop updating all",
         ["Alt opdateres..."] = "Updating all...",
         ["Alt er opdateret"] = "All updated",
@@ -28247,7 +28283,16 @@ public sealed class MainForm : Form, IMessageFilter
         ["Ingen kategorier fundet endnu. Indlæs en streamingtjeneste først."] = "No categories found yet. Load a streaming service first.",
         ["Vælg mindst én indholdstype: TV, Film eller Serier."] = "Select at least one content type: TV, Movies, or Series.",
         ["Indtast et navn til TV-Guiden."] = "Enter a name for the TV Guide.",
-        ["Indsæt ét TV-Guide-link."] = "Enter one TV Guide link."
+        ["Indsæt ét TV-Guide-link."] = "Enter one TV Guide link.",
+        ["Luk app"] = "Close app",
+        ["Er du sikker på, at du vil lukke appen?"] = "Are you sure you want to close the app?",
+        ["Der er stadig ved at blive indlæst/opdateret en streamingtjeneste eller TV-Guide. Er du sikker på, at du vil lukke appen?"] = "A streaming service or TV Guide is still loading or updating. Are you sure you want to close the app?",
+        ["Slet streamingtjeneste"] = "Delete streaming service",
+        ["Vælg streamingtjeneste:"] = "Select streaming service:",
+        ["Vil du nulstille alle sete titler og al gemt afspilningsfremdrift?"] = "Do you want to reset all watched titles and saved playback progress?",
+        ["Nulstil sete"] = "Reset watched",
+        ["Vil du rydde appens cache og genstarte Stream?"] = "Do you want to clear the app cache and restart Stream?",
+        ["Vil du nulstille Stream helt?"] = "Do you want to reset Stream completely?"
     };
 
     private static readonly IReadOnlyDictionary<string, string> DanishUiTranslations = EnglishUiTranslations
@@ -28472,6 +28517,9 @@ public sealed class MainForm : Form, IMessageFilter
         _findSportsStreamButton.Text = L("Find sport-stream", "Find sports stream");
         _epgTimezoneMenu.Text = L("Tidszone", "Time zone");
         _epgTimezoneLocationButton.Text = L("Lokation", "Location");
+        _clockTimeFormatMenu.Text = L("Tidsformat", "Time format");
+        _clock12HourFormatButton.Text = L("12-timer", "12-hour");
+        _clock24HourFormatButton.Text = L("24-timer", "24-hour");
         _convertTimezoneButton.Text = L("Konverter tidszone", "Convert time zone");
         _bufferSizeMenu.Text = L("Bufferstørrelse", "Buffer size");
         _bufferSizeSmallButton.Text = L("Lille", "Small");
@@ -32383,6 +32431,7 @@ public sealed class MainForm : Form, IMessageFilter
             _epgTimeOffsetHours = NormalizeSavedEpgTimeOffsetHours(state.EpgTimeOffsetHours, state.EpgTimeOffsetIsManual);
             _appTimeZoneId = string.IsNullOrWhiteSpace(state.AppTimeZoneId) ? null : state.AppTimeZoneId;
             _appTimeZoneLocation = string.IsNullOrWhiteSpace(state.AppTimeZoneLocation) ? null : state.AppTimeZoneLocation;
+            _clockUses24HourFormat = state.ClockUses24HourFormat ?? true;
             _epgEnabled = false;
             _showCurrentProgramInFavorites = state.ShowCurrentProgramInFavorites ?? true;
             _showNextProgramInFavorites = state.ShowNextProgramInFavorites ?? true;
@@ -32588,6 +32637,7 @@ public sealed class MainForm : Form, IMessageFilter
             UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
             UpdateRecordingFolderMenuText();
+            UpdateClockTimeFormatMenuChecks();
             UpdateEpgTimezoneMenuText();
             UpdateFavoritesViewMode();
             _showChannelsTabButton.Checked = _showChannelsTab;
@@ -33479,6 +33529,7 @@ public sealed class MainForm : Form, IMessageFilter
                 EpgTimeOffsetIsManual = _epgTimeOffsetHours != 0,
                 AppTimeZoneId = _appTimeZoneId,
                 AppTimeZoneLocation = _appTimeZoneLocation,
+                ClockUses24HourFormat = _clockUses24HourFormat,
                 EpgEnabled = false,
                 ShowCurrentProgramInFavorites = _showCurrentProgramInFavorites,
                 ShowNextProgramInFavorites = _showNextProgramInFavorites,
@@ -35673,6 +35724,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool EpgTimeOffsetIsManual { get; set; }
         public string? AppTimeZoneId { get; set; }
         public string? AppTimeZoneLocation { get; set; }
+        public bool? ClockUses24HourFormat { get; set; }
         public string? StartupFavoritesSubTab { get; set; }
         public int StartupTvListScope { get; set; } = -1;
         public bool StartupMovieFavoritesOnly { get; set; }
