@@ -1,8 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <!-- StreamTarget can be set to Windows by the Linux/Wine build script. -->
+    <StreamTarget Condition="'$(StreamTarget)' == '' And '$(OS)' == 'Windows_NT'">Windows</StreamTarget>
+    <StreamTarget Condition="'$(StreamTarget)' == '' And '$(OS)' != 'Windows_NT'">Windows</StreamTarget>
+    <TargetFramework Condition="'$(StreamTarget)' == 'Windows'">net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(StreamTarget)' != 'Windows'">net8.0</TargetFramework>
+    <OutputType Condition="'$(StreamTarget)' == 'Windows'">WinExe</OutputType>
+    <OutputType Condition="'$(StreamTarget)' != 'Windows'">Exe</OutputType>
+    <UseWindowsForms Condition="'$(StreamTarget)' == 'Windows'">true</UseWindowsForms>
+    <EnableWindowsTargeting Condition="'$(StreamTarget)' == 'Windows' And '$(OS)' != 'Windows_NT'">true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Stream</AssemblyName>
@@ -11,14 +17,14 @@
     <Product>Stream</Product>
 
     <!-- Reliable publish defaults for LibVLC (folder publish, not single-file) -->
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>true</SelfContained>
-    <PublishSingleFile>false</PublishSingleFile>
+    <RuntimeIdentifier Condition="'$(StreamTarget)' == 'Windows' And '$(OS)' == 'Windows_NT'">win-x64</RuntimeIdentifier>
+    <SelfContained Condition="'$(StreamTarget)' == 'Windows' And '$(OS)' == 'Windows_NT'">true</SelfContained>
+    <PublishSingleFile Condition="'$(StreamTarget)' == 'Windows' And '$(OS)' == 'Windows_NT'">false</PublishSingleFile>
     <ApplicationIcon Condition="Exists('ikon-stan.ico')">ikon-stan.ico</ApplicationIcon>
     <ApplicationIcon Condition="!Exists('ikon-stan.ico') And Exists('ikon.ico')">ikon.ico</ApplicationIcon>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(StreamTarget)' == 'Windows'">
     <Content Include="banner.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner.png')" />
     <Content Include="banner-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-stan.png')" />
     <Content Include="banner-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('banner-gron.png')" />
@@ -133,7 +139,17 @@
     <Content Include="er.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('er.png')" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- The Windows UI is also used under Wine to keep Linux visually identical. -->
+  <ItemGroup Condition="'$(StreamTarget)' != 'Windows'">
+    <Compile Remove="MainForm.cs" />
+    <Compile Remove="Program.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(StreamTarget)' == 'Windows'">
+    <Compile Remove="LinuxProgram.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(StreamTarget)' == 'Windows'">
     <PackageReference Include="LibVLCSharp" Version="3.8.5" />
     <PackageReference Include="LibVLCSharp.WinForms" Version="3.8.5" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />

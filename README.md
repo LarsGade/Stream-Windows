@@ -1,6 +1,35 @@
-# Stream (Windows)
+# Stream
 
-Windows streaming-app med Xtream credentials og LibVLC.
+Streaming-app med Xtream credentials. Linux-versionen kører den oprindelige grafiske Windows-app via Wine, så den bevarer den samme WinForms- og LibVLC-brugerflade.
+
+## Linux
+
+Linux-versionen starter den eksisterende Windows-app med Wine. Det betyder, at den grafiske brugerflade, menuer, sidebjælke og afspiller er den samme som på Windows i stedet for en forenklet terminal-udgave.
+
+### Krav
+
+- En x64 Linux-distribution
+- Wine 64-bit, for eksempel `sudo apt install wine64` på Debian/Ubuntu
+- .NET 8 SDK, kun hvis appen skal bygges lokalt
+
+### Byg og kør
+
+Gør build-scriptet eksekverbart og kør det:
+
+```bash
+chmod +x build-linux.sh
+./build-linux.sh
+```
+
+Det opretter en selvstændig build i `dist/linux-wine-x64`. Start den grafiske app med:
+
+```bash
+./dist/linux-wine-x64/Stream
+```
+
+Ved første opstart kan Wine bede om at oprette sit Windows-miljø. Gennemfør dialogen; derefter bruges Stream på samme måde som på Windows. Appens indstillinger gemmes i Wine's Windows-profil.
+
+## Windows
 
 ## Funktioner
 
