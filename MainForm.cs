@@ -1358,6 +1358,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         AppColor.Standard => "Standard",
         AppColor.Green => "Green",
+        AppColor.Blue => "Blue",
         AppColor.BlueAndBlack => "BlueAndBlack",
         AppColor.BlackAndGray => "BlackAndGray",
         AppColor.Red => "Red",
@@ -17451,6 +17452,10 @@ public sealed class MainForm : Form, IMessageFilter
             var appStateJson = File.ReadAllText(_stateFilePath);
             var appState = JsonSerializer.Deserialize<AppState>(appStateJson)
                 ?? throw new InvalidDataException("Appens indstillinger kunne ikke læses.");
+            // The app color is also persisted separately so it is available
+            // before the full state is loaded at startup. Include its current
+            // value explicitly in every settings export.
+            appState.AppColor = SerializeAppColor(_appColor);
             var export = new StreamingSettingsExport
             {
                 ExportedAtUtc = DateTime.UtcNow,
@@ -17618,6 +17623,12 @@ public sealed class MainForm : Form, IMessageFilter
 
             // Apply the imported snapshot immediately. Restarting here made the import depend on
             // process shutdown/startup and left parts of the already open UI with the old values.
+            if (!string.IsNullOrWhiteSpace(import.Settings.AppColor))
+            {
+                _appColor = ParseAppColor(import.Settings.AppColor);
+                SaveAppColorPreference();
+            }
+
             LoadState();
             ApplyLanguage();
             ApplyTheme();
@@ -22113,7 +22124,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _videoSurfacePanel.Bounds = targetBounds;
         }
-        _statusLabel.ContentLeftInset = targetBounds.Left;
+        // When the sidebar is unavailable, the status field should use the
+        // complete player width rather than retain the letterbox alignment used
+        // beside the list pane.
+        _statusLabel.ContentLeftInset = _sidebarHidden || WindowState != FormWindowState.Maximized
+            ? 0
+            : targetBounds.Left;
 
         if (_videoHost.Controls.GetChildIndex(_videoSurfacePanel) != _videoHost.Controls.Count - 1)
         {
@@ -27782,6 +27798,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (WindowState != FormWindowState.Maximized)
         {
             MaximizeFromHeaderButton();
+            return;
         }
 
         if (!_settingsMenu.DropDown.Visible)
