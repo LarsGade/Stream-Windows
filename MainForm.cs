@@ -22113,7 +22113,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _videoSurfacePanel.Bounds = targetBounds;
         }
-        _statusLabel.ContentLeftInset = targetBounds.Left;
+        // When the sidebar is unavailable, the status field should use the
+        // complete player width rather than retain the letterbox alignment used
+        // beside the list pane.
+        _statusLabel.ContentLeftInset = _sidebarHidden || WindowState != FormWindowState.Maximized
+            ? 0
+            : targetBounds.Left;
 
         if (_videoHost.Controls.GetChildIndex(_videoSurfacePanel) != _videoHost.Controls.Count - 1)
         {
@@ -27782,6 +27787,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (WindowState != FormWindowState.Maximized)
         {
             MaximizeFromHeaderButton();
+            return;
         }
 
         if (!_settingsMenu.DropDown.Visible)
