@@ -17451,6 +17451,10 @@ public sealed class MainForm : Form, IMessageFilter
             var appStateJson = File.ReadAllText(_stateFilePath);
             var appState = JsonSerializer.Deserialize<AppState>(appStateJson)
                 ?? throw new InvalidDataException("Appens indstillinger kunne ikke læses.");
+            // The app color is also persisted separately so it is available
+            // before the full state is loaded at startup. Include its current
+            // value explicitly in every settings export.
+            appState.AppColor = SerializeAppColor(_appColor);
             var export = new StreamingSettingsExport
             {
                 ExportedAtUtc = DateTime.UtcNow,
@@ -17618,6 +17622,12 @@ public sealed class MainForm : Form, IMessageFilter
 
             // Apply the imported snapshot immediately. Restarting here made the import depend on
             // process shutdown/startup and left parts of the already open UI with the old values.
+            if (!string.IsNullOrWhiteSpace(import.Settings.AppColor))
+            {
+                _appColor = ParseAppColor(import.Settings.AppColor);
+                SaveAppColorPreference();
+            }
+
             LoadState();
             ApplyLanguage();
             ApplyTheme();
