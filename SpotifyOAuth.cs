@@ -66,7 +66,8 @@ internal sealed class SpotifyOAuth
 
     public async Task<IReadOnlyList<SpotifyTrack>> SearchTracksAsync(string accessToken, string term, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{SearchEndpoint}?q={Uri.EscapeDataString(term)}&type=track&limit=50");
+        // Spotify's current Search API accepts at most 10 items per request.
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{SearchEndpoint}?q={Uri.EscapeDataString(term)}&type=track&limit=10");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var response = await Client.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
