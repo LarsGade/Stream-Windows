@@ -8,33 +8,31 @@ using System.Threading.Tasks;
 
 namespace IPTVPlayer;
 
-/// <summary>Loads playable, openly available tracks from Audius' public discovery API.</summary>
+/// <summary>Searches the public iTunes music catalogue for playable previews.</summary>
 public static class MusicClient
 {
     private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
 
-    public static async Task<IReadOnlyList<PlaylistItem>> LoadTrendingTracksAsync(CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<PlaylistItem>> SearchTracksAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
     {
-        using var hostsResponse = await HttpClient.GetAsync("https://api.audius.co", cancellationToken);
-        hostsResponse.EnsureSuccessStatusCode();
-        var hosts = await LoadDiscoveryHostsAsync(hostsResponse, cancellationToken);
-        var host = hosts.FirstOrDefault(uri => Uri.TryCreate(uri, UriKind.Absolute, out _));
-        if (host is null)
-        {
-            throw new InvalidOperationException("Audius returnerede ingen tilgængelig musikserver.");
-        }
-
-        var requestUri = $"{host.TrimEnd('/')}/v1/tracks/trending?limit=100";
-        using var tracksResponse = await HttpClient.GetAsync(requestUri, cancellationToken);
-        tracksResponse.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await tracksResponse.Content.ReadAsStreamAsync(cancellationToken));
-        if (!document.RootElement.TryGetProperty("data", out var tracks) || tracks.ValueKind != JsonValueKind.Array)
+        if (string.IsNullOrWhiteSpace(searchTerm))
         {
             return [];
         }
 
-        return tracks.EnumerateArray()
-            .Select(track => CreateItem(host, track))
+        var requestUri = $"https://itunes.apple.com/search?term={Uri.EscapeDataString(searchTerm.Trim())}&country=DK&media=music&entity=song&limit=200";
+        using var response = await HttpClient.GetAsync(requestUri, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken));
+        if (!document.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return results.EnumerateArray()
+            .Select(CreateItem)
             .Where(item => item is not null)
             .Cast<PlaylistItem>()
             .GroupBy(item => item.ItemId)
@@ -42,43 +40,25 @@ public static class MusicClient
             .ToList();
     }
 
-    private static async Task<IReadOnlyList<string>> LoadDiscoveryHostsAsync(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
+    private static PlaylistItem? CreateItem(JsonElement track)
     {
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken));
-        // api.audius.co currently wraps its host list in { "data": [...] }, while
-        // older discovery endpoints returned the array directly. Accept both forms.
-        var hosts = document.RootElement.ValueKind == JsonValueKind.Array
-            ? document.RootElement
-            : document.RootElement.TryGetProperty("data", out var data) ? data : default;
-        if (hosts.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        return hosts.EnumerateArray()
-            .Where(host => host.ValueKind == JsonValueKind.String)
-            .Select(host => host.GetString())
-            .Where(host => !string.IsNullOrWhiteSpace(host))
-            .Cast<string>()
-            .ToList();
-    }
-
-    private static PlaylistItem? CreateItem(string host, JsonElement track)
-    {
-        if (!track.TryGetProperty("id", out var idElement) || !track.TryGetProperty("title", out var titleElement))
+        if (!track.TryGetProperty("trackId", out var idElement)
+            || !idElement.TryGetInt32(out var id)
+            || !track.TryGetProperty("trackName", out var titleElement)
+            || !track.TryGetProperty("previewUrl", out var previewElement))
         {
             return null;
         }
 
-        var trackId = idElement.GetString()?.Trim();
         var title = titleElement.GetString()?.Trim();
-        if (string.IsNullOrWhiteSpace(trackId) || string.IsNullOrWhiteSpace(title)) return null;
-        var artist = track.TryGetProperty("user", out var user) && user.TryGetProperty("name", out var name)
-            ? name.GetString()?.Trim()
-            : null;
+        var previewUrl = previewElement.GetString()?.Trim();
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(previewUrl))
+        {
+            return null;
+        }
+
+        var artist = track.TryGetProperty("artistName", out var artistElement) ? artistElement.GetString()?.Trim() : null;
         var displayName = string.IsNullOrWhiteSpace(artist) ? title : $"{artist} - {title}";
-        return new PlaylistItem(displayName, $"{host.TrimEnd('/')}/v1/tracks/{Uri.EscapeDataString(trackId)}/stream", PlaylistItemType.Music, StringComparer.Ordinal.GetHashCode(trackId), "mp3", CategoryName: "Audius", SourceKey: "audius");
+        return new PlaylistItem(displayName, previewUrl, PlaylistItemType.Music, id, "m4a", CategoryName: "iTunes", SourceKey: "itunes");
     }
 }

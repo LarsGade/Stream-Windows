@@ -7,7 +7,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Menulinjen i toppen har én samlet fane: **Indstillinger**
 - Under **Indstillinger** findes: streamingtjenesteopsætning, **TV-Guide** (Tilføj/Redigér/Opdatér), **Musik** (Aktivér/Deaktivér og opdatér nu eller ved opstart), **Opdatér streamingtjeneste**, valg af startfane, Dark mode og Skjul/vis sidebjælke
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
-- Når Musik aktiveres, vises fanen **Musik** mellem **Serier** og **Radio**. Den henter og afspiller søgbare numre fra den gratis Audius-tjeneste.
+- Når Musik aktiveres, vises fanen **Musik** mellem **Serier** og **Radio**. Den søger i iTunes-kataloget og afspiller tilgængelige musikeksempler.
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
 - Funktionslinje under afspilleren med:
   - pause/play

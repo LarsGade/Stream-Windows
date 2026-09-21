@@ -382,6 +382,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Label _frontSearchPlaceholderLabel = new();
     private readonly Button _clearSearchButton = new();
     private readonly Label _clearSearchIcon = new();
+    private readonly Button _musicSearchButton = new();
     private readonly Button _headerMenuButton = new BorderlessButton();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
@@ -1952,11 +1953,12 @@ public sealed class MainForm : Form, IMessageFilter
 
     private Control BuildSearchBar()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(0, 6, 6, 4) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, Padding = new Padding(0, 6, 6, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchMenuColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchLabelColumnWidth));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, GetSearchBoxColumnWidth(panel.Padding)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SearchClearButtonColumnWidth));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _headerMenuButton.AutoSize = false;
@@ -2081,12 +2083,23 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchBox.TextChanged += (_, _) =>
         {
             _searchDebounceTimer.Stop();
-            _searchDebounceTimer.Start();
+            if (!ReferenceEquals(_tabs.SelectedTab, _musicTabPage))
+            {
+                _searchDebounceTimer.Start();
+            }
             if (!string.IsNullOrEmpty(_frontSearchBox.Text))
             {
                 _frontSearchPlaceholderHiddenByClick = false;
             }
             UpdateClearSearchIconVisibility();
+        };
+        _frontSearchBox.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter && ReferenceEquals(_tabs.SelectedTab, _musicTabPage))
+            {
+                e.SuppressKeyPress = true;
+                await SearchMusicAsync();
+            }
         };
         _frontSearchBox.GotFocus += (_, _) =>
         {
@@ -2104,6 +2117,14 @@ public sealed class MainForm : Form, IMessageFilter
         _clearSearchIcon.BringToFront();
         UpdateFrontSearchBoxVerticalPadding();
         panel.Controls.Add(_frontSearchBoxHost, 2, 0);
+        _musicSearchButton.Text = L("Søg", "Search");
+        _musicSearchButton.Dock = DockStyle.Fill;
+        _musicSearchButton.Margin = new Padding(8, SearchControlsTopMargin, 0, 2);
+        _musicSearchButton.FlatStyle = FlatStyle.Flat;
+        _musicSearchButton.FlatAppearance.BorderSize = 1;
+        _musicSearchButton.Visible = false;
+        _musicSearchButton.Click += async (_, _) => await SearchMusicAsync();
+        panel.Controls.Add(_musicSearchButton, 3, 0);
         UpdateClearSearchIconVisibility();
 
         _clearSearchButton.Visible = false;
@@ -2886,7 +2907,9 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
     }
 
-    private string GetSearchPlaceholderText() => L("Søg", "Search");
+    private string GetSearchPlaceholderText() => ReferenceEquals(_tabs.SelectedTab, _musicTabPage)
+        ? L("Søg efter artist eller titel", "Search for artist or title")
+        : L("Søg", "Search");
 
     private void UpdateClearSearchIconVisibility()
     {
@@ -2927,6 +2950,12 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSplitterSafe();
         PositionHeaderImageButtons();
         ApplyStartupTabSelection();
+        if (ReferenceEquals(_tabs.SelectedTab, _musicTabPage))
+        {
+            _allMusicTracks.Clear();
+            BindList(_musicList, Array.Empty<PlaylistItem>());
+        }
+        UpdateMusicSearchUi();
         ApplySidebarHiddenState();
         if (_searchBar is not null)
         {
@@ -7061,49 +7090,57 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_musicTabPage is null || !_musicEnabled) return;
         _tabs.SelectedTab = _musicTabPage;
-        RefreshMusicBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
     }
 
-    private void RefreshMusicBrowser(string term)
+    private void RefreshMusicBrowser()
     {
-        var tracks = _allMusicTracks.AsEnumerable();
-        if (!string.IsNullOrWhiteSpace(term))
+        BindList(_musicList, _allMusicTracks.OrderBy(track => track.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
+    }
+
+    private async Task SearchMusicAsync()
+    {
+        var searchTerm = (_frontSearchBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(searchTerm))
         {
-            tracks = tracks.Where(track => track.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            _allMusicTracks.Clear();
+            BindList(_musicList, Array.Empty<PlaylistItem>());
+            return;
         }
 
-        BindList(_musicList, tracks.OrderBy(track => track.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
+        var buttonWasEnabled = _musicSearchButton.Enabled;
+        _musicSearchButton.Enabled = false;
+        var statusToken = BeginExclusiveStatus("Søger efter musik...");
+        try
+        {
+            var tracks = await MusicClient.SearchTracksAsync(searchTerm, _appShutdownCancellation.Token);
+            _allMusicTracks.Clear();
+            _allMusicTracks.AddRange(tracks);
+            RefreshMusicBrowser();
+            SaveState();
+            CompleteExclusiveStatus(statusToken, $"Fandt {tracks.Count} musiknumre", UpdateCompletedColor);
+        }
+        catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
+        {
+            ClearExclusiveStatus(statusToken);
+        }
+        catch (Exception ex)
+        {
+            ClearExclusiveStatus(statusToken);
+            ShowAppMessage($"Kunne ikke søge efter musik.\n\n{ex.Message}", "Musik", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _musicSearchButton.Enabled = buttonWasEnabled;
+        }
     }
 
     private async Task RefreshMusicAsync(bool showMusicTab = true, bool manageStatus = true)
     {
-        var buttonWasEnabled = _refreshMusicNowButton.Enabled;
-        _refreshMusicNowButton.Enabled = false;
-        var statusToken = manageStatus ? BeginExclusiveStatus("Opdaterer musik fra Audius...") : 0;
-        try
-        {
-            var tracks = await MusicClient.LoadTrendingTracksAsync(_appShutdownCancellation.Token);
-            _allMusicTracks.Clear();
-            _allMusicTracks.AddRange(tracks);
-            if (showMusicTab) ShowMusicTab();
-            else if (ReferenceEquals(_tabs.SelectedTab, _musicTabPage)) RefreshMusicBrowser((_frontSearchBox.Text ?? string.Empty).Trim());
-            SaveState();
-            if (manageStatus) CompleteExclusiveStatus(statusToken, "Musik opdateret", UpdateCompletedColor);
-        }
-        catch (OperationCanceledException) when (_appShutdownCancellation.IsCancellationRequested)
-        {
-            if (manageStatus) ClearExclusiveStatus(statusToken);
-        }
-        catch (Exception ex)
-        {
-            if (!manageStatus) throw;
-            ClearExclusiveStatus(statusToken);
-            ShowAppMessage($"Kunne ikke opdatere musik fra Audius.\n\n{ex.Message}", "Musik", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-        finally
-        {
-            _refreshMusicNowButton.Enabled = buttonWasEnabled;
-        }
+        // Music is loaded only after a user-entered search, so no catalogue is fetched on tab selection or startup.
+        _allMusicTracks.Clear();
+        BindList(_musicList, Array.Empty<PlaylistItem>());
+        if (showMusicTab) ShowMusicTab();
+        await Task.CompletedTask;
     }
 
     private void SetMusicEnabled(bool enabled)
@@ -12435,6 +12472,12 @@ public sealed class MainForm : Form, IMessageFilter
 
             ApplySidebarHiddenState();
             ClearSearchForTabChange();
+            if (ReferenceEquals(_tabs.SelectedTab, _musicTabPage))
+            {
+                _allMusicTracks.Clear();
+                BindList(_musicList, Array.Empty<PlaylistItem>());
+            }
+            UpdateMusicSearchUi();
             ApplySearchFilter();
             UpdateTvGuideButtonVisibility();
         }
@@ -12533,7 +12576,6 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ReferenceEquals(selectedTab, _musicTabPage))
         {
-            RefreshMusicBrowser(term);
             return;
         }
 
@@ -27759,6 +27801,14 @@ public sealed class MainForm : Form, IMessageFilter
         _headerMenuButton.Visible = !_sidebarHidden || WindowState != FormWindowState.Maximized;
     }
 
+    private void UpdateMusicSearchUi()
+    {
+        var musicSelected = ReferenceEquals(_tabs.SelectedTab, _musicTabPage);
+        _musicSearchButton.Visible = musicSelected;
+        _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
+        ApplySearchBarResponsiveVisibility();
+    }
+
     private void ApplySearchBarResponsiveVisibility()
     {
         var floatMenuBesideList = _hideSearchBar && WindowState == FormWindowState.Maximized && !_sidebarHidden;
@@ -27794,14 +27844,15 @@ public sealed class MainForm : Form, IMessageFilter
         }
         UpdateRestoreWindowImageButtonVisibility();
 
-        if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 5)
+        if (_searchBar is TableLayoutPanel searchLayout && searchLayout.ColumnStyles.Count >= 6)
         {
             searchLayout.ColumnStyles[0].Width = menuColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
             searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding, menuColumnWidth) : 0;
-            searchLayout.ColumnStyles[3].Width = 0;
-            searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
-            searchLayout.ColumnStyles[4].Width = 100;
+            searchLayout.ColumnStyles[3].Width = ReferenceEquals(_tabs.SelectedTab, _musicTabPage) && showSearchControls ? 76 : 0;
+            searchLayout.ColumnStyles[4].Width = 0;
+            searchLayout.ColumnStyles[5].SizeType = SizeType.Percent;
+            searchLayout.ColumnStyles[5].Width = 100;
             searchLayout.PerformLayout();
         }
 
