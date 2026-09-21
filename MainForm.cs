@@ -12537,23 +12537,52 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (!IsSpotifySignedIn || string.IsNullOrWhiteSpace(term)) { _spotifyList.Items.Clear(); return; }
         _spotifySearchCancellation?.Cancel();
-        _spotifySearchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        var searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        _spotifySearchCancellation = searchCancellation;
         try
         {
-            var token = await GetSpotifyAccessTokenAsync(_spotifySearchCancellation.Token);
-            var tracks = await _spotifyOAuth.SearchTracksAsync(token, term, _spotifySearchCancellation.Token);
-            if (!_spotifySearchCancellation.IsCancellationRequested)
+            _statusLabel.Text = "Søger på Spotify...";
+            IReadOnlyList<SpotifyTrack> tracks;
+            try
             {
-                _spotifyList.BeginUpdate(); _spotifyList.Items.Clear(); _spotifyList.Items.AddRange(tracks.Cast<object>().ToArray()); _spotifyList.EndUpdate();
+                var token = await GetSpotifyAccessTokenAsync(searchCancellation.Token);
+                tracks = await _spotifyOAuth.SearchTracksAsync(token, term, searchCancellation.Token);
+            }
+            catch (SpotifyApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                // An access token can be revoked before its local expiry timestamp.
+                // Refresh once and retry the request instead of leaving search unusable.
+                var token = await GetSpotifyAccessTokenAsync(searchCancellation.Token, forceRefresh: true);
+                tracks = await _spotifyOAuth.SearchTracksAsync(token, term, searchCancellation.Token);
+            }
+
+            if (ReferenceEquals(_spotifySearchCancellation, searchCancellation)
+                && !searchCancellation.IsCancellationRequested
+                && ReferenceEquals(_tabs.SelectedTab, _spotifyTabPage)
+                && string.Equals((_frontSearchBox.Text ?? string.Empty).Trim(), term, StringComparison.Ordinal))
+            {
+                _spotifyList.BeginUpdate();
+                _spotifyList.Items.Clear();
+                _spotifyList.Items.AddRange(tracks.Cast<object>().ToArray());
+                _spotifyList.EndUpdate();
+                _statusLabel.Text = tracks.Count == 0 ? "Ingen Spotify-resultater." : $"{tracks.Count} Spotify-resultater.";
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { _statusLabel.Text = "Spotify-søgning fejlede: " + ex.Message; }
+        finally
+        {
+            if (ReferenceEquals(_spotifySearchCancellation, searchCancellation))
+            {
+                _spotifySearchCancellation = null;
+            }
+            searchCancellation.Dispose();
+        }
     }
 
-    private async Task<string> GetSpotifyAccessTokenAsync(CancellationToken cancellationToken)
+    private async Task<string> GetSpotifyAccessTokenAsync(CancellationToken cancellationToken, bool forceRefresh = false)
     {
-        if (!string.IsNullOrWhiteSpace(_spotifyAccessToken) && _spotifyTokenExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1)) return _spotifyAccessToken;
+        if (!forceRefresh && !string.IsNullOrWhiteSpace(_spotifyAccessToken) && _spotifyTokenExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1)) return _spotifyAccessToken;
         if (string.IsNullOrWhiteSpace(_spotifyClientId) || string.IsNullOrWhiteSpace(_spotifyRefreshToken)) throw new InvalidOperationException("Log ind på Spotify igen.");
         var token = await _spotifyOAuth.RefreshAsync(_spotifyClientId, _spotifyRefreshToken, cancellationToken);
         _spotifyAccessToken = token.AccessToken; _spotifyRefreshToken = token.RefreshToken; _spotifyTokenExpiresAtUtc = token.ExpiresAtUtc; SaveState();

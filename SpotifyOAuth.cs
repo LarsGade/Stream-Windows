@@ -66,10 +66,13 @@ internal sealed class SpotifyOAuth
 
     public async Task<IReadOnlyList<SpotifyTrack>> SearchTracksAsync(string accessToken, string term, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{SearchEndpoint}?q={Uri.EscapeDataString(term)}&type=track&limit=50&market=DK");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{SearchEndpoint}?q={Uri.EscapeDataString(term)}&type=track&limit=50");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var response = await Client.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("Spotify-søgning fejlede: " + await response.Content.ReadAsStringAsync(cancellationToken));
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new SpotifyApiException(response.StatusCode, "Spotify-søgning fejlede: " + await response.Content.ReadAsStringAsync(cancellationToken));
+        }
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         return document.RootElement.GetProperty("tracks").GetProperty("items").EnumerateArray().Select(item => new SpotifyTrack(
             item.GetProperty("id").GetString() ?? string.Empty,
@@ -96,6 +99,10 @@ internal sealed class SpotifyOAuth
 }
 
 internal sealed record SpotifyToken(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAtUtc);
+internal sealed class SpotifyApiException(System.Net.HttpStatusCode statusCode, string message) : Exception(message)
+{
+    public System.Net.HttpStatusCode StatusCode { get; } = statusCode;
+}
 internal sealed record SpotifyTrack(string Id, string Name, string Artists, string Album)
 {
     public override string ToString() => $"{Name} — {Artists}";
