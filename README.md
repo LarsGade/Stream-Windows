@@ -8,6 +8,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 - Under **Indstillinger** findes: streamingtjenesteopsætning, **TV-Guide** (Tilføj/Redigér/Opdatér), **Opdatér streamingtjeneste**, valg af startfane, Dark mode og Skjul/vis sidebjælke
 - Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
 - Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
+- **Spotify** under **Indstillinger**, med officiel OAuth 2.0 Authorization Code Flow med PKCE. Efter login vises Spotify mellem Serier og Radio; søgefeltet søger efter numre på Spotify, og et dobbeltklik åbner det officielle Spotify-afspillervindue i Stream.
 - Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
 - Funktionslinje under afspilleren med:
   - pause/play
@@ -37,6 +38,7 @@ Windows streaming-app med Xtream credentials og LibVLC.
 
 - Windows 10/11
 - .NET 8 SDK (kun nødvendigt hvis du selv vil bygge)
+- Ved Spotify: en Spotify Developer-app med redirect URI'en `http://127.0.0.1:43817/spotify/callback`. Indtast kun appens **Client ID** i Stream; der bruges ikke Client Secret for PKCE-flowet.
 
 ## Byg og kør
 

@@ -222,6 +222,10 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _appearanceSettingsHeader = new("Udseende og sprog");
     private readonly ToolStripMenuItem _maintenanceSettingsHeader = new("Vedligeholdelse");
     private readonly ToolStripMenuItem _credentialsButton = new("Streamingtjeneste");
+    private readonly ToolStripMenuItem _spotifyMenu = new("Spotify");
+    private readonly ToolStripMenuItem _spotifySignInButton = new("Log ind med Spotify");
+    private readonly ToolStripMenuItem _spotifySignOutButton = new("Log ud af Spotify");
+    private readonly ToolStripMenuItem _spotifyClientIdButton = new("Angiv Spotify Client ID...");
     private readonly ToolStripMenuItem _addPlaylistButton = new("Tilføj streamingtjeneste");
     private readonly ToolStripMenuItem _editPlaylistButton = new("Redigér streamingtjeneste");
     private readonly ToolStripMenuItem _refreshPlaylistMenu = new("Opdatér streamingtjeneste");
@@ -390,6 +394,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ListBox _moviesList = new FlickerFreeListBox();
     private readonly ListBox _seriesList = new FlickerFreeListBox();
     private readonly ListBox _radioList = new FlickerFreeListBox();
+    private readonly ListBox _spotifyList = new FlickerFreeListBox();
     private readonly FlickerFreeListBox _favoritesSimpleList = new();
     private readonly ListBox _seriesSeasonsList = new FlickerFreeListBox();
     private readonly ListBox _seriesEpisodesList = new FlickerFreeListBox();
@@ -733,6 +738,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _moviesTabButton = new();
     private readonly Button _seriesTabButton = new();
     private readonly Button _radioTabButton = new();
+    private readonly Button _spotifyTabButton = new();
     private readonly Button _localVideosTabButton = new();
     private readonly Button _localPicturesTabButton = new();
     private readonly Button _favoritesTabButton = new();
@@ -761,12 +767,19 @@ public sealed class MainForm : Form, IMessageFilter
     private TabPage? _moviesTabPage;
     private TabPage? _seriesTabPage;
     private TabPage? _radioTabPage;
+    private TabPage? _spotifyTabPage;
     private TabPage? _localVideosTabPage;
     private TabPage? _favoritesTabPage;
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
     private bool _radioEnabled;
+    private string? _spotifyClientId;
+    private string? _spotifyAccessToken;
+    private string? _spotifyRefreshToken;
+    private DateTimeOffset _spotifyTokenExpiresAtUtc;
+    private readonly SpotifyOAuth _spotifyOAuth = new();
+    private CancellationTokenSource? _spotifySearchCancellation;
     private bool _radioFavoritesOnly;
     private bool _refreshRadioOnStartup;
     private string? _activeRadioCountryCode;
@@ -3441,6 +3454,15 @@ public sealed class MainForm : Form, IMessageFilter
         _editPlaylistButton.Click += async (_, _) => await EditPlaylistAsync();
         _credentialsButton.DropDownItems.Add(_addPlaylistButton);
         _credentialsButton.DropDownItems.Add(_editPlaylistButton);
+        _spotifySignInButton.Click += async (_, _) => await SignInWithSpotifyAsync();
+        _spotifySignOutButton.Click += (_, _) => SignOutOfSpotify();
+        _spotifyClientIdButton.Click += (_, _) => ConfigureSpotifyClientId();
+        _spotifyMenu.DropDownOpening += (_, _) =>
+        {
+            _spotifySignInButton.Enabled = !string.IsNullOrWhiteSpace(_spotifyClientId);
+            _spotifySignOutButton.Enabled = !string.IsNullOrWhiteSpace(_spotifyRefreshToken);
+        };
+        _spotifyMenu.DropDownItems.AddRange([_spotifySignInButton, _spotifySignOutButton, new ToolStripSeparator(), _spotifyClientIdButton]);
         _refreshPlaylistNowButton.Text = "Opdatér streamingtjeneste nu";
         _refreshPlaylistNowButton.DropDownOpening += (_, _) => PopulateRefreshPlaylistNowMenu();
         _refreshPlaylistOnStartupButton.Text = "Opdatér streamingtjeneste ved opstart";
@@ -4029,6 +4051,7 @@ public sealed class MainForm : Form, IMessageFilter
             _contentSettingsHeader,
             _importExportSettingsMenu,
             _credentialsButton,
+            _spotifyMenu,
             _radioMenu,
             _refreshEpgMenu,
             _sportsEventsButton,
@@ -4300,6 +4323,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureSidebarTabButton(_channelsTabButton, L("TV", "TV"), SidebarChannelsImageFileName, () => { });
         ConfigureSidebarTabButton(_moviesTabButton, "Film", SidebarMoviesImageFileName, () => { });
         ConfigureSidebarTabButton(_seriesTabButton, "Serier", SidebarSeriesImageFileName, () => { });
+        ConfigureSidebarTabButton(_spotifyTabButton, "Spotify", string.Empty, ShowSpotifyTab);
         ConfigureSidebarTabButton(_radioTabButton, "Radio", SidebarChannelsImageFileName, ShowRadioTab);
         AttachRadioListScopeMenu(_radioTabButton);
         ConfigureSidebarTabButton(_localVideosTabButton, "Harddisk", SidebarLocalVideosImageFileName, () =>
@@ -4390,7 +4414,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var columnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
+        var columnCount = 3 + (IsSpotifySignedIn ? 1 : 0) + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         _sidebarNav.SuspendLayout();
         try
         {
@@ -4408,6 +4432,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = string.Empty;
             _moviesTabButton.Text = string.Empty;
             _seriesTabButton.Text = string.Empty;
+            _spotifyTabButton.Text = string.Empty;
             _radioTabButton.Text = string.Empty;
             _localVideosTabButton.Text = string.Empty;
             _favoritesTabButton.Text = string.Empty;
@@ -4418,9 +4443,14 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _spotifyTabButton.Visible = IsSpotifySignedIn;
             _radioTabButton.Visible = _radioEnabled;
             _localVideosTabButton.Visible = _localVideosEnabled;
             var nextTabColumn = 3;
+            if (IsSpotifySignedIn)
+            {
+                _sidebarNav.Controls.Add(_spotifyTabButton, nextTabColumn++, 0);
+            }
             if (_radioEnabled)
             {
                 _sidebarNav.Controls.Add(_radioTabButton, nextTabColumn++, 0);
@@ -4439,7 +4469,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void LayoutSimpleTabsNavigationButtons()
     {
         var showFavoritesSubTabs = ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage);
-        var topColumnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
+        var topColumnCount = 3 + (IsSpotifySignedIn ? 1 : 0) + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         _sidebarNav.SuspendLayout();
         try
         {
@@ -4457,6 +4487,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = L("Film", "Movies");
             _seriesTabButton.Text = L("Serier", "Series");
+            _spotifyTabButton.Text = "Spotify";
             _radioTabButton.Text = "Radio";
             _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _localVideosTabButton.TextAlign = ContentAlignment.MiddleCenter;
@@ -4470,9 +4501,14 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _spotifyTabButton.Visible = IsSpotifySignedIn;
             _radioTabButton.Visible = _radioEnabled;
             _localVideosTabButton.Visible = _localVideosEnabled;
             var nextTabColumn = 3;
+            if (IsSpotifySignedIn)
+            {
+                _sidebarNav.Controls.Add(_spotifyTabButton, nextTabColumn++, 0);
+            }
             if (_radioEnabled)
             {
                 _sidebarNav.Controls.Add(_radioTabButton, nextTabColumn++, 0);
@@ -4495,7 +4531,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void LayoutSimpleModeNavigationButtons()
     {
-        var columnCount = 3 + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
+        var columnCount = 3 + (IsSpotifySignedIn ? 1 : 0) + (_radioEnabled ? 1 : 0) + (_localVideosEnabled ? 1 : 0);
         _sidebarNav.SuspendLayout();
         try
         {
@@ -4514,6 +4550,7 @@ public sealed class MainForm : Form, IMessageFilter
             _channelsTabButton.Text = "TV";
             _moviesTabButton.Text = L("Film", "Movies");
             _seriesTabButton.Text = L("Serier", "Series");
+            _spotifyTabButton.Text = "Spotify";
             _radioTabButton.Text = "Radio";
             _localVideosTabButton.Text = L("Harddisk", "Hard disk");
             _favoritesTabButton.Text = string.Empty;
@@ -4521,9 +4558,14 @@ public sealed class MainForm : Form, IMessageFilter
             _sidebarNav.Controls.Add(_channelsTabButton, 0, 0);
             _sidebarNav.Controls.Add(_moviesTabButton, 1, 0);
             _sidebarNav.Controls.Add(_seriesTabButton, 2, 0);
+            _spotifyTabButton.Visible = IsSpotifySignedIn;
             _radioTabButton.Visible = _radioEnabled;
             _localVideosTabButton.Visible = _localVideosEnabled;
             var nextTabColumn = 3;
+            if (IsSpotifySignedIn)
+            {
+                _sidebarNav.Controls.Add(_spotifyTabButton, nextTabColumn++, 0);
+            }
             if (_radioEnabled)
             {
                 _sidebarNav.Controls.Add(_radioTabButton, nextTabColumn++, 0);
@@ -5082,6 +5124,7 @@ public sealed class MainForm : Form, IMessageFilter
         _channelsTabPage = CreateChannelsTab();
         _moviesTabPage = CreateMoviesTab();
         _seriesTabPage = CreateSeriesTab();
+        _spotifyTabPage = CreateSpotifyTab();
         _radioTabPage = CreateRadioTab();
         _localVideosTabPage = CreateLocalVideosTab();
         _favoritesTabPage = CreateFavoritesTab();
@@ -5092,7 +5135,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedSafelyAsync();
 
-        foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _radioList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
+        foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _spotifyList, _radioList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
         {
             list.Dock = DockStyle.Fill;
             list.Font = new Font(Font.FontFamily, 10);
@@ -6987,6 +7030,21 @@ public sealed class MainForm : Form, IMessageFilter
         return page;
     }
 
+    private TabPage CreateSpotifyTab()
+    {
+        var page = new TabPage("Spotify") { Padding = Padding.Empty };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _spotifyList.DoubleClick += async (_, _) => await PlaySelectedSpotifyTrackAsync();
+        AttachEnterKeyAction(_spotifyList, PlaySelectedSpotifyTrackAsync);
+        var menu = CreateContextMenuStrip();
+        menu.Items.Add(L("Afspil i Stream", "Play in Stream"), null, async (_, _) => await PlaySelectedSpotifyTrackAsync());
+        AttachRightClickMenu(_spotifyList, menu);
+        root.Controls.Add(CreateCleanListFrame(_spotifyList, header: null), 0, 0);
+        page.Controls.Add(root);
+        return page;
+    }
+
     private TabPage CreateRadioTab()
     {
         var page = new TabPage("Radio") { Padding = Padding.Empty };
@@ -7093,8 +7151,9 @@ public sealed class MainForm : Form, IMessageFilter
         ApplySingleTabVisibility(_channelsTabPage, _showChannelsTab, 0);
         ApplySingleTabVisibility(_moviesTabPage, _showMoviesTab, Math.Min(1, _tabs.TabPages.Count));
         ApplySingleTabVisibility(_seriesTabPage, _showSeriesTab, Math.Min(2, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_radioTabPage, _radioEnabled, Math.Min(3, _tabs.TabPages.Count));
-        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(4, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_spotifyTabPage, IsSpotifySignedIn, Math.Min(3, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_radioTabPage, _radioEnabled, Math.Min(4, _tabs.TabPages.Count));
+        ApplySingleTabVisibility(_localVideosTabPage, _localVideosEnabled, Math.Min(5, _tabs.TabPages.Count));
 
         if (_favoritesTabPage is not null)
         {
@@ -11891,6 +11950,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
         _sidebarNav.Visible = !hideTabRows && _sidebarNavExpanded;
         _localVideosTabButton.Visible = !hideTabRows && _localVideosEnabled;
+        _spotifyTabButton.Visible = !hideTabRows && IsSpotifySignedIn;
         _radioTabButton.Visible = !hideTabRows && _radioEnabled;
         _favoritesTabButton.Visible = false;
         _favoritesSubTabsRow.Visible = false;
@@ -11900,6 +11960,7 @@ public sealed class MainForm : Form, IMessageFilter
         StyleTabButton(_channelsTabButton, ReferenceEquals(selectedTab, _channelsTabPage) || (favoritesSelected && _favoritesSubTab == "Kanaler"));
         StyleTabButton(_moviesTabButton, ReferenceEquals(selectedTab, _moviesTabPage));
         StyleTabButton(_seriesTabButton, ReferenceEquals(selectedTab, _seriesTabPage));
+        StyleTabButton(_spotifyTabButton, ReferenceEquals(selectedTab, _spotifyTabPage));
         StyleTabButton(_radioTabButton, ReferenceEquals(selectedTab, _radioTabPage));
         StyleTabButton(_localVideosTabButton, ReferenceEquals(selectedTab, _localVideosTabPage));
         StyleTabButton(_favoritesTabButton, favoritesSelected, useFavoriteAccent: true);
@@ -11951,6 +12012,7 @@ public sealed class MainForm : Form, IMessageFilter
                 var boldMainTab = ReferenceEquals(button, _channelsTabButton)
                     || ReferenceEquals(button, _moviesTabButton)
                     || ReferenceEquals(button, _seriesTabButton)
+                    || ReferenceEquals(button, _spotifyTabButton)
                     || ReferenceEquals(button, _radioTabButton)
                     || ReferenceEquals(button, _localVideosTabButton)
                     || ReferenceEquals(button, _favoritesTabButton);
@@ -12384,6 +12446,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (ReferenceEquals(selectedTab, _spotifyTabPage))
+        {
+            _ = SearchSpotifyAsync(term);
+            return;
+        }
+
         if (ReferenceEquals(selectedTab, _radioTabPage))
         {
             RefreshRadioBrowser(term);
@@ -12400,6 +12468,102 @@ public sealed class MainForm : Form, IMessageFilter
         {
             RefreshFavoritesBrowser(term);
         }
+    }
+
+    private bool IsSpotifySignedIn => !string.IsNullOrWhiteSpace(_spotifyClientId)
+        && !string.IsNullOrWhiteSpace(_spotifyRefreshToken);
+
+    private void ShowSpotifyTab()
+    {
+        if (_spotifyTabPage is null || !IsSpotifySignedIn) return;
+        _tabs.SelectedTab = _spotifyTabPage;
+        _ = SearchSpotifyAsync((_frontSearchBox.Text ?? string.Empty).Trim());
+    }
+
+    private async Task SignInWithSpotifyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_spotifyClientId))
+        {
+            ConfigureSpotifyClientId();
+            if (string.IsNullOrWhiteSpace(_spotifyClientId)) return;
+        }
+        try
+        {
+            _spotifySignInButton.Enabled = false;
+            _statusLabel.Text = "Vent på Spotify-login i din browser...";
+            var token = await _spotifyOAuth.SignInAsync(_spotifyClientId, _appShutdownCancellation.Token);
+            _spotifyAccessToken = token.AccessToken;
+            _spotifyRefreshToken = token.RefreshToken;
+            _spotifyTokenExpiresAtUtc = token.ExpiresAtUtc;
+            SaveState();
+            ApplyTabVisibility();
+            ApplySidebarNavState();
+            ShowSpotifyTab();
+            _statusLabel.Text = "Logget ind på Spotify.";
+        }
+        catch (OperationCanceledException) { _statusLabel.Text = "Spotify-login blev annulleret."; }
+        catch (Exception ex) { ShowAppMessage($"Spotify-login fejlede. Kontrollér Client ID og redirect URI.\n\n{ex.Message}", "Spotify", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        finally { _spotifySignInButton.Enabled = true; }
+    }
+
+    private void SignOutOfSpotify()
+    {
+        _spotifyAccessToken = null;
+        _spotifyRefreshToken = null;
+        _spotifyTokenExpiresAtUtc = default;
+        _spotifyList.Items.Clear();
+        SaveState();
+        ApplyTabVisibility();
+        ApplySidebarNavState();
+    }
+
+    private void ConfigureSpotifyClientId()
+    {
+        using var dialog = new Form { Text = "Spotify Client ID", StartPosition = FormStartPosition.CenterParent, Size = new Size(600, 210), MinimizeBox = false, MaximizeBox = false, FormBorderStyle = FormBorderStyle.FixedDialog };
+        var instructions = new Label { Dock = DockStyle.Top, Height = 74, Padding = new Padding(12), Text = $"Opret en Spotify-app i Spotify for Developers og tilføj denne Redirect URI:\n{SpotifyOAuth.RedirectUri}\n\nIndtast derefter appens Client ID (aldrig Client Secret)." };
+        var input = new TextBox { Dock = DockStyle.Top, Text = _spotifyClientId ?? string.Empty, Margin = new Padding(12), Height = 28 };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+        var ok = new Button { Text = "Gem", DialogResult = DialogResult.OK, AutoSize = true };
+        buttons.Controls.Add(new Button { Text = "Annullér", DialogResult = DialogResult.Cancel, AutoSize = true }); buttons.Controls.Add(ok);
+        dialog.Controls.Add(input); dialog.Controls.Add(instructions); dialog.Controls.Add(buttons); dialog.AcceptButton = ok;
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _spotifyClientId = input.Text.Trim();
+            SaveState();
+        }
+    }
+
+    private async Task SearchSpotifyAsync(string term)
+    {
+        if (!IsSpotifySignedIn || string.IsNullOrWhiteSpace(term)) { _spotifyList.Items.Clear(); return; }
+        _spotifySearchCancellation?.Cancel();
+        _spotifySearchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        try
+        {
+            var token = await GetSpotifyAccessTokenAsync(_spotifySearchCancellation.Token);
+            var tracks = await _spotifyOAuth.SearchTracksAsync(token, term, _spotifySearchCancellation.Token);
+            if (!_spotifySearchCancellation.IsCancellationRequested)
+            {
+                _spotifyList.BeginUpdate(); _spotifyList.Items.Clear(); _spotifyList.Items.AddRange(tracks.Cast<object>().ToArray()); _spotifyList.EndUpdate();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _statusLabel.Text = "Spotify-søgning fejlede: " + ex.Message; }
+    }
+
+    private async Task<string> GetSpotifyAccessTokenAsync(CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(_spotifyAccessToken) && _spotifyTokenExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1)) return _spotifyAccessToken;
+        if (string.IsNullOrWhiteSpace(_spotifyClientId) || string.IsNullOrWhiteSpace(_spotifyRefreshToken)) throw new InvalidOperationException("Log ind på Spotify igen.");
+        var token = await _spotifyOAuth.RefreshAsync(_spotifyClientId, _spotifyRefreshToken, cancellationToken);
+        _spotifyAccessToken = token.AccessToken; _spotifyRefreshToken = token.RefreshToken; _spotifyTokenExpiresAtUtc = token.ExpiresAtUtc; SaveState();
+        return token.AccessToken;
+    }
+
+    private async Task PlaySelectedSpotifyTrackAsync()
+    {
+        if (_spotifyList.SelectedItem is not SpotifyTrack track) return;
+        await ShowEmbeddedBrowserAsync(new Uri($"https://open.spotify.com/embed/track/{Uri.EscapeDataString(track.Id)}"), "Spotify");
     }
 
     private void ShowRadioTab()
@@ -26448,6 +26612,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private async Task ShowSportsStreamBrowserAsync()
     {
+        await ShowEmbeddedBrowserAsync(new Uri("https://www.tvsporten.dk/"), "Find sport-stream");
+    }
+
+    private async Task ShowEmbeddedBrowserAsync(Uri target, string title)
+    {
         _sportsBrowserPanel.Visible = true;
         _sportsBrowserPanel.BringToFront();
         _sportsBrowserCloseButton.BringToFront();
@@ -26456,7 +26625,6 @@ public sealed class MainForm : Form, IMessageFilter
         _downloadProgressRow.BringToFront();
         EnsurePlaybackControlsVisible();
 
-        var target = new Uri("https://www.tvsporten.dk/");
         try
         {
             var userDataFolder = GetSportsBrowserUserDataFolder();
@@ -26472,7 +26640,7 @@ public sealed class MainForm : Form, IMessageFilter
         catch (Exception ex)
         {
             _sportsBrowserPanel.Visible = false;
-            ShowAppMessage($"Sport-stream kunne ikke åbnes.\n\n{ex.Message}", "Find sport-stream", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowAppMessage($"{title} kunne ikke åbnes.\n\n{ex.Message}", title, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -32504,6 +32672,10 @@ public sealed class MainForm : Form, IMessageFilter
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
             _localVideosEnabled = state.LocalVideosEnabled && !string.IsNullOrWhiteSpace(state.LocalVideosFolderPath);
             _radioEnabled = state.RadioEnabled;
+            _spotifyClientId = state.SpotifyClientId;
+            _spotifyAccessToken = state.SpotifyAccessToken;
+            _spotifyRefreshToken = state.SpotifyRefreshToken;
+            _spotifyTokenExpiresAtUtc = state.SpotifyTokenExpiresAtUtc;
             _refreshRadioOnStartup = state.RefreshRadioOnStartup;
             _scanRadioStationsOnStartupButton.Checked = _refreshRadioOnStartup;
             _localVideosFolderPath = state.LocalVideosFolderPath;
@@ -33585,6 +33757,10 @@ public sealed class MainForm : Form, IMessageFilter
                 HideTabsShowFavoritesOnly = _hideTabsShowFavoritesOnly,
                 LocalVideosEnabled = _localVideosEnabled,
                 RadioEnabled = _radioEnabled,
+                SpotifyClientId = _spotifyClientId,
+                SpotifyAccessToken = _spotifyAccessToken,
+                SpotifyRefreshToken = _spotifyRefreshToken,
+                SpotifyTokenExpiresAtUtc = _spotifyTokenExpiresAtUtc,
                 RefreshRadioOnStartup = _refreshRadioOnStartup,
                 LocalVideosFolderPath = _localVideosFolderPath,
                 LocalVideoFavoritesOnly = _localVideoFavoritesOnly,
@@ -35791,6 +35967,10 @@ public sealed class MainForm : Form, IMessageFilter
         public bool SimpleTabs { get; set; }
         public bool LocalVideosEnabled { get; set; }
         public bool RadioEnabled { get; set; }
+        public string? SpotifyClientId { get; set; }
+        public string? SpotifyAccessToken { get; set; }
+        public string? SpotifyRefreshToken { get; set; }
+        public DateTimeOffset SpotifyTokenExpiresAtUtc { get; set; }
         public bool RefreshRadioOnStartup { get; set; }
         public string? LocalVideosFolderPath { get; set; }
         public bool LocalVideoFavoritesOnly { get; set; }
