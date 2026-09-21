@@ -12587,18 +12587,32 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (ReferenceEquals(_spotifySearchCancellation, searchCancellation)
                 && !searchCancellation.IsCancellationRequested
-                && ReferenceEquals(_tabs.SelectedTab, _spotifyTabPage)
                 && string.Equals((_frontSearchBox.Text ?? string.Empty).Trim(), term, StringComparison.Ordinal))
             {
                 _spotifyList.BeginUpdate();
                 _spotifyList.Items.Clear();
-                _spotifyList.Items.AddRange(tracks.Cast<object>().ToArray());
+                if (tracks.Count == 0)
+                {
+                    _spotifyList.Items.Add(new NoResultsListItem("Ingen Spotify-resultater."));
+                }
+                else
+                {
+                    _spotifyList.Items.AddRange(tracks.Cast<object>().ToArray());
+                }
                 _spotifyList.EndUpdate();
                 _statusLabel.Text = tracks.Count == 0 ? "Ingen Spotify-resultater." : $"{tracks.Count} Spotify-resultater.";
             }
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { _statusLabel.Text = "Spotify-søgning fejlede: " + ex.Message; }
+        catch (Exception ex)
+        {
+            _statusLabel.Text = "Spotify-søgning fejlede: " + ex.Message;
+            if (ReferenceEquals(_spotifySearchCancellation, searchCancellation) && !searchCancellation.IsCancellationRequested)
+            {
+                _spotifyList.Items.Clear();
+                _spotifyList.Items.Add(new NoResultsListItem("Spotify-søgning fejlede. Se beskedfeltet for detaljer."));
+            }
+        }
         finally
         {
             if (ReferenceEquals(_spotifySearchCancellation, searchCancellation))
