@@ -380,6 +380,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Label _frontSearchPlaceholderLabel = new();
     private readonly Button _clearSearchButton = new();
     private readonly Label _clearSearchIcon = new();
+    private readonly Button _spotifySearchButton = new();
     private readonly Button _headerMenuButton = new BorderlessButton();
     private readonly LinkLabel _activeRecordingsStatusLink = new();
     private readonly Label _activeRecordingsStatusDot = new();
@@ -1134,6 +1135,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const int SearchExpandButtonColumnWidth = PlaybackControlButtonMinWidth + SearchExpandButtonLeftMargin;
     private const int SearchLabelColumnWidth = 0;
     private const int SearchClearButtonColumnWidth = 0;
+    private const int SpotifySearchButtonColumnWidth = 76;
     private const int SearchClearButtonRightAlignmentInset = 0;
     private const int SearchBoxHeight = 32;
     private const int ListFrameBorderThickness = 1;
@@ -2081,7 +2083,10 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchBox.TextChanged += (_, _) =>
         {
             _searchDebounceTimer.Stop();
-            _searchDebounceTimer.Start();
+            if (!IsSpotifySearchActive)
+            {
+                _searchDebounceTimer.Start();
+            }
             if (!string.IsNullOrEmpty(_frontSearchBox.Text))
             {
                 _frontSearchPlaceholderHiddenByClick = false;
@@ -2098,6 +2103,14 @@ public sealed class MainForm : Form, IMessageFilter
             _frontSearchPlaceholderHiddenByClick = false;
             UpdateClearSearchIconVisibility();
         };
+        _frontSearchBox.KeyDown += (_, e) =>
+        {
+            if (IsSpotifySearchActive && e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                SearchSpotifyFromSearchButton();
+            }
+        };
         _frontSearchBoxHost.Controls.Add(_frontSearchBox);
         _frontSearchBoxHost.Controls.Add(_frontSearchPlaceholderLabel);
         _frontSearchBoxHost.Controls.Add(_clearSearchIcon);
@@ -2105,6 +2118,17 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateFrontSearchBoxVerticalPadding();
         panel.Controls.Add(_frontSearchBoxHost, 2, 0);
         UpdateClearSearchIconVisibility();
+
+        _spotifySearchButton.Dock = DockStyle.None;
+        _spotifySearchButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+        _spotifySearchButton.AutoSize = false;
+        _spotifySearchButton.Size = new Size(SpotifySearchButtonColumnWidth - 6, SearchBoxHeight);
+        _spotifySearchButton.Margin = new Padding(6, SearchControlsTopMargin, 0, 2);
+        _spotifySearchButton.Text = "Søg";
+        _spotifySearchButton.AccessibleName = "Søg på Spotify";
+        _spotifySearchButton.Visible = false;
+        _spotifySearchButton.Click += (_, _) => SearchSpotifyFromSearchButton();
+        panel.Controls.Add(_spotifySearchButton, 3, 0);
 
         _clearSearchButton.Visible = false;
 
@@ -2886,7 +2910,9 @@ public sealed class MainForm : Form, IMessageFilter
         _frontSearchPlaceholderLabel.Text = GetSearchPlaceholderText();
     }
 
-    private string GetSearchPlaceholderText() => L("Søg", "Search");
+    private string GetSearchPlaceholderText() => IsSpotifySearchActive
+        ? L("Søg efter kunstner eller titel på Spotify", "Search Spotify by artist or title")
+        : L("Søg", "Search");
 
     private void UpdateClearSearchIconVisibility()
     {
@@ -12350,6 +12376,7 @@ public sealed class MainForm : Form, IMessageFilter
 
             ApplySidebarHiddenState();
             ClearSearchForTabChange();
+            ApplySearchBarResponsiveVisibility();
             ApplySearchFilter();
             UpdateTvGuideButtonVisibility();
         }
@@ -12470,6 +12497,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private bool IsSpotifySearchActive => IsSpotifySignedIn && ReferenceEquals(_tabs.SelectedTab, _spotifyTabPage);
+
     private bool IsSpotifySignedIn => !string.IsNullOrWhiteSpace(_spotifyClientId)
         && !string.IsNullOrWhiteSpace(_spotifyRefreshToken);
 
@@ -12578,6 +12607,24 @@ public sealed class MainForm : Form, IMessageFilter
             }
             searchCancellation.Dispose();
         }
+    }
+
+    private void SearchSpotifyFromSearchButton()
+    {
+        if (!IsSpotifySearchActive)
+        {
+            return;
+        }
+
+        var term = (_frontSearchBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            _spotifyList.Items.Clear();
+            _statusLabel.Text = "Indtast en kunstner eller titel for at søge på Spotify.";
+            return;
+        }
+
+        _ = SearchSpotifyAsync(term);
     }
 
     private async Task<string> GetSpotifyAccessTokenAsync(CancellationToken cancellationToken, bool forceRefresh = false)
@@ -27841,8 +27888,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             searchLayout.ColumnStyles[0].Width = menuColumnWidth;
             searchLayout.ColumnStyles[1].Width = showSearchControls ? SearchLabelColumnWidth : 0;
-            searchLayout.ColumnStyles[2].Width = showSearchControls ? GetSearchBoxColumnWidth(searchLayout.Padding, menuColumnWidth) : 0;
-            searchLayout.ColumnStyles[3].Width = 0;
+            var spotifySearchActive = IsSpotifySearchActive;
+            searchLayout.ColumnStyles[2].Width = showSearchControls
+                ? GetSearchBoxColumnWidth(searchLayout.Padding, menuColumnWidth, spotifySearchActive ? SpotifySearchButtonColumnWidth : 0)
+                : 0;
+            searchLayout.ColumnStyles[3].Width = showSearchControls && spotifySearchActive ? SpotifySearchButtonColumnWidth : 0;
+            _spotifySearchButton.Visible = showSearchControls && spotifySearchActive;
             searchLayout.ColumnStyles[4].SizeType = SizeType.Percent;
             searchLayout.ColumnStyles[4].Width = 100;
             searchLayout.PerformLayout();
@@ -27957,10 +28008,10 @@ public sealed class MainForm : Form, IMessageFilter
             textHeight + FooterVerticalPaddingTop + FooterVerticalPaddingBottom);
     }
 
-    private int GetSearchBoxColumnWidth(Padding searchPadding, int menuColumnWidth = SearchMenuColumnWidth)
+    private int GetSearchBoxColumnWidth(Padding searchPadding, int menuColumnWidth = SearchMenuColumnWidth, int trailingControlWidth = 0)
     {
         var targetRightEdge = Math.Max(0, GetFixedListPanelWidth());
-        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - menuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth);
+        return Math.Max(0, targetRightEdge - SearchClearButtonRightAlignmentInset - searchPadding.Left - menuColumnWidth - SearchLabelColumnWidth - SearchClearButtonColumnWidth - trailingControlWidth);
     }
 
     private int GetTabListRightEdge()
@@ -28927,6 +28978,8 @@ public sealed class MainForm : Form, IMessageFilter
         _searchLabel.Image = null;
         _searchLabel.Visible = false;
         _frontSearchBox.PlaceholderText = string.Empty;
+        _spotifySearchButton.Text = L("Søg", "Search");
+        _spotifySearchButton.AccessibleName = L("Søg på Spotify", "Search Spotify");
         UpdateSearchPlaceholderText();
         UpdateFrontSearchBoxVerticalPadding();
         UpdateClearSearchIconVisibility();

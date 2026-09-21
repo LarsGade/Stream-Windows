@@ -105,5 +105,5 @@ internal sealed class SpotifyApiException(System.Net.HttpStatusCode statusCode, 
 }
 internal sealed record SpotifyTrack(string Id, string Name, string Artists, string Album)
 {
-    public override string ToString() => $"{Name} — {Artists}";
+    public override string ToString() => $"{Artists} - {Name}";
 }
