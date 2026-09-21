@@ -4,6 +4,7 @@ public enum PlaylistItemType
 {
     Live,
     Radio,
+    Music,
     Movie,
     Series,
     Favorite
