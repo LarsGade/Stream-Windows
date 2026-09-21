@@ -17,7 +17,7 @@ public static class MusicClient
     {
         using var hostsResponse = await HttpClient.GetAsync("https://api.audius.co", cancellationToken);
         hostsResponse.EnsureSuccessStatusCode();
-        var hosts = await JsonSerializer.DeserializeAsync<List<string>>(await hostsResponse.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken) ?? [];
+        var hosts = await LoadDiscoveryHostsAsync(hostsResponse, cancellationToken);
         var host = hosts.FirstOrDefault(uri => Uri.TryCreate(uri, UriKind.Absolute, out _));
         if (host is null)
         {
@@ -39,6 +39,29 @@ public static class MusicClient
             .Cast<PlaylistItem>()
             .GroupBy(item => item.ItemId)
             .Select(group => group.First())
+            .ToList();
+    }
+
+    private static async Task<IReadOnlyList<string>> LoadDiscoveryHostsAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancellationToken));
+        // api.audius.co currently wraps its host list in { "data": [...] }, while
+        // older discovery endpoints returned the array directly. Accept both forms.
+        var hosts = document.RootElement.ValueKind == JsonValueKind.Array
+            ? document.RootElement
+            : document.RootElement.TryGetProperty("data", out var data) ? data : default;
+        if (hosts.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return hosts.EnumerateArray()
+            .Where(host => host.ValueKind == JsonValueKind.String)
+            .Select(host => host.GetString())
+            .Where(host => !string.IsNullOrWhiteSpace(host))
+            .Cast<string>()
             .ToList();
     }
 
