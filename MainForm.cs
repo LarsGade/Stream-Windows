@@ -271,8 +271,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _refreshMusicNowButton = new("Opdatér musik nu");
     private readonly ToolStripMenuItem _refreshMusicOnStartupButton = new("Opdatér musik ved opstart");
     private readonly ToolStripMenuItem _radioMenu = new("Radiostationer");
-    private readonly ToolStripMenuItem _radioEnableButton = new("Slå til");
-    private readonly ToolStripMenuItem _radioDisableButton = new("Slå fra");
+    private readonly ToolStripMenuItem _radioEnableButton = new("Aktivér");
+    private readonly ToolStripMenuItem _radioDisableButton = new("Deaktivér");
     private readonly ToolStripMenuItem _scanRadioStationsButton = new("Opdatér radiostationer");
     private readonly ToolStripMenuItem _scanRadioStationsNowButton = new("Opdatér radiostationer nu");
     private readonly ToolStripMenuItem _scanRadioStationsOnStartupButton = new("Opdatér radiostationer ved opstart");
