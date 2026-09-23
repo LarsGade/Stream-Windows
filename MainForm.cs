@@ -255,23 +255,22 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
     private readonly ToolStripMenuItem _scheduledRecordingsButton = new("Planlagte optagelser");
-    private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe...");
+    private readonly ToolStripMenuItem _recordingFolderButton = new("Vælg mappe");
     private readonly ToolStripMenuItem _notificationsMenu = new("Notifikationer");
     private readonly ToolStripMenuItem _expiryNotificationButton = new("Notifikation ved udløbsdato");
     private readonly ToolStripMenuItem _testExpiryNotificationButton = new("Test notifikation");
     private readonly ToolStripMenuItem _checkExpiryButton = new("Tjek udløbsdato");
     private readonly ToolStripMenuItem _favoritesTransferMenu = new("Favoritter");
     private readonly ToolStripMenuItem _localVideosMenu = new("Videoer på harddisk");
-    private readonly ToolStripMenuItem _localVideosEnableButton = new("Slå til");
-    private readonly ToolStripMenuItem _localVideosChooseFolderButton = new("Vælg ny placering");
+    private readonly ToolStripMenuItem _localVideosEnableButton = new("Aktivér");
+    private readonly ToolStripMenuItem _localVideosChooseFolderButton = new("Vælg placering");
     private readonly ToolStripMenuItem _radioMenu = new("Radiostationer");
-    private readonly ToolStripMenuItem _radioEnableButton = new("Slå til");
-    private readonly ToolStripMenuItem _radioDisableButton = new("Slå fra");
+    private readonly ToolStripMenuItem _radioEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _scanRadioStationsButton = new("Opdatér radiostationer");
     private readonly ToolStripMenuItem _scanRadioStationsNowButton = new("Opdatér radiostationer nu");
     private readonly ToolStripMenuItem _scanRadioStationsOnStartupButton = new("Opdatér radiostationer ved opstart");
     private readonly ToolStripMenuItem _localPicturesMenu = new("Lokale billeder");
-    private readonly ToolStripMenuItem _localPicturesEnableButton = new("Slå til");
+    private readonly ToolStripMenuItem _localPicturesEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _localPicturesChooseFolderButton = new("Vælg ny placering");
     private readonly ToolStripMenuItem _importFavoritesButton = new("Importér favoritter");
     private readonly ToolStripMenuItem _exportFavoritesButton = new("Eksportér favoritter");
@@ -285,10 +284,11 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearAllFavoritesButton = new("Alle");
     private readonly ToolStripMenuItem _compactFavoritesViewButton = new("Kompaktvisning");
     private readonly ToolStripMenuItem _showCurrentProgramInFavoritesButton = new("Vis aktuel udsendelse");
-    private readonly ToolStripMenuItem _hideCurrentProgramButton = new("Slå fra");
-    private readonly ToolStripMenuItem _showCurrentProgramOnlyButton = new("Vis kun aktuel");
-    private readonly ToolStripMenuItem _showCurrentAndNextProgramButton = new("Vis aktuel og næste");
+    private readonly ToolStripMenuItem _hideCurrentProgramButton = new("Aktivér");
+    private readonly ToolStripMenuItem _showCurrentProgramOnlyButton = new("Vis aktuel udsendelse");
+    private readonly ToolStripMenuItem _showCurrentAndNextProgramButton = new("Vis aktuel og næste udsendelse");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeButton = new("Afspil automatisk næste episode");
+    private readonly ToolStripMenuItem _autoPlayNextEpisodeEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
@@ -311,7 +311,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _subtitleDefaultsMenu = new("Undertekster");
     private readonly ToolStripMenuItem _openSubtitlesMenu = new("OpenSubtitles");
     private readonly ToolStripMenuItem _enableOpenSubtitlesButton = new("Aktivér");
-    private readonly ToolStripMenuItem _disableOpenSubtitlesButton = new("Deaktiver");
     private readonly ToolStripMenuItem _configureOpenSubtitlesApiButton = new("Tilføj OpenSubtitles API-nøgle...");
     private readonly ToolStripMenuItem _audioDefaultsMenu = new("Lydspor");
     private readonly ToolStripMenuItem _showChannelsTabButton = new("Vis Kanaler");
@@ -333,6 +332,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _downloadButton = new("Download");
     private readonly ToolStripMenuItem _startupTabMenu = new("Startfane");
     private readonly ToolStripMenuItem _playOnStartupButton = new("Afspil seneste ved opstart");
+    private readonly ToolStripMenuItem _playOnStartupEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _startupSplashMenu = new("Opstartsskærm");
     private readonly ToolStripMenuItem _startupSplashEnabledButton = new("Skjul opstartsbillede");
     private readonly ToolStripMenuItem _showAppBannerButton = new("Skjul bannerlogo");
@@ -3549,17 +3549,17 @@ public sealed class MainForm : Form, IMessageFilter
             _showCurrentProgramOnlyButton,
             _showCurrentAndNextProgramButton
         ]);
-        _hideCurrentProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: false, showNext: false);
+        _hideCurrentProgramButton.CheckOnClick = true;
+        _hideCurrentProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(
+            showCurrent: _hideCurrentProgramButton.Checked,
+            showNext: _hideCurrentProgramButton.Checked && _showNextProgramInFavorites);
         _showCurrentProgramOnlyButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: true, showNext: false);
         _showCurrentAndNextProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: true, showNext: true);
         UpdateFavoriteProgramDisplayModeChecks();
-        _autoPlayNextEpisodeButton.CheckOnClick = true;
-        _autoPlayNextEpisodeButton.Checked = _autoPlayNextEpisode;
-        _autoPlayNextEpisodeButton.CheckedChanged += (_, _) =>
-        {
-            _autoPlayNextEpisode = _autoPlayNextEpisodeButton.Checked;
-            SaveState();
-        };
+        _autoPlayNextEpisodeEnableButton.CheckOnClick = true;
+        _autoPlayNextEpisodeEnableButton.Click += (_, _) => SetAutoPlayNextEpisode(_autoPlayNextEpisodeEnableButton.Checked);
+        _autoPlayNextEpisodeButton.DropDownItems.Add(_autoPlayNextEpisodeEnableButton);
+        _autoPlayNextEpisodeButton.DropDownOpening += (_, _) => UpdatePlaybackOptionMenuChecks();
         _localVideosEnableButton.CheckOnClick = true;
         _localVideosEnableButton.Checked = _localVideosEnabled;
         _localVideosEnableButton.CheckedChanged += (_, _) => ToggleLocalVideosFromMenu();
@@ -3817,22 +3817,11 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _refreshAllButton.DropDownItems.Add(_refreshAllNowButton);
         _refreshAllButton.DropDownItems.Add(_refreshAllOnStartupButton);
-        _playOnStartupButton.CheckOnClick = true;
-        _playOnStartupButton.Checked = _playOnStartup;
-        _playOnStartupButton.CheckedChanged += (_, _) =>
-        {
-            if (_isLoadingState)
-            {
-                return;
-            }
-
-            _playOnStartup = _playOnStartupButton.Checked;
-            if (!_playOnStartup && !_mediaPlayer.IsPlaying)
-            {
-                ShowStartupScreenImage();
-            }
-            SaveState();
-        };
+        _playOnStartupEnableButton.CheckOnClick = true;
+        _playOnStartupEnableButton.Click += (_, _) => SetPlayOnStartup(_playOnStartupEnableButton.Checked);
+        _playOnStartupButton.DropDownItems.Add(_playOnStartupEnableButton);
+        _playOnStartupButton.DropDownOpening += (_, _) => UpdatePlaybackOptionMenuChecks();
+        UpdatePlaybackOptionMenuChecks();
         _startupMovieFavorites.Click += (_, _) => SetStartupContentScope("Film", favoritesOnly: true);
         _startupAllMovies.Click += (_, _) => SetStartupContentScope("Film", favoritesOnly: false);
         _startupSeriesFavorites.Click += (_, _) => SetStartupContentScope("Serier", favoritesOnly: true);
@@ -3960,15 +3949,10 @@ public sealed class MainForm : Form, IMessageFilter
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
-        _radioEnableButton.Click += (_, _) => SetRadioEnabled(true);
-        _radioDisableButton.Click += (_, _) => SetRadioEnabled(false);
-        _radioMenu.DropDownOpening += (_, _) =>
-        {
-            _radioEnableButton.Checked = _radioEnabled;
-            _radioDisableButton.Checked = !_radioEnabled;
-        };
+        _radioEnableButton.CheckOnClick = true;
+        _radioEnableButton.Click += (_, _) => SetRadioEnabled(_radioEnableButton.Checked);
+        _radioMenu.DropDownOpening += (_, _) => _radioEnableButton.Checked = _radioEnabled;
         _radioMenu.DropDownItems.Add(_radioEnableButton);
-        _radioMenu.DropDownItems.Add(_radioDisableButton);
         _scanRadioStationsNowButton.Click += async (_, _) => await ScanForRadioStationsAsync();
         _scanRadioStationsOnStartupButton.CheckOnClick = true;
         _scanRadioStationsOnStartupButton.CheckedChanged += (_, _) =>
@@ -4061,6 +4045,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
+        UpdateLocalVideosFolderMenuText();
 
         _epgProgramToolTip.ShowAlways = true;
         _epgProgramToolTip.ForeColor = Color.Black;
@@ -7244,6 +7229,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         _localVideosFolderPath = dialog.SelectedPath;
         _activeLocalVideosFolderPath = _localVideosFolderPath;
+        UpdateLocalVideosFolderMenuText();
         return true;
     }
 
@@ -19478,9 +19464,34 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateFavoriteProgramDisplayModeChecks()
     {
-        _hideCurrentProgramButton.Checked = !_showCurrentProgramInFavorites;
+        _hideCurrentProgramButton.Checked = _showCurrentProgramInFavorites;
         _showCurrentProgramOnlyButton.Checked = _showCurrentProgramInFavorites && !_showNextProgramInFavorites;
         _showCurrentAndNextProgramButton.Checked = _showCurrentProgramInFavorites && _showNextProgramInFavorites;
+    }
+
+    private void SetPlayOnStartup(bool enabled)
+    {
+        _playOnStartup = enabled;
+        UpdatePlaybackOptionMenuChecks();
+        if (!_playOnStartup && !_mediaPlayer.IsPlaying)
+        {
+            ShowStartupScreenImage();
+        }
+
+        SaveState();
+    }
+
+    private void SetAutoPlayNextEpisode(bool enabled)
+    {
+        _autoPlayNextEpisode = enabled;
+        UpdatePlaybackOptionMenuChecks();
+        SaveState();
+    }
+
+    private void UpdatePlaybackOptionMenuChecks()
+    {
+        _playOnStartupEnableButton.Checked = _playOnStartup;
+        _autoPlayNextEpisodeEnableButton.Checked = _autoPlayNextEpisode;
     }
 
     private bool IsFavoriteProgramInfoEmptyForDisplay(FavoriteProgramInfo programInfo)
@@ -22839,20 +22850,16 @@ public sealed class MainForm : Form, IMessageFilter
         _openSubtitlesMenu.Text = "OpenSubtitles";
         _openSubtitlesMenu.DropDownItems.Clear();
         _enableOpenSubtitlesButton.Text = L("Aktivér", "Enable");
-        _disableOpenSubtitlesButton.Text = L("Deaktiver", "Disable");
+        _enableOpenSubtitlesButton.CheckOnClick = true;
         _configureOpenSubtitlesApiButton.Text = L("Tilføj OpenSubtitles API-nøgle...", "Add OpenSubtitles API key...");
         _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
-        _disableOpenSubtitlesButton.Checked = !_openSubtitlesEnabled;
 
         _enableOpenSubtitlesButton.Click -= EnableOpenSubtitles;
-        _disableOpenSubtitlesButton.Click -= DisableOpenSubtitles;
         _configureOpenSubtitlesApiButton.Click -= ConfigureOpenSubtitlesApi;
         _enableOpenSubtitlesButton.Click += EnableOpenSubtitles;
-        _disableOpenSubtitlesButton.Click += DisableOpenSubtitles;
         _configureOpenSubtitlesApiButton.Click += ConfigureOpenSubtitlesApi;
         _openSubtitlesMenu.DropDownItems.AddRange([
             _enableOpenSubtitlesButton,
-            _disableOpenSubtitlesButton,
             new ToolStripSeparator(),
             _configureOpenSubtitlesApiButton
         ]);
@@ -22860,14 +22867,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void EnableOpenSubtitles(object? sender, EventArgs e)
     {
-        _openSubtitlesEnabled = true;
-        UpdateOpenSubtitlesMenuChecks();
-        SaveState();
-    }
-
-    private void DisableOpenSubtitles(object? sender, EventArgs e)
-    {
-        _openSubtitlesEnabled = false;
+        _openSubtitlesEnabled = _enableOpenSubtitlesButton.Checked;
         UpdateOpenSubtitlesMenuChecks();
         SaveState();
     }
@@ -22875,7 +22875,6 @@ public sealed class MainForm : Form, IMessageFilter
     private void UpdateOpenSubtitlesMenuChecks()
     {
         _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
-        _disableOpenSubtitlesButton.Checked = !_openSubtitlesEnabled;
     }
 
     private void ConfigureOpenSubtitlesApi(object? sender, EventArgs e) => ShowSubtitleProviderApiDialog();
@@ -28106,7 +28105,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Skjul søgebjælke"] = "Hide search bar",
         ["Optagelse og download"] = "Recording and download",
         ["Planlagte optagelser"] = "Scheduled recordings",
-        ["Vælg mappe..."] = "Choose folder...",
+        ["Vælg mappe"] = "Choose folder",
         ["Notifikationer"] = "Notifications",
         ["3,2,1 dag(e) inden udløb"] = "3,2,1 day(s) before expiry",
         ["Notifikation ved udløbsdato"] = "Expiry date notification",
@@ -28119,7 +28118,8 @@ public sealed class MainForm : Form, IMessageFilter
         ["Scan radiostationer"] = "Scan radio stations",
         ["Lokale"] = "Local",
         ["Harddisk"] = "Hard disk",
-        ["Slå til"] = "Enable",
+        ["Aktivér"] = "Enable",
+        ["Vælg placering"] = "Choose location",
         ["Vælg ny placering"] = "Choose new location",
         ["Importér favoritter"] = "Import favorites",
         ["Eksportér favoritter"] = "Export favorites",
@@ -28136,9 +28136,7 @@ public sealed class MainForm : Form, IMessageFilter
         ["Serier"] = "Series",
         ["Kompaktvisning"] = "Compact view",
         ["Vis aktuel udsendelse"] = "Show current program",
-        ["Slå fra"] = "Disable",
-        ["Vis kun aktuel"] = "Show current only",
-        ["Vis aktuel og næste"] = "Show current and next",
+        ["Vis aktuel og næste udsendelse"] = "Show current and next",
         ["Skjul"] = "Hide",
         ["Skjul kategorier"] = "Hide categories",
         ["Skjul faner"] = "Hide tabs",
@@ -28360,7 +28358,6 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (IsEnglish)
         {
-            if (text.StartsWith("Vælg mappe... (", StringComparison.Ordinal)) return text.Replace("Vælg mappe", "Choose folder");
             if (text.StartsWith("Caster til: ", StringComparison.Ordinal)) return text.Replace("Caster til: ", "Casting to: ");
             if (text.StartsWith("Afspiller: ", StringComparison.Ordinal)) return text.Replace("Afspiller: ", "Playing: ");
             if (text.StartsWith("Downloader ", StringComparison.Ordinal)) return text.Replace("Downloader ", "Downloading ").Replace(" af ", " of ");
@@ -28369,7 +28366,6 @@ public sealed class MainForm : Form, IMessageFilter
         }
         else
         {
-            if (text.StartsWith("Choose folder... (", StringComparison.Ordinal)) return text.Replace("Choose folder", "Vælg mappe");
             if (text.StartsWith("Casting to: ", StringComparison.Ordinal)) return text.Replace("Casting to: ", "Caster til: ");
             if (text.StartsWith("Playing: ", StringComparison.Ordinal)) return text.Replace("Playing: ", "Afspiller: ");
             if (text.StartsWith("Downloading ", StringComparison.Ordinal)) return text.Replace("Downloading ", "Downloader ").Replace(" of ", " af ");
@@ -28554,15 +28550,15 @@ public sealed class MainForm : Form, IMessageFilter
         _toggleSidebarButton.Text = L("Skjul sidebjælke", "Hide sidebar");
         _recordingMenu.Text = L("Optagelse og download", "Recording and download");
         _scheduledRecordingsButton.Text = L("Planlagte optagelser", "Scheduled recordings");
-        _recordingFolderButton.Text = L("Vælg mappe...", "Choose folder...");
+        _recordingFolderButton.Text = L("Vælg mappe", "Choose folder");
         _notificationsMenu.Text = L("Notifikationer", "Notifications");
         _expiryNotificationButton.Text = L("Notifikation ved udløbsdato", "Expiry date notification");
         _testExpiryNotificationButton.Text = L("Test notifikation", "Test notification");
         _checkExpiryButton.Text = L("Tjek udløbsdato", "Check expiry date");
         _favoritesTransferMenu.Text = L("Favoritter", "Favorites");
         _localVideosMenu.Text = L("Videoer på harddisk", "Hard disk videos");
-        _localVideosEnableButton.Text = L("Slå til", "Enable");
-        _localVideosChooseFolderButton.Text = L("Vælg ny placering", "Choose new location");
+        _localVideosEnableButton.Text = L("Aktivér", "Enable");
+        _localVideosChooseFolderButton.Text = L("Vælg placering", "Choose location");
         _importFavoritesButton.Text = L("Importér favoritter", "Import favorites");
         _exportFavoritesButton.Text = L("Eksportér favoritter", "Export favorites");
         _clearFavoritesMenu.Text = L("Ryd favoritter", "Clear favorites");
@@ -28575,10 +28571,11 @@ public sealed class MainForm : Form, IMessageFilter
         _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
-        _hideCurrentProgramButton.Text = L("Slå fra", "Disable");
-        _showCurrentProgramOnlyButton.Text = L("Vis kun aktuel", "Show current only");
-        _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste", "Show current and next");
+        _hideCurrentProgramButton.Text = L("Aktivér", "Enable");
+        _showCurrentProgramOnlyButton.Text = L("Vis aktuel udsendelse", "Show current only");
+        _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste udsendelse", "Show current and next");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
+        _autoPlayNextEpisodeEnableButton.Text = L("Aktivér", "Enable");
         _resetWatchedEpisodesButton.Text = L("Nulstil sete", "Reset watched");
         _hideMenu.Text = L("Skjul", "Hide");
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
@@ -28602,6 +28599,7 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateRefreshAllMenuText();
         _startupTabMenu.Text = L("Startfane", "Startup tab");
         _playOnStartupButton.Text = L("Afspil seneste ved opstart", "Play latest on startup");
+        _playOnStartupEnableButton.Text = L("Aktivér", "Enable");
         _subtitleDefaultsMenu.Text = L("Undertekster", "Subtitles");
         _audioDefaultsMenu.Text = L("Lydspor", "Audio tracks");
         BuildDefaultTrackMenus();
@@ -28700,6 +28698,7 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateMuteButtonIcon();
         UpdateVlcButtonState();
         UpdateRecordingFolderMenuText();
+        UpdateLocalVideosFolderMenuText();
         _cancelDownloadButton.Text = L("Annuller", "Cancel");
         ApplyHeaderHomeButtonImage(_channelsHomeButton);
         ApplyPlaybackButtonImage(_channelsBackButton, BackButtonImageFileName, L("Tilbage", "Back"));
@@ -29044,7 +29043,14 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRecordingFolderMenuText()
     {
-        _recordingFolderButton.Text = $"{L("Vælg mappe", "Choose folder")}... ({_recordingsFolderPath})";
+        _recordingFolderButton.Text = $"{L("Vælg mappe", "Choose folder")} ({_recordingsFolderPath})";
+    }
+
+    private void UpdateLocalVideosFolderMenuText()
+    {
+        _localVideosChooseFolderButton.Text = string.IsNullOrWhiteSpace(_localVideosFolderPath)
+            ? L("Vælg placering", "Choose location")
+            : $"{L("Vælg placering", "Choose location")} ({_localVideosFolderPath})";
     }
 
     private static TimeZoneInfo? GetCopenhagenTimeZone()
@@ -32463,7 +32469,6 @@ public sealed class MainForm : Form, IMessageFilter
             _compactFavoritesView = state.CompactFavoritesView;
             _compactFavoritesViewButton.Checked = _compactFavoritesView;
             _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
-            _autoPlayNextEpisodeButton.Checked = _autoPlayNextEpisode;
             _defaultChannelSubtitle = state.DefaultChannelSubtitle ?? "Ingen";
             _defaultChannelSubtitleSecondary = state.DefaultChannelSubtitleSecondary ?? "Ingen";
             _defaultMovieSubtitle = state.DefaultMovieSubtitle ?? "Dansk";
@@ -32590,7 +32595,6 @@ public sealed class MainForm : Form, IMessageFilter
                 : PlaceholderAndCreditText;
             ApplyPlaceholderAndCreditColor();
             _playOnStartup = state.PlayOnStartup ?? true;
-            _playOnStartupButton.Checked = _playOnStartup;
             _openWithWindows = state.OpenWithWindows;
             _minimizeCloseToTray = state.MinimizeCloseToTray;
             _openMinimized = state.OpenMinimized;
@@ -32661,7 +32665,9 @@ public sealed class MainForm : Form, IMessageFilter
             _showExpiryNotifications = state.ShowExpiryNotifications;
             UpdateBufferSizeChecks();
             UpdateStartupTabChecks();
+            UpdatePlaybackOptionMenuChecks();
             UpdateRecordingFolderMenuText();
+            UpdateLocalVideosFolderMenuText();
             UpdateClockTimeFormatMenuChecks();
             UpdateEpgTimezoneMenuText();
             UpdateFavoritesViewMode();
@@ -33413,8 +33419,7 @@ public sealed class MainForm : Form, IMessageFilter
         _autoPlayNextEpisode = true;
         _playOnStartup = true;
         UpdateFavoriteProgramDisplayModeChecks();
-        _autoPlayNextEpisodeButton.Checked = true;
-        _playOnStartupButton.Checked = true;
+        UpdatePlaybackOptionMenuChecks();
         _startupSplashEnabledButton.Checked = false;
         _showAppBannerButton.Checked = false;
         _showLogoScreenButton.Checked = false;
