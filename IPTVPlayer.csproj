@@ -68,6 +68,7 @@
     <Content Include="pause.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('pause.png')" />
     <Content Include="stop.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('stop.png')" />
     <Content Include="slideshow.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('slideshow.png')" />
+    <Content Include="clock.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('clock.png')" />
     <Content Include="download.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('download.png')" />
     <Content Include="lydlos.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydlos.png')" />
     <Content Include="lydlidt.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('lydlidt.png')" />

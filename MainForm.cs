@@ -130,6 +130,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
+    private const string SlideshowIntervalImageFileName = "clock.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -23615,6 +23616,10 @@ public sealed class MainForm : Form, IMessageFilter
 
         var pictureMode = IsLocalPictureModeActive();
         _playbackPictureIntervalMenuItem.Text = L("Billedskift i slideshow", "Picture change in slideshow");
+        _playbackPictureIntervalMenuItem.Image = GetButtonImage(
+            SlideshowIntervalImageFileName,
+            PlaybackControlBarIconScale,
+            allowInSimpleMode: true);
         _playbackPictureLoopMenuItem.Text = L("Kør slideshow i loop", "Loop slideshow");
         _playbackPictureLoopMenuItem.Checked = _localPictureSlideshowLoop;
         foreach (ToolStripMenuItem intervalItem in _playbackPictureIntervalMenuItem.DropDownItems)
