@@ -6766,14 +6766,14 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Text = "Tilføj en streamingtjeneste for at starte";
         _statusLabel.TextChanged += (_, _) => HandleStatusLabelTextChanged();
         _statusLabel.SelectionChanged += (_, _) => ClearStatusLabelSelection();
-        _statusLabel.MouseMove += (_, e) =>
+        _statusLabel.MouseMove += (_, _) =>
         {
-            _statusLabel.Cursor = IsStatusTitlePoint(e.Location) ? Cursors.Hand : Cursors.Default;
+            _statusLabel.Cursor = CanFocusCurrentPlayingStatus() ? Cursors.Hand : Cursors.Default;
         };
         _statusLabel.MouseLeave += (_, _) => _statusLabel.Cursor = Cursors.Default;
         _statusLabel.MouseDown += async (_, e) =>
         {
-            if (e.Button == MouseButtons.Left && IsStatusTitlePoint(e.Location))
+            if (e.Button == MouseButtons.Left && CanFocusCurrentPlayingStatus())
             {
                 await FocusCurrentPlayingListItemAsync();
             }
@@ -31615,26 +31615,15 @@ public sealed class MainForm : Form, IMessageFilter
         return text.StartsWith("Afspiller nu:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("Now playing:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("Nu afspilles:", StringComparison.OrdinalIgnoreCase)
-            || text.StartsWith("Afspiller:", StringComparison.OrdinalIgnoreCase);
+            || text.StartsWith("Afspiller:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("Caster til:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("Casting to:", StringComparison.OrdinalIgnoreCase);
     }
 
 
-    private bool IsStatusTitlePoint(Point location)
+    private bool CanFocusCurrentPlayingStatus()
     {
-        if (!IsNowPlayingStatusText() || _currentPlayingItem is null)
-        {
-            return false;
-        }
-
-        var prefix = L("Afspiller nu: ", "Now playing: ");
-        var text = _statusLabel.Text ?? string.Empty;
-        if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || text.Length <= prefix.Length)
-        {
-            return false;
-        }
-
-        var charIndex = _statusLabel.GetCharIndexFromPosition(location);
-        return charIndex >= prefix.Length && charIndex < text.Length;
+        return IsNowPlayingStatusText() && _currentPlayingItem is not null;
     }
 
     private async Task FocusCurrentPlayingListItemAsync()
@@ -31647,9 +31636,10 @@ public sealed class MainForm : Form, IMessageFilter
         var item = _currentPlayingItem;
         ClearSearchForTabChange();
 
-        if (string.Equals(item.SourceKey, "local-videos", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(item.SourceKey, "local-videos", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(item.SourceKey, "local-pictures", StringComparison.OrdinalIgnoreCase))
         {
-            FocusCurrentLocalVideoListItem(item);
+            FocusCurrentLocalMediaListItem(item);
             return;
         }
 
@@ -31767,6 +31757,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _tabs.SelectedTab = _moviesTabPage;
+        _movieFavoritesOnly = false;
         var visibleMovies = _allMovies
             .Where(x => !IsHiddenByNamedCategory(x.Name, _hiddenMovieCategories, ExtractMovieCategory))
             .ToList();
@@ -31840,7 +31831,7 @@ public sealed class MainForm : Form, IMessageFilter
         return false;
     }
 
-    private void FocusCurrentLocalVideoListItem(PlaylistItem item)
+    private void FocusCurrentLocalMediaListItem(PlaylistItem item)
     {
         if (_localVideosTabPage is null || string.IsNullOrWhiteSpace(item.Url))
         {
@@ -31860,6 +31851,8 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _tabs.SelectedTab = _localVideosTabPage;
+        _localVideoFavoritesOnly = false;
+        _browsingLocalPictures = string.Equals(item.SourceKey, "local-pictures", StringComparison.OrdinalIgnoreCase);
         PopulateLocalVideosList(folderPath);
         for (var i = 0; i < _localVideosList.Items.Count; i++)
         {
