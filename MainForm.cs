@@ -36985,12 +36985,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (e.Item.Image is not null)
             {
                 using var backgroundBrush = new SolidBrush(e.ToolStrip?.BackColor ?? DarkPanel);
-                var checkboxBackground = new Rectangle(
-                    Math.Max(0, e.ImageRectangle.Left - 4),
-                    0,
-                    e.ImageRectangle.Width + 8,
-                    e.Item.Height);
-                e.Graphics.FillRectangle(backgroundBrush, checkboxBackground);
+                e.Graphics.FillRectangle(backgroundBrush, new Rectangle(Point.Empty, e.Item.Size));
                 e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
                 return;
             }
@@ -37158,12 +37153,7 @@ public sealed class MainForm : Form, IMessageFilter
             if (e.Item.Image is not null)
             {
                 using var backgroundBrush = new SolidBrush(e.ToolStrip?.BackColor ?? (_darkMode ? DarkPanel : SystemColors.Control));
-                var checkboxBackground = new Rectangle(
-                    Math.Max(0, e.ImageRectangle.Left - 4),
-                    0,
-                    e.ImageRectangle.Width + 8,
-                    e.Item.Height);
-                e.Graphics.FillRectangle(backgroundBrush, checkboxBackground);
+                e.Graphics.FillRectangle(backgroundBrush, new Rectangle(Point.Empty, e.Item.Size));
                 e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
                 return;
             }
