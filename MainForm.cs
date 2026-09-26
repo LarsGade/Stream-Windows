@@ -8574,9 +8574,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateLocalPictureSlideshowInteractionState()
     {
-        var listEnabled = !_localPictureSlideshowActive;
-        _localVideosList.Enabled = listEnabled;
-        _localPicturesList.Enabled = listEnabled;
+        var interactionEnabled = !_localPictureSlideshowActive;
+        _localVideosList.Enabled = interactionEnabled;
+        _localPicturesList.Enabled = interactionEnabled;
+        _playbackSettingsButton.Enabled = interactionEnabled;
         UpdateLocalPictureNavigationButtons();
     }
 
