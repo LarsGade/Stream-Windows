@@ -7909,7 +7909,10 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlayableItem = picture;
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
-        await CastCurrentLocalPictureIfActiveAsync();
+        if (_localPictureGoogleCastSender is not null)
+        {
+            await CastCurrentLocalPictureIfActiveAsync();
+        }
         if (_localPictureSlideshowActive)
         {
             SetStatusLabelPlainText(L("Slideshow i gang", "Slideshow running"));
@@ -27368,7 +27371,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowLocalPictureCastMenu()
     {
-        RefreshLocalPictureCastDevices();
         var menu = CreateContextMenuStrip();
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
@@ -27381,13 +27383,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             menu.Items.Add(L("Vælg et billede først", "Choose a picture first"), null, (_, _) => { }).Enabled = false;
         }
-        else if (_renderers.Count == 0 && _localPictureCastDevices.Count == 0)
+        else if (_renderers.Count == 0)
         {
             menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
         }
         else
         {
-            foreach (var pair in _localPictureCastDevices.OrderBy(x => x.Key))
+            foreach (var pair in _renderers.OrderBy(x => x.Key))
             {
                 var item = new ToolStripMenuItem(
                     pair.Key,
@@ -27396,24 +27398,8 @@ public sealed class MainForm : Form, IMessageFilter
                             ? CheckedMenuImageFileName
                             : UncheckedMenuImageFileName,
                         allowInSimpleMode: true));
-                item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, renderer: null, googleCastDevice: pair.Value);
+                item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, pair.Value);
                 menu.Items.Add(item);
-            }
-
-            if (_localPictureCastDevices.Count == 0)
-            {
-                foreach (var pair in _renderers.OrderBy(x => x.Key))
-                {
-                    var item = new ToolStripMenuItem(
-                        pair.Key,
-                        GetButtonImage(
-                            string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
-                                ? CheckedMenuImageFileName
-                                : UncheckedMenuImageFileName,
-                            allowInSimpleMode: true));
-                    item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, pair.Value, googleCastDevice: null);
-                    menu.Items.Add(item);
-                }
             }
         }
 
@@ -27436,35 +27422,14 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task StartLocalPictureCastingAsync(string rendererName, RendererItem? renderer, GoogleCastDevice? googleCastDevice)
+    private async Task StartLocalPictureCastingAsync(string rendererName, RendererItem renderer)
     {
         _activeRendererName = rendererName;
         _localPictureGoogleCastSender?.Dispose();
         _localPictureGoogleCastSender = null;
-        _activeLocalPictureGoogleCastDevice = googleCastDevice;
-
-        if (googleCastDevice is not null)
-        {
-            try
-            {
-                await CastCurrentLocalPictureWithGoogleCastAsync(googleCastDevice);
-            }
-            catch (Exception ex)
-            {
-                _localPictureGoogleCastSender?.Dispose();
-                _localPictureGoogleCastSender = null;
-                _activeLocalPictureGoogleCastDevice = null;
-                _activeRendererName = null;
-                ApplyCastButtonVisualState();
-                _statusLabel.Text = $"Casting af billede fejlede: {ex.Message}";
-                return;
-            }
-        }
-        else if (renderer is not null)
-        {
-            _mediaPlayer.SetRenderer(renderer);
-            await CastCurrentLocalPictureIfActiveAsync();
-        }
+        _activeLocalPictureGoogleCastDevice = null;
+        _mediaPlayer.SetRenderer(renderer);
+        await CastCurrentLocalPictureIfActiveAsync();
 
         ShowCastImage();
         ApplyCastButtonVisualState();
@@ -27523,12 +27488,16 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _mediaPlayer.SetRenderer(renderer);
             _localPictureCastMedia?.Dispose();
-            var castVideoPath = PrepareLocalPictureCastVideo(_currentLocalPicturePath);
-            var castUri = EnsureLocalPictureCastServer(castVideoPath);
-            _localPictureCastMedia = new Media(_libVlc, new Uri(castUri));
-            _localPictureCastMedia.AddOption(":network-caching=1000");
+            _localPictureCastMedia = CreatePlaybackMedia(
+                new Uri(_currentLocalPicturePath).AbsoluteUri,
+                Path.GetFileNameWithoutExtension(_currentLocalPicturePath));
+            _localPictureCastMedia.AddOption(":image-duration=-1");
+            _localPictureCastMedia.AddOption(":image-fps=1/1");
             _localPictureCastMedia.AddOption(":no-audio");
-            _mediaPlayer.Play(_localPictureCastMedia);
+            if (!_mediaPlayer.Play(_localPictureCastMedia))
+            {
+                throw new InvalidOperationException(L("Billedet kunne ikke castes.", "The picture could not be cast."));
+            }
             _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
         }
         catch (Exception ex)
