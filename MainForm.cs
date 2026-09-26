@@ -553,6 +553,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _playbackWindowViewMenuItem = new();
     private readonly ToolStripMenuItem _playbackEpisodesMenuItem = new();
     private readonly ToolStripMenuItem _playbackTvGuideViewMenuItem = new();
+    private readonly ToolStripMenuItem _playbackPictureIntervalMenuItem = new();
+    private readonly ToolStripMenuItem _playbackPictureLoopMenuItem = new();
     private readonly Button _recordButton = new ReadableDisabledButton();
     private readonly Label _recordButtonIndicatorLabel = new();
     private readonly Button _tvGuideButton = new ReadableDisabledButton();
@@ -800,6 +802,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _localPictureSlideshowTimer = new();
     private bool _localPictureSlideshowActive;
     private bool _localPictureSlideshowPaused;
+    private int _localPictureSlideshowIntervalSeconds = 5;
+    private bool _localPictureSlideshowLoop = true;
     private bool _sidebarHidden;
     private bool _tvGuidePlaybackViewActive;
     private bool _sidebarHiddenBeforeTvGuidePlaybackView;
@@ -6700,7 +6704,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureNextButton.Visible = false;
         _localPictureNextButton.Click += async (_, _) => await ShowAdjacentLocalPictureAsync(1);
         ConfigurePlaybackControlButton(_localPictureSlideshowButton);
-        ApplyPlaybackButtonImage(_localPictureSlideshowButton, SlideshowButtonImageFileName, L("Slideshow", "Slideshow"));
+        ApplyPlaybackButtonImage(_localPictureSlideshowButton, SlideshowButtonImageFileName, L("Slideshow", "Slideshow"), allowImageInSimpleMode: true);
         _localPictureSlideshowButton.Visible = false;
         _localPictureSlideshowButton.Click += (_, _) => ToggleLocalPictureSlideshow();
         _progressRow.Controls.Clear();
@@ -6906,7 +6910,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureViewer.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleLocalPictureFullscreen(); };
         _localPictureFullscreenControlsHideTimer.Interval = 1800;
         _localPictureSlideshowTimer.Interval = 5000;
-        _localPictureSlideshowTimer.Tick += (_, _) => AdvanceLocalPictureSlideshow();
+        _localPictureSlideshowTimer.Tick += async (_, _) => await AdvanceLocalPictureSlideshowAsync();
         _videoSurfacePanel.Controls.Add(_videoView);
         _videoSurfacePanel.Controls.Add(_localPictureViewer);
         _videoSurfacePanel.Controls.Add(_screenImageBox);
@@ -8398,7 +8402,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        if (_localPictureViewer.Image is null || _currentLocalPictureFiles.Count == 0)
+        if (!IsLocalPictureModeActive() || _currentLocalPictureFiles.Count == 0)
         {
             return;
         }
@@ -8406,11 +8410,6 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureSlideshowActive = true;
         _localPictureSlideshowPaused = false;
         ApplyLocalPictureControlMode();
-        if (_fullscreenForm is null)
-        {
-            ToggleVideoFullscreen();
-        }
-
         RestartLocalPictureSlideshowTimerIfRunning();
         ShowFullscreenControlsTemporarily();
     }
@@ -8458,7 +8457,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureSlideshowTimer.Start();
     }
 
-    private void AdvanceLocalPictureSlideshow()
+    private async Task AdvanceLocalPictureSlideshowAsync()
     {
         if (!_localPictureSlideshowActive || _localPictureSlideshowPaused || _currentLocalPictureFiles.Count == 0)
         {
@@ -8468,8 +8467,15 @@ public sealed class MainForm : Form, IMessageFilter
         var index = string.IsNullOrWhiteSpace(_currentLocalPicturePath)
             ? -1
             : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
+        if (index >= _currentLocalPictureFiles.Count - 1 && !_localPictureSlideshowLoop)
+        {
+            StopLocalPictureSlideshow();
+            return;
+        }
+
         var nextIndex = index < 0 || index >= _currentLocalPictureFiles.Count - 1 ? 0 : index + 1;
-        ShowLocalPicture(_currentLocalPictureFiles[nextIndex], preserveFullscreenControls: true);
+        var nextPath = _currentLocalPictureFiles[nextIndex];
+        await PlayLocalPictureWithLibVlcAsync(nextPath, Path.GetFileNameWithoutExtension(nextPath));
         RestartLocalPictureSlideshowTimerIfRunning();
     }
 
@@ -9350,6 +9356,7 @@ public sealed class MainForm : Form, IMessageFilter
     private enum PlaylistListMediaIcon
     {
         Video,
+        Picture,
         Folder,
         Television,
         Radio
@@ -9386,7 +9393,9 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ReferenceEquals(list, _localVideosList) && item is LocalVideoBrowserItem { IsMessage: false } localVideo)
         {
-            return localVideo.IsDirectory ? PlaylistListMediaIcon.Folder : PlaylistListMediaIcon.Video;
+            return localVideo.IsDirectory
+                ? PlaylistListMediaIcon.Folder
+                : IsLocalPictureBrowserItem(localVideo) ? PlaylistListMediaIcon.Picture : PlaylistListMediaIcon.Video;
         }
 
         if (ReferenceEquals(list, _moviesList) && item is PlaylistItem)
@@ -9424,6 +9433,7 @@ public sealed class MainForm : Form, IMessageFilter
                 PlaylistListMediaIcon.Folder => "📁",
                 PlaylistListMediaIcon.Television => "📺",
                 PlaylistListMediaIcon.Radio => "📻",
+                PlaylistListMediaIcon.Picture => "🖼️",
                 _ => "🎬"
             },
             iconFont,
@@ -23502,6 +23512,25 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackWindowViewMenuItem.Click += (_, _) => TogglePlaybackWindowView();
         _playbackEpisodesMenuItem.Click += async (_, _) => await ShowEpisodesMenuAsync(_playbackSettingsButton);
         _playbackTvGuideViewMenuItem.Click += async (_, _) => await ToggleTvGuidePlaybackViewAsync();
+        foreach (var seconds in new[] { 2, 3, 5, 10, 15, 30, 60 })
+        {
+            var intervalItem = new ToolStripMenuItem($"{seconds} {L("sekunder", "seconds")}") { Tag = seconds };
+            intervalItem.Click += (_, _) =>
+            {
+                _localPictureSlideshowIntervalSeconds = seconds;
+                _localPictureSlideshowTimer.Interval = seconds * 1000;
+                UpdatePlaybackSettingsMenuItems();
+                RestartLocalPictureSlideshowTimerIfRunning();
+                SaveState();
+            };
+            _playbackPictureIntervalMenuItem.DropDownItems.Add(intervalItem);
+        }
+        _playbackPictureLoopMenuItem.CheckOnClick = true;
+        _playbackPictureLoopMenuItem.Click += (_, _) =>
+        {
+            _localPictureSlideshowLoop = _playbackPictureLoopMenuItem.Checked;
+            SaveState();
+        };
         _playbackSettingsMenu.Items.AddRange([
             _playbackWindowViewMenuItem,
             _playbackToggleSidebarMenuItem,
@@ -23510,7 +23539,9 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackRecordMenuItem,
             _playbackAudioMenuItem,
             _playbackSubtitlesMenuItem,
-            _playbackEpisodesMenuItem
+            _playbackEpisodesMenuItem,
+            _playbackPictureIntervalMenuItem,
+            _playbackPictureLoopMenuItem
         ]);
         ScalePlaybackSettingsMenuContent();
         _playbackSettingsMenu.Opening += (_, _) => UpdatePlaybackSettingsMenuItems();
@@ -23570,6 +23601,28 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackEpisodesMenuItem.Image = GetButtonImage(SeriesEpisodesButtonImageFileName, PlaybackControlBarIconScale);
         _playbackEpisodesMenuItem.Enabled = _episodesButton.Enabled;
         _playbackEpisodesMenuItem.Visible = _currentPlayingItem?.ItemType == PlaylistItemType.Series;
+
+        var pictureMode = IsLocalPictureModeActive();
+        _playbackPictureIntervalMenuItem.Text = L("Billedskift i slideshow", "Picture change in slideshow");
+        _playbackPictureLoopMenuItem.Text = L("Kør slideshow i loop", "Loop slideshow");
+        _playbackPictureLoopMenuItem.Checked = _localPictureSlideshowLoop;
+        foreach (ToolStripMenuItem intervalItem in _playbackPictureIntervalMenuItem.DropDownItems)
+        {
+            intervalItem.Checked = intervalItem.Tag is int seconds && seconds == _localPictureSlideshowIntervalSeconds;
+        }
+
+        foreach (var standardItem in new[]
+        {
+            _playbackWindowViewMenuItem, _playbackToggleSidebarMenuItem, _playbackTvGuideViewMenuItem,
+            _playbackRecordMenuItem, _playbackAudioMenuItem, _playbackSubtitlesMenuItem, _playbackEpisodesMenuItem
+        })
+        {
+            standardItem.Visible = !pictureMode;
+        }
+        _playbackVlcMenuItem.Visible = true;
+        _playbackVlcMenuItem.Enabled = pictureMode ? _currentPlayingItem is not null : _vlcButton.Enabled;
+        _playbackPictureIntervalMenuItem.Visible = pictureMode;
+        _playbackPictureLoopMenuItem.Visible = pictureMode;
     }
 
     private void TogglePlaybackWindowView()
@@ -26537,7 +26590,7 @@ public sealed class MainForm : Form, IMessageFilter
         var pictureMode = IsLocalPictureModeActive();
         _localPicturePreviousButton.Visible = pictureMode;
         _localPictureNextButton.Visible = pictureMode;
-        _localPictureSlideshowButton.Visible = pictureMode && _localPictureViewer.Image is not null;
+        _localPictureSlideshowButton.Visible = pictureMode;
         if (!pictureMode)
         {
             return;
@@ -26549,7 +26602,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playerControls.Visible = true;
         }
         _progressRow.Visible = false;
-        _playPauseButton.Visible = _localPictureSlideshowActive;
+        _playPauseButton.Visible = false;
         _stopPlaybackButton.Visible = false;
         _episodesButton.Visible = false;
         _muteButton.Visible = false;
@@ -26559,35 +26612,37 @@ public sealed class MainForm : Form, IMessageFilter
         _recordButton.Visible = false;
         _recordButtonIndicatorLabel.Visible = false;
         _vlcButton.Visible = false;
-        _playbackSettingsButton.Visible = false;
+        _playbackSettingsButton.Visible = true;
         _tvGuideButton.Visible = false;
         _seeLiveButton.Visible = false;
         MoveControlToPlaybackFlow(_castButton);
         MoveControlToPlaybackFlow(_fullscreenButton);
+        MoveControlToPlaybackFlow(_playbackSettingsButton);
         _castButton.Visible = true;
         _fullscreenButton.Visible = true;
         if (_playbackButtonsFlow.Controls.Contains(_castButton)
             && _playbackButtonsFlow.Controls.Contains(_localPicturePreviousButton)
             && _playbackButtonsFlow.Controls.Contains(_localPictureNextButton)
             && _playbackButtonsFlow.Controls.Contains(_fullscreenButton)
-            && _playbackButtonsFlow.Controls.Contains(_localPictureSlideshowButton))
+            && _playbackButtonsFlow.Controls.Contains(_localPictureSlideshowButton)
+            && _playbackButtonsFlow.Controls.Contains(_playbackSettingsButton))
         {
             _playbackButtonsFlow.Controls.SetChildIndex(_localPicturePreviousButton, 0);
             _playbackButtonsFlow.Controls.SetChildIndex(_localPictureNextButton, 1);
             _playbackButtonsFlow.Controls.SetChildIndex(_fullscreenButton, 2);
-            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureSlideshowButton, 3);
-            _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 4);
-            if (_localPictureSlideshowActive && _playbackButtonsFlow.Controls.Contains(_playPauseButton))
-            {
-                _playbackButtonsFlow.Controls.SetChildIndex(_playPauseButton, 5);
-            }
+            _playbackButtonsFlow.Controls.SetChildIndex(_castButton, 3);
+            _playbackButtonsFlow.Controls.SetChildIndex(_localPictureSlideshowButton, 4);
+            _playbackButtonsFlow.Controls.SetChildIndex(_playbackSettingsButton, 5);
         }
         ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"), allowImageInSimpleMode: true);
         ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"), allowImageInSimpleMode: true);
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
+        ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
+        _localPictureSlideshowTimer.Interval = Math.Max(1, _localPictureSlideshowIntervalSeconds) * 1000;
         ApplyPlaybackButtonImage(_localPictureSlideshowButton,
             _localPictureSlideshowActive ? StopSlideshowButtonImageFileName : SlideshowButtonImageFileName,
-            _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"));
+            _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"),
+            allowImageInSimpleMode: true);
         if (_localPictureSlideshowActive)
         {
             ApplyPlaybackButtonImage(_playPauseButton, _localPictureSlideshowPaused ? PlayButtonImageFileName : PauseButtonImageFileName, _localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"));
@@ -32861,6 +32916,8 @@ public sealed class MainForm : Form, IMessageFilter
             }
             _localPicturesEnabled = state.LocalPicturesEnabled && !string.IsNullOrWhiteSpace(state.LocalPicturesFolderPath);
             _localPicturesFolderPath = state.LocalPicturesFolderPath;
+            _localPictureSlideshowIntervalSeconds = Math.Clamp(state.LocalPictureSlideshowIntervalSeconds, 1, 3600);
+            _localPictureSlideshowLoop = state.LocalPictureSlideshowLoop;
             _suppressLocalVideosToggle = true;
             _localVideosEnableButton.Checked = _localVideosEnabled;
             _suppressLocalVideosToggle = false;
@@ -33974,6 +34031,8 @@ public sealed class MainForm : Form, IMessageFilter
                 LocalVideoFavoritePaths = GetOrderedLocalVideoFavoritePaths(),
                 LocalPicturesEnabled = _localPicturesEnabled,
                 LocalPicturesFolderPath = _localPicturesFolderPath,
+                LocalPictureSlideshowIntervalSeconds = _localPictureSlideshowIntervalSeconds,
+                LocalPictureSlideshowLoop = _localPictureSlideshowLoop,
                 HideTvLogos = _hideTvLogos,
                 HideRadioLogos = _hideRadioLogos,
                 HideRadioStationName = _hideRadioStationName,
@@ -36180,6 +36239,8 @@ public sealed class MainForm : Form, IMessageFilter
         public List<string>? LocalVideoFavoritePaths { get; set; }
         public bool LocalPicturesEnabled { get; set; }
         public string? LocalPicturesFolderPath { get; set; }
+        public int LocalPictureSlideshowIntervalSeconds { get; set; } = 5;
+        public bool LocalPictureSlideshowLoop { get; set; } = true;
         public bool HideChannelLogos { get; set; }
         public bool? HideTvLogos { get; set; }
         public bool? HideRadioLogos { get; set; }
