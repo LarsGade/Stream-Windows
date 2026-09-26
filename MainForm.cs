@@ -235,7 +235,9 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _refreshEpgRefreshMenu = new("Opdatér TV-Guide");
     private readonly ToolStripMenuItem _refreshEpgNowButton = new("Opdatér TV-Guide nu");
     private readonly ToolStripMenuItem _refreshEpgOnStartupButton = new("Opdatér ved opstart");
+    private readonly ToolStripMenuItem _importExportMenu = new("Importér/Eksportér");
     private readonly ToolStripMenuItem _importExportSettingsMenu = new("Importér/Eksportér opsætning");
+    private readonly ToolStripMenuItem _importExportFavoritesMenu = new("Importér/Eksportér favoritter");
     private readonly ToolStripMenuItem _importSettingsButton = new("Importér opsætning");
     private readonly ToolStripMenuItem _exportSettingsButton = new("Eksportér opsætning");
     private readonly ToolStripMenuItem _epgTimezoneMenu = new("Tidszone");
@@ -3467,6 +3469,10 @@ public sealed class MainForm : Form, IMessageFilter
         _exportSettingsButton.Click += (_, _) => ExportStreamingAndTvGuideSettings();
         _importExportSettingsMenu.DropDownItems.Add(_importSettingsButton);
         _importExportSettingsMenu.DropDownItems.Add(_exportSettingsButton);
+        _importExportFavoritesMenu.DropDownItems.Add(_importFavoritesButton);
+        _importExportFavoritesMenu.DropDownItems.Add(_exportFavoritesButton);
+        _importExportMenu.DropDownItems.Add(_importExportSettingsMenu);
+        _importExportMenu.DropDownItems.Add(_importExportFavoritesMenu);
         _sportsEventsButton.Click += (_, _) => ShowSportsEventsSearchDialog();
         _findSportsStreamButton.Click += async (_, _) => await ShowSportsStreamBrowserAsync();
         ApplyRefreshMenuTextColor();
@@ -3948,8 +3954,6 @@ public sealed class MainForm : Form, IMessageFilter
         _clearFavoritesMenu.DropDownItems.Add(_clearLocalVideoFavoritesButton);
         _clearFavoritesMenu.DropDownItems.Add(new ToolStripSeparator());
         _clearFavoritesMenu.DropDownItems.Add(_clearAllFavoritesButton);
-        _favoritesTransferMenu.DropDownItems.Add(_importFavoritesButton);
-        _favoritesTransferMenu.DropDownItems.Add(_exportFavoritesButton);
         _favoritesTransferMenu.DropDownItems.Add(_clearFavoritesMenu);
         _favoritesTransferMenu.DropDownItems.Add(_showCurrentProgramInFavoritesButton);
         _localVideosMenu.DropDownItems.Add(_localVideosEnableButton);
@@ -4017,7 +4021,7 @@ public sealed class MainForm : Form, IMessageFilter
             _bufferSizeMenu,
             new ToolStripSeparator(),
             _contentSettingsHeader,
-            _importExportSettingsMenu,
+            _importExportMenu,
             _credentialsButton,
             _localVideosMenu,
             _radioMenu,
@@ -28365,7 +28369,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static readonly IReadOnlyDictionary<string, string> EnglishUiTranslations = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Streamingtjeneste"] = "Streaming service",
+        ["Importér/Eksportér"] = "Import/Export",
         ["Importér/Eksportér opsætning"] = "Import/export setup",
+        ["Importér/Eksportér favoritter"] = "Import/export favorites",
         ["Importér opsætning"] = "Import setup",
         ["Eksportér opsætning"] = "Export setup",
         ["Tilføj streamingtjeneste"] = "Add streaming service",
@@ -28811,6 +28817,8 @@ public sealed class MainForm : Form, IMessageFilter
     private void ApplyLanguage()
     {
         _settingsMenu.ToolTipText = L("Indstillinger", "Settings");
+        _importExportMenu.Text = L("Importér/Eksportér", "Import/Export");
+        _importExportFavoritesMenu.Text = L("Importér/Eksportér favoritter", "Import/export favorites");
         _importExportSettingsMenu.Text = L("Importér/Eksportér opsætning", "Import/export setup");
         _importSettingsButton.Text = L("Importér opsætning", "Import setup");
         _exportSettingsButton.Text = L("Eksportér opsætning", "Export setup");
