@@ -133,6 +133,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SlideshowIntervalImageFileName = "clock.png";
     private const string CheckedMenuImageFileName = "check.png";
     private const string UncheckedMenuImageFileName = "nocheck.png";
+    private const float CheckboxMenuIconScale = 16f / 22f;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -625,6 +626,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<ToolStripMenuItem> _menuItemCursorHandlersAttached = [];
     private readonly HashSet<ToolStripDropDownItem> _menuDropDownCursorHandlersAttached = [];
     private readonly HashSet<ToolStripMenuItem> _checkboxImageHandlersAttached = [];
+    private readonly Dictionary<ToolStripMenuItem, float> _checkboxImageScales = [];
     private readonly ToolStripMenuItem _openStreamTrayButton = new("Åbn Stream");
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
@@ -3440,7 +3442,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownClosed += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownOpening += (_, e) =>
         {
-            ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems);
+            ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems, 1.25f);
             if (WindowState == FormWindowState.Maximized)
             {
                 return;
@@ -4061,7 +4063,7 @@ public sealed class MainForm : Form, IMessageFilter
         ]);
         _menu.Items.Add(_settingsMenu);
         KeepSettingsMenuOpenForCheckboxClicks(_settingsMenu);
-        ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems);
+        ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems, 1.25f);
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
@@ -4127,7 +4129,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ConfigureCheckboxMenuImages(ToolStripItemCollection items)
+    private void ConfigureCheckboxMenuImages(ToolStripItemCollection items, float imageScaleMultiplier = 1f)
     {
         foreach (ToolStripItem item in items)
         {
@@ -4138,14 +4140,15 @@ public sealed class MainForm : Form, IMessageFilter
 
             if (menuItem.CheckOnClick)
             {
-                ConfigureCheckboxMenuImage(menuItem);
+                ConfigureCheckboxMenuImage(menuItem, imageScaleMultiplier);
             }
-            ConfigureCheckboxMenuImages(menuItem.DropDownItems);
+            ConfigureCheckboxMenuImages(menuItem.DropDownItems, imageScaleMultiplier);
         }
     }
 
-    private void ConfigureCheckboxMenuImage(ToolStripMenuItem item)
+    private void ConfigureCheckboxMenuImage(ToolStripMenuItem item, float imageScaleMultiplier = 1f)
     {
+        _checkboxImageScales[item] = imageScaleMultiplier;
         UpdateCheckboxMenuImage(item);
         if (_checkboxImageHandlersAttached.Add(item))
         {
@@ -4155,9 +4158,15 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateCheckboxMenuImage(ToolStripMenuItem item)
     {
+        var imageScaleMultiplier = _checkboxImageScales.TryGetValue(item, out var configuredScale)
+            ? configuredScale
+            : 1f;
+        item.ImageScaling = imageScaleMultiplier > 1f
+            ? ToolStripItemImageScaling.None
+            : ToolStripItemImageScaling.SizeToFit;
         item.Image = GetButtonImage(
             item.Checked ? CheckedMenuImageFileName : UncheckedMenuImageFileName,
-            PlaybackControlBarIconScale,
+            CheckboxMenuIconScale * imageScaleMultiplier,
             allowInSimpleMode: true);
     }
 
@@ -36975,6 +36984,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (e.Item.Image is not null)
             {
+                using var backgroundBrush = new SolidBrush(e.ToolStrip?.BackColor ?? DarkPanel);
+                e.Graphics.FillRectangle(backgroundBrush, e.ImageRectangle);
                 e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
                 return;
             }
@@ -37141,6 +37152,8 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (e.Item.Image is not null)
             {
+                using var backgroundBrush = new SolidBrush(e.ToolStrip?.BackColor ?? (_darkMode ? DarkPanel : SystemColors.Control));
+                e.Graphics.FillRectangle(backgroundBrush, e.ImageRectangle);
                 e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
                 return;
             }
