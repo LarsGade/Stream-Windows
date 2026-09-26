@@ -7908,7 +7908,7 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlayableItem = picture;
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
-        CastCurrentLocalPictureIfActive();
+        await CastCurrentLocalPictureIfActiveAsync();
         if (_localPictureSlideshowActive)
         {
             SetStatusLabelPlainText(L("Slideshow i gang", "Slideshow running"));
@@ -8390,7 +8390,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ApplyLocalPictureControlMode();
                 RecenterPlaybackButtons();
             }
-            CastCurrentLocalPictureIfActive();
+            _ = CastCurrentLocalPictureIfActiveAsync();
         }
         catch (Exception ex)
         {
@@ -27388,14 +27388,28 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (var pair in _localPictureCastDevices.OrderBy(x => x.Key))
             {
-                menu.Items.Add(pair.Key, null, (_, _) => StartLocalPictureCasting(pair.Key, renderer: null, googleCastDevice: pair.Value));
+                var item = new EpisodeToolStripMenuItem(pair.Key)
+                {
+                    RightIndicatorImage = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
+                        ? GetButtonImage(CheckedMenuImageFileName, allowInSimpleMode: true)
+                        : null
+                };
+                item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, renderer: null, googleCastDevice: pair.Value);
+                menu.Items.Add(item);
             }
 
             if (_localPictureCastDevices.Count == 0)
             {
                 foreach (var pair in _renderers.OrderBy(x => x.Key))
                 {
-                    menu.Items.Add(pair.Key, null, (_, _) => StartLocalPictureCasting(pair.Key, pair.Value, googleCastDevice: null));
+                    var item = new EpisodeToolStripMenuItem(pair.Key)
+                    {
+                        RightIndicatorImage = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
+                            ? GetButtonImage(CheckedMenuImageFileName, allowInSimpleMode: true)
+                            : null
+                    };
+                    item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, pair.Value, googleCastDevice: null);
+                    menu.Items.Add(item);
                 }
             }
         }
@@ -27419,7 +27433,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void StartLocalPictureCasting(string rendererName, RendererItem? renderer, GoogleCastDevice? googleCastDevice)
+    private async Task StartLocalPictureCastingAsync(string rendererName, RendererItem? renderer, GoogleCastDevice? googleCastDevice)
     {
         _activeRendererName = rendererName;
         _localPictureGoogleCastSender?.Dispose();
@@ -27429,12 +27443,14 @@ public sealed class MainForm : Form, IMessageFilter
         {
             try
             {
-                CastCurrentLocalPictureWithGoogleCast(googleCastDevice);
+                await CastCurrentLocalPictureWithGoogleCastAsync(googleCastDevice);
             }
             catch (Exception ex)
             {
                 _localPictureGoogleCastSender?.Dispose();
                 _localPictureGoogleCastSender = null;
+                _activeRendererName = null;
+                ApplyCastButtonVisualState();
                 _statusLabel.Text = $"Casting af billede fejlede: {ex.Message}";
                 return;
             }
@@ -27442,7 +27458,7 @@ public sealed class MainForm : Form, IMessageFilter
         else if (renderer is not null)
         {
             _mediaPlayer.SetRenderer(renderer);
-            CastCurrentLocalPictureIfActive();
+            await CastCurrentLocalPictureIfActiveAsync();
         }
 
         ShowCastImage();
@@ -27450,7 +27466,7 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Text = $"Caster billede til: {rendererName}";
     }
 
-    private void CastCurrentLocalPictureWithGoogleCast(GoogleCastDevice device)
+    private async Task CastCurrentLocalPictureWithGoogleCastAsync(GoogleCastDevice device)
     {
         if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || !File.Exists(_currentLocalPicturePath))
         {
@@ -27459,13 +27475,13 @@ public sealed class MainForm : Form, IMessageFilter
 
         var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
         _localPictureGoogleCastSender = new GoogleCastPictureSender(device);
-        _localPictureGoogleCastSender.CastImageAsync(
+        await _localPictureGoogleCastSender.CastImageAsync(
             castUri,
             Path.GetFileName(_currentLocalPicturePath),
-            GetImageContentType(_currentLocalPicturePath)).GetAwaiter().GetResult();
+            GetImageContentType(_currentLocalPicturePath));
     }
 
-    private void CastCurrentLocalPictureIfActive()
+    private async Task CastCurrentLocalPictureIfActiveAsync()
     {
         if (_localPictureGoogleCastSender is not null)
         {
@@ -27474,10 +27490,10 @@ public sealed class MainForm : Form, IMessageFilter
                 try
                 {
                     var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
-                    _localPictureGoogleCastSender.CastImageAsync(
+                    await _localPictureGoogleCastSender.CastImageAsync(
                         castUri,
                         Path.GetFileName(_currentLocalPicturePath),
-                        GetImageContentType(_currentLocalPicturePath)).GetAwaiter().GetResult();
+                        GetImageContentType(_currentLocalPicturePath));
                     _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
                 }
                 catch (Exception ex)
@@ -36976,6 +36992,17 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderItemCheck(e);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (e.Item is EpisodeToolStripMenuItem { RightIndicatorImage: not null } indicatorItem)
+            {
+                indicatorItem.RenderTextAndRightIndicator(e);
+                return;
+            }
+
+            base.OnRenderItemText(e);
         }
 
     }
