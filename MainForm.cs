@@ -8567,9 +8567,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateLocalPictureNavigationButtons()
     {
-        var index = string.IsNullOrWhiteSpace(_currentLocalPicturePath) ? -1 : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
-        _localPicturePreviousButton.Enabled = !_localPictureSlideshowActive && index > 0;
-        _localPictureNextButton.Enabled = !_localPictureSlideshowActive && index >= 0 && index < _currentLocalPictureFiles.Count - 1;
+        var navigationEnabled = !_localPictureSlideshowActive;
+        _localPicturePreviousButton.Enabled = navigationEnabled;
+        _localPictureNextButton.Enabled = navigationEnabled;
     }
 
     private void UpdateLocalPictureSlideshowInteractionState()
