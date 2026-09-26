@@ -23625,10 +23625,18 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackPictureLoopMenuItem
         ]);
         ScalePlaybackSettingsMenuContent();
+        _playbackPictureIntervalMenuItem.DropDown.ItemClicked += MarkPlaybackCheckboxMenuClick;
+        _playbackSettingsMenu.ItemClicked += MarkPlaybackCheckboxMenuClick;
         _playbackPictureIntervalMenuItem.DropDown.Closing += KeepPlaybackSettingsMenuOpenForPictureOption;
         _playbackSettingsMenu.Closing += KeepPlaybackSettingsMenuOpenForPictureOption;
         _playbackSettingsMenu.Opening += (_, _) => UpdatePlaybackSettingsMenuItems();
         UpdatePlaybackSettingsMenuItems();
+    }
+
+    private void MarkPlaybackCheckboxMenuClick(object? sender, ToolStripItemClickedEventArgs e)
+    {
+        _keepPlaybackSettingsMenuOpen = e.ClickedItem is ToolStripMenuItem item
+            && (item.CheckOnClick || _checkboxImageHandlersAttached.Contains(item));
     }
 
     private void KeepPlaybackSettingsMenuOpenForPictureOption(object? sender, ToolStripDropDownClosingEventArgs e)
@@ -36963,6 +36971,17 @@ public sealed class MainForm : Form, IMessageFilter
             base.OnRenderArrow(e);
         }
 
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            if (e.Item.Image is not null)
+            {
+                e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
+                return;
+            }
+
+            base.OnRenderItemCheck(e);
+        }
+
     }
 
     private sealed class EpisodesContextMenuRenderer : ToolStripProfessionalRenderer
@@ -37116,6 +37135,17 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            if (e.Item.Image is not null)
+            {
+                e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
+                return;
+            }
+
+            base.OnRenderItemCheck(e);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
