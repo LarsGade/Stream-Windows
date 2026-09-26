@@ -5254,9 +5254,10 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            _playLocalVideoContextMenuItem.Visible = !selected.IsDirectory;
-            _playLocalVideoContextMenuItem.Enabled = !selected.IsDirectory;
-            _playLocalVideoContextMenuItem.Text = IsLocalPictureBrowserItem(selected) ? L("Vis", "Show") : L("Afspil", "Play");
+            var isPicture = IsLocalPictureBrowserItem(selected);
+            _playLocalVideoContextMenuItem.Visible = !selected.IsDirectory && !isPicture;
+            _playLocalVideoContextMenuItem.Enabled = !selected.IsDirectory && !isPicture;
+            _playLocalVideoContextMenuItem.Text = L("Afspil", "Play");
             _toggleLocalVideoFavoriteMenuItem.Visible = true;
             _toggleLocalVideoFavoriteMenuItem.Enabled = true;
             _toggleLocalVideoFavoriteMenuItem.Text = _localVideoFavoritePaths.Contains(selected.Path)
@@ -7413,6 +7414,10 @@ public sealed class MainForm : Form, IMessageFilter
         SetBackButtonAvailable(_localVideosBackButton, false);
         SetFilesystemBreadcrumb(_localVideosPathLabel, null, string.Empty, includeRoot: false);
         ScrollListToTop(_localVideosList);
+        if (_currentPlayingItem is null)
+        {
+            RestorePlaybackStatus();
+        }
     }
 
     private void PopulateLocalVideoFavoritesList()
@@ -7499,6 +7504,10 @@ public sealed class MainForm : Form, IMessageFilter
         SetBackButtonAvailable(_localVideosBackButton, canNavigateLocalVideosBack);
         SetFilesystemBreadcrumb(_localVideosPathLabel, _browsingLocalPictures ? _localPicturesFolderPath : _localVideosFolderPath, directoryPath, includeRoot: true);
         ScrollListToTop(_localVideosList);
+        if (_currentPlayingItem is null)
+        {
+            RestorePlaybackStatus();
+        }
     }
 
     private static string GetFilesystemDisplayName(string path)
@@ -12421,6 +12430,7 @@ public sealed class MainForm : Form, IMessageFilter
             ApplySidebarHiddenState();
             ClearSearchForTabChange();
             ApplySearchFilter();
+            RestorePlaybackStatus();
             UpdateTvGuideButtonVisibility();
         }
         finally
@@ -31687,6 +31697,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var text = _statusLabel.Text ?? string.Empty;
+        if (IsLocalPictureBrowserVisible() && string.IsNullOrEmpty(text))
+        {
+            _statusResetTimer.Stop();
+            return;
+        }
+
         if (IsExclusiveStatusActive && !string.Equals(text, TranslateUiText(_exclusiveStatusMessage ?? string.Empty), StringComparison.Ordinal))
         {
             BeginInvokeIfReady(() => SetStatusLabelPlainText(_exclusiveStatusMessage ?? string.Empty, force: true));
@@ -32079,6 +32095,11 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.SelectionLength = 0;
     }
 
+    private bool IsLocalPictureBrowserVisible()
+    {
+        return _browsingLocalPictures && ReferenceEquals(_tabs.SelectedTab, _localVideosTabPage);
+    }
+
     private void RestorePlaybackStatus()
     {
         if (_mediaPlayer.IsPlaying && _currentPlayingItem is not null)
@@ -32093,7 +32114,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        SetStatusLabelPlainText("Klar");
+        SetStatusLabelPlainText(IsLocalPictureBrowserVisible() ? string.Empty : "Klar");
     }
 
     private void SetNowPlayingStatus(PlaylistItem item)
