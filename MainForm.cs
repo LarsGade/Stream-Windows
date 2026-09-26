@@ -32248,16 +32248,10 @@ public sealed class MainForm : Form, IMessageFilter
             _statusLabel.RightToLeft = RightToLeft.No;
             _statusLabel.SelectionAlignment = HorizontalAlignment.Left;
             var prefix = showingPicture ? L("Viser nu:", "Showing now:") : L("Afspiller nu:", "Now playing:");
-            _statusLabel.SelectionColor = Color.White;
-            using var prefixFont = new Font(_statusLabel.Font, FontStyle.Bold);
-            _statusLabel.SelectionFont = prefixFont;
-            _statusLabel.AppendText(prefix);
             var detailText = $"{italicText.Trim()}{regularSuffix}";
-            if (!string.IsNullOrWhiteSpace(detailText))
-            {
-                _statusLabel.SelectionFont = _statusLabel.Font;
-                _statusLabel.AppendText($" {detailText}");
-            }
+            _statusLabel.SelectionColor = Color.White;
+            _statusLabel.SelectionFont = _statusLabel.Font;
+            _statusLabel.Text = string.IsNullOrWhiteSpace(detailText) ? prefix : $"{prefix} {detailText}";
             _statusLabel.SelectionStart = 0;
             _statusLabel.SelectionLength = 0;
         }
