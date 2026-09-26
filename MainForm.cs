@@ -131,6 +131,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string SlideshowIntervalImageFileName = "clock.png";
+    private const string PictureListImageFileName = "picture.png";
     private const string CheckedMenuImageFileName = "check.png";
     private const string UncheckedMenuImageFileName = "nocheck.png";
 
@@ -9514,8 +9515,24 @@ public sealed class MainForm : Form, IMessageFilter
         return null;
     }
 
-    private static void DrawPlaylistListMediaIcon(Graphics graphics, Rectangle bounds, PlaylistListMediaIcon icon)
+    private void DrawPlaylistListMediaIcon(Graphics graphics, Rectangle bounds, PlaylistListMediaIcon icon)
     {
+        if (icon == PlaylistListMediaIcon.Picture)
+        {
+            var pictureImage = GetButtonImage(PictureListImageFileName, 0.65f, allowInSimpleMode: true);
+            if (pictureImage is not null)
+            {
+                var imageSize = Math.Min(Math.Min(bounds.Width, bounds.Height), Math.Max(pictureImage.Width, pictureImage.Height));
+                var imageBounds = new Rectangle(
+                    bounds.Left + ((bounds.Width - imageSize) / 2),
+                    bounds.Top + ((bounds.Height - imageSize) / 2),
+                    imageSize,
+                    imageSize);
+                graphics.DrawImage(pictureImage, imageBounds);
+                return;
+            }
+        }
+
         using var iconFont = new Font(
             "Segoe UI Emoji",
             Math.Max(12f, Math.Min(18f, bounds.Height - 4f)),
