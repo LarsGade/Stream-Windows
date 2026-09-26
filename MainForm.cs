@@ -130,7 +130,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteMoviesImageFileName = "filmfav.png";
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
-    private const string StopSlideshowButtonImageFileName = "stopslideshow.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -7853,7 +7852,14 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlayableItem = picture;
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
-        SetNowPlayingStatus(picture);
+        if (_localPictureSlideshowActive)
+        {
+            SetStatusLabelPlainText(L("Slideshow i gang", "Slideshow running"));
+        }
+        else
+        {
+            SetNowPlayingStatus(picture);
+        }
         InvalidatePlaybackListHighlights();
         SaveState();
     }
@@ -8398,7 +8404,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         if (_localPictureSlideshowActive)
         {
-            StopLocalPictureSlideshow();
+            StopLocalPictureSlideshow(showStatus: true);
             return;
         }
 
@@ -8411,10 +8417,11 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureSlideshowPaused = false;
         ApplyLocalPictureControlMode();
         RestartLocalPictureSlideshowTimerIfRunning();
+        SetStatusLabelPlainText(L("Slideshow i gang", "Slideshow running"));
         ShowFullscreenControlsTemporarily();
     }
 
-    private void StopLocalPictureSlideshow(bool updateControls = true)
+    private void StopLocalPictureSlideshow(bool updateControls = true, bool showStatus = false)
     {
         _localPictureSlideshowTimer.Stop();
         _localPictureSlideshowActive = false;
@@ -8422,6 +8429,10 @@ public sealed class MainForm : Form, IMessageFilter
         if (updateControls)
         {
             ApplyLocalPictureControlMode();
+        }
+        if (showStatus)
+        {
+            ShowTemporaryStatus(L("Slideshow stoppet", "Slideshow stopped"), 3000);
         }
     }
 
@@ -8469,7 +8480,7 @@ public sealed class MainForm : Form, IMessageFilter
             : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
         if (index >= _currentLocalPictureFiles.Count - 1 && !_localPictureSlideshowLoop)
         {
-            StopLocalPictureSlideshow();
+            StopLocalPictureSlideshow(showStatus: true);
             return;
         }
 
@@ -26640,7 +26651,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
         _localPictureSlideshowTimer.Interval = Math.Max(1, _localPictureSlideshowIntervalSeconds) * 1000;
         ApplyPlaybackButtonImage(_localPictureSlideshowButton,
-            _localPictureSlideshowActive ? StopSlideshowButtonImageFileName : SlideshowButtonImageFileName,
+            _localPictureSlideshowActive ? StopButtonImageFileName : SlideshowButtonImageFileName,
             _localPictureSlideshowActive ? L("Stop slideshow", "Stop slideshow") : L("Slideshow", "Slideshow"),
             allowImageInSimpleMode: true);
         if (_localPictureSlideshowActive)
@@ -31879,6 +31890,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var text = _statusLabel.Text ?? string.Empty;
+        if (_localPictureSlideshowActive && text.StartsWith(L("Slideshow i gang", "Slideshow running"), StringComparison.OrdinalIgnoreCase))
+        {
+            _statusResetTimer.Stop();
+            return;
+        }
+
         if (IsLocalPictureBrowserVisible() && text.StartsWith(L("Viser nu:", "Showing now:"), StringComparison.OrdinalIgnoreCase))
         {
             _statusResetTimer.Stop();
