@@ -6685,11 +6685,11 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigurePlaybackControlButton(_localPicturePreviousButton);
         ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
         _localPicturePreviousButton.Visible = false;
-        _localPicturePreviousButton.Click += (_, _) => ShowAdjacentLocalPicture(-1);
+        _localPicturePreviousButton.Click += async (_, _) => await ShowAdjacentLocalPictureAsync(-1);
         ConfigurePlaybackControlButton(_localPictureNextButton);
         ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
         _localPictureNextButton.Visible = false;
-        _localPictureNextButton.Click += (_, _) => ShowAdjacentLocalPicture(1);
+        _localPictureNextButton.Click += async (_, _) => await ShowAdjacentLocalPictureAsync(1);
         ConfigurePlaybackControlButton(_localPictureSlideshowButton);
         ApplyPlaybackButtonImage(_localPictureSlideshowButton, SlideshowButtonImageFileName, L("Slideshow", "Slideshow"));
         _localPictureSlideshowButton.Visible = false;
@@ -7701,7 +7701,36 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _ = PlayItemAsync(localMedia);
+        if (isPicture)
+        {
+            _ = PlayLocalPictureWithLibVlcAsync(selected.Path, selected.DisplayName);
+        }
+        else
+        {
+            _ = PlayItemAsync(localMedia);
+        }
+    }
+
+    private async Task PlayLocalPictureWithLibVlcAsync(string picturePath, string displayName)
+    {
+        var folderPath = Path.GetDirectoryName(picturePath);
+        var pictureFiles = !string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath)
+            ? Directory.EnumerateFiles(folderPath)
+                .Where(IsLocalPictureFile)
+                .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
+                .ToList()
+            : [picturePath];
+        var picture = new PlaylistItem(displayName, new Uri(picturePath).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-pictures");
+        await PlayItemAsync(picture);
+        if (_currentPlayingItem is null || !string.Equals(_currentPlayingItem.Url, picture.Url, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _currentLocalPicturePath = picturePath;
+        _currentLocalPictureFiles = pictureFiles;
+        ApplyLocalPictureControlMode();
+        RecenterPlaybackButtons();
     }
 
     private void ToggleSelectedLocalVideoFavorite()
@@ -8187,6 +8216,30 @@ public sealed class MainForm : Form, IMessageFilter
         _localPictureViewer.Image = null;
         ApplyLocalPictureControlMode();
         ShowIdleScreenImageIfNeeded();
+    }
+
+    private async Task ShowAdjacentLocalPictureAsync(int direction)
+    {
+        if (_currentPlayingItem?.SourceKey != "local-pictures")
+        {
+            ShowAdjacentLocalPicture(direction);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || _currentLocalPictureFiles.Count == 0)
+        {
+            return;
+        }
+
+        var index = _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
+        var nextIndex = Math.Clamp(index + direction, 0, _currentLocalPictureFiles.Count - 1);
+        if (index < 0 || nextIndex == index)
+        {
+            return;
+        }
+
+        var nextPath = _currentLocalPictureFiles[nextIndex];
+        await PlayLocalPictureWithLibVlcAsync(nextPath, Path.GetFileNameWithoutExtension(nextPath));
     }
 
     private void ShowAdjacentLocalPicture(int direction)
@@ -26295,7 +26348,8 @@ public sealed class MainForm : Form, IMessageFilter
 
     private bool IsLocalPictureModeActive()
     {
-        return _localPictureViewer.Image is not null;
+        return _localPictureViewer.Image is not null
+            || string.Equals(_currentPlayingItem?.SourceKey, "local-pictures", StringComparison.OrdinalIgnoreCase);
     }
 
     private void ApplyLocalPictureControlMode()
@@ -26303,7 +26357,7 @@ public sealed class MainForm : Form, IMessageFilter
         var pictureMode = IsLocalPictureModeActive();
         _localPicturePreviousButton.Visible = pictureMode;
         _localPictureNextButton.Visible = pictureMode;
-        _localPictureSlideshowButton.Visible = pictureMode;
+        _localPictureSlideshowButton.Visible = pictureMode && _localPictureViewer.Image is not null;
         if (!pictureMode)
         {
             return;
@@ -31475,10 +31529,11 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdatePlaybackControlVisibility()
     {
-        if (IsLocalPictureModeActive())
+        var pictureMode = IsLocalPictureModeActive();
+        _subtitleDefaultsMenu.Enabled = !pictureMode;
+        if (pictureMode)
         {
-            _subtitleButton.Visible = false;
-            _audioButton.Visible = false;
+            ApplyLocalPictureControlMode();
             return;
         }
 
