@@ -131,6 +131,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string SlideshowIntervalImageFileName = "clock.png";
+    private const string CheckedMenuImageFileName = "check.png";
+    private const string UncheckedMenuImageFileName = "nocheck.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -622,6 +624,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<ToolStrip> _menuCursorHandlersAttached = [];
     private readonly HashSet<ToolStripMenuItem> _menuItemCursorHandlersAttached = [];
     private readonly HashSet<ToolStripDropDownItem> _menuDropDownCursorHandlersAttached = [];
+    private readonly HashSet<ToolStripMenuItem> _checkboxImageHandlersAttached = [];
     private readonly ToolStripMenuItem _openStreamTrayButton = new("Åbn Stream");
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
@@ -3436,6 +3439,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownClosed += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownOpening += (_, e) =>
         {
+            ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems);
             if (WindowState == FormWindowState.Maximized)
             {
                 return;
@@ -4056,6 +4060,7 @@ public sealed class MainForm : Form, IMessageFilter
         ]);
         _menu.Items.Add(_settingsMenu);
         KeepSettingsMenuOpenForCheckboxClicks(_settingsMenu);
+        ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems);
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
@@ -4119,6 +4124,50 @@ public sealed class MainForm : Form, IMessageFilter
                 KeepSettingsMenuOpenForCheckboxClicks(childMenu);
             }
         }
+    }
+
+    private void ConfigureCheckboxMenuImages(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (item is not ToolStripMenuItem menuItem)
+            {
+                continue;
+            }
+
+            if (menuItem.CheckOnClick)
+            {
+                UpdateCheckboxMenuPresentation(menuItem);
+                if (_checkboxImageHandlersAttached.Add(menuItem))
+                {
+                    menuItem.CheckedChanged += (_, _) => UpdateCheckboxMenuPresentation(menuItem);
+                }
+            }
+            ConfigureCheckboxMenuImages(menuItem.DropDownItems);
+        }
+    }
+
+    private void UpdateCheckboxMenuPresentation(ToolStripMenuItem item)
+    {
+        item.Image = GetButtonImage(
+            item.Checked ? CheckedMenuImageFileName : UncheckedMenuImageFileName,
+            allowInSimpleMode: true);
+
+        if (IsActivateCheckboxMenuItem(item))
+        {
+            item.Text = item.Checked ? L("Aktiveret", "Enabled") : L("Aktivér", "Enable");
+        }
+    }
+
+    private bool IsActivateCheckboxMenuItem(ToolStripMenuItem item)
+    {
+        return ReferenceEquals(item, _localVideosEnableButton)
+            || ReferenceEquals(item, _radioEnableButton)
+            || ReferenceEquals(item, _localPicturesEnableButton)
+            || ReferenceEquals(item, _hideCurrentProgramButton)
+            || ReferenceEquals(item, _autoPlayNextEpisodeEnableButton)
+            || ReferenceEquals(item, _enableOpenSubtitlesButton)
+            || ReferenceEquals(item, _playOnStartupEnableButton);
     }
 
     private void ConfigureDotsMenu()
@@ -23187,7 +23236,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _openSubtitlesMenu.Text = "OpenSubtitles";
         _openSubtitlesMenu.DropDownItems.Clear();
-        _enableOpenSubtitlesButton.Text = L("Aktivér", "Enable");
+        UpdateCheckboxMenuPresentation(_enableOpenSubtitlesButton);
         _enableOpenSubtitlesButton.CheckOnClick = true;
         _configureOpenSubtitlesApiButton.Text = L("Tilføj OpenSubtitles API-nøgle...", "Add OpenSubtitles API key...");
         _enableOpenSubtitlesButton.Checked = _openSubtitlesEnabled;
@@ -23551,7 +23600,11 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackTvGuideViewMenuItem.Click += async (_, _) => await ToggleTvGuidePlaybackViewAsync();
         foreach (var seconds in new[] { 2, 3, 5, 10, 15, 30, 60 })
         {
-            var intervalItem = new ToolStripMenuItem($"{seconds} {L("sekunder", "seconds")}") { Tag = seconds };
+            var intervalItem = new ToolStripMenuItem($"{seconds} {L("sekunder", "seconds")}")
+            {
+                Tag = seconds,
+                CheckOnClick = true
+            };
             intervalItem.Click += (_, _) =>
             {
                 _localPictureSlideshowIntervalSeconds = seconds;
@@ -23580,6 +23633,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackPictureIntervalMenuItem,
             _playbackPictureLoopMenuItem
         ]);
+        ConfigureCheckboxMenuImages(_playbackSettingsMenu.Items);
         ScalePlaybackSettingsMenuContent();
         _playbackSettingsMenu.Opening += (_, _) => UpdatePlaybackSettingsMenuItems();
         UpdatePlaybackSettingsMenuItems();
@@ -28953,7 +29007,9 @@ public sealed class MainForm : Form, IMessageFilter
         _checkExpiryButton.Text = L("Tjek udløbsdato", "Check expiry date");
         _favoritesTransferMenu.Text = L("Favoritter", "Favorites");
         _localVideosMenu.Text = L("Videoer og billeder på harddisk", "Hard disk videos and pictures");
-        _localVideosEnableButton.Text = L("Aktivér", "Enable");
+        UpdateCheckboxMenuPresentation(_localVideosEnableButton);
+        UpdateCheckboxMenuPresentation(_localPicturesEnableButton);
+        UpdateCheckboxMenuPresentation(_radioEnableButton);
         _localVideosChooseFolderButton.Text = L("Vælg placering for videoer", "Choose location for videos");
         _localPicturesChooseFolderButton.Text = L("Vælg placering for billeder", "Choose location for pictures");
         _importFavoritesButton.Text = L("Importér favoritter", "Import favorites");
@@ -28968,11 +29024,11 @@ public sealed class MainForm : Form, IMessageFilter
         _clearAllFavoritesButton.Text = L("Alle", "All");
         _compactFavoritesViewButton.Text = L("Kompaktvisning", "Compact view");
         _showCurrentProgramInFavoritesButton.Text = L("Vis aktuel udsendelse", "Show current program");
-        _hideCurrentProgramButton.Text = L("Aktivér", "Enable");
+        UpdateCheckboxMenuPresentation(_hideCurrentProgramButton);
         _showCurrentProgramOnlyButton.Text = L("Vis aktuel udsendelse", "Show current only");
         _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste udsendelse", "Show current and next");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
-        _autoPlayNextEpisodeEnableButton.Text = L("Aktivér", "Enable");
+        UpdateCheckboxMenuPresentation(_autoPlayNextEpisodeEnableButton);
         _resetWatchedEpisodesButton.Text = L("Nulstil sete", "Reset watched");
         _hideMenu.Text = L("Skjul", "Hide");
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
@@ -28996,7 +29052,7 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateRefreshAllMenuText();
         _startupTabMenu.Text = L("Startfane", "Startup tab");
         _playOnStartupButton.Text = L("Afspil seneste ved opstart", "Play latest on startup");
-        _playOnStartupEnableButton.Text = L("Aktivér", "Enable");
+        UpdateCheckboxMenuPresentation(_playOnStartupEnableButton);
         _subtitleDefaultsMenu.Text = L("Undertekster", "Subtitles");
         _audioDefaultsMenu.Text = L("Lydspor", "Audio tracks");
         BuildDefaultTrackMenus();
@@ -32708,6 +32764,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureMenuCursors(menu);
         StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items, forceDark: true);
+        ConfigureCheckboxMenuImages(menu.Items);
     }
 
     private void ConfigureMenuCursors(ToolStrip menu)
@@ -36904,6 +36961,17 @@ public sealed class MainForm : Form, IMessageFilter
             base.OnRenderArrow(e);
         }
 
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            if (e.Item.Image is not null)
+            {
+                e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
+                return;
+            }
+
+            base.OnRenderItemCheck(e);
+        }
+
     }
 
     private sealed class EpisodesContextMenuRenderer : ToolStripProfessionalRenderer
@@ -37057,6 +37125,17 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            if (e.Item.Image is not null)
+            {
+                e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
+                return;
+            }
+
+            base.OnRenderItemCheck(e);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
