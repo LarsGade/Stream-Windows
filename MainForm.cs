@@ -35148,7 +35148,6 @@ public sealed class MainForm : Form, IMessageFilter
         private SslStream? _stream;
         private string? _transportId;
         private string? _receiverSessionId;
-        private int? _mediaSessionId;
         private int _requestId;
 
         public GoogleCastPictureSender(GoogleCastDevice device)
@@ -35220,10 +35219,6 @@ public sealed class MainForm : Form, IMessageFilter
                     }
                 }
             });
-            if (_mediaSessionId is null)
-            {
-                _mediaSessionId = await WaitForMediaSessionIdAsync();
-            }
         }
 
         public async Task StopAsync()
@@ -35235,16 +35230,6 @@ public sealed class MainForm : Form, IMessageFilter
 
             try
             {
-                if (_mediaSessionId is int mediaSessionId)
-                {
-                    await SendJsonAsync(MediaNamespace, _transportId, new
-                    {
-                        type = "STOP",
-                        requestId = NextRequestId(),
-                        mediaSessionId
-                    });
-                }
-
                 if (!string.IsNullOrWhiteSpace(_receiverSessionId))
                 {
                     await SendJsonAsync(ReceiverNamespace, "receiver-0", new
@@ -35253,6 +35238,7 @@ public sealed class MainForm : Form, IMessageFilter
                         requestId = NextRequestId(),
                         sessionId = _receiverSessionId
                     });
+                    await WaitForReceiverStopAsync(_receiverSessionId);
                 }
 
                 await SendJsonAsync(ConnectionNamespace, _transportId, new { type = "CLOSE" });
@@ -35326,41 +35312,35 @@ public sealed class MainForm : Form, IMessageFilter
             throw new TimeoutException("Chromecast receiver svarede ikke.");
         }
 
-        private async Task<int?> WaitForMediaSessionIdAsync()
+        private async Task WaitForReceiverStopAsync(string sessionId)
         {
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (DateTime.UtcNow < deadline)
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try
             {
-                var readTask = ReadCastMessageAsync();
-                var completedTask = await Task.WhenAny(readTask, Task.Delay(1000));
-                if (!ReferenceEquals(completedTask, readTask))
+                while (!timeout.IsCancellationRequested)
                 {
-                    return null;
-                }
-
-                var message = await readTask;
-                if (!string.Equals(message.Namespace, MediaNamespace, StringComparison.Ordinal)
-                    || string.IsNullOrWhiteSpace(message.Payload))
-                {
-                    continue;
-                }
-
-                using var json = JsonDocument.Parse(message.Payload);
-                if (!json.RootElement.TryGetProperty("status", out var statuses))
-                {
-                    continue;
-                }
-
-                foreach (var status in statuses.EnumerateArray())
-                {
-                    if (status.TryGetProperty("mediaSessionId", out var mediaSessionId))
+                    var message = await ReadCastMessageAsync(timeout.Token);
+                    if (!string.Equals(message.Namespace, ReceiverNamespace, StringComparison.Ordinal)
+                        || string.IsNullOrWhiteSpace(message.Payload))
                     {
-                        return mediaSessionId.GetInt32();
+                        continue;
+                    }
+
+                    using var json = JsonDocument.Parse(message.Payload);
+                    if (!json.RootElement.TryGetProperty("status", out var status)
+                        || !status.TryGetProperty("applications", out var applications)
+                        || !applications.EnumerateArray().Any(application =>
+                            application.TryGetProperty("sessionId", out var activeSessionId)
+                            && string.Equals(activeSessionId.GetString(), sessionId, StringComparison.Ordinal)))
+                    {
+                        return;
                     }
                 }
             }
-
-            return null;
+            catch (OperationCanceledException)
+            {
+                // The receiver may close the socket as soon as its application stops.
+            }
         }
 
         private int NextRequestId()
@@ -35388,7 +35368,7 @@ public sealed class MainForm : Form, IMessageFilter
             await _stream.FlushAsync();
         }
 
-        private async Task<(string Namespace, string Payload)> ReadCastMessageAsync()
+        private async Task<(string Namespace, string Payload)> ReadCastMessageAsync(CancellationToken cancellationToken = default)
         {
             if (_stream is null)
             {
@@ -35396,19 +35376,19 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             var lengthBuffer = new byte[4];
-            await ReadExactlyAsync(_stream, lengthBuffer);
+            await ReadExactlyAsync(_stream, lengthBuffer, cancellationToken);
             var length = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(lengthBuffer, 0));
             var body = new byte[length];
-            await ReadExactlyAsync(_stream, body);
+            await ReadExactlyAsync(_stream, body, cancellationToken);
             return DecodeCastMessage(body);
         }
 
-        private static async Task ReadExactlyAsync(Stream stream, byte[] buffer)
+        private static async Task ReadExactlyAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken = default)
         {
             var offset = 0;
             while (offset < buffer.Length)
             {
-                var read = await stream.ReadAsync(buffer.AsMemory(offset, buffer.Length - offset));
+                var read = await stream.ReadAsync(buffer.AsMemory(offset, buffer.Length - offset), cancellationToken);
                 if (read == 0)
                 {
                     throw new IOException("Chromecast-forbindelsen blev lukket.");
