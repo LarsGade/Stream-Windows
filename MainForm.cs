@@ -867,6 +867,7 @@ public sealed class MainForm : Form, IMessageFilter
     private string? _activeRendererName;
     private Media? _localPictureCastMedia;
     private GoogleCastPictureSender? _localPictureGoogleCastSender;
+    private GoogleCastDevice? _activeLocalPictureGoogleCastDevice;
     private readonly Dictionary<string, GoogleCastDevice> _localPictureCastDevices = new(StringComparer.OrdinalIgnoreCase);
     private string? _localPictureCastVideoPath;
     private TcpListener? _localPictureCastServer;
@@ -27438,6 +27439,7 @@ public sealed class MainForm : Form, IMessageFilter
         _activeRendererName = rendererName;
         _localPictureGoogleCastSender?.Dispose();
         _localPictureGoogleCastSender = null;
+        _activeLocalPictureGoogleCastDevice = googleCastDevice;
 
         if (googleCastDevice is not null)
         {
@@ -27449,6 +27451,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _localPictureGoogleCastSender?.Dispose();
                 _localPictureGoogleCastSender = null;
+                _activeLocalPictureGoogleCastDevice = null;
                 _activeRendererName = null;
                 ApplyCastButtonVisualState();
                 _statusLabel.Text = $"Casting af billede fejlede: {ex.Message}";
@@ -27474,6 +27477,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
+        _activeLocalPictureGoogleCastDevice = device;
         _localPictureGoogleCastSender = new GoogleCastPictureSender(device);
         await _localPictureGoogleCastSender.CastImageAsync(
             castUri,
@@ -27490,6 +27494,11 @@ public sealed class MainForm : Form, IMessageFilter
                 try
                 {
                     var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
+                    if (_activeLocalPictureGoogleCastDevice is not null)
+                    {
+                        _localPictureGoogleCastSender.Dispose();
+                        _localPictureGoogleCastSender = new GoogleCastPictureSender(_activeLocalPictureGoogleCastDevice);
+                    }
                     await _localPictureGoogleCastSender.CastImageAsync(
                         castUri,
                         Path.GetFileName(_currentLocalPicturePath),
@@ -27921,6 +27930,7 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 _localPictureGoogleCastSender?.Dispose();
                 _localPictureGoogleCastSender = null;
+                _activeLocalPictureGoogleCastDevice = null;
             }
             StopLocalPictureCastServer();
             DeleteLocalPictureCastVideo();
@@ -35106,6 +35116,7 @@ public sealed class MainForm : Form, IMessageFilter
             _localPictureCastMedia = null;
             _localPictureGoogleCastSender?.Dispose();
             _localPictureGoogleCastSender = null;
+            _activeLocalPictureGoogleCastDevice = null;
             StopLocalPictureCastServer();
             DeleteLocalPictureCastVideo();
             _castImageBox.Image?.Dispose();
@@ -35162,17 +35173,18 @@ public sealed class MainForm : Form, IMessageFilter
                     var remote = new IPEndPoint(IPAddress.Any, 0);
                     var response = udp.Receive(ref remote);
                     ParseMdnsResponse(response, services, addresses);
-                    foreach (var service in services.Values)
-                    {
-                        if (addresses.TryGetValue(service.Host, out var address))
-                        {
-                            devices[service.Name] = new GoogleCastDevice(service.Name, address, service.Port);
-                        }
-                    }
                 }
                 catch (SocketException)
                 {
                     break;
+                }
+            }
+
+            foreach (var service in services.Values)
+            {
+                if (addresses.TryGetValue(service.Host, out var address))
+                {
+                    devices[service.Name] = new GoogleCastDevice(service.Name, address, service.Port);
                 }
             }
 
@@ -35485,11 +35497,47 @@ public sealed class MainForm : Form, IMessageFilter
                     var srvOffset = dataOffset + 6;
                     var port = ReadUInt16(response, dataOffset + 4);
                     var host = ReadDnsName(response, ref srvOffset);
-                    services[name] = (host, port, GetCastFriendlyName(name));
+                    var friendlyName = services.TryGetValue(name, out var existingService)
+                        ? existingService.Name
+                        : GetCastFriendlyName(name);
+                    services[name] = (host, port, friendlyName);
+                }
+                else if (type == 16)
+                {
+                    var friendlyName = ReadCastFriendlyNameFromTxt(response, dataOffset, length);
+                    if (!string.IsNullOrWhiteSpace(friendlyName))
+                    {
+                        var existingService = services.TryGetValue(name, out var service)
+                            ? service
+                            : (Host: string.Empty, Port: 0, Name: GetCastFriendlyName(name));
+                        services[name] = (existingService.Host, existingService.Port, friendlyName);
+                    }
                 }
 
                 offset = dataOffset + length;
             }
+        }
+
+        private static string? ReadCastFriendlyNameFromTxt(byte[] response, int offset, int length)
+        {
+            var end = Math.Min(response.Length, offset + length);
+            while (offset < end)
+            {
+                var valueLength = response[offset++];
+                if (valueLength == 0 || offset + valueLength > end)
+                {
+                    break;
+                }
+
+                var value = Encoding.UTF8.GetString(response, offset, valueLength);
+                offset += valueLength;
+                if (value.StartsWith("fn=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return value[3..];
+                }
+            }
+
+            return null;
         }
 
         private static string GetCastFriendlyName(string serviceName)
