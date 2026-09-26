@@ -27455,10 +27455,12 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var castVideoPath = PrepareLocalPictureCastVideo(_currentLocalPicturePath);
-        var castUri = EnsureLocalPictureCastServer(castVideoPath);
+        var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
         _localPictureGoogleCastSender = new GoogleCastPictureSender(device);
-        _localPictureGoogleCastSender.CastImageAsync(castUri, Path.GetFileName(_currentLocalPicturePath), GetCastContentType(castVideoPath)).GetAwaiter().GetResult();
+        _localPictureGoogleCastSender.CastImageAsync(
+            castUri,
+            Path.GetFileName(_currentLocalPicturePath),
+            GetImageContentType(_currentLocalPicturePath)).GetAwaiter().GetResult();
     }
 
     private void CastCurrentLocalPictureIfActive()
@@ -27469,9 +27471,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 try
                 {
-                    var castVideoPath = PrepareLocalPictureCastVideo(_currentLocalPicturePath);
-                    var castUri = EnsureLocalPictureCastServer(castVideoPath);
-                    _localPictureGoogleCastSender.CastImageAsync(castUri, Path.GetFileName(_currentLocalPicturePath), GetCastContentType(castVideoPath)).GetAwaiter().GetResult();
+                    var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
+                    _localPictureGoogleCastSender.CastImageAsync(
+                        castUri,
+                        Path.GetFileName(_currentLocalPicturePath),
+                        GetImageContentType(_currentLocalPicturePath)).GetAwaiter().GetResult();
                     _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
                 }
                 catch (Exception ex)
