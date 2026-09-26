@@ -828,6 +828,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _livePlaybackBehindLiveEdge;
     private bool _mutedForInstantPause;
     private DateTime _suppressLiveAutoRestartUntilUtc;
+    private DateTime _suppressPicturePlaybackEventsUntilUtc;
     private DateTime _lastLiveAutoRestartUtc;
     private bool _isMuted;
     private int _lastNonZeroVolume = VolumePercentMaximum;
@@ -7803,7 +7804,14 @@ public sealed class MainForm : Form, IMessageFilter
             _currentLocalPicturePath = picturePath;
             _currentLocalPictureFiles = pictureFiles;
             var picture = new PlaylistItem(displayName, new Uri(picturePath).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-pictures");
-            await PlayItemAsync(picture);
+            if (string.Equals(_currentPlayingItem?.SourceKey, "local-pictures", StringComparison.OrdinalIgnoreCase))
+            {
+                await SwitchLocalPictureMediaAsync(picture);
+            }
+            else
+            {
+                await PlayItemAsync(picture);
+            }
         }
         finally
         {
@@ -7812,6 +7820,34 @@ public sealed class MainForm : Form, IMessageFilter
                 _pendingLocalPicturePlaybackPath = null;
             }
         }
+    }
+
+    private async Task SwitchLocalPictureMediaAsync(PlaylistItem picture)
+    {
+        _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(2);
+        using var media = CreatePlaybackMedia(picture.Url, picture.Name);
+        media.AddOption(":image-duration=-1");
+        media.AddOption(":image-fps=1/1");
+
+        var started = _mediaPlayer.Play(media);
+        if (!started)
+        {
+            await Task.Delay(180);
+            started = _mediaPlayer.Play(media);
+        }
+        if (!started)
+        {
+            throw new InvalidOperationException(L("Billedet kunne ikke vises.", "The picture could not be shown."));
+        }
+
+        _currentPlayingItem = picture;
+        _currentPlaybackFromFavorites = false;
+        _lastPlayableItem = picture;
+        _stopRequestedByUser = false;
+        _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
+        SetNowPlayingStatus(picture);
+        InvalidatePlaybackListHighlights();
+        SaveState();
     }
 
     private void ToggleSelectedLocalVideoFavorite()
@@ -24532,7 +24568,11 @@ public sealed class MainForm : Form, IMessageFilter
         return true;
     }
 
-    private bool IsPlaybackCallbackSuppressed() => _isClosing || _resettingApp || _suppressPlaybackEventsForRestart || IsDisposed;
+    private bool IsPlaybackCallbackSuppressed() => _isClosing
+        || _resettingApp
+        || _suppressPlaybackEventsForRestart
+        || DateTime.UtcNow < _suppressPicturePlaybackEventsUntilUtc
+        || IsDisposed;
 
     private void HandleUnexpectedPlaybackStopOrEnd()
     {
