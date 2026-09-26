@@ -132,7 +132,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string SlideshowIntervalImageFileName = "clock.png";
     private const string CheckedMenuImageFileName = "check.png";
-    private const string UncheckedMenuImageFileName = "nocheck.png";
     private const float CheckboxMenuIconScale = 16f / 22f;
 
     [DllImport("dwmapi.dll")]
@@ -4143,6 +4142,11 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 ConfigureCheckboxMenuImage(menuItem, imageScaleMultiplier);
             }
+            if (menuItem.Owner is ToolStripDropDownMenu ownerMenu)
+            {
+                ownerMenu.ShowCheckMargin = false;
+                ownerMenu.ShowImageMargin = true;
+            }
             ConfigureCheckboxMenuImages(menuItem.DropDownItems, imageScaleMultiplier);
         }
     }
@@ -4165,10 +4169,9 @@ public sealed class MainForm : Form, IMessageFilter
         item.ImageScaling = imageScaleMultiplier > 1f
             ? ToolStripItemImageScaling.None
             : ToolStripItemImageScaling.SizeToFit;
-        item.Image = GetButtonImage(
-            item.Checked ? CheckedMenuImageFileName : UncheckedMenuImageFileName,
-            CheckboxMenuIconScale * imageScaleMultiplier,
-            allowInSimpleMode: true);
+        item.Image = item.Checked
+            ? GetButtonImage(CheckedMenuImageFileName, CheckboxMenuIconScale * imageScaleMultiplier, allowInSimpleMode: true)
+            : null;
     }
 
     private void ConfigureDotsMenu()
@@ -23634,6 +23637,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackPictureIntervalMenuItem,
             _playbackPictureLoopMenuItem
         ]);
+        ConfigureCheckboxMenuImages(_playbackSettingsMenu.Items);
         ScalePlaybackSettingsMenuContent();
         _playbackPictureIntervalMenuItem.DropDown.ItemClicked += MarkPlaybackCheckboxMenuClick;
         _playbackSettingsMenu.ItemClicked += MarkPlaybackCheckboxMenuClick;
@@ -37009,8 +37013,6 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (e.Item.Image is not null)
             {
-                using var backgroundBrush = new SolidBrush(e.ToolStrip?.BackColor ?? DarkPanel);
-                e.Graphics.FillRectangle(backgroundBrush, new Rectangle(Point.Empty, e.Item.Size));
                 e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
                 return;
             }
@@ -37177,8 +37179,6 @@ public sealed class MainForm : Form, IMessageFilter
         {
             if (e.Item.Image is not null)
             {
-                using var backgroundBrush = new SolidBrush(e.ToolStrip?.BackColor ?? (_darkMode ? DarkPanel : SystemColors.Control));
-                e.Graphics.FillRectangle(backgroundBrush, new Rectangle(Point.Empty, e.Item.Size));
                 e.Graphics.DrawImage(e.Item.Image, e.ImageRectangle);
                 return;
             }
