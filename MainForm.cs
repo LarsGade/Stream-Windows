@@ -22756,7 +22756,7 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        if (_localPictureViewer.Visible)
+        if (IsLocalPictureModeActive())
         {
             switch (keyCode)
             {
@@ -22764,13 +22764,13 @@ public sealed class MainForm : Form, IMessageFilter
                     ToggleLocalPictureFullscreen();
                     return true;
                 case Keys.Left:
-                    ShowAdjacentLocalPicture(-1);
+                    _ = ShowAdjacentLocalPictureAsync(-1);
+                    ShowFullscreenControlsTemporarily();
                     return true;
                 case Keys.Right:
-                    ShowAdjacentLocalPicture(1);
-                    return true;
-                case Keys.Space when _localPictureSlideshowActive:
-                    ToggleLocalPictureSlideshowPause();
+                case Keys.Space:
+                    _ = ShowAdjacentLocalPictureAsync(1);
+                    ShowFullscreenControlsTemporarily();
                     return true;
             }
         }
@@ -22995,6 +22995,15 @@ public sealed class MainForm : Form, IMessageFilter
         _fullscreenControlsHideTimer.Stop();
         if (_fullscreenForm is null)
         {
+            return;
+        }
+
+        if (_playerControls.Visible && IsPointerOverControl(_playerControls))
+        {
+            _fullscreenControlsLastShownUtc = DateTime.UtcNow;
+            ShowFullscreenCursorIfHidden();
+            _fullscreenControlsHideTimer.Interval = FullscreenControlsAutoHideMilliseconds;
+            _fullscreenControlsHideTimer.Start();
             return;
         }
 
@@ -26748,7 +26757,7 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyPlaybackButtonImage(_playPauseButton, _localPictureSlideshowPaused ? PlayButtonImageFileName : PauseButtonImageFileName, _localPictureSlideshowPaused ? L("Afspil", "Play") : L("Pause", "Pause"));
         }
 
-        var localPictureFullscreenActive = _fullscreenForm is not null && ReferenceEquals(_fullscreenSurfaceControl, _localPictureViewer);
+        var localPictureFullscreenActive = _fullscreenForm is not null && IsLocalPictureModeActive();
         ApplyPlaybackButtonImage(_fullscreenButton,
             localPictureFullscreenActive ? ExitFullscreenButtonImageFileName : FullscreenButtonImageFileName,
             localPictureFullscreenActive ? L("Luk fuld skærm", "Exit fullscreen") : L("Fuld skærm", "Fullscreen"));
