@@ -358,7 +358,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _startupMovies = new("Film");
     private readonly ToolStripMenuItem _startupSeries = new("Serier");
     private readonly ToolStripMenuItem _startupRadio = new("Radio");
-    private readonly ToolStripMenuItem _startupLocalVideos = new("Videoer på harddisk");
+    private readonly ToolStripMenuItem _startupLocalVideos = new("Harddisk");
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("TV");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
@@ -3565,7 +3565,7 @@ public sealed class MainForm : Form, IMessageFilter
         _autoPlayNextEpisodeButton.DropDownOpening += (_, _) => UpdatePlaybackOptionMenuChecks();
         _localVideosEnableButton.CheckOnClick = true;
         _localVideosEnableButton.Checked = _localVideosEnabled;
-        _localVideosEnableButton.CheckedChanged += (_, _) => ToggleLocalVideosFromMenu();
+        _localVideosEnableButton.CheckedChanged += async (_, _) => await ToggleLocalVideosFromMenuAsync();
         _localVideosChooseFolderButton.Click += (_, _) => ChooseLocalVideosFolderFromMenu();
         _localPicturesChooseFolderButton.Click += (_, _) => ChooseLocalPicturesFolderFromMenu();
         BuildDefaultTrackMenus();
@@ -3955,7 +3955,7 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosMenu.DropDownItems.Add(_localVideosChooseFolderButton);
         _localVideosMenu.DropDownItems.Add(_localPicturesChooseFolderButton);
         _radioEnableButton.CheckOnClick = true;
-        _radioEnableButton.Click += (_, _) => SetRadioEnabled(_radioEnableButton.Checked);
+        _radioEnableButton.Click += async (_, _) => await SetRadioEnabledFromMenuAsync(_radioEnableButton.Checked);
         _radioMenu.DropDownOpening += (_, _) => _radioEnableButton.Checked = _radioEnabled;
         _radioMenu.DropDownItems.Add(_radioEnableButton);
         _scanRadioStationsNowButton.Click += async (_, _) => await ScanForRadioStationsAsync();
@@ -4018,12 +4018,12 @@ public sealed class MainForm : Form, IMessageFilter
             _contentSettingsHeader,
             _importExportSettingsMenu,
             _credentialsButton,
+            _localVideosMenu,
             _radioMenu,
             _refreshEpgMenu,
             _sportsEventsButton,
             _findSportsStreamButton,
             _recordingMenu,
-            _localVideosMenu,
             new ToolStripSeparator(),
             _personalSettingsHeader,
             _hideMenu,
@@ -7182,38 +7182,21 @@ public sealed class MainForm : Form, IMessageFilter
         return page;
     }
 
-    private void ToggleLocalVideosFromMenu()
+    private async Task ToggleLocalVideosFromMenuAsync()
     {
-        if (_suppressLocalVideosToggle)
+        if (_suppressLocalVideosToggle || _isLoadingState)
         {
             return;
         }
 
-        if (_localVideosEnableButton.Checked)
-        {
-            if (!Directory.Exists(_localVideosFolderPath) && !Directory.Exists(_localPicturesFolderPath))
-            {
-                if (!ChooseLocalVideosFolder())
-                {
-                    _suppressLocalVideosToggle = true;
-                    _localVideosEnableButton.Checked = false;
-                    _suppressLocalVideosToggle = false;
-                    return;
-                }
-            }
-
-            _localVideosEnabled = true;
-        }
-        else
-        {
-            _localVideosEnabled = false;
-        }
-
+        _localVideosEnabled = _localVideosEnableButton.Checked;
         ApplyLocalVideosStateChanged();
+        await ApplyTabVisibilityChangeAndRestartAsync();
     }
 
     private void ChooseLocalVideosFolderFromMenu()
     {
+        var wasEnabled = _localVideosEnabled;
         if (!ChooseLocalVideosFolder())
         {
             return;
@@ -7224,6 +7207,10 @@ public sealed class MainForm : Form, IMessageFilter
         _localVideosEnableButton.Checked = true;
         _suppressLocalVideosToggle = false;
         ApplyLocalVideosStateChanged();
+        if (!wasEnabled)
+        {
+            _ = ApplyTabVisibilityChangeAndRestartAsync();
+        }
     }
 
     private bool ChooseLocalVideosFolder()
@@ -8043,6 +8030,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ChooseLocalPicturesFolderFromMenu()
     {
+        var wasEnabled = _localVideosEnabled;
         if (!ChooseLocalPicturesFolder())
         {
             return;
@@ -8055,6 +8043,10 @@ public sealed class MainForm : Form, IMessageFilter
         _suppressLocalVideosToggle = false;
         UpdateLocalVideosFolderMenuText();
         ApplyLocalVideosStateChanged();
+        if (!wasEnabled)
+        {
+            _ = ApplyTabVisibilityChangeAndRestartAsync();
+        }
     }
 
     private bool ChooseLocalPicturesFolder()
@@ -12885,6 +12877,17 @@ public sealed class MainForm : Form, IMessageFilter
         return !string.IsNullOrWhiteSpace(fallbackName) ? fallbackName.Trim() : normalizedCode;
     }
 
+    private async Task SetRadioEnabledFromMenuAsync(bool enabled)
+    {
+        if (_isLoadingState)
+        {
+            return;
+        }
+
+        SetRadioEnabled(enabled);
+        await ApplyTabVisibilityChangeAndRestartAsync();
+    }
+
     private void SetRadioEnabled(bool enabled)
     {
         _radioEnabled = enabled;
@@ -13366,7 +13369,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ReferenceEquals(label, _localVideosPathLabel))
         {
-            return L("Videoer på harddisk", "Hard disk videos");
+            return L("Harddisk", "Hard disk");
         }
 
         if (ReferenceEquals(label, _localPicturesPathLabel))
@@ -32676,8 +32679,7 @@ public sealed class MainForm : Form, IMessageFilter
             _showMoviesTab = state.ShowMoviesTab;
             _showSeriesTab = state.ShowSeriesTab;
             _hideTabsShowFavoritesOnly = state.HideTabsShowFavoritesOnly;
-            _localVideosEnabled = state.LocalVideosEnabled
-                && (!string.IsNullOrWhiteSpace(state.LocalVideosFolderPath) || !string.IsNullOrWhiteSpace(state.LocalPicturesFolderPath));
+            _localVideosEnabled = state.LocalVideosEnabled;
             _radioEnabled = state.RadioEnabled;
             _refreshRadioOnStartup = state.RefreshRadioOnStartup;
             _scanRadioStationsOnStartupButton.Checked = _refreshRadioOnStartup;
@@ -33341,6 +33343,8 @@ public sealed class MainForm : Form, IMessageFilter
         _showChannelsTabButton.Enabled = false;
         _showMoviesTabButton.Enabled = false;
         _showSeriesTabButton.Enabled = false;
+        _localVideosEnableButton.Enabled = false;
+        _radioEnableButton.Enabled = false;
         ApplyTabVisibility();
         SaveState();
         _suppressPlaybackEventsForRestart = true;
@@ -33359,6 +33363,8 @@ public sealed class MainForm : Form, IMessageFilter
             _showChannelsTabButton.Enabled = true;
             _showMoviesTabButton.Enabled = true;
             _showSeriesTabButton.Enabled = true;
+            _localVideosEnableButton.Enabled = true;
+            _radioEnableButton.Enabled = true;
             ShowTemporaryStatus(L("Faner ændret, men genstart fejlede.", "Tabs changed, but restart failed."), 5000);
         }
     }
