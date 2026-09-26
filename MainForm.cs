@@ -6687,11 +6687,11 @@ public sealed class MainForm : Form, IMessageFilter
         _progressLabel.Margin = new Padding(0);
         _progressLabel.TextAlign = ContentAlignment.MiddleRight;
         ConfigurePlaybackControlButton(_localPicturePreviousButton);
-        ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
+        ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"), allowImageInSimpleMode: true);
         _localPicturePreviousButton.Visible = false;
         _localPicturePreviousButton.Click += async (_, _) => await ShowAdjacentLocalPictureAsync(-1);
         ConfigurePlaybackControlButton(_localPictureNextButton);
-        ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
+        ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"), allowImageInSimpleMode: true);
         _localPictureNextButton.Visible = false;
         _localPictureNextButton.Click += async (_, _) => await ShowAdjacentLocalPictureAsync(1);
         ConfigurePlaybackControlButton(_localPictureSlideshowButton);
@@ -26459,8 +26459,8 @@ public sealed class MainForm : Form, IMessageFilter
                 _playbackButtonsFlow.Controls.SetChildIndex(_playPauseButton, 5);
             }
         }
-        ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"));
-        ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"));
+        ApplyPlaybackButtonImage(_localPicturePreviousButton, PreviousPictureButtonImageFileName, L("Forrige", "Previous"), allowImageInSimpleMode: true);
+        ApplyPlaybackButtonImage(_localPictureNextButton, NextPictureButtonImageFileName, L("Næste", "Next"), allowImageInSimpleMode: true);
         ApplyPlaybackButtonImage(_castButton, CastButtonImageFileName, L("Cast", "Cast"));
         ApplyPlaybackButtonImage(_localPictureSlideshowButton,
             _localPictureSlideshowActive ? StopSlideshowButtonImageFileName : SlideshowButtonImageFileName,
