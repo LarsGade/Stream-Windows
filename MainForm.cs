@@ -7190,27 +7190,40 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        _localVideosEnabled = _localVideosEnableButton.Checked;
+        var requestedEnabled = _localVideosEnableButton.Checked;
+        if (requestedEnabled == _localVideosEnabled)
+        {
+            return;
+        }
+
+        if (!ConfirmFeatureToggleRestart())
+        {
+            _suppressLocalVideosToggle = true;
+            _localVideosEnableButton.Checked = _localVideosEnabled;
+            _suppressLocalVideosToggle = false;
+            return;
+        }
+
+        _localVideosEnabled = requestedEnabled;
         ApplyLocalVideosStateChanged();
         await ApplyTabVisibilityChangeAndRestartAsync();
     }
 
     private void ChooseLocalVideosFolderFromMenu()
     {
-        var wasEnabled = _localVideosEnabled;
         if (!ChooseLocalVideosFolder())
         {
             return;
         }
 
-        _localVideosEnabled = true;
-        _suppressLocalVideosToggle = true;
-        _localVideosEnableButton.Checked = true;
-        _suppressLocalVideosToggle = false;
-        ApplyLocalVideosStateChanged();
-        if (!wasEnabled)
+        if (_localVideosEnabled)
         {
-            _ = ApplyTabVisibilityChangeAndRestartAsync();
+            ApplyLocalVideosStateChanged();
+        }
+        else
+        {
+            UpdateLocalVideosFolderMenuText();
+            SaveState();
         }
     }
 
@@ -8039,22 +8052,20 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ChooseLocalPicturesFolderFromMenu()
     {
-        var wasEnabled = _localVideosEnabled;
         if (!ChooseLocalPicturesFolder())
         {
             return;
         }
 
         _localPicturesEnabled = true;
-        _localVideosEnabled = true;
-        _suppressLocalVideosToggle = true;
-        _localVideosEnableButton.Checked = true;
-        _suppressLocalVideosToggle = false;
         UpdateLocalVideosFolderMenuText();
-        ApplyLocalVideosStateChanged();
-        if (!wasEnabled)
+        if (_localVideosEnabled)
         {
-            _ = ApplyTabVisibilityChangeAndRestartAsync();
+            ApplyLocalVideosStateChanged();
+        }
+        else
+        {
+            SaveState();
         }
     }
 
@@ -12894,8 +12905,27 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        if (enabled == _radioEnabled)
+        {
+            return;
+        }
+
+        if (!ConfirmFeatureToggleRestart())
+        {
+            _radioEnableButton.Checked = _radioEnabled;
+            return;
+        }
+
         SetRadioEnabled(enabled);
         await ApplyTabVisibilityChangeAndRestartAsync();
+    }
+
+    private bool ConfirmFeatureToggleRestart()
+    {
+        return ShowConfirmationDialog(
+            L("Appen skal genstartes, før ændringen kan træde i kraft.", "The app must restart before the change can take effect."),
+            L("Genstart påkrævet", "Restart required"),
+            MessageBoxButtons.OKCancel) == DialogResult.OK;
     }
 
     private void SetRadioEnabled(bool enabled)
