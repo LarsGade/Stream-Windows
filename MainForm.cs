@@ -131,6 +131,8 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SidebarFavoriteSeriesImageFileName = "serierfav.png";
     private const string SlideshowButtonImageFileName = "slideshow.png";
     private const string SlideshowIntervalImageFileName = "clock.png";
+    private const string CheckedMenuImageFileName = "check.png";
+    private const string UncheckedMenuImageFileName = "nocheck.png";
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int attributeValue, int attributeSize);
@@ -622,6 +624,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly HashSet<ToolStrip> _menuCursorHandlersAttached = [];
     private readonly HashSet<ToolStripMenuItem> _menuItemCursorHandlersAttached = [];
     private readonly HashSet<ToolStripDropDownItem> _menuDropDownCursorHandlersAttached = [];
+    private readonly HashSet<ToolStripMenuItem> _checkboxImageHandlersAttached = [];
     private readonly ToolStripMenuItem _openStreamTrayButton = new("Åbn Stream");
     private readonly ToolStripMenuItem _exitStreamTrayButton = new("Luk Stream");
 
@@ -3437,6 +3440,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.DropDownClosed += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownOpening += (_, e) =>
         {
+            ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems);
             if (WindowState == FormWindowState.Maximized)
             {
                 return;
@@ -4057,6 +4061,7 @@ public sealed class MainForm : Form, IMessageFilter
         ]);
         _menu.Items.Add(_settingsMenu);
         KeepSettingsMenuOpenForCheckboxClicks(_settingsMenu);
+        ConfigureCheckboxMenuImages(_settingsMenu.DropDownItems);
 
         UpdateStartupTabChecks();
         UpdateRecordingFolderMenuText();
@@ -4120,6 +4125,40 @@ public sealed class MainForm : Form, IMessageFilter
                 KeepSettingsMenuOpenForCheckboxClicks(childMenu);
             }
         }
+    }
+
+    private void ConfigureCheckboxMenuImages(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (item is not ToolStripMenuItem menuItem)
+            {
+                continue;
+            }
+
+            if (menuItem.CheckOnClick)
+            {
+                ConfigureCheckboxMenuImage(menuItem);
+            }
+            ConfigureCheckboxMenuImages(menuItem.DropDownItems);
+        }
+    }
+
+    private void ConfigureCheckboxMenuImage(ToolStripMenuItem item)
+    {
+        UpdateCheckboxMenuImage(item);
+        if (_checkboxImageHandlersAttached.Add(item))
+        {
+            item.CheckedChanged += (_, _) => UpdateCheckboxMenuImage(item);
+        }
+    }
+
+    private void UpdateCheckboxMenuImage(ToolStripMenuItem item)
+    {
+        item.Image = GetButtonImage(
+            item.Checked ? CheckedMenuImageFileName : UncheckedMenuImageFileName,
+            PlaybackControlBarIconScale,
+            allowInSimpleMode: true);
     }
 
     private void ConfigureDotsMenu()
@@ -6234,7 +6273,11 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var actionButtonHoverIndex = IsPlaylistListPlayButtonHit(list, e.Location, index) ? index : -1;
-        list.Cursor = actionButtonHoverIndex >= 0 ? Cursors.Hand : Cursors.Default;
+        var isPictureRow = list.Items[index] is LocalVideoBrowserItem pictureItem
+            && !pictureItem.IsDirectory
+            && !pictureItem.IsMessage
+            && IsLocalPictureBrowserItem(pictureItem);
+        list.Cursor = actionButtonHoverIndex >= 0 || isPictureRow ? Cursors.Hand : Cursors.Default;
         UpdatePlaylistPlayButtonHover(list, actionButtonHoverIndex);
         if (actionButtonHoverIndex >= 0 || _hideListContextMenus)
         {
@@ -6254,7 +6297,7 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        SchedulePlaylistItemToolTip(list, item.Path);
+        SchedulePlaylistItemToolTip(list, GetFilesystemDisplayPath(item.Path));
     }
 
     private void PlaylistListMouseLeave(object? sender, EventArgs e)
@@ -8090,6 +8133,15 @@ public sealed class MainForm : Form, IMessageFilter
         _localPicturesList.Font = new Font(Font.FontFamily, 10);
         ConfigureCleanListBox(_localPicturesList);
         ApplyLocalPicturesListTheme();
+        _localPicturesList.MouseMove += (_, e) =>
+        {
+            var index = _localPicturesList.IndexFromPoint(e.Location);
+            _localPicturesList.Cursor = index >= 0
+                && _localPicturesList.Items[index] is LocalMediaBrowserItem { IsDirectory: false, IsMessage: false }
+                    ? Cursors.Hand
+                    : Cursors.Default;
+        };
+        _localPicturesList.MouseLeave += (_, _) => _localPicturesList.Cursor = Cursors.Default;
         _localPicturesList.DoubleClick += (_, _) => HandleLocalPicturesListAction();
         AttachEnterKeyAction(_localPicturesList, () =>
         {
@@ -23540,6 +23592,7 @@ public sealed class MainForm : Form, IMessageFilter
         foreach (var seconds in new[] { 2, 3, 5, 10, 15, 30, 60 })
         {
             var intervalItem = new ToolStripMenuItem($"{seconds} {L("sekunder", "seconds")}") { Tag = seconds };
+            ConfigureCheckboxMenuImage(intervalItem);
             intervalItem.Click += (_, _) =>
             {
                 _keepPlaybackSettingsMenuOpen = true;
@@ -23552,6 +23605,7 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackPictureIntervalMenuItem.DropDownItems.Add(intervalItem);
         }
         _playbackPictureLoopMenuItem.CheckOnClick = true;
+        ConfigureCheckboxMenuImage(_playbackPictureLoopMenuItem);
         _playbackPictureLoopMenuItem.Click += (_, _) =>
         {
             _keepPlaybackSettingsMenuOpen = true;
@@ -23653,6 +23707,7 @@ public sealed class MainForm : Form, IMessageFilter
         foreach (ToolStripMenuItem intervalItem in _playbackPictureIntervalMenuItem.DropDownItems)
         {
             intervalItem.Checked = intervalItem.Tag is int seconds && seconds == _localPictureSlideshowIntervalSeconds;
+            UpdateCheckboxMenuImage(intervalItem);
         }
 
         foreach (var standardItem in new[]
@@ -32711,6 +32766,7 @@ public sealed class MainForm : Form, IMessageFilter
         ConfigureMenuCursors(menu);
         StyleMenuItems(menu.Items, DarkText, dark: true);
         ConfigureMenuHoverColors(menu.Items, forceDark: true);
+        ConfigureCheckboxMenuImages(menu.Items);
     }
 
     private void ConfigureMenuCursors(ToolStrip menu)
