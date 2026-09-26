@@ -7487,7 +7487,9 @@ public sealed class MainForm : Form, IMessageFilter
             _localVideosList.EndUpdate();
         }
 
-        var canNavigateLocalVideosBack = !string.Equals(
+        // The video/picture folder itself is one level below the shared Harddisk root,
+        // so both navigation buttons must remain available even at that folder's root.
+        var canNavigateLocalVideosBack = !_localVideoFavoritesOnly || !string.Equals(
             Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath((_browsingLocalPictures ? _localPicturesFolderPath : _localVideosFolderPath) ?? directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             StringComparison.OrdinalIgnoreCase);
