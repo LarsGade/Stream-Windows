@@ -4129,7 +4129,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ConfigureCheckboxMenuImages(ToolStripItemCollection items, float imageScaleMultiplier = 1f)
+    private void ConfigureCheckboxMenuImages(ToolStripItemCollection items, float imageScaleMultiplier = 1.25f)
     {
         foreach (ToolStripItem item in items)
         {
@@ -4146,7 +4146,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ConfigureCheckboxMenuImage(ToolStripMenuItem item, float imageScaleMultiplier = 1f)
+    private void ConfigureCheckboxMenuImage(ToolStripMenuItem item, float imageScaleMultiplier = 1.25f)
     {
         _checkboxImageScales[item] = imageScaleMultiplier;
         UpdateCheckboxMenuImage(item);
@@ -4160,7 +4160,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var imageScaleMultiplier = _checkboxImageScales.TryGetValue(item, out var configuredScale)
             ? configuredScale
-            : 1f;
+            : 1.25f;
         item.ImageScaling = imageScaleMultiplier > 1f
             ? ToolStripItemImageScaling.None
             : ToolStripItemImageScaling.SizeToFit;
