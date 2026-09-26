@@ -810,6 +810,7 @@ public sealed class MainForm : Form, IMessageFilter
     private int _localPictureSlideshowIntervalSeconds = 5;
     private bool _localPictureSlideshowLoop = true;
     private bool _keepPlaybackSettingsMenuOpen;
+    private bool _playbackSettingsMenuRedrawSuspended;
     private bool _sidebarHidden;
     private bool _tvGuidePlaybackViewActive;
     private bool _sidebarHiddenBeforeTvGuidePlaybackView;
@@ -23638,8 +23639,32 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackSettingsMenu.ItemClicked += MarkPlaybackCheckboxMenuClick;
         _playbackPictureIntervalMenuItem.DropDown.Closing += KeepPlaybackSettingsMenuOpenForPictureOption;
         _playbackSettingsMenu.Closing += KeepPlaybackSettingsMenuOpenForPictureOption;
+        _playbackSettingsMenu.Opened += (_, _) => SuspendPlaybackControlsWhileSettingsMenuIsOpen();
+        _playbackSettingsMenu.Closed += (_, _) => ResumePlaybackControlsAfterSettingsMenuCloses();
         _playbackSettingsMenu.Opening += (_, _) => UpdatePlaybackSettingsMenuItems();
         UpdatePlaybackSettingsMenuItems();
+    }
+
+    private void SuspendPlaybackControlsWhileSettingsMenuIsOpen()
+    {
+        if (_playbackSettingsMenuRedrawSuspended)
+        {
+            return;
+        }
+
+        _playbackSettingsMenuRedrawSuspended = true;
+        SuspendPlaybackControlRedraw();
+    }
+
+    private void ResumePlaybackControlsAfterSettingsMenuCloses()
+    {
+        if (!_playbackSettingsMenuRedrawSuspended)
+        {
+            return;
+        }
+
+        _playbackSettingsMenuRedrawSuspended = false;
+        ResumePlaybackControlRedraw();
     }
 
     private void MarkPlaybackCheckboxMenuClick(object? sender, ToolStripItemClickedEventArgs e)
