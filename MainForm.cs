@@ -1028,8 +1028,8 @@ public sealed class MainForm : Form, IMessageFilter
     };
     // Navigation and list/menu selections stay neutral across every app color.
     // Button accents and playback controls continue to use the selected app color.
-    private static readonly Color DarkSelection = Color.FromArgb(88, 88, 88);
-    private static readonly Color DarkSelectionHover = Color.FromArgb(116, 116, 116);
+    private static readonly Color DarkSelection = Color.FromArgb(76, 76, 76);
+    private static readonly Color DarkSelectionHover = Color.FromArgb(100, 100, 100);
     private static readonly Color LightSelection = Color.FromArgb(160, 160, 160);
     private static readonly Color LightSelectionHover = Color.FromArgb(205, 205, 205);
     private static Color DarkFavoriteAccent => DarkAccent;
