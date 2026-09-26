@@ -27389,12 +27389,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (var pair in _localPictureCastDevices.OrderBy(x => x.Key))
             {
-                var item = new EpisodeToolStripMenuItem(pair.Key)
-                {
-                    RightIndicatorImage = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
-                        ? GetButtonImage(CheckedMenuImageFileName, allowInSimpleMode: true)
-                        : null
-                };
+                var item = new ToolStripMenuItem(
+                    pair.Key,
+                    GetButtonImage(
+                        string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
+                            ? CheckedMenuImageFileName
+                            : UncheckedMenuImageFileName,
+                        allowInSimpleMode: true));
                 item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, renderer: null, googleCastDevice: pair.Value);
                 menu.Items.Add(item);
             }
@@ -27403,12 +27404,13 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 foreach (var pair in _renderers.OrderBy(x => x.Key))
                 {
-                    var item = new EpisodeToolStripMenuItem(pair.Key)
-                    {
-                        RightIndicatorImage = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
-                            ? GetButtonImage(CheckedMenuImageFileName, allowInSimpleMode: true)
-                            : null
-                    };
+                    var item = new ToolStripMenuItem(
+                        pair.Key,
+                        GetButtonImage(
+                            string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
+                                ? CheckedMenuImageFileName
+                                : UncheckedMenuImageFileName,
+                            allowInSimpleMode: true));
                     item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, pair.Value, googleCastDevice: null);
                     menu.Items.Add(item);
                 }
@@ -27920,7 +27922,10 @@ public sealed class MainForm : Form, IMessageFilter
             _localPictureCastMedia = null;
             try
             {
-                _localPictureGoogleCastSender?.StopAsync().GetAwaiter().GetResult();
+                if (_localPictureGoogleCastSender is not null)
+                {
+                    await _localPictureGoogleCastSender.StopAsync();
+                }
             }
             catch
             {
@@ -35147,6 +35152,7 @@ public sealed class MainForm : Form, IMessageFilter
         private TcpClient? _client;
         private SslStream? _stream;
         private string? _transportId;
+        private int? _mediaSessionId;
         private int _requestId;
 
         public GoogleCastPictureSender(GoogleCastDevice device)
@@ -35218,6 +35224,7 @@ public sealed class MainForm : Form, IMessageFilter
                     }
                 }
             });
+            _mediaSessionId = await WaitForMediaSessionIdAsync();
         }
 
         public async Task StopAsync()
@@ -35229,11 +35236,10 @@ public sealed class MainForm : Form, IMessageFilter
 
             try
             {
-                await SendJsonAsync(MediaNamespace, _transportId, new
-                {
-                    type = "STOP",
-                    requestId = NextRequestId()
-                });
+                var stopMessage = _mediaSessionId is int mediaSessionId
+                    ? new { type = "STOP", requestId = NextRequestId(), mediaSessionId = (int?)mediaSessionId }
+                    : new { type = "STOP", requestId = NextRequestId(), mediaSessionId = (int?)null };
+                await SendJsonAsync(MediaNamespace, _transportId, stopMessage);
             }
             catch
             {
@@ -35298,6 +35304,43 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             throw new TimeoutException("Chromecast receiver svarede ikke.");
+        }
+
+        private async Task<int?> WaitForMediaSessionIdAsync()
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                var readTask = ReadCastMessageAsync();
+                var completedTask = await Task.WhenAny(readTask, Task.Delay(1000));
+                if (!ReferenceEquals(completedTask, readTask))
+                {
+                    return null;
+                }
+
+                var message = await readTask;
+                if (!string.Equals(message.Namespace, MediaNamespace, StringComparison.Ordinal)
+                    || string.IsNullOrWhiteSpace(message.Payload))
+                {
+                    continue;
+                }
+
+                using var json = JsonDocument.Parse(message.Payload);
+                if (!json.RootElement.TryGetProperty("status", out var statuses))
+                {
+                    continue;
+                }
+
+                foreach (var status in statuses.EnumerateArray())
+                {
+                    if (status.TryGetProperty("mediaSessionId", out var mediaSessionId))
+                    {
+                        return mediaSessionId.GetInt32();
+                    }
+                }
+            }
+
+            return null;
         }
 
         private int NextRequestId()
@@ -37040,17 +37083,6 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             base.OnRenderItemCheck(e);
-        }
-
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
-        {
-            if (e.Item is EpisodeToolStripMenuItem { RightIndicatorImage: not null } indicatorItem)
-            {
-                indicatorItem.RenderTextAndRightIndicator(e);
-                return;
-            }
-
-            base.OnRenderItemText(e);
         }
 
     }
