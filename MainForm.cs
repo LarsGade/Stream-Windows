@@ -9528,7 +9528,7 @@ public sealed class MainForm : Form, IMessageFilter
                 PlaylistListMediaIcon.Folder => "📁",
                 PlaylistListMediaIcon.Television => "📺",
                 PlaylistListMediaIcon.Radio => "📻",
-                PlaylistListMediaIcon.Picture => "📷",
+                PlaylistListMediaIcon.Picture => "🌄",
                 _ => "🎬"
             },
             iconFont,
