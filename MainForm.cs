@@ -27400,13 +27400,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (var pair in _renderers.OrderBy(x => x.Key))
             {
-                var item = new ToolStripMenuItem(
-                    pair.Key,
-                    GetButtonImage(
-                        string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase)
-                            ? CheckedMenuImageFileName
-                            : UncheckedMenuImageFileName,
-                        allowInSimpleMode: true));
+                var item = new ToolStripMenuItem(pair.Key)
+                {
+                    Checked = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase),
+                    CheckOnClick = false
+                };
+                UpdateCheckboxMenuPresentation(item);
                 item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, pair.Value);
                 menu.Items.Add(item);
             }
