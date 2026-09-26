@@ -22768,8 +22768,19 @@ public sealed class MainForm : Form, IMessageFilter
                     ShowFullscreenControlsTemporarily();
                     return true;
                 case Keys.Right:
-                case Keys.Space:
                     _ = ShowAdjacentLocalPictureAsync(1);
+                    ShowFullscreenControlsTemporarily();
+                    return true;
+                case Keys.Space:
+                    if (_localPictureSlideshowActive)
+                    {
+                        StopLocalPictureSlideshow(showStatus: true);
+                    }
+                    else
+                    {
+                        _ = ShowAdjacentLocalPictureAsync(1);
+                    }
+
                     ShowFullscreenControlsTemporarily();
                     return true;
             }
