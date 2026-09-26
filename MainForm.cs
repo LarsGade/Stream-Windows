@@ -27496,11 +27496,6 @@ public sealed class MainForm : Form, IMessageFilter
                 try
                 {
                     var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
-                    if (_activeLocalPictureGoogleCastDevice is not null)
-                    {
-                        _localPictureGoogleCastSender.Dispose();
-                        _localPictureGoogleCastSender = new GoogleCastPictureSender(_activeLocalPictureGoogleCastDevice);
-                    }
                     await _localPictureGoogleCastSender.CastImageAsync(
                         castUri,
                         Path.GetFileName(_currentLocalPicturePath),
@@ -35152,6 +35147,7 @@ public sealed class MainForm : Form, IMessageFilter
         private TcpClient? _client;
         private SslStream? _stream;
         private string? _transportId;
+        private string? _receiverSessionId;
         private int? _mediaSessionId;
         private int _requestId;
 
@@ -35224,7 +35220,10 @@ public sealed class MainForm : Form, IMessageFilter
                     }
                 }
             });
-            _mediaSessionId = await WaitForMediaSessionIdAsync();
+            if (_mediaSessionId is null)
+            {
+                _mediaSessionId = await WaitForMediaSessionIdAsync();
+            }
         }
 
         public async Task StopAsync()
@@ -35236,10 +35235,28 @@ public sealed class MainForm : Form, IMessageFilter
 
             try
             {
-                var stopMessage = _mediaSessionId is int mediaSessionId
-                    ? new { type = "STOP", requestId = NextRequestId(), mediaSessionId = (int?)mediaSessionId }
-                    : new { type = "STOP", requestId = NextRequestId(), mediaSessionId = (int?)null };
-                await SendJsonAsync(MediaNamespace, _transportId, stopMessage);
+                if (_mediaSessionId is int mediaSessionId)
+                {
+                    await SendJsonAsync(MediaNamespace, _transportId, new
+                    {
+                        type = "STOP",
+                        requestId = NextRequestId(),
+                        mediaSessionId
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(_receiverSessionId))
+                {
+                    await SendJsonAsync(ReceiverNamespace, "receiver-0", new
+                    {
+                        type = "STOP",
+                        requestId = NextRequestId(),
+                        sessionId = _receiverSessionId
+                    });
+                }
+
+                await SendJsonAsync(ConnectionNamespace, _transportId, new { type = "CLOSE" });
+                await SendJsonAsync(ConnectionNamespace, "receiver-0", new { type = "CLOSE" });
             }
             catch
             {
@@ -35267,11 +35284,11 @@ public sealed class MainForm : Form, IMessageFilter
                 appId = DefaultMediaReceiverAppId
             });
 
-            _transportId = await WaitForTransportIdAsync();
+            (_transportId, _receiverSessionId) = await WaitForReceiverApplicationAsync();
             await SendJsonAsync(ConnectionNamespace, _transportId, new { type = "CONNECT" });
         }
 
-        private async Task<string> WaitForTransportIdAsync()
+        private async Task<(string TransportId, string? SessionId)> WaitForReceiverApplicationAsync()
         {
             var deadline = DateTime.UtcNow.AddSeconds(8);
             while (DateTime.UtcNow < deadline)
@@ -35297,7 +35314,10 @@ public sealed class MainForm : Form, IMessageFilter
                         var transportId = transportIdElement.GetString();
                         if (!string.IsNullOrWhiteSpace(transportId))
                         {
-                            return transportId;
+                            var sessionId = application.TryGetProperty("sessionId", out var sessionIdElement)
+                                ? sessionIdElement.GetString()
+                                : null;
+                            return (transportId, sessionId);
                         }
                     }
                 }
