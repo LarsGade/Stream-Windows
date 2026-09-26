@@ -5263,7 +5263,7 @@ public sealed class MainForm : Form, IMessageFilter
             _toggleLocalVideoFavoriteMenuItem.Text = _localVideoFavoritePaths.Contains(selected.Path)
                 ? L("Fjern fra favoritter", "Remove from favorites")
                 : L("Tilføj til favoritter", "Add to favorites");
-            _localVideoPathContextMenuItem.Text = selected.Path;
+            _localVideoPathContextMenuItem.Text = GetFilesystemDisplayPath(selected.Path);
             _localVideoPathContextMenuItem.Enabled = false;
             _localVideoPathContextMenuItem.Visible = true;
         };
@@ -7546,6 +7546,35 @@ public sealed class MainForm : Form, IMessageFilter
             : Path.GetFileName(path);
     }
 
+
+    private static string GetFilesystemDisplayPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return string.Empty;
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(fullPath) ?? string.Empty;
+        var relativePath = fullPath[root.Length..].Trim(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.IsNullOrEmpty(relativePath))
+        {
+            return root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        var currentPath = root;
+        var displaySegments = new List<string>();
+        foreach (var segment in relativePath.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            currentPath = Path.Combine(currentPath, segment);
+            displaySegments.Add(GetFilesystemDisplayName(currentPath));
+        }
+
+        var displayTail = string.Join(Path.DirectorySeparatorChar, displaySegments);
+        return string.IsNullOrEmpty(root)
+            ? displayTail
+            : $"{root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)}{Path.DirectorySeparatorChar}{displayTail}";
+    }
 
     private void SetFilesystemBreadcrumb(LinkLabel label, string? rootPath, string currentPath, bool includeRoot = true)
     {
@@ -21225,7 +21254,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var confirm = ShowConfirmationDialog(
-            $"Download {episodes.Count} episode(r) til:\n\n{_recordingsFolderPath}",
+            $"Download {episodes.Count} episode(r) til:\n\n{GetFilesystemDisplayPath(_recordingsFolderPath)}",
             "Download alle episoder",
             MessageBoxButtons.OKCancel);
         if (confirm != DialogResult.OK)
@@ -28053,7 +28082,7 @@ public sealed class MainForm : Form, IMessageFilter
             _recordingsFolderPath = dialog.SelectedPath;
             UpdateRecordingFolderMenuText();
             SaveState();
-            _statusLabel.Text = $"Mappe til optagelser og downloads: {_recordingsFolderPath}";
+            _statusLabel.Text = $"Mappe til optagelser og downloads: {GetFilesystemDisplayPath(_recordingsFolderPath)}";
         }
         catch (Exception ex)
         {
@@ -29267,17 +29296,17 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void UpdateRecordingFolderMenuText()
     {
-        _recordingFolderButton.Text = $"{L("Vælg mappe", "Choose folder")} ({_recordingsFolderPath})";
+        _recordingFolderButton.Text = $"{L("Vælg mappe", "Choose folder")} ({GetFilesystemDisplayPath(_recordingsFolderPath)})";
     }
 
     private void UpdateLocalVideosFolderMenuText()
     {
         _localVideosChooseFolderButton.Text = string.IsNullOrWhiteSpace(_localVideosFolderPath)
             ? L("Vælg placering for videoer", "Choose location for videos")
-            : $"{L("Vælg placering for videoer", "Choose location for videos")} ({GetFilesystemDisplayName(_localVideosFolderPath)})";
+            : $"{L("Vælg placering for videoer", "Choose location for videos")} ({GetFilesystemDisplayPath(_localVideosFolderPath)})";
         _localPicturesChooseFolderButton.Text = string.IsNullOrWhiteSpace(_localPicturesFolderPath)
             ? L("Vælg placering for billeder", "Choose location for pictures")
-            : $"{L("Vælg placering for billeder", "Choose location for pictures")} ({GetFilesystemDisplayName(_localPicturesFolderPath)})";
+            : $"{L("Vælg placering for billeder", "Choose location for pictures")} ({GetFilesystemDisplayPath(_localPicturesFolderPath)})";
     }
 
     private static TimeZoneInfo? GetCopenhagenTimeZone()
