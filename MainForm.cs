@@ -6301,13 +6301,16 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         _hoveredListIndexes[list] = index;
-        if (list.Items[index] is not LocalVideoBrowserItem item || item.IsMessage || string.IsNullOrWhiteSpace(item.Path))
+        if (list.Items[index] is not LocalVideoBrowserItem item
+            || item.IsDirectory
+            || item.IsMessage
+            || string.IsNullOrWhiteSpace(item.Path))
         {
             HidePlaylistItemTooltip(list);
             return;
         }
 
-        SchedulePlaylistItemToolTip(list, GetFilesystemDisplayPath(item.Path));
+        SchedulePlaylistItemToolTip(list, Path.GetFileName(item.Path));
     }
 
     private void PlaylistListMouseLeave(object? sender, EventArgs e)
