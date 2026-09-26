@@ -7908,6 +7908,7 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlayableItem = picture;
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
+        CastCurrentLocalPictureIfActive();
         if (_localPictureSlideshowActive)
         {
             SetStatusLabelPlainText(L("Slideshow i gang", "Slideshow running"));
@@ -27390,11 +27391,12 @@ public sealed class MainForm : Form, IMessageFilter
                 menu.Items.Add(pair.Key, null, (_, _) => StartLocalPictureCasting(pair.Key, renderer: null, googleCastDevice: pair.Value));
             }
 
-            foreach (var pair in _renderers
-                .Where(x => !_localPictureCastDevices.ContainsKey(x.Key))
-                .OrderBy(x => x.Key))
+            if (_localPictureCastDevices.Count == 0)
             {
-                menu.Items.Add(pair.Key, null, (_, _) => StartLocalPictureCasting(pair.Key, pair.Value, googleCastDevice: null));
+                foreach (var pair in _renderers.OrderBy(x => x.Key))
+                {
+                    menu.Items.Add(pair.Key, null, (_, _) => StartLocalPictureCasting(pair.Key, pair.Value, googleCastDevice: null));
+                }
             }
         }
 
