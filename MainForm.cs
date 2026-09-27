@@ -7913,7 +7913,7 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlayableItem = picture;
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
-        if (_localPictureGoogleCastSender is not null)
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
             await CastCurrentLocalPictureIfActiveAsync();
         }
@@ -27525,7 +27525,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
 
         var videoPath = await Task.Run(() => PrepareLocalPictureCastVideo(_currentLocalPicturePath));
-        var castUri = EnsureLocalPictureCastServer(videoPath);
+        var castUri = EnsureLocalPictureCastServer(videoPath, device.Address);
         _activeLocalPictureGoogleCastDevice = device;
         _localPictureGoogleCastSender = new GoogleCastPictureSender(device);
         await _localPictureGoogleCastSender.CastMediaAsync(
@@ -27543,7 +27543,7 @@ public sealed class MainForm : Form, IMessageFilter
                 try
                 {
                     var videoPath = await Task.Run(() => PrepareLocalPictureCastVideo(_currentLocalPicturePath));
-                    var castUri = EnsureLocalPictureCastServer(videoPath);
+                    var castUri = EnsureLocalPictureCastServer(videoPath, _activeLocalPictureGoogleCastDevice?.Address);
                     await _localPictureGoogleCastSender.CastMediaAsync(
                         castUri,
                         Path.GetFileName(_currentLocalPicturePath),
@@ -27571,9 +27571,10 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _mediaPlayer.SetRenderer(renderer);
             var videoPath = await Task.Run(() => PrepareLocalPictureCastVideo(_currentLocalPicturePath));
+            var castUri = EnsureLocalPictureCastServer(videoPath);
             _localPictureCastMedia?.Dispose();
             _localPictureCastMedia = CreatePlaybackMedia(
-                new Uri(videoPath).AbsoluteUri,
+                castUri,
                 Path.GetFileNameWithoutExtension(_currentLocalPicturePath));
             _localPictureCastMedia.AddOption(":no-audio");
             if (!_mediaPlayer.Play(_localPictureCastMedia))
@@ -27697,14 +27698,14 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private string EnsureLocalPictureCastServer(string picturePath)
+    private string EnsureLocalPictureCastServer(string picturePath, IPAddress? castDeviceAddress = null)
     {
         lock (_localPictureCastServerLock)
         {
             _localPictureCastServerPath = picturePath;
             if (_localPictureCastServer is not null && _localPictureCastServerCts is not null)
             {
-                return BuildLocalPictureCastUrl();
+                return BuildLocalPictureCastUrl(castDeviceAddress);
             }
 
             _localPictureCastServerCts = new CancellationTokenSource();
@@ -27712,11 +27713,11 @@ public sealed class MainForm : Form, IMessageFilter
             _localPictureCastServer.Start();
             _localPictureCastServerPort = ((IPEndPoint)_localPictureCastServer.LocalEndpoint).Port;
             _ = RunLocalPictureCastServerAsync(_localPictureCastServer, _localPictureCastServerCts.Token);
-            return BuildLocalPictureCastUrl();
+            return BuildLocalPictureCastUrl(castDeviceAddress);
         }
     }
 
-    private string BuildLocalPictureCastUrl()
+    private string BuildLocalPictureCastUrl(IPAddress? castDeviceAddress = null)
     {
         string extension;
         lock (_localPictureCastServerLock)
@@ -27727,7 +27728,31 @@ public sealed class MainForm : Form, IMessageFilter
         extension = extension is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp" or ".webp" or ".mp4"
             ? extension
             : ".jpg";
-        return $"http://{GetLocalNetworkAddressForCasting()}:{_localPictureCastServerPort}/picture{extension}?v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        var localAddress = castDeviceAddress is null
+            ? GetLocalNetworkAddressForCasting()
+            : GetLocalNetworkAddressForCasting(castDeviceAddress);
+        return $"http://{localAddress}:{_localPictureCastServerPort}/picture{extension}?v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+    }
+
+    private static string GetLocalNetworkAddressForCasting(IPAddress castDeviceAddress)
+    {
+        try
+        {
+            // A connected UDP socket does not send anything here; it lets Windows choose
+            // the adapter/route that can actually reach this specific Chromecast.
+            using var socket = new Socket(castDeviceAddress.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            socket.Connect(new IPEndPoint(castDeviceAddress, 9));
+            if (socket.LocalEndPoint is IPEndPoint localEndPoint && !IPAddress.IsLoopback(localEndPoint.Address))
+            {
+                return localEndPoint.Address.ToString();
+            }
+        }
+        catch
+        {
+            // Fall back to the default-adapter lookup below.
+        }
+
+        return GetLocalNetworkAddressForCasting();
     }
 
     private static string GetLocalNetworkAddressForCasting()
@@ -27793,7 +27818,7 @@ public sealed class MainForm : Form, IMessageFilter
         using (client)
         {
             var stream = client.GetStream();
-            await ReadLocalPictureCastRequestAsync(stream, cancellationToken);
+            var request = await ReadLocalPictureCastRequestAsync(stream, cancellationToken);
 
             string? picturePath;
             lock (_localPictureCastServerLock)
@@ -27807,12 +27832,11 @@ public sealed class MainForm : Form, IMessageFilter
                 return;
             }
 
-            var bytes = await File.ReadAllBytesAsync(picturePath, cancellationToken);
-            await WriteLocalPictureCastResponseAsync(stream, "200 OK", GetCastContentType(picturePath), bytes, cancellationToken);
+            await WriteLocalPictureCastFileResponseAsync(stream, request, picturePath, cancellationToken);
         }
     }
 
-    private static async Task ReadLocalPictureCastRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
+    private static async Task<string> ReadLocalPictureCastRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
         var buffer = new byte[1024];
         var request = new StringBuilder();
@@ -27827,6 +27851,88 @@ public sealed class MainForm : Form, IMessageFilter
             request.Append(Encoding.ASCII.GetString(buffer, 0, bytesRead));
         }
         while (!request.ToString().Contains("\r\n\r\n", StringComparison.Ordinal));
+
+        return request.ToString();
+    }
+
+    private static async Task WriteLocalPictureCastFileResponseAsync(
+        NetworkStream stream,
+        string request,
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, useAsync: true);
+        var fileLength = file.Length;
+        var start = 0L;
+        var end = Math.Max(0, fileLength - 1);
+        var partialResponse = TryGetRequestedByteRange(request, fileLength, out var requestedStart, out var requestedEnd);
+        if (partialResponse)
+        {
+            start = requestedStart;
+            end = requestedEnd;
+        }
+
+        var contentLength = fileLength == 0 ? 0 : end - start + 1;
+        var status = partialResponse ? "206 Partial Content" : "200 OK";
+        var contentRange = partialResponse ? $"Content-Range: bytes {start}-{end}/{fileLength}\r\n" : string.Empty;
+        var header = Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 {status}\r\nContent-Type: {GetCastContentType(filePath)}\r\nContent-Length: {contentLength}\r\nAccept-Ranges: bytes\r\n{contentRange}Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+        await stream.WriteAsync(header.AsMemory(), cancellationToken);
+
+        if (request.StartsWith("HEAD ", StringComparison.OrdinalIgnoreCase) || contentLength == 0)
+        {
+            return;
+        }
+
+        file.Position = start;
+        var remaining = contentLength;
+        var buffer = new byte[64 * 1024];
+        while (remaining > 0)
+        {
+            var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), cancellationToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            await stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            remaining -= read;
+        }
+    }
+
+    private static bool TryGetRequestedByteRange(string request, long fileLength, out long start, out long end)
+    {
+        start = 0;
+        end = Math.Max(0, fileLength - 1);
+        if (fileLength <= 0)
+        {
+            return false;
+        }
+
+        var match = Regex.Match(request, @"(?im)^Range:\s*bytes=(\d*)-(\d*)\s*$");
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        if (long.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var requestedStart))
+        {
+            start = Math.Clamp(requestedStart, 0, fileLength - 1);
+            if (long.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var requestedEnd))
+            {
+                end = Math.Clamp(requestedEnd, start, fileLength - 1);
+            }
+            return true;
+        }
+
+        if (long.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var suffixLength)
+            && suffixLength > 0)
+        {
+            start = Math.Max(0, fileLength - suffixLength);
+            return true;
+        }
+
+        return false;
     }
 
     private static async Task WriteLocalPictureCastResponseAsync(NetworkStream stream, string status, string contentType, byte[] body, CancellationToken cancellationToken)
@@ -35547,7 +35653,10 @@ public sealed class MainForm : Form, IMessageFilter
             using var stream = new MemoryStream();
             stream.Write(new byte[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 });
             WriteDnsName(stream, serviceName);
-            stream.Write(new byte[] { 0, 12, 0, 1 });
+            // Ask mDNS responders to reply directly to our ephemeral UDP port. Without
+            // the QU bit, replies normally go to multicast port 5353, which this socket
+            // is not bound to, so Chromecast discovery silently returns no devices.
+            stream.Write(new byte[] { 0, 12, 0x80, 1 });
             return stream.ToArray();
         }
 
