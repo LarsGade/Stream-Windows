@@ -27613,9 +27613,14 @@ public sealed class MainForm : Form, IMessageFilter
             Bounds = screen.Bounds,
             BackColor = Color.Black,
             ShowInTaskbar = false,
-            TopMost = true
+            TopMost = true,
+            ControlBox = false,
+            MinimizeBox = false,
+            MaximizeBox = false
         };
         _localPictureMiracastPresentation.Controls.Add(_localPictureMiracastViewer);
+        _localPictureMiracastPresentation.Shown += (_, _) =>
+            MakeLocalPictureMiracastPresentationFullscreen(screen);
         _localPictureMiracastPresentation.FormClosed += (_, _) =>
         {
             _localPictureMiracastViewer?.Image?.Dispose();
@@ -27623,9 +27628,38 @@ public sealed class MainForm : Form, IMessageFilter
             _localPictureMiracastPresentation = null;
         };
         UpdateLocalPictureMiracastPresentation();
-        _localPictureMiracastPresentation.Show(this);
-        _localPictureMiracastPresentation.Bounds = screen.Bounds;
+        // Do not make the presentation an owned window. Owned forms follow the main
+        // app when it is minimized or restored, which can pull the presentation away
+        // from full screen on the wireless display.
+        _localPictureMiracastPresentation.Show();
+        MakeLocalPictureMiracastPresentationFullscreen(screen);
+        if (IsHandleCreated)
+        {
+            SetForegroundWindow(Handle);
+        }
         SetStatusLabelPlainText(L("Caster billede via Miracast", "Casting picture via Miracast"));
+    }
+
+    private void MakeLocalPictureMiracastPresentationFullscreen(Screen screen)
+    {
+        if (_localPictureMiracastPresentation is null || _localPictureMiracastPresentation.IsDisposed)
+        {
+            return;
+        }
+
+        // Apply the target bounds after the native window exists. This avoids Windows
+        // restoring the form on the primary monitor and guarantees that the black
+        // presentation surface covers the entire Miracast display, including its
+        // working-area margins.
+        _localPictureMiracastPresentation.WindowState = FormWindowState.Normal;
+        _localPictureMiracastPresentation.SetBounds(
+            screen.Bounds.Left,
+            screen.Bounds.Top,
+            screen.Bounds.Width,
+            screen.Bounds.Height,
+            BoundsSpecified.All);
+        _localPictureMiracastPresentation.BringToFront();
+        _localPictureMiracastPresentation.Activate();
     }
 
     private void UpdateLocalPictureMiracastPresentation()
