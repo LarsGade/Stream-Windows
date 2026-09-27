@@ -876,6 +876,13 @@ public sealed class MainForm : Form, IMessageFilter
     private int _localPictureCastServerPort;
     private string? _localPictureCastServerPath;
     private readonly object _localPictureCastServerLock = new();
+    private Form? _localPictureMiracastPresentation;
+    private PictureBox? _localPictureMiracastViewer;
+    private readonly System.Windows.Forms.Timer _localPictureMiracastDiscoveryTimer = new();
+    private HashSet<string> _screensBeforeMiracastPicker = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _miracastPickerOpenedUtc;
+    private bool _miracastDiscoveryTickRunning;
+    private bool _miracastExtendRequested;
     private int _statusMessageToken;
     private int _statusResetToken;
     private int _exclusiveStatusToken;
@@ -7913,6 +7920,7 @@ public sealed class MainForm : Form, IMessageFilter
         _lastPlayableItem = picture;
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
+        UpdateLocalPictureMiracastPresentation();
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
             await CastCurrentLocalPictureIfActiveAsync();
@@ -8368,6 +8376,7 @@ public sealed class MainForm : Form, IMessageFilter
             _localPictureViewer.Image = copy;
             oldImage?.Dispose();
             _currentLocalPicturePath = picturePath;
+            UpdateLocalPictureMiracastPresentation();
             _currentLocalPictureFiles = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
                 ? Directory.EnumerateFiles(_activeLocalPicturesFolderPath).Where(IsLocalPictureFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase).ToList()
                 : [picturePath];
@@ -27422,11 +27431,10 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowLocalPictureCastMenu()
     {
-        RefreshLocalPictureCastDevices();
         var menu = CreateContextMenuStrip();
-        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        if (_localPictureMiracastPresentation is not null || _localPictureMiracastDiscoveryTimer.Enabled)
         {
-            var stopCastingItem = menu.Items.Add("Stop casting", null, async (_, _) => await StopCastingAsync());
+            var stopCastingItem = menu.Items.Add(L("Stop cast", "Stop cast"), null, (_, _) => StopLocalPictureMiracastPresentation(showStatus: true));
             stopCastingItem.Font = new Font(menu.Font, FontStyle.Bold);
             menu.Items.Add(new ToolStripSeparator());
         }
@@ -27435,41 +27443,198 @@ public sealed class MainForm : Form, IMessageFilter
         {
             menu.Items.Add(L("Vælg et billede først", "Choose a picture first"), null, (_, _) => { }).Enabled = false;
         }
-        else if (_renderers.Count == 0 && _localPictureCastDevices.Count == 0)
-        {
-            menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
-        }
         else
         {
-            var deviceNames = _renderers.Keys
-                .Concat(_localPictureCastDevices.Keys)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase);
-            foreach (var deviceName in deviceNames)
+            var miracastItem = new ToolStripMenuItem(L("Vælg Miracast-enhed…", "Choose Miracast device…"))
             {
-                var item = new ToolStripMenuItem(deviceName)
-                {
-                    Checked = string.Equals(_activeRendererName, deviceName, StringComparison.OrdinalIgnoreCase),
-                    CheckOnClick = false
-                };
-                UpdateCheckboxMenuPresentation(item);
-                item.Click += async (_, _) =>
-                {
-                    if (_localPictureCastDevices.TryGetValue(deviceName, out var googleCastDevice))
-                    {
-                        await StartLocalPictureCastingAsync(deviceName, googleCastDevice);
-                    }
-                    else if (_renderers.TryGetValue(deviceName, out var renderer))
-                    {
-                        await StartLocalPictureCastingAsync(deviceName, renderer);
-                    }
-                };
-                menu.Items.Add(item);
-            }
+                Image = GetButtonImage(CastButtonImageFileName, allowInSimpleMode: true)
+            };
+            miracastItem.Click += async (_, _) => await StartLocalPictureMiracastPresentationAsync();
+            menu.Items.Add(miracastItem);
         }
 
         ApplyContextMenuTheme(menu);
         menu.Show(_castButton, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private async Task StartLocalPictureMiracastPresentationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || !File.Exists(_currentLocalPicturePath))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_activeRendererName))
+        {
+            await StopCastingAsync();
+        }
+
+        StopLocalPictureMiracastPresentation();
+        _screensBeforeMiracastPicker = Screen.AllScreens
+            .Select(screen => screen.DeviceName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _miracastPickerOpenedUtc = DateTime.UtcNow;
+        _miracastExtendRequested = false;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "ms-settings-connectabledevices:devicediscovery",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowAppMessage(this,
+                $"{L("Windows kunne ikke åbne listen over Miracast-enheder.", "Windows could not open the Miracast device list.")}\n\n{ex.Message}",
+                "Miracast", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        _localPictureMiracastDiscoveryTimer.Stop();
+        _localPictureMiracastDiscoveryTimer.Interval = 500;
+        _localPictureMiracastDiscoveryTimer.Tick -= HandleLocalPictureMiracastDiscoveryTick;
+        _localPictureMiracastDiscoveryTimer.Tick += HandleLocalPictureMiracastDiscoveryTick;
+        _localPictureMiracastDiscoveryTimer.Start();
+        SetStatusLabelPlainText(L(
+            "Vælg en Miracast-enhed i Windows. Billedet åbnes derefter som præsentation.",
+            "Choose a Miracast device in Windows. The picture will then open as a presentation."));
+    }
+
+    private async void HandleLocalPictureMiracastDiscoveryTick(object? sender, EventArgs e)
+    {
+        if (_miracastDiscoveryTickRunning)
+        {
+            return;
+        }
+
+        _miracastDiscoveryTickRunning = true;
+        try
+        {
+            if (DateTime.UtcNow - _miracastPickerOpenedUtc > TimeSpan.FromSeconds(45))
+            {
+                _localPictureMiracastDiscoveryTimer.Stop();
+                SetStatusLabelPlainText(L("Der blev ikke valgt en Miracast-enhed.", "No Miracast device was selected."));
+                return;
+            }
+
+            var newScreen = Screen.AllScreens.FirstOrDefault(screen =>
+                !screen.Primary && !_screensBeforeMiracastPicker.Contains(screen.DeviceName));
+            if (newScreen is null
+                && !_miracastExtendRequested
+                && DateTime.UtcNow - _miracastPickerOpenedUtc > TimeSpan.FromSeconds(3))
+            {
+                _miracastExtendRequested = true;
+                StartExtendedDisplayMode();
+                await Task.Delay(1200);
+                newScreen = Screen.AllScreens.FirstOrDefault(screen =>
+                    !screen.Primary && !_screensBeforeMiracastPicker.Contains(screen.DeviceName));
+            }
+            if (newScreen is null)
+            {
+                return;
+            }
+
+            _localPictureMiracastDiscoveryTimer.Stop();
+            // Miracast may initially connect in duplicate mode. Extended mode gives the
+            // receiver its own surface, allowing Stream to remain fully visible locally.
+            StartExtendedDisplayMode();
+            await Task.Delay(1500);
+            var presentationScreen = Screen.AllScreens.FirstOrDefault(screen =>
+                    string.Equals(screen.DeviceName, newScreen.DeviceName, StringComparison.OrdinalIgnoreCase))
+                ?? Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
+            if (presentationScreen is not null)
+            {
+                ShowLocalPictureMiracastPresentation(presentationScreen);
+            }
+        }
+        catch (Exception ex)
+        {
+            _localPictureMiracastDiscoveryTimer.Stop();
+            SetStatusLabelPlainText($"{L("Miracast kunne ikke startes", "Miracast could not be started")}: {ex.Message}");
+        }
+        finally
+        {
+            _miracastDiscoveryTickRunning = false;
+        }
+    }
+
+    private static void StartExtendedDisplayMode()
+    {
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "DisplaySwitch.exe"),
+            Arguments = "/extend",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+    }
+
+    private void ShowLocalPictureMiracastPresentation(Screen screen)
+    {
+        StopLocalPictureMiracastPresentation();
+        _localPictureMiracastViewer = new PictureBox
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Black,
+            SizeMode = PictureBoxSizeMode.Zoom
+        };
+        _localPictureMiracastPresentation = new Form
+        {
+            FormBorderStyle = FormBorderStyle.None,
+            StartPosition = FormStartPosition.Manual,
+            Bounds = screen.Bounds,
+            BackColor = Color.Black,
+            ShowInTaskbar = false,
+            TopMost = true
+        };
+        _localPictureMiracastPresentation.Controls.Add(_localPictureMiracastViewer);
+        _localPictureMiracastPresentation.FormClosed += (_, _) =>
+        {
+            _localPictureMiracastViewer?.Image?.Dispose();
+            _localPictureMiracastViewer = null;
+            _localPictureMiracastPresentation = null;
+        };
+        UpdateLocalPictureMiracastPresentation();
+        _localPictureMiracastPresentation.Show(this);
+        _localPictureMiracastPresentation.Bounds = screen.Bounds;
+        SetStatusLabelPlainText(L("Caster billede via Miracast", "Casting picture via Miracast"));
+    }
+
+    private void UpdateLocalPictureMiracastPresentation()
+    {
+        if (_localPictureMiracastViewer is null
+            || string.IsNullOrWhiteSpace(_currentLocalPicturePath)
+            || !File.Exists(_currentLocalPicturePath))
+        {
+            return;
+        }
+
+        try
+        {
+            using var image = Image.FromFile(_currentLocalPicturePath);
+            var copy = new Bitmap(image);
+            var previous = _localPictureMiracastViewer.Image;
+            _localPictureMiracastViewer.Image = copy;
+            previous?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            SetStatusLabelPlainText($"{L("Billedet kunne ikke vises på Miracast-enheden", "The picture could not be shown on the Miracast device")}: {ex.Message}");
+        }
+    }
+
+    private void StopLocalPictureMiracastPresentation(bool showStatus = false)
+    {
+        _localPictureMiracastDiscoveryTimer.Stop();
+        var presentation = _localPictureMiracastPresentation;
+        _localPictureMiracastPresentation = null;
+        presentation?.Close();
+        if (showStatus)
+        {
+            SetStatusLabelPlainText(L("Cast stoppet", "Cast stopped"));
+        }
     }
 
     private void RefreshLocalPictureCastDevices()
@@ -35252,6 +35417,8 @@ public sealed class MainForm : Form, IMessageFilter
             _playbackLayoutRefreshTimer.Dispose();
             _localPictureFullscreenControlsHideTimer.Dispose();
             _localPictureSlideshowTimer.Dispose();
+            StopLocalPictureMiracastPresentation();
+            _localPictureMiracastDiscoveryTimer.Dispose();
             _playlistItemToolTipTimer.Dispose();
             _epgProgramToolTip.Dispose();
             _playlistItemToolTip.Dispose();
