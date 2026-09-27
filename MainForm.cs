@@ -27431,6 +27431,9 @@ public sealed class MainForm : Form, IMessageFilter
             menu.Items.Add(new ToolStripSeparator());
         }
 
+        AddMiracastMenuItem(menu);
+        menu.Items.Add(new ToolStripSeparator());
+
         if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || !File.Exists(_currentLocalPicturePath))
         {
             menu.Items.Add(L("Vælg et billede først", "Choose a picture first"), null, (_, _) => { }).Enabled = false;
@@ -27996,6 +27999,9 @@ public sealed class MainForm : Form, IMessageFilter
             menu.Items.Add(new ToolStripSeparator());
         }
 
+        AddMiracastMenuItem(menu);
+        menu.Items.Add(new ToolStripSeparator());
+
         if (_renderers.Count == 0)
         {
             menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
@@ -28017,6 +28023,46 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyContextMenuTheme(menu);
         menu.Show(_castButton, new Point(0, -menu.GetPreferredSize(Size.Empty).Height));
+    }
+
+    private void AddMiracastMenuItem(ContextMenuStrip menu)
+    {
+        var item = new ToolStripMenuItem(L("Miracast / trådløs skærm…", "Miracast / wireless display…"))
+        {
+            Image = GetButtonImage(CastButtonImageFileName, allowInSimpleMode: true),
+            ToolTipText = L(
+                "Åbn Windows' enhedsvælger for at spejle appen på en Miracast-skærm.",
+                "Open the Windows device picker to mirror the app to a Miracast display.")
+        };
+        item.Click += (_, _) => OpenMiracastDevicePicker();
+        menu.Items.Add(item);
+    }
+
+    private void OpenMiracastDevicePicker()
+    {
+        try
+        {
+            // Miracast is a Windows display-projection protocol rather than a media
+            // renderer. Let Windows establish the protected Wi-Fi Direct session;
+            // once connected, video and picture/slideshow output is mirrored as-is.
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "ms-settings-connectabledevices:devicediscovery",
+                UseShellExecute = true
+            });
+            SetStatusLabelPlainText(L(
+                "Vælg en Miracast-enhed i Windows for at spejle Stream.",
+                "Choose a Miracast device in Windows to mirror Stream."));
+        }
+        catch (Exception ex)
+        {
+            ShowAppMessage(
+                this,
+                $"{L("Windows kunne ikke åbne listen over Miracast-enheder.", "Windows could not open the list of Miracast devices.")}\n\n{ex.Message}",
+                L("Miracast", "Miracast"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
     }
 
     private async Task StartCastingAsync(string rendererName, RendererItem renderer)
