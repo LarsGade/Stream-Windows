@@ -68,6 +68,9 @@ public sealed class MainForm : Form, IMessageFilter
     private const int WmRButtonDown = 0x0204;
     private const int WmMButtonDown = 0x0207;
     private const int WmMouseHWheel = 0x020E;
+    private const byte VkLeftWindows = 0x5B;
+    private const byte VkK = 0x4B;
+    private const uint KeyEventKeyUp = 0x0002;
     private const int DtmGetMonthCal = 0x1008;
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
@@ -170,6 +173,9 @@ public sealed class MainForm : Form, IMessageFilter
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SHGetFileInfo(
@@ -7878,6 +7884,13 @@ public sealed class MainForm : Form, IMessageFilter
                 : [picturePath];
             _currentLocalPicturePath = picturePath;
             _currentLocalPictureFiles = pictureFiles;
+            if (!string.IsNullOrWhiteSpace(_activeRendererName))
+            {
+                // Pictures use the separate Miracast presentation surface. Detach a
+                // previous video/TV Chromecast renderer before opening the picture so
+                // LibVLC cannot forward the still image to that device automatically.
+                await StopCastingAsync();
+            }
             var picture = new PlaylistItem(displayName, new Uri(picturePath).AbsoluteUri, PlaylistItemType.Movie, SourceKey: "local-pictures");
             if (string.Equals(_currentPlayingItem?.SourceKey, "local-pictures", StringComparison.OrdinalIgnoreCase))
             {
@@ -7921,10 +7934,6 @@ public sealed class MainForm : Form, IMessageFilter
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
         UpdateLocalPictureMiracastPresentation();
-        if (!string.IsNullOrWhiteSpace(_activeRendererName))
-        {
-            await CastCurrentLocalPictureIfActiveAsync();
-        }
         if (_localPictureSlideshowActive)
         {
             SetStatusLabelPlainText(L("Slideshow i gang", "Slideshow running"));
@@ -8376,6 +8385,10 @@ public sealed class MainForm : Form, IMessageFilter
             _localPictureViewer.Image = copy;
             oldImage?.Dispose();
             _currentLocalPicturePath = picturePath;
+            if (!string.IsNullOrWhiteSpace(_activeRendererName))
+            {
+                _ = StopCastingAsync();
+            }
             UpdateLocalPictureMiracastPresentation();
             _currentLocalPictureFiles = !string.IsNullOrWhiteSpace(_activeLocalPicturesFolderPath) && Directory.Exists(_activeLocalPicturesFolderPath)
                 ? Directory.EnumerateFiles(_activeLocalPicturesFolderPath).Where(IsLocalPictureFile).OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase).ToList()
@@ -26742,6 +26755,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool IsLocalPictureModeActive()
     {
         return _localPictureViewer.Image is not null
+            || (!string.IsNullOrWhiteSpace(_currentLocalPicturePath) && File.Exists(_currentLocalPicturePath))
             || string.Equals(_currentPlayingItem?.SourceKey, "local-pictures", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -27478,11 +27492,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "ms-settings-connectabledevices:devicediscovery",
-                UseShellExecute = true
-            });
+            OpenWindowsMiracastPicker();
         }
         catch (Exception ex)
         {
@@ -27500,6 +27510,22 @@ public sealed class MainForm : Form, IMessageFilter
         SetStatusLabelPlainText(L(
             "Vælg en Miracast-enhed i Windows. Billedet åbnes derefter som præsentation.",
             "Choose a Miracast device in Windows. The picture will then open as a presentation."));
+    }
+
+    private void OpenWindowsMiracastPicker()
+    {
+        // Win+K opens Windows' dedicated Cast flyout. The settings URI previously
+        // used here opens the generic device-discovery page, which may also show
+        // Chromecast and Bluetooth devices rather than only wireless displays.
+        if (IsHandleCreated)
+        {
+            SetForegroundWindow(Handle);
+        }
+
+        keybd_event(VkLeftWindows, 0, 0, UIntPtr.Zero);
+        keybd_event(VkK, 0, 0, UIntPtr.Zero);
+        keybd_event(VkK, 0, KeyEventKeyUp, UIntPtr.Zero);
+        keybd_event(VkLeftWindows, 0, KeyEventKeyUp, UIntPtr.Zero);
     }
 
     private async void HandleLocalPictureMiracastDiscoveryTick(object? sender, EventArgs e)
