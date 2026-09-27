@@ -8551,6 +8551,10 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
+        // Casting may need a moment to turn the still image into a Chromecast-compatible
+        // video. Stop the timer while advancing so another tick cannot overtake it.
+        _localPictureSlideshowTimer.Stop();
+
         var index = string.IsNullOrWhiteSpace(_currentLocalPicturePath)
             ? -1
             : _currentLocalPictureFiles.FindIndex(path => string.Equals(path, _currentLocalPicturePath, StringComparison.OrdinalIgnoreCase));
@@ -8562,8 +8566,14 @@ public sealed class MainForm : Form, IMessageFilter
 
         var nextIndex = index < 0 || index >= _currentLocalPictureFiles.Count - 1 ? 0 : index + 1;
         var nextPath = _currentLocalPictureFiles[nextIndex];
-        await PlayLocalPictureWithLibVlcAsync(nextPath, Path.GetFileNameWithoutExtension(nextPath));
-        RestartLocalPictureSlideshowTimerIfRunning();
+        try
+        {
+            await PlayLocalPictureWithLibVlcAsync(nextPath, Path.GetFileNameWithoutExtension(nextPath));
+        }
+        finally
+        {
+            RestartLocalPictureSlideshowTimerIfRunning();
+        }
     }
 
     private void UpdateLocalPictureNavigationButtons()
@@ -27412,6 +27422,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowLocalPictureCastMenu()
     {
+        RefreshLocalPictureCastDevices();
         var menu = CreateContextMenuStrip();
         if (!string.IsNullOrWhiteSpace(_activeRendererName))
         {
@@ -27424,21 +27435,35 @@ public sealed class MainForm : Form, IMessageFilter
         {
             menu.Items.Add(L("Vælg et billede først", "Choose a picture first"), null, (_, _) => { }).Enabled = false;
         }
-        else if (_renderers.Count == 0)
+        else if (_renderers.Count == 0 && _localPictureCastDevices.Count == 0)
         {
             menu.Items.Add("Ingen casting-enheder fundet", null, (_, _) => { }).Enabled = false;
         }
         else
         {
-            foreach (var pair in _renderers.OrderBy(x => x.Key))
+            var deviceNames = _renderers.Keys
+                .Concat(_localPictureCastDevices.Keys)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase);
+            foreach (var deviceName in deviceNames)
             {
-                var item = new ToolStripMenuItem(pair.Key)
+                var item = new ToolStripMenuItem(deviceName)
                 {
-                    Checked = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase),
+                    Checked = string.Equals(_activeRendererName, deviceName, StringComparison.OrdinalIgnoreCase),
                     CheckOnClick = false
                 };
                 UpdateCheckboxMenuPresentation(item);
-                item.Click += async (_, _) => await StartLocalPictureCastingAsync(pair.Key, pair.Value);
+                item.Click += async (_, _) =>
+                {
+                    if (_localPictureCastDevices.TryGetValue(deviceName, out var googleCastDevice))
+                    {
+                        await StartLocalPictureCastingAsync(deviceName, googleCastDevice);
+                    }
+                    else if (_renderers.TryGetValue(deviceName, out var renderer))
+                    {
+                        await StartLocalPictureCastingAsync(deviceName, renderer);
+                    }
+                };
                 menu.Items.Add(item);
             }
         }
@@ -27476,6 +27501,22 @@ public sealed class MainForm : Form, IMessageFilter
         _statusLabel.Text = $"Caster billede til: {rendererName}";
     }
 
+    private async Task StartLocalPictureCastingAsync(string rendererName, GoogleCastDevice device)
+    {
+        _activeRendererName = rendererName;
+        _mediaPlayer.SetRenderer(null);
+        _localPictureCastMedia?.Dispose();
+        _localPictureCastMedia = null;
+        _localPictureGoogleCastSender?.Dispose();
+        _localPictureGoogleCastSender = null;
+        _activeLocalPictureGoogleCastDevice = null;
+
+        await CastCurrentLocalPictureWithGoogleCastAsync(device);
+        ShowCastImage();
+        ApplyCastButtonVisualState();
+        _statusLabel.Text = $"Caster billede til: {rendererName}";
+    }
+
     private async Task CastCurrentLocalPictureWithGoogleCastAsync(GoogleCastDevice device)
     {
         if (string.IsNullOrWhiteSpace(_currentLocalPicturePath) || !File.Exists(_currentLocalPicturePath))
@@ -27483,13 +27524,14 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
+        var videoPath = await Task.Run(() => PrepareLocalPictureCastVideo(_currentLocalPicturePath));
+        var castUri = EnsureLocalPictureCastServer(videoPath);
         _activeLocalPictureGoogleCastDevice = device;
         _localPictureGoogleCastSender = new GoogleCastPictureSender(device);
-        await _localPictureGoogleCastSender.CastImageAsync(
+        await _localPictureGoogleCastSender.CastMediaAsync(
             castUri,
             Path.GetFileName(_currentLocalPicturePath),
-            GetImageContentType(_currentLocalPicturePath));
+            "video/mp4");
     }
 
     private async Task CastCurrentLocalPictureIfActiveAsync()
@@ -27500,11 +27542,12 @@ public sealed class MainForm : Form, IMessageFilter
             {
                 try
                 {
-                    var castUri = EnsureLocalPictureCastServer(_currentLocalPicturePath);
-                    await _localPictureGoogleCastSender.CastImageAsync(
+                    var videoPath = await Task.Run(() => PrepareLocalPictureCastVideo(_currentLocalPicturePath));
+                    var castUri = EnsureLocalPictureCastServer(videoPath);
+                    await _localPictureGoogleCastSender.CastMediaAsync(
                         castUri,
                         Path.GetFileName(_currentLocalPicturePath),
-                        GetImageContentType(_currentLocalPicturePath));
+                        "video/mp4");
                     _statusLabel.Text = $"Caster billede til: {_activeRendererName}";
                 }
                 catch (Exception ex)
@@ -27527,12 +27570,11 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             _mediaPlayer.SetRenderer(renderer);
+            var videoPath = await Task.Run(() => PrepareLocalPictureCastVideo(_currentLocalPicturePath));
             _localPictureCastMedia?.Dispose();
             _localPictureCastMedia = CreatePlaybackMedia(
-                new Uri(_currentLocalPicturePath).AbsoluteUri,
+                new Uri(videoPath).AbsoluteUri,
                 Path.GetFileNameWithoutExtension(_currentLocalPicturePath));
-            _localPictureCastMedia.AddOption(":image-duration=-1");
-            _localPictureCastMedia.AddOption(":image-fps=1/1");
             _localPictureCastMedia.AddOption(":no-audio");
             if (!_mediaPlayer.Play(_localPictureCastMedia))
             {
@@ -35201,7 +35243,7 @@ public sealed class MainForm : Form, IMessageFilter
             return devices.Values.ToList();
         }
 
-        public async Task CastImageAsync(string imageUrl, string title, string contentType)
+        public async Task CastMediaAsync(string mediaUrl, string title, string contentType)
         {
             await EnsureConnectedAsync();
             if (string.IsNullOrWhiteSpace(_transportId))
@@ -35217,14 +35259,14 @@ public sealed class MainForm : Form, IMessageFilter
                 currentTime = 0,
                 media = new
                 {
-                    contentId = imageUrl,
+                    contentId = mediaUrl,
                     streamType = "BUFFERED",
                     contentType,
                     metadata = new
                     {
                         metadataType = 4,
                         title,
-                        images = new[] { new { url = imageUrl } }
+                        images = Array.Empty<object>()
                     }
                 }
             });
