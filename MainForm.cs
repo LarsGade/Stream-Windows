@@ -28004,7 +28004,14 @@ public sealed class MainForm : Form, IMessageFilter
         {
             foreach (var pair in _renderers.OrderBy(x => x.Key))
             {
-                menu.Items.Add(pair.Key, null, async (_, _) => await StartCastingAsync(pair.Key, pair.Value));
+                var item = new ToolStripMenuItem(pair.Key)
+                {
+                    Checked = string.Equals(_activeRendererName, pair.Key, StringComparison.OrdinalIgnoreCase),
+                    CheckOnClick = false
+                };
+                UpdateCheckboxMenuPresentation(item);
+                item.Click += async (_, _) => await StartCastingAsync(pair.Key, pair.Value);
+                menu.Items.Add(item);
             }
         }
 
