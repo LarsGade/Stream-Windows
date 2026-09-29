@@ -75,6 +75,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const int PlaybackSeekSeconds = 10;
+    private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
     private const string DefaultAppIconFileName = "ikon.ico";
@@ -300,6 +301,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _showCurrentAndNextProgramButton = new("Vis aktuel og næste udsendelse");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeButton = new("Afspil automatisk næste episode");
     private readonly ToolStripMenuItem _autoPlayNextEpisodeEnableButton = new("Aktivér");
+    private readonly ToolStripMenuItem _autoFocusPlaybackListButton = new("Skift automatisk liste til aktuel afspilning");
+    private readonly ToolStripMenuItem _autoFocusPlaybackListEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _hideMenu = new("Skjul");
     private readonly ToolStripMenuItem _hideCategoriesButton = new("Skjul kategorier");
     private readonly ToolStripMenuItem _hideTabsButton = new("Skjul faner");
@@ -592,6 +595,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer _fullscreenPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _playbackPointerPollTimer = new();
     private readonly System.Windows.Forms.Timer _playbackSingleClickTimer = new();
+    private readonly System.Windows.Forms.Timer _playbackListIdleTimer = new();
     private readonly System.Windows.Forms.Timer _statusResetTimer = new();
     private readonly System.Windows.Forms.Timer _expiryWarningImageTimer = new();
     private readonly System.Windows.Forms.Timer _expiryPopupTimer = new();
@@ -925,6 +929,7 @@ public sealed class MainForm : Form, IMessageFilter
     private PlaylistItem? _pendingResumeItem;
     private long _pendingResumePositionMs;
     private bool _autoPlayNextEpisode = true;
+    private bool _autoFocusPlaybackList = true;
     private CancellationTokenSource? _nextEpisodeCountdownCancellation;
     private bool _nextEpisodeCountdownInProgress;
     private bool _nextEpisodePlayNowInProgress;
@@ -1253,6 +1258,15 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _stateSaveDebounceTimer.Stop();
             SaveState();
+        };
+        _playbackListIdleTimer.Interval = PlaybackListIdleTimeoutMilliseconds;
+        _playbackListIdleTimer.Tick += async (_, _) =>
+        {
+            _playbackListIdleTimer.Stop();
+            if (_autoFocusPlaybackList && _currentPlayingItem is not null)
+            {
+                await FocusCurrentPlayingListItemAsync();
+            }
         };
         _startupNetworkRetryTimer.Interval = 15000;
         _startupNetworkRetryTimer.Tick += (_, _) => RunPendingStartupRefreshesWhenOnline();
@@ -2266,9 +2280,47 @@ public sealed class MainForm : Form, IMessageFilter
         {
             RestoreSearchPlaceholderIfClickOutsideSearch(m.HWnd);
             var clickSource = Control.FromHandle(m.HWnd);
+            CloseSettingsMenuForOutsideClick(clickSource);
             if (!IsContextMenuClickSource(clickSource))
             {
                 ClearListSelectionsForAppClick(m.HWnd);
+            }
+        }
+
+        return false;
+    }
+
+    private void CloseSettingsMenuForOutsideClick(Control? source)
+    {
+        if (!_settingsMenu.DropDown.Visible || IsSettingsMenuClickSource(source))
+        {
+            return;
+        }
+
+        _settingsMenu.HideDropDown();
+    }
+
+    private bool IsSettingsMenuClickSource(Control? source)
+    {
+        for (var current = source; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, _menu)
+                || ReferenceEquals(current, _headerMenuButton))
+            {
+                return true;
+            }
+
+            if (current is not ToolStripDropDown dropDown)
+            {
+                continue;
+            }
+
+            for (var ownerItem = dropDown.OwnerItem; ownerItem is not null; ownerItem = (ownerItem.Owner as ToolStripDropDown)?.OwnerItem)
+            {
+                if (ReferenceEquals(ownerItem, _settingsMenu))
+                {
+                    return true;
+                }
             }
         }
 
@@ -3448,6 +3500,7 @@ public sealed class MainForm : Form, IMessageFilter
         _settingsMenu.Size = new Size(SearchMenuColumnWidth, 28);
         _settingsMenu.DisplayStyle = ToolStripItemDisplayStyle.Image;
         _settingsMenu.ImageAlign = ContentAlignment.MiddleCenter;
+        _settingsMenu.DropDown.AutoClose = true;
         _menu.MenuActivate += (_, _) => SuppressPlaybackPointerInputBriefly();
         _menu.MenuDeactivate += (_, _) => SuppressPlaybackPointerInputBriefly();
         _settingsMenu.DropDownOpened += (_, _) => SuppressPlaybackPointerInputBriefly();
@@ -3593,6 +3646,10 @@ public sealed class MainForm : Form, IMessageFilter
         _autoPlayNextEpisodeEnableButton.Click += (_, _) => SetAutoPlayNextEpisode(_autoPlayNextEpisodeEnableButton.Checked);
         _autoPlayNextEpisodeButton.DropDownItems.Add(_autoPlayNextEpisodeEnableButton);
         _autoPlayNextEpisodeButton.DropDownOpening += (_, _) => UpdatePlaybackOptionMenuChecks();
+        _autoFocusPlaybackListEnableButton.CheckOnClick = true;
+        _autoFocusPlaybackListEnableButton.Click += (_, _) => SetAutoFocusPlaybackList(_autoFocusPlaybackListEnableButton.Checked);
+        _autoFocusPlaybackListButton.DropDownItems.Add(_autoFocusPlaybackListEnableButton);
+        _autoFocusPlaybackListButton.DropDownOpening += (_, _) => UpdatePlaybackOptionMenuChecks();
         _localVideosEnableButton.CheckOnClick = true;
         _localVideosEnableButton.Checked = _localVideosEnabled;
         _localVideosEnableButton.CheckedChanged += async (_, _) => await ToggleLocalVideosFromMenuAsync();
@@ -4035,14 +4092,6 @@ public sealed class MainForm : Form, IMessageFilter
         _clearCacheButton.Padding = new Padding(20, 0, 0, 0);
         _resetAppButton.Padding = new Padding(20, 0, 0, 0);
         _settingsMenu.DropDownItems.AddRange([
-            _playbackSettingsHeader,
-            _playOnStartupButton,
-            _autoPlayNextEpisodeButton,
-            _resetWatchedEpisodesButton,
-            _subtitleDefaultsMenu,
-            _audioDefaultsMenu,
-            _bufferSizeMenu,
-            new ToolStripSeparator(),
             _contentSettingsHeader,
             _importExportMenu,
             _credentialsButton,
@@ -4052,6 +4101,15 @@ public sealed class MainForm : Form, IMessageFilter
             _sportsEventsButton,
             _findSportsStreamButton,
             _recordingMenu,
+            new ToolStripSeparator(),
+            _playbackSettingsHeader,
+            _playOnStartupButton,
+            _autoPlayNextEpisodeButton,
+            _autoFocusPlaybackListButton,
+            _resetWatchedEpisodesButton,
+            _subtitleDefaultsMenu,
+            _audioDefaultsMenu,
+            _bufferSizeMenu,
             new ToolStripSeparator(),
             _personalSettingsHeader,
             _hideMenu,
@@ -4181,6 +4239,7 @@ public sealed class MainForm : Form, IMessageFilter
             || ReferenceEquals(item, _localPicturesEnableButton)
             || ReferenceEquals(item, _hideCurrentProgramButton)
             || ReferenceEquals(item, _autoPlayNextEpisodeEnableButton)
+            || ReferenceEquals(item, _autoFocusPlaybackListEnableButton)
             || ReferenceEquals(item, _enableOpenSubtitlesButton)
             || ReferenceEquals(item, _playOnStartupEnableButton);
     }
@@ -9149,6 +9208,8 @@ public sealed class MainForm : Form, IMessageFilter
         list.ItemHeight = Math.Max(list.ItemHeight, (int)Math.Ceiling(list.Font.GetHeight()) + 8);
         list.BackColor = _darkMode ? DarkSurface : SystemColors.Control;
         list.ForeColor = _darkMode ? DarkText : SystemColors.ControlText;
+        list.MouseDown += (_, _) => RestartPlaybackListIdleTimer();
+        list.MouseWheel += (_, _) => RestartPlaybackListIdleTimer();
         if (!ReferenceEquals(list, _favoritesSimpleList))
         {
             list.DrawMode = DrawMode.OwnerDrawFixed;
@@ -13839,6 +13900,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ChangePage(string tab, int delta)
     {
+        RestartPlaybackListIdleTimer();
         switch (tab)
         {
             case "Kanaler":
@@ -13860,6 +13922,15 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplySearchFilter();
         ScrollCurrentPageListToTop(tab);
+    }
+
+    private void RestartPlaybackListIdleTimer()
+    {
+        _playbackListIdleTimer.Stop();
+        if (_autoFocusPlaybackList && _currentPlayingItem is not null)
+        {
+            _playbackListIdleTimer.Start();
+        }
     }
 
     private void ScrollCurrentPageListToTop(string tab)
@@ -14581,6 +14652,7 @@ public sealed class MainForm : Form, IMessageFilter
             }
             BeginInvokeIfReady(() => ApplyVolumeState());
             _currentPlayingItem = playable;
+            RestartPlaybackListIdleTimer();
             if (playable.ItemType == PlaylistItemType.Radio)
             {
                 ShowRadioPlaybackImage();
@@ -19933,10 +20005,27 @@ public sealed class MainForm : Form, IMessageFilter
         SaveState();
     }
 
+    private void SetAutoFocusPlaybackList(bool enabled)
+    {
+        _autoFocusPlaybackList = enabled;
+        UpdatePlaybackOptionMenuChecks();
+        if (enabled)
+        {
+            RestartPlaybackListIdleTimer();
+        }
+        else
+        {
+            _playbackListIdleTimer.Stop();
+        }
+
+        SaveState();
+    }
+
     private void UpdatePlaybackOptionMenuChecks()
     {
         _playOnStartupEnableButton.Checked = _playOnStartup;
         _autoPlayNextEpisodeEnableButton.Checked = _autoPlayNextEpisode;
+        _autoFocusPlaybackListEnableButton.Checked = _autoFocusPlaybackList;
     }
 
     private bool IsFavoriteProgramInfoEmptyForDisplay(FavoriteProgramInfo programInfo)
@@ -29450,6 +29539,8 @@ public sealed class MainForm : Form, IMessageFilter
         _showCurrentAndNextProgramButton.Text = L("Vis aktuel og næste udsendelse", "Show current and next");
         _autoPlayNextEpisodeButton.Text = L("Afspil automatisk næste episode", "Auto-play next episode");
         UpdateCheckboxMenuPresentation(_autoPlayNextEpisodeEnableButton);
+        _autoFocusPlaybackListButton.Text = L("Skift automatisk liste til aktuel afspilning", "Automatically switch list to current playback");
+        UpdateCheckboxMenuPresentation(_autoFocusPlaybackListEnableButton);
         _resetWatchedEpisodesButton.Text = L("Nulstil sete", "Reset watched");
         _hideMenu.Text = L("Skjul", "Hide");
         _hideCategoriesButton.Text = L("Skjul kategorier", "Hide categories");
@@ -33388,6 +33479,7 @@ public sealed class MainForm : Form, IMessageFilter
             _compactFavoritesView = state.CompactFavoritesView;
             _compactFavoritesViewButton.Checked = _compactFavoritesView;
             _autoPlayNextEpisode = state.AutoPlayNextEpisode ?? true;
+            _autoFocusPlaybackList = state.AutoFocusPlaybackList ?? true;
             _defaultChannelSubtitle = state.DefaultChannelSubtitle ?? "Ingen";
             _defaultChannelSubtitleSecondary = state.DefaultChannelSubtitleSecondary ?? "Ingen";
             _defaultMovieSubtitle = state.DefaultMovieSubtitle ?? "Dansk";
@@ -34380,6 +34472,7 @@ public sealed class MainForm : Form, IMessageFilter
         _showCurrentProgramInFavorites = true;
         _showNextProgramInFavorites = true;
         _autoPlayNextEpisode = true;
+        _autoFocusPlaybackList = true;
         _playOnStartup = true;
         UpdateFavoriteProgramDisplayModeChecks();
         UpdatePlaybackOptionMenuChecks();
@@ -34528,6 +34621,7 @@ public sealed class MainForm : Form, IMessageFilter
                 ShowNextProgramInFavorites = _showNextProgramInFavorites,
                 CompactFavoritesView = _compactFavoritesView,
                 AutoPlayNextEpisode = _autoPlayNextEpisode,
+                AutoFocusPlaybackList = _autoFocusPlaybackList,
                 DefaultChannelSubtitle = _defaultChannelSubtitle,
                 DefaultChannelSubtitleSecondary = _defaultChannelSubtitleSecondary,
                 DefaultMovieSubtitle = _defaultMovieSubtitle,
@@ -36825,6 +36919,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool? ShowNextProgramInFavorites { get; set; }
         public bool CompactFavoritesView { get; set; }
         public bool? AutoPlayNextEpisode { get; set; }
+        public bool? AutoFocusPlaybackList { get; set; }
         public string? DefaultChannelSubtitle { get; set; }
         public string? DefaultChannelSubtitleSecondary { get; set; }
         public string? DefaultMovieSubtitle { get; set; }
