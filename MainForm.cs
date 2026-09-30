@@ -76,7 +76,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const int PlaybackSeekSeconds = 10;
     private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
-    private const int ChannelFavoriteListCount = 3;
+    private const int ChannelFavoriteListCount = 4;
     private const int FavoriteChannelVideoTimeoutMilliseconds = 10_000;
     private const string ChannelUnavailableMessage = "Denne kanal er ikke tilgængelig lige nu";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
@@ -294,6 +294,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearFavoriteList1Button = new("TV (Favoritliste 1)");
     private readonly ToolStripMenuItem _clearFavoriteList2Button = new("TV (Favoritliste 2)");
     private readonly ToolStripMenuItem _clearFavoriteList3Button = new("TV (Favoritliste 3)");
+    private readonly ToolStripMenuItem _clearFavoriteList4Button = new("TV (Favoritliste 4)");
     private readonly ToolStripMenuItem _clearMovieFavoritesButton = new("Film-favoritliste");
     private readonly ToolStripMenuItem _clearSeriesFavoritesButton = new("Serier-favoritliste");
     private readonly ToolStripMenuItem _clearRadioFavoritesButton = new("Radio-favoritliste");
@@ -381,6 +382,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("TV");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
     private readonly ToolStripMenuItem _startupFavoritesList3 = new("Favoritliste 3");
+    private readonly ToolStripMenuItem _startupFavoritesList4 = new("Favoritliste 4");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
     private readonly ToolStripMenuItem _startupMovieFavorites = new("Favoritliste");
     private readonly ToolStripMenuItem _startupAllMovies = new("Alle film");
@@ -3151,6 +3153,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesChannels.Checked = startupUsesTvList && _startupTvListScope == 1;
         _startupFavoritesMovies.Checked = startupUsesTvList && _startupTvListScope == 2;
         _startupFavoritesList3.Checked = startupUsesTvList && _startupTvListScope == 3;
+        _startupFavoritesList4.Checked = startupUsesTvList && _startupTvListScope == 4;
         _startupFavoritesSeries.Checked = startupUsesTvList && _startupTvListScope == 0;
         _startupMovieFavorites.Checked = _startupTab == "Film" && _startupMovieFavoritesOnly;
         _startupAllMovies.Checked = _startupTab == "Film" && !_startupMovieFavoritesOnly;
@@ -3938,6 +3941,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesChannels.Click += (_, _) => SetStartupTvListScope(1);
         _startupFavoritesMovies.Click += (_, _) => SetStartupTvListScope(2);
         _startupFavoritesList3.Click += (_, _) => SetStartupTvListScope(3);
+        _startupFavoritesList4.Click += (_, _) => SetStartupTvListScope(4);
         _startupFavoritesSeries.Click += (_, _) => SetStartupTvListScope(0);
         _startupSplashEnabledButton.CheckOnClick = true;
         _startupSplashEnabledButton.Checked = !_showStartupSplash;
@@ -3987,6 +3991,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupChannels.DropDownItems.Add(_startupFavoritesChannels);
         _startupChannels.DropDownItems.Add(_startupFavoritesMovies);
         _startupChannels.DropDownItems.Add(_startupFavoritesList3);
+        _startupChannels.DropDownItems.Add(_startupFavoritesList4);
         _startupChannels.DropDownItems.Add(_startupFavoritesSeries);
         _startupMovies.DropDownItems.Add(_startupMovieFavorites);
         _startupMovies.DropDownItems.Add(_startupAllMovies);
@@ -3998,7 +4003,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupLocalVideos.DropDownItems.Add(_startupAllLocalVideos);
         foreach (var startupChoice in new[]
         {
-            _startupFavoritesChannels, _startupFavoritesMovies, _startupFavoritesList3, _startupFavoritesSeries,
+            _startupFavoritesChannels, _startupFavoritesMovies, _startupFavoritesList3, _startupFavoritesList4, _startupFavoritesSeries,
             _startupMovieFavorites, _startupAllMovies,
             _startupSeriesFavorites, _startupAllSeries,
             _startupRadioFavorites, _startupAllRadio,
@@ -4028,6 +4033,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clearFavoriteList1Button.Click += (_, _) => ClearFavoritesByFavoriteList(1);
         _clearFavoriteList2Button.Click += (_, _) => ClearFavoritesByFavoriteList(2);
         _clearFavoriteList3Button.Click += (_, _) => ClearFavoritesByFavoriteList(3);
+        _clearFavoriteList4Button.Click += (_, _) => ClearFavoritesByFavoriteList(4);
         _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("Film-favoritliste", item => item.ItemType == PlaylistItemType.Movie);
         _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("Serier-favoritliste", item => item.ItemType == PlaylistItemType.Series);
         _clearRadioFavoritesButton.Click += (_, _) => ClearFavoritesByType("Radio-favoritliste", item => item.ItemType == PlaylistItemType.Radio);
@@ -4038,6 +4044,7 @@ public sealed class MainForm : Form, IMessageFilter
             _clearFavoriteList1Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 1));
             _clearFavoriteList2Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 2));
             _clearFavoriteList3Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 3));
+            _clearFavoriteList4Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 4));
             _clearMovieFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Movie);
             _clearSeriesFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Series);
             _clearRadioFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Radio);
@@ -4047,6 +4054,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList1Button);
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList2Button);
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList3Button);
+        _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList4Button);
         _clearFavoritesMenu.DropDownItems.Add(_clearMovieFavoritesButton);
         _clearFavoritesMenu.DropDownItems.Add(_clearSeriesFavoritesButton);
         _clearFavoritesMenu.DropDownItems.Add(_clearRadioFavoritesButton);
@@ -5073,6 +5081,7 @@ public sealed class MainForm : Form, IMessageFilter
         menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 1", "Favorite list 1"), SidebarFavoriteTabImageFileName, 1, showAllChannels));
         menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 2", "Favorite list 2"), SidebarFavoriteTabImageFileName, 2, showAllChannels));
         menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 3", "Favorite list 3"), SidebarFavoriteTabImageFileName, 3, showAllChannels));
+        menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 4", "Favorite list 4"), SidebarFavoriteTabImageFileName, 4, showAllChannels));
         menu.Items.Add(CreateTvListScopeMenuItem(L("Alle TV-kanaler", "All TV channels"), "list.png", 0, showAllChannels));
         foreach (ToolStripItem item in menu.Items)
         {
@@ -5137,6 +5146,7 @@ public sealed class MainForm : Form, IMessageFilter
             1 => L("Favoritliste 1", "Favorite list 1"),
             2 => L("Favoritliste 2", "Favorite list 2"),
             3 => L("Favoritliste 3", "Favorite list 3"),
+            4 => L("Favoritliste 4", "Favorite list 4"),
             _ => L("Alle TV-kanaler", "All TV channels")
         };
     }
@@ -29692,6 +29702,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clearFavoriteList1Button.Text = L("TV (Favoritliste 1)", "TV (Favorites list 1)");
         _clearFavoriteList2Button.Text = L("TV (Favoritliste 2)", "TV (Favorites list 2)");
         _clearFavoriteList3Button.Text = L("TV (Favoritliste 3)", "TV (Favorites list 3)");
+        _clearFavoriteList4Button.Text = L("TV (Favoritliste 4)", "TV (Favorites list 4)");
         _clearMovieFavoritesButton.Text = L("Film-favoritliste", "Movie favorites");
         _clearSeriesFavoritesButton.Text = L("Serier-favoritliste", "Series favorites");
         _clearLocalVideoFavoritesButton.Text = L("Harddisk-favoritliste", "Hard disk favorites");
@@ -29740,6 +29751,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupFavoritesChannels.Text = L("Favoritliste 1", "Favorite list 1");
         _startupFavoritesMovies.Text = L("Favoritliste 2", "Favorite list 2");
         _startupFavoritesList3.Text = L("Favoritliste 3", "Favorite list 3");
+        _startupFavoritesList4.Text = L("Favoritliste 4", "Favorite list 4");
         _startupFavoritesSeries.Text = L("Alle TV-kanaler", "All TV channels");
         _startupMovieFavorites.Text = L("Favoritliste", "Favorites");
         _startupAllMovies.Text = L("Alle film", "All movies");
