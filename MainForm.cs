@@ -98,6 +98,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SubtitleDelayPlusImageFileName = "plus.png";
     private const string AudioTrackButtonImageFileName = "lydspor.png";
     private const string PlaybackSettingsButtonImageFileName = "settings.png";
+    private const string PlayMatchingChannelButtonImageFileName = "another.png";
     private const string FullscreenButtonImageFileName = "fuld.png";
     private const string ExitFullscreenButtonImageFileName = "lukfuld.png";
     private const string CastButtonImageFileName = "cast2.png";
@@ -562,6 +563,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly Button _subtitleButton = new ReadableDisabledButton();
     private readonly Button _audioButton = new ReadableDisabledButton();
     private readonly Button _playbackSettingsButton = new ReadableDisabledButton();
+    private readonly Button _playMatchingChannelButton = new ReadableDisabledButton();
     private readonly ContextMenuStrip _playbackSettingsMenu = new();
     private readonly ToolStripMenuItem _playbackSubtitlesMenuItem = new();
     private readonly ToolStripMenuItem _playbackAudioMenuItem = new();
@@ -6612,6 +6614,7 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackButtonsContainer.Controls.Add(_fullscreenButton);
         _playbackButtonsContainer.Controls.Add(_castButton);
         _playbackButtonsContainer.Controls.Add(_playbackSettingsButton);
+        _playbackButtonsContainer.Controls.Add(_playMatchingChannelButton);
         _playbackButtonsContainer.Controls.Add(_recordButtonIndicatorLabel);
         _playbackButtonsContainer.Controls.Add(_tvGuideButton);
         _castButton.BringToFront();
@@ -6710,6 +6713,12 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateVlcButtonState();
 
         ConfigurePlaybackSettingsButton();
+
+        _playMatchingChannelButton.Text = L("Afspil tilsvarende kanal", "Play matching channel");
+        ConfigurePlaybackControlButton(_playMatchingChannelButton);
+        ApplyPlaybackButtonImage(_playMatchingChannelButton, PlayMatchingChannelButtonImageFileName, L("Afspil tilsvarende kanal", "Play matching channel"));
+        _playMatchingChannelButton.Visible = false;
+        _playMatchingChannelButton.Click += async (_, _) => await PlayNextMatchingFavoriteChannelAsync();
 
         _playPauseButton.AccessibleName = "Afspil";
         _volumeSlider.Width = 140;
@@ -25310,6 +25319,7 @@ public sealed class MainForm : Form, IMessageFilter
         AttachPlaybackHoverMenu(_audioButton, () => L("Lydspor", "Audio tracks"));
         AttachPlaybackHoverMenu(_castButton, () => L("Cast", "Cast"));
         AttachPlaybackHoverMenu(_playbackSettingsButton, () => L("Indstillinger", "Settings"));
+        AttachPlaybackHoverMenu(_playMatchingChannelButton, () => L("Afspil tilsvarende kanal", "Play matching channel"));
         AttachPlaybackHoverMenu(_recordButton, () => IsRecordButtonStopMode() ? L("Stop optagelse", "Stop recording") : L("Optag", "Record"));
         AttachPlaybackHoverMenu(_vlcButton, () => _vlcButton.AccessibleName ?? _vlcButton.Text);
         ConfigureHeaderButtonHoverMenus();
@@ -26521,6 +26531,7 @@ public sealed class MainForm : Form, IMessageFilter
             || ReferenceEquals(button, _fullscreenButton)
             || ReferenceEquals(button, _castButton)
             || ReferenceEquals(button, _playbackSettingsButton)
+            || ReferenceEquals(button, _playMatchingChannelButton)
             || ReferenceEquals(button, _recordButton)
             || ReferenceEquals(button, _episodesButton)
             || ReferenceEquals(button, _subtitleButton)
@@ -26725,6 +26736,7 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateVlcButtonState();
         RestorePlaybackControlVisibility();
         ApplyLocalPictureControlMode();
+        UpdatePlayMatchingChannelButtonState();
 
         var containerWidth = Math.Max(1, _playbackButtonsContainer.ClientSize.Width);
         const bool useWrappedLayout = true;
@@ -26782,7 +26794,7 @@ public sealed class MainForm : Form, IMessageFilter
         var buttons = new[]
         {
             _seeLiveButton, _playPauseButton, _stopPlaybackButton, _muteButton,
-            _fullscreenButton, _castButton, _playbackSettingsButton
+            _fullscreenButton, _castButton, _playbackSettingsButton, _playMatchingChannelButton
         };
         var naturalWidths = buttons.ToDictionary(button => button, GetNaturalPlaybackButtonWidth);
         var totalNaturalWidth = naturalWidths.Sum(pair => pair.Value + pair.Key.Margin.Horizontal) + _volumeSlider.Width + 80;
@@ -26932,6 +26944,7 @@ public sealed class MainForm : Form, IMessageFilter
             _fullscreenButton,
             _castButton,
             _playbackSettingsButton,
+            _playMatchingChannelButton,
             _recordButtonIndicatorLabel
         };
 
@@ -26948,6 +26961,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         MoveControlToPlaybackFlow(_castButton);
         MoveControlToPlaybackFlow(_playbackSettingsButton);
+        MoveControlToPlaybackFlow(_playMatchingChannelButton);
         MoveControlToPlaybackFlow(_recordButtonIndicatorLabel);
     }
 
@@ -26956,9 +26970,11 @@ public sealed class MainForm : Form, IMessageFilter
         MoveControlToPlaybackFlow(_fullscreenButton);
         MoveControlToPlaybackContainer(_castButton);
         MoveControlToPlaybackContainer(_playbackSettingsButton);
+        MoveControlToPlaybackContainer(_playMatchingChannelButton);
         MoveControlToPlaybackContainer(_recordButtonIndicatorLabel);
         _castButton.BringToFront();
         _playbackSettingsButton.BringToFront();
+        _playMatchingChannelButton.BringToFront();
         _recordButtonIndicatorLabel.BringToFront();
     }
 
@@ -27021,6 +27037,7 @@ public sealed class MainForm : Form, IMessageFilter
         _recordButtonIndicatorLabel.Visible = false;
         _vlcButton.Visible = false;
         _playbackSettingsButton.Visible = true;
+        _playMatchingChannelButton.Visible = false;
         _tvGuideButton.Visible = false;
         _seeLiveButton.Visible = false;
         MoveControlToPlaybackFlow(_castButton);
@@ -27078,6 +27095,7 @@ public sealed class MainForm : Form, IMessageFilter
         _audioButton.Visible = true;
         _recordButton.Visible = true;
         _playbackSettingsButton.Visible = true;
+        _playMatchingChannelButton.Visible = true;
         foreach (Control child in _playerControls.Controls)
         {
             if (!ReferenceEquals(child, _playbackControlHoverLabel))
@@ -29778,6 +29796,7 @@ public sealed class MainForm : Form, IMessageFilter
         _subtitleButton.Text = L("Undertekster", "Subtitles");
         _audioButton.Text = L("Lydspor", "Audio tracks");
         _playbackSettingsButton.Text = L("Indstillinger", "Settings");
+        _playMatchingChannelButton.Text = L("Afspil tilsvarende kanal", "Play matching channel");
         _recordButton.Text = _recordButton.Text == "Stop optagelse" || _recordButton.Text == "Stop recording"
             ? L("Stop optagelse", "Stop recording")
             : L("Optag", "Record");
@@ -29794,6 +29813,7 @@ public sealed class MainForm : Form, IMessageFilter
         ApplyPlaybackButtonImage(_subtitleButton, SubtitlesButtonImageFileName, L("Undertekster", "Subtitles"));
         ApplyPlaybackButtonImage(_audioButton, AudioTrackButtonImageFileName, L("Lydspor", "Audio tracks"));
         ApplyPlaybackButtonImage(_playbackSettingsButton, PlaybackSettingsButtonImageFileName, L("Indstillinger", "Settings"), allowImageInSimpleMode: true);
+        ApplyPlaybackButtonImage(_playMatchingChannelButton, PlayMatchingChannelButtonImageFileName, L("Afspil tilsvarende kanal", "Play matching channel"));
         UpdatePlaybackSettingsMenuItems();
         UpdateRecordButtonIcon();
         UpdateRecordButtonContextMenuText();
@@ -32529,6 +32549,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         var pictureMode = IsLocalPictureModeActive();
         _subtitleDefaultsMenu.Enabled = !pictureMode;
+        UpdatePlayMatchingChannelButtonState();
         if (pictureMode)
         {
             ApplyLocalPictureControlMode();
@@ -32541,6 +32562,46 @@ public sealed class MainForm : Form, IMessageFilter
         var isRadio = _currentPlayingItem?.ItemType == PlaylistItemType.Radio;
         _subtitleButton.Enabled = _mediaPlayer.IsPlaying && !isRadio;
         _audioButton.Enabled = _mediaPlayer.IsPlaying && !isRadio && _audioTracks.Count > 1;
+    }
+
+    private void UpdatePlayMatchingChannelButtonState()
+    {
+        var isTvFavoritesView = ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage)
+            && string.Equals(_favoritesSubTab, "Kanaler", StringComparison.Ordinal);
+        _playMatchingChannelButton.Visible = isTvFavoritesView && !IsLocalPictureModeActive();
+        _playMatchingChannelButton.Enabled = isTvFavoritesView
+            && _currentPlayingItem is { } current
+            && IsChannelFavorite(current)
+            && _favorites.Any(item => IsChannelFavorite(item)
+                && item.FavoriteListIndex != current.FavoriteListIndex
+                && string.Equals(item.Name, current.Name, StringComparison.Ordinal));
+    }
+
+    private async Task PlayNextMatchingFavoriteChannelAsync()
+    {
+        var current = _currentPlayingItem;
+        if (current is null || !IsChannelFavorite(current))
+        {
+            return;
+        }
+
+        var currentListIndex = Math.Clamp(current.FavoriteListIndex, 1, ChannelFavoriteListCount);
+        for (var offset = 1; offset < ChannelFavoriteListCount; offset++)
+        {
+            var nextListIndex = ((currentListIndex - 1 + offset) % ChannelFavoriteListCount) + 1;
+            var matchingChannel = _favorites.FirstOrDefault(item => IsChannelFavorite(item)
+                && item.FavoriteListIndex == nextListIndex
+                && string.Equals(item.Name, current.Name, StringComparison.Ordinal));
+            if (matchingChannel is null)
+            {
+                continue;
+            }
+
+            SelectChannelFavoriteList(nextListIndex);
+            await PlayFavoriteAsync(matchingChannel, promptForResume: false);
+            UpdatePlayMatchingChannelButtonState();
+            return;
+        }
     }
 
 
