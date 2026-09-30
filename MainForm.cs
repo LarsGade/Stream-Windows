@@ -513,6 +513,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolTip _epgProgramToolTip = new();
     private bool _frontSearchPlaceholderHiddenByClick;
     private readonly HashSet<ToolStripDropDown> _checkboxMenusWithKeepOpenBehavior = [];
+    private DateTime _keepCheckboxMenusOpenUntilUtc = DateTime.MinValue;
     private DateTime _lastFrontSearchClickUtc = DateTime.MinValue;
     private Point _lastFrontSearchClickPosition = Point.Empty;
     private int _frontSearchConsecutiveLeftClicks;
@@ -3647,6 +3648,8 @@ public sealed class MainForm : Form, IMessageFilter
         _hideCurrentProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(
             showCurrent: _hideCurrentProgramButton.Checked,
             showNext: _hideCurrentProgramButton.Checked && _showNextProgramInFavorites);
+        _showCurrentProgramOnlyButton.CheckOnClick = true;
+        _showCurrentAndNextProgramButton.CheckOnClick = true;
         _showCurrentProgramOnlyButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: true, showNext: false);
         _showCurrentAndNextProgramButton.Click += (_, _) => SetFavoriteProgramDisplayMode(showCurrent: true, showNext: true);
         UpdateFavoriteProgramDisplayModeChecks();
@@ -4205,16 +4208,22 @@ public sealed class MainForm : Form, IMessageFilter
             return;
         }
 
-        var keepOpenForCurrentClick = false;
         dropDown.ItemClicked += (_, e) =>
-            keepOpenForCurrentClick = e.ClickedItem is ToolStripMenuItem { CheckOnClick: true };
+        {
+            if (e.ClickedItem is ToolStripMenuItem { CheckOnClick: true })
+            {
+                // Parent drop-downs also receive a close request after a nested item click.
+                // Keep the whole menu chain alive for that short cascade.
+                _keepCheckboxMenusOpenUntilUtc = DateTime.UtcNow.AddMilliseconds(250);
+            }
+        };
         dropDown.Closing += (_, e) =>
         {
-            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && keepOpenForCurrentClick)
+            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked
+                && DateTime.UtcNow <= _keepCheckboxMenusOpenUntilUtc)
             {
                 e.Cancel = true;
             }
-            keepOpenForCurrentClick = false;
         };
 
         dropDown.Opening += (_, _) => ConfigureCheckboxDropDowns(dropDown.Items);
@@ -4242,13 +4251,13 @@ public sealed class MainForm : Form, IMessageFilter
                 continue;
             }
 
-            if (menuItem.CheckOnClick)
+            if (_checkboxImageHandlersAttached.Add(menuItem))
+            {
+                menuItem.CheckedChanged += (_, _) => UpdateCheckboxMenuPresentation(menuItem);
+            }
+            if (menuItem.CheckOnClick || menuItem.Checked)
             {
                 UpdateCheckboxMenuPresentation(menuItem);
-                if (_checkboxImageHandlersAttached.Add(menuItem))
-                {
-                    menuItem.CheckedChanged += (_, _) => UpdateCheckboxMenuPresentation(menuItem);
-                }
             }
             ConfigureCheckboxMenuImages(menuItem.DropDownItems);
         }
