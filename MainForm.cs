@@ -76,6 +76,9 @@ public sealed class MainForm : Form, IMessageFilter
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const int PlaybackSeekSeconds = 10;
     private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
+    private const int ChannelFavoriteListCount = 3;
+    private const int FavoriteChannelVideoTimeoutMilliseconds = 10_000;
+    private const string ChannelUnavailableMessage = "Denne kanal er ikke tilgængelig lige nu";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
     private const string DefaultAppIconFileName = "ikon.ico";
@@ -289,6 +292,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _clearFavoritesMenu = new("Ryd favoritter");
     private readonly ToolStripMenuItem _clearFavoriteList1Button = new("TV (Favoritliste 1)");
     private readonly ToolStripMenuItem _clearFavoriteList2Button = new("TV (Favoritliste 2)");
+    private readonly ToolStripMenuItem _clearFavoriteList3Button = new("TV (Favoritliste 3)");
     private readonly ToolStripMenuItem _clearMovieFavoritesButton = new("Film-favoritliste");
     private readonly ToolStripMenuItem _clearSeriesFavoritesButton = new("Serier-favoritliste");
     private readonly ToolStripMenuItem _clearRadioFavoritesButton = new("Radio-favoritliste");
@@ -375,6 +379,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _startupLocalVideos = new("Harddisk");
     private readonly ToolStripMenuItem _startupFavoritesChannels = new("TV");
     private readonly ToolStripMenuItem _startupFavoritesMovies = new("Film");
+    private readonly ToolStripMenuItem _startupFavoritesList3 = new("Favoritliste 3");
     private readonly ToolStripMenuItem _startupFavoritesSeries = new("Serier");
     private readonly ToolStripMenuItem _startupMovieFavorites = new("Favoritliste");
     private readonly ToolStripMenuItem _startupAllMovies = new("Alle film");
@@ -514,6 +519,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private readonly Panel _videoHost = new FlickerFreePanel();
     private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
+    private readonly Label _channelUnavailableLabel = new();
     private readonly SplitContainer _tvGuidePlaybackSplit = new();
     private readonly Panel _tvGuidePlaybackGuideHost = new FlickerFreePanel();
     private HorizontalTouchScrollPanel? _tvGuidePlaybackTimelineScroll;
@@ -862,6 +868,11 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
     private HashSet<string> _lastRecordingChannelUrls = new(StringComparer.OrdinalIgnoreCase);
     private PlaylistItem? _currentPlayingItem;
+    private CancellationTokenSource? _favoriteChannelVideoCheckCancellation;
+    private readonly HashSet<string> _favoriteChannelFallbackUrls = new(StringComparer.OrdinalIgnoreCase);
+    private string? _favoriteChannelFallbackName;
+    private bool _favoriteChannelFallbackInProgress;
+    private bool _favoriteChannelFallbackExhausted;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
     private long _vlcPlaybackStartTimeMs;
@@ -3137,6 +3148,7 @@ public sealed class MainForm : Form, IMessageFilter
         var startupUsesTvList = _startupTab is "Kanaler" or "Favoritter";
         _startupFavoritesChannels.Checked = startupUsesTvList && _startupTvListScope == 1;
         _startupFavoritesMovies.Checked = startupUsesTvList && _startupTvListScope == 2;
+        _startupFavoritesList3.Checked = startupUsesTvList && _startupTvListScope == 3;
         _startupFavoritesSeries.Checked = startupUsesTvList && _startupTvListScope == 0;
         _startupMovieFavorites.Checked = _startupTab == "Film" && _startupMovieFavoritesOnly;
         _startupAllMovies.Checked = _startupTab == "Film" && !_startupMovieFavoritesOnly;
@@ -3150,7 +3162,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SetStartupTvListScope(int scope)
     {
-        _startupTvListScope = Math.Clamp(scope, 0, 2);
+        _startupTvListScope = Math.Clamp(scope, 0, ChannelFavoriteListCount);
         _startupTab = _startupTvListScope == 0 ? "Kanaler" : "Favoritter";
         _startupFavoritesSubTab = "Kanaler";
         UpdateStartupTabChecks();
@@ -3208,7 +3220,7 @@ public sealed class MainForm : Form, IMessageFilter
             _tabs.SelectedTab = page;
             if (_startupTab == "Favoritter")
             {
-                _activeChannelFavoriteList = Math.Clamp(_startupTvListScope, 1, 2);
+                _activeChannelFavoriteList = Math.Clamp(_startupTvListScope, 1, ChannelFavoriteListCount);
                 _favoritesSubTab = "Kanaler";
                 foreach (TabPage favoritesPage in _favoritesSubTabs.TabPages)
                 {
@@ -3923,6 +3935,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupAllLocalVideos.Click += (_, _) => SetStartupContentScope("Lokale videoer", favoritesOnly: false);
         _startupFavoritesChannels.Click += (_, _) => SetStartupTvListScope(1);
         _startupFavoritesMovies.Click += (_, _) => SetStartupTvListScope(2);
+        _startupFavoritesList3.Click += (_, _) => SetStartupTvListScope(3);
         _startupFavoritesSeries.Click += (_, _) => SetStartupTvListScope(0);
         _startupSplashEnabledButton.CheckOnClick = true;
         _startupSplashEnabledButton.Checked = !_showStartupSplash;
@@ -3971,6 +3984,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupTabMenu.DropDownItems.Add(_startupLocalVideos);
         _startupChannels.DropDownItems.Add(_startupFavoritesChannels);
         _startupChannels.DropDownItems.Add(_startupFavoritesMovies);
+        _startupChannels.DropDownItems.Add(_startupFavoritesList3);
         _startupChannels.DropDownItems.Add(_startupFavoritesSeries);
         _startupMovies.DropDownItems.Add(_startupMovieFavorites);
         _startupMovies.DropDownItems.Add(_startupAllMovies);
@@ -3982,7 +3996,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupLocalVideos.DropDownItems.Add(_startupAllLocalVideos);
         foreach (var startupChoice in new[]
         {
-            _startupFavoritesChannels, _startupFavoritesMovies, _startupFavoritesSeries,
+            _startupFavoritesChannels, _startupFavoritesMovies, _startupFavoritesList3, _startupFavoritesSeries,
             _startupMovieFavorites, _startupAllMovies,
             _startupSeriesFavorites, _startupAllSeries,
             _startupRadioFavorites, _startupAllRadio,
@@ -4011,6 +4025,7 @@ public sealed class MainForm : Form, IMessageFilter
         _notificationsMenu.DropDownItems.Add(_testExpiryNotificationButton);
         _clearFavoriteList1Button.Click += (_, _) => ClearFavoritesByFavoriteList(1);
         _clearFavoriteList2Button.Click += (_, _) => ClearFavoritesByFavoriteList(2);
+        _clearFavoriteList3Button.Click += (_, _) => ClearFavoritesByFavoriteList(3);
         _clearMovieFavoritesButton.Click += (_, _) => ClearFavoritesByType("Film-favoritliste", item => item.ItemType == PlaylistItemType.Movie);
         _clearSeriesFavoritesButton.Click += (_, _) => ClearFavoritesByType("Serier-favoritliste", item => item.ItemType == PlaylistItemType.Series);
         _clearRadioFavoritesButton.Click += (_, _) => ClearFavoritesByType("Radio-favoritliste", item => item.ItemType == PlaylistItemType.Radio);
@@ -4020,6 +4035,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _clearFavoriteList1Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 1));
             _clearFavoriteList2Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 2));
+            _clearFavoriteList3Button.Enabled = _favorites.Any(item => IsChannelFavoriteInList(item, 3));
             _clearMovieFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Movie);
             _clearSeriesFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Series);
             _clearRadioFavoritesButton.Enabled = _favorites.Any(item => item.ItemType == PlaylistItemType.Radio);
@@ -4028,6 +4044,7 @@ public sealed class MainForm : Form, IMessageFilter
         };
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList1Button);
         _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList2Button);
+        _clearFavoritesMenu.DropDownItems.Add(_clearFavoriteList3Button);
         _clearFavoritesMenu.DropDownItems.Add(_clearMovieFavoritesButton);
         _clearFavoritesMenu.DropDownItems.Add(_clearSeriesFavoritesButton);
         _clearFavoritesMenu.DropDownItems.Add(_clearRadioFavoritesButton);
@@ -5053,6 +5070,7 @@ public sealed class MainForm : Form, IMessageFilter
         menu.ImageScalingSize = new Size(20, 20);
         menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 1", "Favorite list 1"), SidebarFavoriteTabImageFileName, 1, showAllChannels));
         menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 2", "Favorite list 2"), SidebarFavoriteTabImageFileName, 2, showAllChannels));
+        menu.Items.Add(CreateTvListScopeMenuItem(L("Favoritliste 3", "Favorite list 3"), SidebarFavoriteTabImageFileName, 3, showAllChannels));
         menu.Items.Add(CreateTvListScopeMenuItem(L("Alle TV-kanaler", "All TV channels"), "list.png", 0, showAllChannels));
         foreach (ToolStripItem item in menu.Items)
         {
@@ -5101,7 +5119,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void ShowSelectedTvList(Action showAllChannels)
     {
-        if (_selectedTvListScope is 1 or 2)
+        if (_selectedTvListScope is >= 1 and <= ChannelFavoriteListCount)
         {
             SelectChannelFavoriteList(_selectedTvListScope);
             return;
@@ -5116,11 +5134,12 @@ public sealed class MainForm : Form, IMessageFilter
         {
             1 => L("Favoritliste 1", "Favorite list 1"),
             2 => L("Favoritliste 2", "Favorite list 2"),
+            3 => L("Favoritliste 3", "Favorite list 3"),
             _ => L("Alle TV-kanaler", "All TV channels")
         };
     }
 
-    private static string GetTvListScopeImageFileName(int scope) => scope is 1 or 2
+    private static string GetTvListScopeImageFileName(int scope) => scope is >= 1 and <= ChannelFavoriteListCount
         ? SidebarFavoriteTabImageFileName
         : "list.png";
 
@@ -5626,7 +5645,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _favoriteChannelListContextMenu.Items.Clear();
         _favoriteChannelListContextMenu.ImageScalingSize = new Size(20, 20);
-        for (var listIndex = 1; listIndex <= 2; listIndex++)
+        for (var listIndex = 1; listIndex <= ChannelFavoriteListCount; listIndex++)
         {
             var captured = listIndex;
             var item = new ToolStripMenuItem(GetFavoriteListMenuText(listIndex, listIndex == _activeChannelFavoriteList), GetListScopeMenuImage(SidebarFavoriteTabImageFileName))
@@ -5710,7 +5729,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     private void SelectChannelFavoriteList(int listIndex)
     {
-        _activeChannelFavoriteList = Math.Clamp(listIndex, 1, 2);
+        _activeChannelFavoriteList = Math.Clamp(listIndex, 1, ChannelFavoriteListCount);
         _favoritesSubTab = "Kanaler";
         _favoritesPageIndex = 0;
         ShowFavoriteSidebarTab("Kanaler");
@@ -5721,7 +5740,7 @@ public sealed class MainForm : Form, IMessageFilter
     private void BuildChannelFavoriteListMenu(ToolStripMenuItem parent, Action<int> action)
     {
         parent.DropDownItems.Clear();
-        for (var listIndex = 1; listIndex <= 2; listIndex++)
+        for (var listIndex = 1; listIndex <= ChannelFavoriteListCount; listIndex++)
         {
             var captured = listIndex;
             parent.DropDownItems.Add($"Favoritliste {listIndex}", null, (_, _) => action(captured));
@@ -6562,6 +6581,13 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.BackColor = Color.Black;
         _videoSurfacePanel.BorderStyle = BorderStyle.None;
         _videoSurfacePanel.TabStop = true;
+        _channelUnavailableLabel.Dock = DockStyle.Fill;
+        _channelUnavailableLabel.BackColor = Color.Black;
+        _channelUnavailableLabel.ForeColor = Color.White;
+        _channelUnavailableLabel.Font = new Font(Font.FontFamily, 18f, FontStyle.Bold);
+        _channelUnavailableLabel.Text = ChannelUnavailableMessage;
+        _channelUnavailableLabel.TextAlign = ContentAlignment.MiddleCenter;
+        _channelUnavailableLabel.Visible = false;
 
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Height = 96;
@@ -6961,6 +6987,7 @@ public sealed class MainForm : Form, IMessageFilter
         _mediaPlayer.Paused += HandleMediaPlayerPaused;
         _mediaPlayer.Stopped += HandleMediaPlayerStopped;
         _mediaPlayer.EndReached += HandleMediaPlayerEndReached;
+        _mediaPlayer.EncounteredError += HandleMediaPlayerEncounteredError;
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
         _fullscreenControlsHideTimer.Interval = FullscreenControlsAutoHideMilliseconds;
@@ -7049,6 +7076,7 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.Controls.Add(_vlcImageBox);
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
+        _videoSurfacePanel.Controls.Add(_channelUnavailableLabel);
         _videoHost.Controls.Add(_videoSurfacePanel);
         _videoHost.Controls.Add(_nextEpisodeCountdownPanel);
         _videoHost.Controls.Add(_playerControls);
@@ -14549,12 +14577,18 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task PlayItemAsync(PlaylistItem playable)
+    private async Task PlayItemAsync(PlaylistItem playable, bool continueFavoriteFallback = false)
     {
         if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
         {
             return;
         }
+
+        if (!continueFavoriteFallback)
+        {
+            ResetFavoriteChannelFallback();
+        }
+        HideChannelUnavailableMessage();
 
         if (_downloadQueueProcessing || _downloadQueue.Count > 0)
         {
@@ -14668,6 +14702,7 @@ public sealed class MainForm : Form, IMessageFilter
             UpdatePlaybackControlVisibility();
             RestorePlaybackStatus();
             SaveState();
+            StartFavoriteChannelVideoCheck(playable);
         }
         finally
         {
@@ -14688,6 +14723,116 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateNormalVideoSurfaceBounds();
         _videoView.Invalidate();
         _videoSurfacePanel.Invalidate();
+    }
+
+    private void StartFavoriteChannelVideoCheck(PlaylistItem playable)
+    {
+        _favoriteChannelVideoCheckCancellation?.Cancel();
+        _favoriteChannelVideoCheckCancellation?.Dispose();
+        _favoriteChannelVideoCheckCancellation = null;
+        if (!_currentPlaybackFromFavorites || !IsChannelFavorite(playable))
+        {
+            return;
+        }
+
+        _favoriteChannelFallbackName ??= playable.Name.Trim();
+        _favoriteChannelFallbackUrls.Add(playable.Url);
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
+        _favoriteChannelVideoCheckCancellation = cancellation;
+        _ = CheckFavoriteChannelVideoAsync(playable, cancellation.Token);
+    }
+
+    private async Task CheckFavoriteChannelVideoAsync(PlaylistItem playable, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(FavoriteChannelVideoTimeoutMilliseconds, cancellationToken);
+            if (cancellationToken.IsCancellationRequested
+                || _currentPlayingItem is null
+                || !IsSamePlaylistItem(_currentPlayingItem, playable))
+            {
+                return;
+            }
+
+            if (!_mediaPlayer.IsPlaying || _mediaPlayer.VoutCount == 0)
+            {
+                await TryFallbackFavoriteChannelAsync(playable);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A different channel was selected before this check completed.
+        }
+        catch (ObjectDisposedException)
+        {
+            // The player is closing.
+        }
+    }
+
+    private async Task<bool> TryFallbackFavoriteChannelAsync(PlaylistItem failedItem)
+    {
+        if (_favoriteChannelFallbackInProgress
+            || !_currentPlaybackFromFavorites
+            || !IsChannelFavorite(failedItem))
+        {
+            return false;
+        }
+        if (_favoriteChannelFallbackExhausted)
+        {
+            return true;
+        }
+
+        _favoriteChannelFallbackInProgress = true;
+        try
+        {
+            _favoriteChannelVideoCheckCancellation?.Cancel();
+            _favoriteChannelFallbackUrls.Add(failedItem.Url);
+            var channelName = _favoriteChannelFallbackName ?? failedItem.Name.Trim();
+            var alternative = _favorites.FirstOrDefault(item =>
+                IsChannelFavorite(item)
+                && item.FavoriteListIndex != failedItem.FavoriteListIndex
+                && string.Equals(item.Name.Trim(), channelName, StringComparison.OrdinalIgnoreCase)
+                && !_favoriteChannelFallbackUrls.Contains(item.Url));
+            if (alternative is null)
+            {
+                _favoriteChannelFallbackExhausted = true;
+                _mediaPlayer.Stop();
+                ShowChannelUnavailableMessage();
+                return true;
+            }
+
+            _pendingFavoritePlayback = true;
+            await PlayItemAsync(alternative, continueFavoriteFallback: true);
+            return true;
+        }
+        finally
+        {
+            _favoriteChannelFallbackInProgress = false;
+        }
+    }
+
+    private void ResetFavoriteChannelFallback()
+    {
+        _favoriteChannelVideoCheckCancellation?.Cancel();
+        _favoriteChannelVideoCheckCancellation?.Dispose();
+        _favoriteChannelVideoCheckCancellation = null;
+        _favoriteChannelFallbackUrls.Clear();
+        _favoriteChannelFallbackName = null;
+        _favoriteChannelFallbackInProgress = false;
+        _favoriteChannelFallbackExhausted = false;
+    }
+
+    private void ShowChannelUnavailableMessage()
+    {
+        _channelUnavailableLabel.Text = ChannelUnavailableMessage;
+        _channelUnavailableLabel.Visible = true;
+        _channelUnavailableLabel.BringToFront();
+        _statusLabel.Text = ChannelUnavailableMessage;
+    }
+
+    private void HideChannelUnavailableMessage()
+    {
+        _channelUnavailableLabel.Visible = false;
     }
 
     private void AddSelectedToFavorites()
@@ -14925,7 +15070,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             Name = GetFavoriteDisplayName(selected, originalName),
             OriginalName = originalName,
-            FavoriteListIndex = IsChannelFavorite(selected) ? Math.Clamp(listIndex, 1, 2) : 1
+            FavoriteListIndex = IsChannelFavorite(selected) ? Math.Clamp(listIndex, 1, ChannelFavoriteListCount) : 1
         };
     }
 
@@ -29528,6 +29673,7 @@ public sealed class MainForm : Form, IMessageFilter
         _clearRadioFavoritesButton.Text = L("Radio-favoritliste", "Radio favorites");
         _clearFavoriteList1Button.Text = L("TV (Favoritliste 1)", "TV (Favorites list 1)");
         _clearFavoriteList2Button.Text = L("TV (Favoritliste 2)", "TV (Favorites list 2)");
+        _clearFavoriteList3Button.Text = L("TV (Favoritliste 3)", "TV (Favorites list 3)");
         _clearMovieFavoritesButton.Text = L("Film-favoritliste", "Movie favorites");
         _clearSeriesFavoritesButton.Text = L("Serier-favoritliste", "Series favorites");
         _clearLocalVideoFavoritesButton.Text = L("Harddisk-favoritliste", "Hard disk favorites");
@@ -29575,6 +29721,7 @@ public sealed class MainForm : Form, IMessageFilter
         _startupLocalVideos.Text = L("Harddisk", "Hard disk");
         _startupFavoritesChannels.Text = L("Favoritliste 1", "Favorite list 1");
         _startupFavoritesMovies.Text = L("Favoritliste 2", "Favorite list 2");
+        _startupFavoritesList3.Text = L("Favoritliste 3", "Favorite list 3");
         _startupFavoritesSeries.Text = L("Alle TV-kanaler", "All TV channels");
         _startupMovieFavorites.Text = L("Favoritliste", "Favorites");
         _startupAllMovies.Text = L("Alle film", "All movies");
@@ -32598,7 +32745,7 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (IsChannelFavorite(favorite))
         {
-            _activeChannelFavoriteList = Math.Clamp(favorite.FavoriteListIndex, 1, 2);
+            _activeChannelFavoriteList = Math.Clamp(favorite.FavoriteListIndex, 1, ChannelFavoriteListCount);
         }
 
         ShowFavoriteSidebarTab(tabName);
@@ -33461,9 +33608,9 @@ public sealed class MainForm : Form, IMessageFilter
             _darkMode = state.DarkMode;
             _startupTab = string.IsNullOrWhiteSpace(state.StartupTab) ? "Favoritter" : state.StartupTab;
             _startupFavoritesSubTab = string.IsNullOrWhiteSpace(state.StartupFavoritesSubTab) ? "Kanaler" : state.StartupFavoritesSubTab;
-            _startupTvListScope = state.StartupTvListScope is >= 0 and <= 2
+            _startupTvListScope = state.StartupTvListScope is >= 0 and <= ChannelFavoriteListCount
                 ? state.StartupTvListScope
-                : _startupTab == "Favoritter" ? Math.Clamp(state.ActiveChannelFavoriteList, 1, 2) : 0;
+                : _startupTab == "Favoritter" ? Math.Clamp(state.ActiveChannelFavoriteList, 1, ChannelFavoriteListCount) : 0;
             _startupMovieFavoritesOnly = state.StartupMovieFavoritesOnly;
             _startupSeriesFavoritesOnly = state.StartupSeriesFavoritesOnly;
             _startupRadioFavoritesOnly = state.StartupRadioFavoritesOnly;
@@ -33571,8 +33718,8 @@ public sealed class MainForm : Form, IMessageFilter
             ApplyFooterResponsiveVisibility();
             _showLogoScreen = state.ShowLogoScreen ?? true;
             _showLogoScreenButton.Checked = !_showLogoScreen;
-            _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, 2);
-            _selectedTvListScope = state.SelectedTvListScope is >= 0 and <= 2
+            _activeChannelFavoriteList = Math.Clamp(state.ActiveChannelFavoriteList, 1, ChannelFavoriteListCount);
+            _selectedTvListScope = state.SelectedTvListScope is >= 0 and <= ChannelFavoriteListCount
                 ? state.SelectedTvListScope
                 : 0;
             _movieFavoritesOnly = state.MovieFavoritesOnly;
@@ -34154,6 +34301,17 @@ public sealed class MainForm : Form, IMessageFilter
     private void HandleMediaPlayerStopped(object? sender, EventArgs e)
     {
         BeginInvokeIfReady(HandleUnexpectedPlaybackStopOrEnd);
+    }
+
+    private void HandleMediaPlayerEncounteredError(object? sender, EventArgs e)
+    {
+        BeginInvokeIfReady(async () =>
+        {
+            if (!IsPlaybackCallbackSuppressed() && _currentPlayingItem is not null)
+            {
+                await TryFallbackFavoriteChannelAsync(_currentPlayingItem);
+            }
+        });
     }
 
     private void HandleMediaPlayerEndReached(object? sender, EventArgs e)
@@ -35461,6 +35619,7 @@ public sealed class MainForm : Form, IMessageFilter
         TryPlaybackRestartOperation(() => _mediaPlayer.Paused -= HandleMediaPlayerPaused);
         TryPlaybackRestartOperation(() => _mediaPlayer.Stopped -= HandleMediaPlayerStopped);
         TryPlaybackRestartOperation(() => _mediaPlayer.EndReached -= HandleMediaPlayerEndReached);
+        TryPlaybackRestartOperation(() => _mediaPlayer.EncounteredError -= HandleMediaPlayerEncounteredError);
     }
 
     private bool IsMediaPlayerPlayingForShutdown()
