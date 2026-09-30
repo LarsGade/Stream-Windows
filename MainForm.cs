@@ -77,8 +77,6 @@ public sealed class MainForm : Form, IMessageFilter
     private const int PlaybackSeekSeconds = 10;
     private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
     private const int ChannelFavoriteListCount = 4;
-    private const int FavoriteChannelVideoTimeoutMilliseconds = 10_000;
-    private const string ChannelUnavailableMessage = "Denne kanal er ikke tilgængelig lige nu";
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
     private const string DefaultAppIconFileName = "ikon.ico";
@@ -521,7 +519,6 @@ public sealed class MainForm : Form, IMessageFilter
 
     private readonly Panel _videoHost = new FlickerFreePanel();
     private readonly Panel _videoSurfacePanel = new FlickerFreePanel();
-    private readonly Label _channelUnavailableLabel = new();
     private readonly SplitContainer _tvGuidePlaybackSplit = new();
     private readonly Panel _tvGuidePlaybackGuideHost = new FlickerFreePanel();
     private HorizontalTouchScrollPanel? _tvGuidePlaybackTimelineScroll;
@@ -871,11 +868,6 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly List<LiveRecordingSession> _activeLiveRecordings = [];
     private HashSet<string> _lastRecordingChannelUrls = new(StringComparer.OrdinalIgnoreCase);
     private PlaylistItem? _currentPlayingItem;
-    private CancellationTokenSource? _favoriteChannelVideoCheckCancellation;
-    private readonly HashSet<string> _favoriteChannelFallbackUrls = new(StringComparer.OrdinalIgnoreCase);
-    private string? _favoriteChannelFallbackName;
-    private bool _favoriteChannelFallbackInProgress;
-    private bool _favoriteChannelFallbackExhausted;
     private Process? _vlcProcess;
     private PlaylistItem? _vlcPlaybackItem;
     private long _vlcPlaybackStartTimeMs;
@@ -6608,14 +6600,6 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.BackColor = Color.Black;
         _videoSurfacePanel.BorderStyle = BorderStyle.None;
         _videoSurfacePanel.TabStop = true;
-        _channelUnavailableLabel.Dock = DockStyle.Fill;
-        _channelUnavailableLabel.BackColor = Color.Black;
-        _channelUnavailableLabel.ForeColor = Color.White;
-        _channelUnavailableLabel.Font = new Font(Font.FontFamily, 18f, FontStyle.Bold);
-        _channelUnavailableLabel.Text = ChannelUnavailableMessage;
-        _channelUnavailableLabel.TextAlign = ContentAlignment.MiddleCenter;
-        _channelUnavailableLabel.Visible = false;
-
         _playerControls.Dock = DockStyle.Bottom;
         _playerControls.Height = 96;
         _playerControls.MinimumSize = new Size(0, 88);
@@ -7021,7 +7005,6 @@ public sealed class MainForm : Form, IMessageFilter
         _mediaPlayer.Paused += HandleMediaPlayerPaused;
         _mediaPlayer.Stopped += HandleMediaPlayerStopped;
         _mediaPlayer.EndReached += HandleMediaPlayerEndReached;
-        _mediaPlayer.EncounteredError += HandleMediaPlayerEncounteredError;
         _playbackTimer.Interval = 500;
         _playbackTimer.Tick += (_, _) => UpdatePlaybackProgress();
         _fullscreenControlsHideTimer.Interval = FullscreenControlsAutoHideMilliseconds;
@@ -7110,7 +7093,6 @@ public sealed class MainForm : Form, IMessageFilter
         _videoSurfacePanel.Controls.Add(_vlcImageBox);
         _videoSurfacePanel.Controls.Add(_castImageBox);
         _videoSurfacePanel.Controls.Add(_sportsBrowserPanel);
-        _videoSurfacePanel.Controls.Add(_channelUnavailableLabel);
         _videoHost.Controls.Add(_videoSurfacePanel);
         _videoHost.Controls.Add(_nextEpisodeCountdownPanel);
         _videoHost.Controls.Add(_playerControls);
@@ -14611,18 +14593,12 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private async Task PlayItemAsync(PlaylistItem playable, bool continueFavoriteFallback = false)
+    private async Task PlayItemAsync(PlaylistItem playable)
     {
         if (_isClosing || IsDisposed || _appShutdownCancellation.IsCancellationRequested)
         {
             return;
         }
-
-        if (!continueFavoriteFallback)
-        {
-            ResetFavoriteChannelFallback();
-        }
-        HideChannelUnavailableMessage();
 
         if (_downloadQueueProcessing || _downloadQueue.Count > 0)
         {
@@ -14736,7 +14712,6 @@ public sealed class MainForm : Form, IMessageFilter
             UpdatePlaybackControlVisibility();
             RestorePlaybackStatus();
             SaveState();
-            StartFavoriteChannelVideoCheck(playable);
         }
         finally
         {
@@ -14757,116 +14732,6 @@ public sealed class MainForm : Form, IMessageFilter
         UpdateNormalVideoSurfaceBounds();
         _videoView.Invalidate();
         _videoSurfacePanel.Invalidate();
-    }
-
-    private void StartFavoriteChannelVideoCheck(PlaylistItem playable)
-    {
-        _favoriteChannelVideoCheckCancellation?.Cancel();
-        _favoriteChannelVideoCheckCancellation?.Dispose();
-        _favoriteChannelVideoCheckCancellation = null;
-        if (!_currentPlaybackFromFavorites || !IsChannelFavorite(playable))
-        {
-            return;
-        }
-
-        _favoriteChannelFallbackName ??= playable.Name.Trim();
-        _favoriteChannelFallbackUrls.Add(playable.Url);
-        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_appShutdownCancellation.Token);
-        _favoriteChannelVideoCheckCancellation = cancellation;
-        _ = CheckFavoriteChannelVideoAsync(playable, cancellation.Token);
-    }
-
-    private async Task CheckFavoriteChannelVideoAsync(PlaylistItem playable, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await Task.Delay(FavoriteChannelVideoTimeoutMilliseconds, cancellationToken);
-            if (cancellationToken.IsCancellationRequested
-                || _currentPlayingItem is null
-                || !IsSamePlaylistItem(_currentPlayingItem, playable))
-            {
-                return;
-            }
-
-            if (!_mediaPlayer.IsPlaying || _mediaPlayer.VoutCount == 0)
-            {
-                await TryFallbackFavoriteChannelAsync(playable);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // A different channel was selected before this check completed.
-        }
-        catch (ObjectDisposedException)
-        {
-            // The player is closing.
-        }
-    }
-
-    private async Task<bool> TryFallbackFavoriteChannelAsync(PlaylistItem failedItem)
-    {
-        if (_favoriteChannelFallbackInProgress
-            || !_currentPlaybackFromFavorites
-            || !IsChannelFavorite(failedItem))
-        {
-            return false;
-        }
-        if (_favoriteChannelFallbackExhausted)
-        {
-            return true;
-        }
-
-        _favoriteChannelFallbackInProgress = true;
-        try
-        {
-            _favoriteChannelVideoCheckCancellation?.Cancel();
-            _favoriteChannelFallbackUrls.Add(failedItem.Url);
-            var channelName = _favoriteChannelFallbackName ?? failedItem.Name.Trim();
-            var alternative = _favorites.FirstOrDefault(item =>
-                IsChannelFavorite(item)
-                && item.FavoriteListIndex != failedItem.FavoriteListIndex
-                && string.Equals(item.Name.Trim(), channelName, StringComparison.OrdinalIgnoreCase)
-                && !_favoriteChannelFallbackUrls.Contains(item.Url));
-            if (alternative is null)
-            {
-                _favoriteChannelFallbackExhausted = true;
-                _mediaPlayer.Stop();
-                ShowChannelUnavailableMessage();
-                return true;
-            }
-
-            _pendingFavoritePlayback = true;
-            await PlayItemAsync(alternative, continueFavoriteFallback: true);
-            return true;
-        }
-        finally
-        {
-            _favoriteChannelFallbackInProgress = false;
-        }
-    }
-
-    private void ResetFavoriteChannelFallback()
-    {
-        _favoriteChannelVideoCheckCancellation?.Cancel();
-        _favoriteChannelVideoCheckCancellation?.Dispose();
-        _favoriteChannelVideoCheckCancellation = null;
-        _favoriteChannelFallbackUrls.Clear();
-        _favoriteChannelFallbackName = null;
-        _favoriteChannelFallbackInProgress = false;
-        _favoriteChannelFallbackExhausted = false;
-    }
-
-    private void ShowChannelUnavailableMessage()
-    {
-        _channelUnavailableLabel.Text = ChannelUnavailableMessage;
-        _channelUnavailableLabel.Visible = true;
-        _channelUnavailableLabel.BringToFront();
-        _statusLabel.Text = ChannelUnavailableMessage;
-    }
-
-    private void HideChannelUnavailableMessage()
-    {
-        _channelUnavailableLabel.Visible = false;
     }
 
     private void AddSelectedToFavorites()
@@ -34393,17 +34258,6 @@ public sealed class MainForm : Form, IMessageFilter
         BeginInvokeIfReady(HandleUnexpectedPlaybackStopOrEnd);
     }
 
-    private void HandleMediaPlayerEncounteredError(object? sender, EventArgs e)
-    {
-        BeginInvokeIfReady(async () =>
-        {
-            if (!IsPlaybackCallbackSuppressed() && _currentPlayingItem is not null)
-            {
-                await TryFallbackFavoriteChannelAsync(_currentPlayingItem);
-            }
-        });
-    }
-
     private void HandleMediaPlayerEndReached(object? sender, EventArgs e)
     {
         BeginInvokeIfReady(() =>
@@ -35709,7 +35563,6 @@ public sealed class MainForm : Form, IMessageFilter
         TryPlaybackRestartOperation(() => _mediaPlayer.Paused -= HandleMediaPlayerPaused);
         TryPlaybackRestartOperation(() => _mediaPlayer.Stopped -= HandleMediaPlayerStopped);
         TryPlaybackRestartOperation(() => _mediaPlayer.EndReached -= HandleMediaPlayerEndReached);
-        TryPlaybackRestartOperation(() => _mediaPlayer.EncounteredError -= HandleMediaPlayerEncounteredError);
     }
 
     private bool IsMediaPlayerPlayingForShutdown()
