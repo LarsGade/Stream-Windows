@@ -16,7 +16,9 @@ Windows streaming-app med Xtream credentials og LibVLC.
   - lydstyrke-skyder + mute
   - knap til undertekster (viser muligheder ved klik)
   - knap til lydspor (viser muligheder ved klik)
-- Højreklik på en kanal for at tilføje til favoritter
+- Højreklik på en kanal for at tilføje den til en af fire TV-favoritlister
+- Hvis en favoritkanal ikke leverer et billede, prøves kanalen med samme navn automatisk fra de øvrige TV-favoritlister
+- Knappen **Afspil tilsvarende kanal** skifter mellem kanaler med præcis samme navn på de fire TV-favoritlister
 - Højreklik på film/serie for at downloade
 - På Favoritter kan man højreklikke og: Omdøb, Se originalt navn, Flyt op, Flyt ned
 - På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
