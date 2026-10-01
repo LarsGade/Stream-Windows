@@ -8057,6 +8057,7 @@ public sealed class MainForm : Form, IMessageFilter
         _currentPlayingItem = picture;
         _currentPlaybackFromFavorites = false;
         _lastPlayableItem = picture;
+        RestartPlaybackListIdleTimer();
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
         UpdateLocalPictureMiracastPresentation();
@@ -28583,6 +28584,8 @@ public sealed class MainForm : Form, IMessageFilter
                 throw new InvalidOperationException(L("Afspilleren kunne ikke starte streamen.", "The player could not start the stream."));
             }
 
+            RestartPlaybackListIdleTimer();
+
             for (var attempt = 0; attempt < 20 && resumeTime > 0; attempt++)
             {
                 await Task.Delay(100);
@@ -32754,6 +32757,9 @@ public sealed class MainForm : Form, IMessageFilter
             case PlaylistItemType.Series:
                 FocusCurrentSeriesListItem(item);
                 break;
+            case PlaylistItemType.Radio:
+                FocusCurrentRadioListItem(item);
+                break;
         }
     }
 
@@ -32888,6 +32894,27 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesPageIndex = GetPageIndexForItem(visibleSeries, item);
         RefreshSeriesBrowser(string.Empty);
         SelectMatchingListItem(_seriesList, item);
+    }
+
+    private void FocusCurrentRadioListItem(PlaylistItem item)
+    {
+        if (_radioTabPage is null)
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _radioTabPage;
+        _radioFavoritesOnly = false;
+        _activeRadioCountryCode = item.CategoryId;
+        var visibleStations = _allRadioStations
+            .Where(station => !_hiddenRadioCategories.Contains(
+                GetDanishRadioCountryName(station.CategoryId ?? string.Empty, station.CategoryName)))
+            .Where(station => string.Equals(station.CategoryId, item.CategoryId, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(station => station.Name)
+            .ToList();
+        _radioPageIndex = GetPageIndexForItem(visibleStations, item);
+        RefreshRadioBrowser(string.Empty);
+        SelectMatchingListItem(_radioList, item);
     }
 
 
