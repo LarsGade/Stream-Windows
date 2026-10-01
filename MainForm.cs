@@ -75,7 +75,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const int PlaybackSeekSeconds = 10;
-    private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
+    private const int PlaybackListIdleTimeoutMilliseconds = 30_000;
     private const int ChannelFavoriteListCount = 4;
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
