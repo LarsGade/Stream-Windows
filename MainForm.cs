@@ -75,7 +75,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const int PlaybackSeekSeconds = 10;
-    private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
+    private const int PlaybackListIdleTimeoutMilliseconds = 30_000;
     private const int ChannelFavoriteListCount = 4;
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
@@ -4912,7 +4912,13 @@ public sealed class MainForm : Form, IMessageFilter
             : GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
-        button.Click += (_, _) => onClick();
+        button.Click += (_, _) =>
+        {
+            // Restart even when the user clicks the already active tab, in which case
+            // SelectedIndexChanged is not raised.
+            RestartPlaybackListIdleTimer();
+            onClick();
+        };
     }
 
 
@@ -5273,7 +5279,13 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _tabs.TabPages.Add(_favoritesTabPage);
         }
-        _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedSafelyAsync();
+        _tabs.SelectedIndexChanged += async (_, _) =>
+        {
+            // A tab change is list navigation too. Start a fresh idle period even when
+            // the newly shown list has no selected item.
+            RestartPlaybackListIdleTimer();
+            await HandleTabChangedSafelyAsync();
+        };
 
         foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _radioList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
         {
@@ -8057,6 +8069,7 @@ public sealed class MainForm : Form, IMessageFilter
         _currentPlayingItem = picture;
         _currentPlaybackFromFavorites = false;
         _lastPlayableItem = picture;
+        RestartPlaybackListIdleTimer();
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
         UpdateLocalPictureMiracastPresentation();
@@ -28583,6 +28596,8 @@ public sealed class MainForm : Form, IMessageFilter
                 throw new InvalidOperationException(L("Afspilleren kunne ikke starte streamen.", "The player could not start the stream."));
             }
 
+            RestartPlaybackListIdleTimer();
+
             for (var attempt = 0; attempt < 20 && resumeTime > 0; attempt++)
             {
                 await Task.Delay(100);
@@ -32754,6 +32769,9 @@ public sealed class MainForm : Form, IMessageFilter
             case PlaylistItemType.Series:
                 FocusCurrentSeriesListItem(item);
                 break;
+            case PlaylistItemType.Radio:
+                FocusCurrentRadioListItem(item);
+                break;
         }
     }
 
@@ -32888,6 +32906,27 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesPageIndex = GetPageIndexForItem(visibleSeries, item);
         RefreshSeriesBrowser(string.Empty);
         SelectMatchingListItem(_seriesList, item);
+    }
+
+    private void FocusCurrentRadioListItem(PlaylistItem item)
+    {
+        if (_radioTabPage is null)
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _radioTabPage;
+        _radioFavoritesOnly = false;
+        _activeRadioCountryCode = item.CategoryId;
+        var visibleStations = _allRadioStations
+            .Where(station => !_hiddenRadioCategories.Contains(
+                GetDanishRadioCountryName(station.CategoryId ?? string.Empty, station.CategoryName)))
+            .Where(station => string.Equals(station.CategoryId, item.CategoryId, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(station => station.Name)
+            .ToList();
+        _radioPageIndex = GetPageIndexForItem(visibleStations, item);
+        RefreshRadioBrowser(string.Empty);
+        SelectMatchingListItem(_radioList, item);
     }
 
 
