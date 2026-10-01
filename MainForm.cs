@@ -63,10 +63,14 @@ public sealed class MainForm : Form, IMessageFilter
     private const int WmSetRedraw = 0x000B;
     private const int EmSetRect = 0x00B3;
     private const int WmKeyDown = 0x0100;
+    private const int WmSysKeyDown = 0x0104;
     private const int SectionSignKeyScanCode = 0x29;
+    private const int WmMouseMove = 0x0200;
     private const int WmLButtonDown = 0x0201;
     private const int WmRButtonDown = 0x0204;
     private const int WmMButtonDown = 0x0207;
+    private const int WmMouseWheel = 0x020A;
+    private const int WmXButtonDown = 0x020B;
     private const int WmMouseHWheel = 0x020E;
     private const byte VkLeftWindows = 0x5B;
     private const byte VkK = 0x4B;
@@ -75,7 +79,7 @@ public sealed class MainForm : Form, IMessageFilter
     private const string SingleRecordingPlaybackRequiredMessage = "Den kanal, du optager på, skal afspille, mens der optages. Derfor kan du kun optage ét program ad gangen.";
     private const string RecordingPlaybackChangeMessage = "Optagelsen stopper, hvis du skifter kanal eller video.";
     private const int PlaybackSeekSeconds = 10;
-    private const int PlaybackListIdleTimeoutMilliseconds = 15_000;
+    private const int PlaybackListIdleTimeoutMilliseconds = 30_000;
     private const int ChannelFavoriteListCount = 4;
     private const string OverlappingRecordingMessage = "Der er allerede planlagt en optagelse i dette tidsrum. Du kan planlægge flere optagelser, så længe de ikke er samtidige.";
     private const string DefaultAppBannerFileName = "banner.png";
@@ -177,6 +181,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static extern IntPtr SetFocus(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo lastInputInfo);
+
+    [DllImport("user32.dll")]
     private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -194,6 +201,13 @@ public sealed class MainForm : Form, IMessageFilter
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint Size;
+        public uint TickCount;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -1275,10 +1289,30 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackListIdleTimer.Tick += async (_, _) =>
         {
             _playbackListIdleTimer.Stop();
+            var systemIdleMilliseconds = GetSystemIdleMilliseconds();
+            if (systemIdleMilliseconds < PlaybackListIdleTimeoutMilliseconds)
+            {
+                _playbackListIdleTimer.Interval = Math.Max(
+                    1,
+                    PlaybackListIdleTimeoutMilliseconds - systemIdleMilliseconds);
+                _playbackListIdleTimer.Start();
+                return;
+            }
+
+            _playbackListIdleTimer.Interval = PlaybackListIdleTimeoutMilliseconds;
             if (_autoFocusPlaybackList && _currentPlayingItem is not null)
             {
                 await FocusCurrentPlayingListItemAsync();
             }
+
+            // Some playback-list navigation (notably favorites) posts its selection
+            // asynchronously. Clear after those queued updates so the playing row is
+            // rendered with only its now-playing marker, just like an outside click.
+            BeginInvokeIfReady(() =>
+            {
+                ClearAllListSelections();
+                InvalidatePlaybackListHighlights();
+            });
         };
         _startupNetworkRetryTimer.Interval = 15000;
         _startupNetworkRetryTimer.Tick += (_, _) => RunPendingStartupRefreshesWhenOnline();
@@ -2271,6 +2305,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
+        if (m.Msg is WmKeyDown or WmSysKeyDown
+            or WmMouseMove or WmLButtonDown or WmRButtonDown or WmMButtonDown
+            or WmMouseWheel or WmMouseHWheel or WmXButtonDown)
+        {
+            RestartPlaybackListIdleTimer();
+        }
+
         if (m.Msg == WmKeyDown
             && ((m.LParam.ToInt64() >> 16) & 0xff) == SectionSignKeyScanCode
             && ModifierKeys == Keys.None)
@@ -2386,6 +2427,11 @@ public sealed class MainForm : Form, IMessageFilter
             _selectedFavoriteTimelineItem = null;
             UpdateFavoriteTimelineChannelSelection();
         }
+    }
+
+    private void ClearAllListSelections()
+    {
+        ClearListSelectionsForAppClick(IntPtr.Zero);
     }
 
     private static bool ShouldKeepListSelectionForClick(ListBox list, Control? source)
@@ -8057,6 +8103,7 @@ public sealed class MainForm : Form, IMessageFilter
         _currentPlayingItem = picture;
         _currentPlaybackFromFavorites = false;
         _lastPlayableItem = picture;
+        RestartPlaybackListIdleTimer();
         _stopRequestedByUser = false;
         _suppressPicturePlaybackEventsUntilUtc = DateTime.UtcNow.AddSeconds(1);
         UpdateLocalPictureMiracastPresentation();
@@ -13994,10 +14041,20 @@ public sealed class MainForm : Form, IMessageFilter
     private void RestartPlaybackListIdleTimer()
     {
         _playbackListIdleTimer.Stop();
-        if (_autoFocusPlaybackList && _currentPlayingItem is not null)
+        _playbackListIdleTimer.Interval = PlaybackListIdleTimeoutMilliseconds;
+        _playbackListIdleTimer.Start();
+    }
+
+    private static int GetSystemIdleMilliseconds()
+    {
+        var lastInput = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref lastInput))
         {
-            _playbackListIdleTimer.Start();
+            return PlaybackListIdleTimeoutMilliseconds;
         }
+
+        var elapsed = unchecked((uint)Environment.TickCount - lastInput.TickCount);
+        return (int)Math.Min(elapsed, (uint)int.MaxValue);
     }
 
     private void ScrollCurrentPageListToTop(string tab)
@@ -15356,6 +15413,16 @@ public sealed class MainForm : Form, IMessageFilter
     private string GetFavoriteImageKey(PlaylistItem item)
     {
         return $"{item.ItemType}:{item.ItemId}:{item.Url}";
+    }
+
+    private void PrimeFavoriteChannelLogos(IEnumerable<PlaylistItem> favorites)
+    {
+        foreach (var favorite in favorites)
+        {
+            // Resolve disk-cached logos immediately and start downloads for every
+            // remaining row instead of waiting until that row is first painted.
+            _ = GetFavoriteChannelImage(favorite);
+        }
     }
 
     private Image? GetFavoriteChannelImage(PlaylistItem item)
@@ -18468,6 +18535,7 @@ public sealed class MainForm : Form, IMessageFilter
         var refreshVersion = ++_favoritesRefreshVersion;
         UpdateFavoritesViewMode();
         var scopedFavorites = GetScopedFavorites().ToList();
+        PrimeFavoriteChannelLogos(scopedFavorites);
         var updateSimpleList = !_epgEnabled || _favoritesSimpleHost.Visible;
         var updateGrid = _favoritesGrid.Parent is not null;
 
@@ -18494,27 +18562,33 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (updateGrid)
         {
-            _favoritesGrid.SuspendLayout();
-            try
+            var rows = new List<(PlaylistItem Item, string Epg)>(scopedFavorites.Count);
+            foreach (var item in scopedFavorites)
             {
-                _favoritesGrid.Rows.Clear();
-                foreach (var item in scopedFavorites)
+                if (refreshVersion != _favoritesRefreshVersion)
                 {
+                    return;
+                }
+
+                var epg = string.Empty;
+                if (loadEpgDetails && HasPlaylistProfiles() && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
+                {
+                    epg = await GetEpgTextAsync(item);
                     if (refreshVersion != _favoritesRefreshVersion)
                     {
                         return;
                     }
+                }
 
-                    var epg = string.Empty;
-                    if (loadEpgDetails && HasPlaylistProfiles() && (item.ItemType == PlaylistItemType.Live || item.ItemType == PlaylistItemType.Favorite))
-                    {
-                        epg = await GetEpgTextAsync(item);
-                        if (refreshVersion != _favoritesRefreshVersion)
-                        {
-                            return;
-                        }
-                    }
+                rows.Add((item, epg));
+            }
 
+            _favoritesGrid.SuspendLayout();
+            try
+            {
+                _favoritesGrid.Rows.Clear();
+                foreach (var (item, epg) in rows)
+                {
                     var row = _favoritesGrid.Rows[_favoritesGrid.Rows.Add(item.Name, epg)];
                     row.Tag = item;
                     ApplyFavoritesGridRowNowPlayingStyle(row);
@@ -20119,14 +20193,7 @@ public sealed class MainForm : Form, IMessageFilter
     {
         _autoFocusPlaybackList = enabled;
         UpdatePlaybackOptionMenuChecks();
-        if (enabled)
-        {
-            RestartPlaybackListIdleTimer();
-        }
-        else
-        {
-            _playbackListIdleTimer.Stop();
-        }
+        RestartPlaybackListIdleTimer();
 
         SaveState();
     }
@@ -28583,6 +28650,8 @@ public sealed class MainForm : Form, IMessageFilter
                 throw new InvalidOperationException(L("Afspilleren kunne ikke starte streamen.", "The player could not start the stream."));
             }
 
+            RestartPlaybackListIdleTimer();
+
             for (var attempt = 0; attempt < 20 && resumeTime > 0; attempt++)
             {
                 await Task.Delay(100);
@@ -32754,6 +32823,9 @@ public sealed class MainForm : Form, IMessageFilter
             case PlaylistItemType.Series:
                 FocusCurrentSeriesListItem(item);
                 break;
+            case PlaylistItemType.Radio:
+                FocusCurrentRadioListItem(item);
+                break;
         }
     }
 
@@ -32888,6 +32960,27 @@ public sealed class MainForm : Form, IMessageFilter
         _seriesPageIndex = GetPageIndexForItem(visibleSeries, item);
         RefreshSeriesBrowser(string.Empty);
         SelectMatchingListItem(_seriesList, item);
+    }
+
+    private void FocusCurrentRadioListItem(PlaylistItem item)
+    {
+        if (_radioTabPage is null)
+        {
+            return;
+        }
+
+        _tabs.SelectedTab = _radioTabPage;
+        _radioFavoritesOnly = false;
+        _activeRadioCountryCode = item.CategoryId;
+        var visibleStations = _allRadioStations
+            .Where(station => !_hiddenRadioCategories.Contains(
+                GetDanishRadioCountryName(station.CategoryId ?? string.Empty, station.CategoryName)))
+            .Where(station => string.Equals(station.CategoryId, item.CategoryId, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(station => station.Name)
+            .ToList();
+        _radioPageIndex = GetPageIndexForItem(visibleStations, item);
+        RefreshRadioBrowser(string.Empty);
+        SelectMatchingListItem(_radioList, item);
     }
 
 
@@ -33514,17 +33607,15 @@ public sealed class MainForm : Form, IMessageFilter
         _clearCacheButton.ForeColor = Color.Orange;
         _resetAppButton.ForeColor = Color.Red;
         _refreshAllButton.ForeColor = Color.LimeGreen;
-        _refreshAllNowButton.ForeColor = Color.LimeGreen;
-        _refreshAllOnStartupButton.ForeColor = Color.LimeGreen;
+        _refreshAllNowButton.ForeColor = DarkText;
+        _refreshAllOnStartupButton.ForeColor = DarkText;
     }
 
     private bool IsSpecialColoredSettingsMenuItem(ToolStripItem item)
     {
         return ReferenceEquals(item, _clearCacheButton)
             || ReferenceEquals(item, _resetAppButton)
-            || ReferenceEquals(item, _refreshAllButton)
-            || ReferenceEquals(item, _refreshAllNowButton)
-            || ReferenceEquals(item, _refreshAllOnStartupButton);
+            || ReferenceEquals(item, _refreshAllButton);
     }
 
     private void ConfigureMenuHoverColors(ToolStripItemCollection items, bool forceDark = false)
