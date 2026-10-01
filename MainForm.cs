@@ -63,10 +63,14 @@ public sealed class MainForm : Form, IMessageFilter
     private const int WmSetRedraw = 0x000B;
     private const int EmSetRect = 0x00B3;
     private const int WmKeyDown = 0x0100;
+    private const int WmSysKeyDown = 0x0104;
     private const int SectionSignKeyScanCode = 0x29;
+    private const int WmMouseMove = 0x0200;
     private const int WmLButtonDown = 0x0201;
     private const int WmRButtonDown = 0x0204;
     private const int WmMButtonDown = 0x0207;
+    private const int WmMouseWheel = 0x020A;
+    private const int WmXButtonDown = 0x020B;
     private const int WmMouseHWheel = 0x020E;
     private const byte VkLeftWindows = 0x5B;
     private const byte VkK = 0x4B;
@@ -177,6 +181,9 @@ public sealed class MainForm : Form, IMessageFilter
     private static extern IntPtr SetFocus(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo lastInputInfo);
+
+    [DllImport("user32.dll")]
     private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -194,6 +201,13 @@ public sealed class MainForm : Form, IMessageFilter
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint Size;
+        public uint TickCount;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -1275,6 +1289,17 @@ public sealed class MainForm : Form, IMessageFilter
         _playbackListIdleTimer.Tick += async (_, _) =>
         {
             _playbackListIdleTimer.Stop();
+            var systemIdleMilliseconds = GetSystemIdleMilliseconds();
+            if (systemIdleMilliseconds < PlaybackListIdleTimeoutMilliseconds)
+            {
+                _playbackListIdleTimer.Interval = Math.Max(
+                    1,
+                    PlaybackListIdleTimeoutMilliseconds - systemIdleMilliseconds);
+                _playbackListIdleTimer.Start();
+                return;
+            }
+
+            _playbackListIdleTimer.Interval = PlaybackListIdleTimeoutMilliseconds;
             if (_autoFocusPlaybackList && _currentPlayingItem is not null)
             {
                 await FocusCurrentPlayingListItemAsync();
@@ -2271,6 +2296,13 @@ public sealed class MainForm : Form, IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
+        if (m.Msg is WmKeyDown or WmSysKeyDown
+            or WmMouseMove or WmLButtonDown or WmRButtonDown or WmMButtonDown
+            or WmMouseWheel or WmMouseHWheel or WmXButtonDown)
+        {
+            RestartPlaybackListIdleTimer();
+        }
+
         if (m.Msg == WmKeyDown
             && ((m.LParam.ToInt64() >> 16) & 0xff) == SectionSignKeyScanCode
             && ModifierKeys == Keys.None)
@@ -4912,13 +4944,7 @@ public sealed class MainForm : Form, IMessageFilter
             : GetButtonImage(imageFileName, SidebarIconScale, allowInSimpleMode: true);
         button.Cursor = Cursors.Hand;
         button.Tag = useFavoriteAccent;
-        button.Click += (_, _) =>
-        {
-            // Restart even when the user clicks the already active tab, in which case
-            // SelectedIndexChanged is not raised.
-            RestartPlaybackListIdleTimer();
-            onClick();
-        };
+        button.Click += (_, _) => onClick();
     }
 
 
@@ -5279,13 +5305,7 @@ public sealed class MainForm : Form, IMessageFilter
         {
             _tabs.TabPages.Add(_favoritesTabPage);
         }
-        _tabs.SelectedIndexChanged += async (_, _) =>
-        {
-            // A tab change is list navigation too. Start a fresh idle period even when
-            // the newly shown list has no selected item.
-            RestartPlaybackListIdleTimer();
-            await HandleTabChangedSafelyAsync();
-        };
+        _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedSafelyAsync();
 
         foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _radioList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
         {
@@ -14007,10 +14027,23 @@ public sealed class MainForm : Form, IMessageFilter
     private void RestartPlaybackListIdleTimer()
     {
         _playbackListIdleTimer.Stop();
+        _playbackListIdleTimer.Interval = PlaybackListIdleTimeoutMilliseconds;
         if (_autoFocusPlaybackList && _currentPlayingItem is not null)
         {
             _playbackListIdleTimer.Start();
         }
+    }
+
+    private static int GetSystemIdleMilliseconds()
+    {
+        var lastInput = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref lastInput))
+        {
+            return PlaybackListIdleTimeoutMilliseconds;
+        }
+
+        var elapsed = unchecked((uint)Environment.TickCount - lastInput.TickCount);
+        return (int)Math.Min(elapsed, (uint)int.MaxValue);
     }
 
     private void ScrollCurrentPageListToTop(string tab)
