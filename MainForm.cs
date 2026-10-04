@@ -278,6 +278,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
+    private readonly ToolStripMenuItem _searchAllTabsMenu = new("Søg i alle faner");
+    private readonly ToolStripMenuItem _searchAllTabsEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _linesPerPageMenu = new("Linjer pr. side");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
@@ -432,6 +434,7 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ListBox _seriesEpisodesList = new FlickerFreeListBox();
     private readonly ListBox _channelCategoriesList = new FlickerFreeListBox();
     private readonly ListBox _localVideosList = new FlickerFreeListBox();
+    private readonly ListBox _allTabsSearchList = new FlickerFreeListBox();
     private readonly Button _localVideosHomeButton = new();
     private readonly Button _localVideosBackButton = new();
     private readonly LinkLabel _localVideosPathLabel = new();
@@ -766,6 +769,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _hideStatusField;
     private bool _hideCreditText;
     private bool _hideSearchBar;
+    private bool _searchAllTabs;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -807,6 +811,9 @@ public sealed class MainForm : Form, IMessageFilter
     private TabPage? _radioTabPage;
     private TabPage? _localVideosTabPage;
     private TabPage? _favoritesTabPage;
+    private TabPage? _allTabsSearchTabPage;
+    private TabPage? _tabBeforeAllTabsSearch;
+    private bool _updatingAllTabsSearch;
     private bool _showChannelsTab = true;
     private bool _showMoviesTab = true;
     private bool _showSeriesTab = true;
@@ -3640,6 +3647,22 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeMediumButton);
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
         UpdateBufferSizeChecks();
+        _searchAllTabsEnableButton.CheckOnClick = true;
+        _searchAllTabsEnableButton.Checked = _searchAllTabs;
+        _searchAllTabsEnableButton.CheckedChanged += (_, _) =>
+        {
+            _searchAllTabs = _searchAllTabsEnableButton.Checked;
+            if (!_searchAllTabs)
+            {
+                CloseAllTabsSearchResults();
+            }
+            if (!_isLoadingState)
+            {
+                SaveState();
+                ApplySearchFilter();
+            }
+        };
+        _searchAllTabsMenu.DropDownItems.Add(_searchAllTabsEnableButton);
         _linesPerPageMenu.Click += (_, _) => ChooseLinesPerPage();
         _toggleSidebarButton.CheckOnClick = true;
         _toggleSidebarButton.Checked = _sidebarHidden;
@@ -4196,6 +4219,7 @@ public sealed class MainForm : Form, IMessageFilter
             _hideMenu,
             _favoritesTransferMenu,
             _startupTabMenu,
+            _searchAllTabsMenu,
             _linesPerPageMenu,
             _notificationsMenu,
             _checkExpiryButton,
@@ -4344,6 +4368,7 @@ public sealed class MainForm : Form, IMessageFilter
             || ReferenceEquals(item, _autoPlayNextEpisodeEnableButton)
             || ReferenceEquals(item, _autoFocusPlaybackListEnableButton)
             || ReferenceEquals(item, _enableOpenSubtitlesButton)
+            || ReferenceEquals(item, _searchAllTabsEnableButton)
             || ReferenceEquals(item, _playOnStartupEnableButton);
     }
 
@@ -5259,6 +5284,7 @@ public sealed class MainForm : Form, IMessageFilter
             _tabs.SelectedTab = _favoritesTabPage;
             SelectFavoritesSubTab("Kanaler");
         }
+
     }
 
     private static void ConfigureTabButtonRow(TableLayoutPanel row, int columns)
@@ -5314,12 +5340,19 @@ public sealed class MainForm : Form, IMessageFilter
         _radioTabPage = CreateRadioTab();
         _localVideosTabPage = CreateLocalVideosTab();
         _favoritesTabPage = CreateFavoritesTab();
+        _allTabsSearchTabPage = CreateAllTabsSearchTab();
         ApplyTabVisibility();
         if (_favoritesTabPage is not null && !_tabs.TabPages.Contains(_favoritesTabPage))
         {
             _tabs.TabPages.Add(_favoritesTabPage);
         }
         _tabs.SelectedIndexChanged += async (_, _) => await HandleTabChangedSafelyAsync();
+
+        _allTabsSearchList.Dock = DockStyle.Fill;
+        _allTabsSearchList.Font = new Font(Font.FontFamily, 10);
+        ConfigureCleanListBox(_allTabsSearchList);
+        _allTabsSearchList.DoubleClick += async (_, _) => await PlaySelectedAsync();
+        AttachEnterKeyAction(_allTabsSearchList, PlaySelectedAsync);
 
         foreach (var list in new[] { _channelsList, _moviesList, _seriesList, _radioList, _seriesSeasonsList, _seriesEpisodesList, _channelCategoriesList })
         {
@@ -5661,6 +5694,13 @@ public sealed class MainForm : Form, IMessageFilter
         _removeFavoriteImageMenuItem.Click += (_, _) => RemoveSelectedFavoriteImage();
         _setFavoriteTimelineImageMenuItem.Click += (_, _) => SetSelectedFavoriteImage();
         _removeFavoriteTimelineImageMenuItem.Click += (_, _) => RemoveSelectedFavoriteImage();
+    }
+
+    private TabPage CreateAllTabsSearchTab()
+    {
+        var page = new TabPage { Padding = Padding.Empty };
+        page.Controls.Add(CreateCleanListFrame(_allTabsSearchList));
+        return page;
     }
 
     private void DrawTabItem(object? sender, DrawItemEventArgs e)
@@ -10019,7 +10059,10 @@ public sealed class MainForm : Form, IMessageFilter
 
             _favoritesSubTab = "Kanaler";
             _favoritesPageIndex = 0;
-            ClearSearchForTabChange();
+            if (!_searchAllTabs)
+            {
+                ClearSearchForTabChange();
+            }
             ResetFavoriteSeriesNavigation();
             UpdateTabButtonStates();
             ScheduleStateSave();
@@ -12846,7 +12889,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             ApplySidebarHiddenState();
-            ClearSearchForTabChange();
+            if (!_searchAllTabs)
+            {
+                ClearSearchForTabChange();
+            }
             ApplySearchFilter();
             RestorePlaybackStatus();
             UpdateTvGuideButtonVisibility();
@@ -12924,6 +12970,13 @@ public sealed class MainForm : Form, IMessageFilter
     {
         UpdateSearchPlaceholderText();
         var term = (_frontSearchBox.Text ?? string.Empty).Trim();
+
+        if (_searchAllTabs)
+        {
+            ApplyAllTabsSearch(term);
+            return;
+        }
+
         var selectedTab = _tabs.SelectedTab;
 
         if (ReferenceEquals(selectedTab, _channelsTabPage))
@@ -12958,9 +13011,135 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ReferenceEquals(selectedTab, _favoritesTabPage))
         {
-            RefreshFavoritesBrowser(term);
+            // A global search deliberately excludes every favorites list.
+            RefreshFavoritesBrowser(_searchAllTabs ? string.Empty : term);
         }
     }
+
+    private void ApplyAllTabsSearch(string term)
+    {
+        if (_allTabsSearchTabPage is null || _updatingAllTabsSearch)
+        {
+            return;
+        }
+
+        var restoreSearchFocus = _frontSearchBox.Focused;
+        var searchSelectionStart = _frontSearchBox.SelectionStart;
+        var searchSelectionLength = _frontSearchBox.SelectionLength;
+        _updatingAllTabsSearch = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(term))
+            {
+                if (_tabs.TabPages.Contains(_allTabsSearchTabPage))
+                {
+                    _tabs.TabPages.Remove(_allTabsSearchTabPage);
+                }
+
+                _tabBeforeAllTabsSearch = null;
+                ApplyStartupTabSelection();
+                return;
+            }
+
+            if (!ReferenceEquals(_tabs.SelectedTab, _allTabsSearchTabPage))
+            {
+                _tabBeforeAllTabsSearch = ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage)
+                    ? _tabs.TabPages.Cast<TabPage>().FirstOrDefault(page => !ReferenceEquals(page, _favoritesTabPage)
+                        && !ReferenceEquals(page, _allTabsSearchTabPage))
+                    : _tabs.SelectedTab;
+            }
+            if (!_tabs.TabPages.Contains(_allTabsSearchTabPage))
+            {
+                _tabs.TabPages.Add(_allTabsSearchTabPage);
+            }
+
+            var results = (_showChannelsTab ? _allChannels : [])
+                .Concat(_showMoviesTab ? _allMovies : [])
+                .Concat(_showSeriesTab ? _allSeries : [])
+                .Concat(_radioEnabled ? _allRadioStations : [])
+                .Where(item => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Select(item => new AllTabsSearchResult(item, GetAllTabsSearchType(item)))
+                .ToList();
+
+            if (_localVideosEnabled)
+            {
+                var localResults = GetLocalMediaSearchResults(term)
+                    .Select(item => new PlaylistItem(item.DisplayName, new Uri(item.Path).AbsoluteUri, PlaylistItemType.Movie,
+                        SourceKey: IsLocalPictureFile(item.Path) ? "local-pictures" : "local-videos"))
+                    .Select(item => new AllTabsSearchResult(item, L("Harddisk", "Hard disk")));
+                results.AddRange(localResults);
+            }
+
+            _allTabsSearchList.BeginUpdate();
+            try
+            {
+                _allTabsSearchList.Items.Clear();
+                foreach (var result in results.OrderBy(result => result.Item.Name, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    _allTabsSearchList.Items.Add(result);
+                }
+            }
+            finally
+            {
+                _allTabsSearchList.EndUpdate();
+            }
+
+            _tabs.SelectedTab = _allTabsSearchTabPage;
+            UpdateTabButtonStates();
+            if (restoreSearchFocus)
+            {
+                BeginInvokeIfReady(() =>
+                {
+                    _frontSearchBox.Focus();
+                    var selectionStart = Math.Min(searchSelectionStart, _frontSearchBox.TextLength);
+                    var selectionLength = Math.Min(searchSelectionLength, _frontSearchBox.TextLength - selectionStart);
+                    _frontSearchBox.Select(selectionStart, selectionLength);
+                });
+            }
+        }
+        finally
+        {
+            _updatingAllTabsSearch = false;
+        }
+    }
+
+    private void CloseAllTabsSearchResults()
+    {
+        if (_allTabsSearchTabPage is null)
+        {
+            return;
+        }
+
+        if (_tabs.TabPages.Contains(_allTabsSearchTabPage))
+        {
+            _tabs.TabPages.Remove(_allTabsSearchTabPage);
+        }
+        if (_tabBeforeAllTabsSearch is not null && _tabs.TabPages.Contains(_tabBeforeAllTabsSearch))
+        {
+            _tabs.SelectedTab = _tabBeforeAllTabsSearch;
+        }
+        _tabBeforeAllTabsSearch = null;
+    }
+
+    private IEnumerable<LocalVideoBrowserItem> GetLocalMediaSearchResults(string term)
+    {
+        var videos = Directory.Exists(_localVideosFolderPath)
+            ? EnumerateLocalMediaBrowserItemsRecursive(_localVideosFolderPath!, IsLocalVideoFile)
+            : [];
+        var pictures = Directory.Exists(_localPicturesFolderPath)
+            ? EnumerateLocalMediaBrowserItemsRecursive(_localPicturesFolderPath!, IsLocalPictureFile)
+            : [];
+        return videos.Concat(pictures).Where(item => item.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string GetAllTabsSearchType(PlaylistItem item) => item.ItemType switch
+    {
+        PlaylistItemType.Live => "TV",
+        PlaylistItemType.Movie => L("Film", "Movies"),
+        PlaylistItemType.Series => L("Serier", "Series"),
+        PlaylistItemType.Radio => "Radio",
+        _ => string.Empty
+    };
 
     private void ShowRadioTab()
     {
@@ -14451,6 +14630,7 @@ public sealed class MainForm : Form, IMessageFilter
         if (ReferenceEquals(_tabs.SelectedTab, _moviesTabPage)) return _moviesList.SelectedItem as PlaylistItem;
         if (ReferenceEquals(_tabs.SelectedTab, _seriesTabPage)) return _seriesList.SelectedItem as PlaylistItem;
         if (ReferenceEquals(_tabs.SelectedTab, _radioTabPage)) return _radioList.SelectedItem as PlaylistItem;
+        if (ReferenceEquals(_tabs.SelectedTab, _allTabsSearchTabPage)) return (_allTabsSearchList.SelectedItem as AllTabsSearchResult)?.Item;
         if (ReferenceEquals(_tabs.SelectedTab, _favoritesTabPage))
         {
             return _epgEnabled && ActiveFavoritesTab == "Kanaler"
@@ -29695,6 +29875,8 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
         _bufferSizeLargeButton.Text = L("Stor", "Large");
+        _searchAllTabsMenu.Text = L("Søg i alle faner", "Search all tabs");
+        UpdateCheckboxMenuPresentation(_searchAllTabsEnableButton);
         _linesPerPageMenu.Text = L("Linjer pr. side", "Lines per page");
         _toggleSidebarButton.Text = L("Skjul sidebjælke", "Hide sidebar");
         _recordingMenu.Text = L("Optagelse og download", "Recording and download");
@@ -33838,6 +34020,8 @@ public sealed class MainForm : Form, IMessageFilter
             _hideCastingAndRadioScreenButton.Checked = _hideCastingAndRadioScreen;
             _hideSearchBar = state.HideSearchBar;
             _hideSearchBarButton.Checked = _hideSearchBar;
+            _searchAllTabs = state.SearchAllTabs;
+            _searchAllTabsEnableButton.Checked = _searchAllTabs;
             _statusLabel.ContentHidden = _hideStatusField;
             ApplyFooterResponsiveVisibility();
             _showLogoScreen = state.ShowLogoScreen ?? true;
@@ -34740,6 +34924,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusField = false;
         _hideCreditText = false;
         _hideSearchBar = false;
+        _searchAllTabs = false;
         _showCurrentProgramInFavorites = true;
         _showNextProgramInFavorites = true;
         _favoriteListsShowingCurrentProgram.Clear();
@@ -34760,6 +34945,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusFieldButton.Checked = false;
         _hideCreditTextButton.Checked = false;
         _hideSearchBarButton.Checked = false;
+        _searchAllTabsEnableButton.Checked = false;
         _statusLabel.ContentHidden = false;
         ApplyFooterResponsiveVisibility();
         DisposeAppIcon();
@@ -34942,6 +35128,7 @@ public sealed class MainForm : Form, IMessageFilter
                 HideCreditText = _hideCreditText,
                 HideCastingAndRadioScreen = _hideCastingAndRadioScreen,
                 HideSearchBar = _hideSearchBar,
+                SearchAllTabs = _searchAllTabs,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
@@ -37167,6 +37354,11 @@ public sealed class MainForm : Form, IMessageFilter
         public Dictionary<string, FavoriteChannelImage>? FavoriteChannelImages { get; set; }
     }
 
+    private sealed record AllTabsSearchResult(PlaylistItem Item, string Type)
+    {
+        public override string ToString() => $"[{Type}] {Item.Name}";
+    }
+
     private sealed class AppState
     {
         public bool DarkMode { get; set; }
@@ -37238,6 +37430,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideTvGuideButton { get; set; }
         public bool HideStatusField { get; set; }
         public bool HideCreditText { get; set; }
+        public bool SearchAllTabs { get; set; }
         public bool HideCastingAndRadioScreen { get; set; }
         public bool HideSearchBar { get; set; }
         public bool SidebarHidden { get; set; }
