@@ -278,6 +278,8 @@ public sealed class MainForm : Form, IMessageFilter
     private readonly ToolStripMenuItem _bufferSizeSmallButton = new("Lille");
     private readonly ToolStripMenuItem _bufferSizeMediumButton = new("Mellem");
     private readonly ToolStripMenuItem _bufferSizeLargeButton = new("Stor");
+    private readonly ToolStripMenuItem _searchAllTabsMenu = new("Søg i alle faner");
+    private readonly ToolStripMenuItem _searchAllTabsEnableButton = new("Aktivér");
     private readonly ToolStripMenuItem _linesPerPageMenu = new("Linjer pr. side");
     private readonly ToolStripMenuItem _toggleSidebarButton = new("Skjul sidebjælke");
     private readonly ToolStripMenuItem _recordingMenu = new("Optagelse og download");
@@ -766,6 +768,7 @@ public sealed class MainForm : Form, IMessageFilter
     private bool _hideStatusField;
     private bool _hideCreditText;
     private bool _hideSearchBar;
+    private bool _searchAllTabs;
     private bool _showAppBanner = true;
     private Color _placeholderAndCreditText = PlaceholderAndCreditText;
     private readonly Panel _favoritesSimpleHost = new();
@@ -3640,6 +3643,18 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeMediumButton);
         _bufferSizeMenu.DropDownItems.Add(_bufferSizeLargeButton);
         UpdateBufferSizeChecks();
+        _searchAllTabsEnableButton.CheckOnClick = true;
+        _searchAllTabsEnableButton.Checked = _searchAllTabs;
+        _searchAllTabsEnableButton.CheckedChanged += (_, _) =>
+        {
+            _searchAllTabs = _searchAllTabsEnableButton.Checked;
+            if (!_isLoadingState)
+            {
+                SaveState();
+                ApplySearchFilter();
+            }
+        };
+        _searchAllTabsMenu.DropDownItems.Add(_searchAllTabsEnableButton);
         _linesPerPageMenu.Click += (_, _) => ChooseLinesPerPage();
         _toggleSidebarButton.CheckOnClick = true;
         _toggleSidebarButton.Checked = _sidebarHidden;
@@ -4196,6 +4211,7 @@ public sealed class MainForm : Form, IMessageFilter
             _hideMenu,
             _favoritesTransferMenu,
             _startupTabMenu,
+            _searchAllTabsMenu,
             _linesPerPageMenu,
             _notificationsMenu,
             _checkExpiryButton,
@@ -4344,6 +4360,7 @@ public sealed class MainForm : Form, IMessageFilter
             || ReferenceEquals(item, _autoPlayNextEpisodeEnableButton)
             || ReferenceEquals(item, _autoFocusPlaybackListEnableButton)
             || ReferenceEquals(item, _enableOpenSubtitlesButton)
+            || ReferenceEquals(item, _searchAllTabsEnableButton)
             || ReferenceEquals(item, _playOnStartupEnableButton);
     }
 
@@ -10019,7 +10036,10 @@ public sealed class MainForm : Form, IMessageFilter
 
             _favoritesSubTab = "Kanaler";
             _favoritesPageIndex = 0;
-            ClearSearchForTabChange();
+            if (!_searchAllTabs)
+            {
+                ClearSearchForTabChange();
+            }
             ResetFavoriteSeriesNavigation();
             UpdateTabButtonStates();
             ScheduleStateSave();
@@ -12846,7 +12866,10 @@ public sealed class MainForm : Form, IMessageFilter
             }
 
             ApplySidebarHiddenState();
-            ClearSearchForTabChange();
+            if (!_searchAllTabs)
+            {
+                ClearSearchForTabChange();
+            }
             ApplySearchFilter();
             RestorePlaybackStatus();
             UpdateTvGuideButtonVisibility();
@@ -12958,7 +12981,8 @@ public sealed class MainForm : Form, IMessageFilter
 
         if (ReferenceEquals(selectedTab, _favoritesTabPage))
         {
-            RefreshFavoritesBrowser(term);
+            // A global search deliberately excludes every favorites list.
+            RefreshFavoritesBrowser(_searchAllTabs ? string.Empty : term);
         }
     }
 
@@ -29695,6 +29719,8 @@ public sealed class MainForm : Form, IMessageFilter
         _bufferSizeSmallButton.Text = L("Lille", "Small");
         _bufferSizeMediumButton.Text = L("Mellem", "Medium");
         _bufferSizeLargeButton.Text = L("Stor", "Large");
+        _searchAllTabsMenu.Text = L("Søg i alle faner", "Search all tabs");
+        UpdateCheckboxMenuPresentation(_searchAllTabsEnableButton);
         _linesPerPageMenu.Text = L("Linjer pr. side", "Lines per page");
         _toggleSidebarButton.Text = L("Skjul sidebjælke", "Hide sidebar");
         _recordingMenu.Text = L("Optagelse og download", "Recording and download");
@@ -33838,6 +33864,8 @@ public sealed class MainForm : Form, IMessageFilter
             _hideCastingAndRadioScreenButton.Checked = _hideCastingAndRadioScreen;
             _hideSearchBar = state.HideSearchBar;
             _hideSearchBarButton.Checked = _hideSearchBar;
+            _searchAllTabs = state.SearchAllTabs;
+            _searchAllTabsEnableButton.Checked = _searchAllTabs;
             _statusLabel.ContentHidden = _hideStatusField;
             ApplyFooterResponsiveVisibility();
             _showLogoScreen = state.ShowLogoScreen ?? true;
@@ -34740,6 +34768,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusField = false;
         _hideCreditText = false;
         _hideSearchBar = false;
+        _searchAllTabs = false;
         _showCurrentProgramInFavorites = true;
         _showNextProgramInFavorites = true;
         _favoriteListsShowingCurrentProgram.Clear();
@@ -34760,6 +34789,7 @@ public sealed class MainForm : Form, IMessageFilter
         _hideStatusFieldButton.Checked = false;
         _hideCreditTextButton.Checked = false;
         _hideSearchBarButton.Checked = false;
+        _searchAllTabsEnableButton.Checked = false;
         _statusLabel.ContentHidden = false;
         ApplyFooterResponsiveVisibility();
         DisposeAppIcon();
@@ -34942,6 +34972,7 @@ public sealed class MainForm : Form, IMessageFilter
                 HideCreditText = _hideCreditText,
                 HideCastingAndRadioScreen = _hideCastingAndRadioScreen,
                 HideSearchBar = _hideSearchBar,
+                SearchAllTabs = _searchAllTabs,
                 SidebarHidden = _sidebarHidden,
                 SidebarUtilityButtonOrder = _sidebarUtilityButtonOrder.ToList(),
                 HiddenSidebarUtilityButtons = _hiddenSidebarUtilityButtons.ToList(),
@@ -37238,6 +37269,7 @@ public sealed class MainForm : Form, IMessageFilter
         public bool HideTvGuideButton { get; set; }
         public bool HideStatusField { get; set; }
         public bool HideCreditText { get; set; }
+        public bool SearchAllTabs { get; set; }
         public bool HideCastingAndRadioScreen { get; set; }
         public bool HideSearchBar { get; set; }
         public bool SidebarHidden { get; set; }
