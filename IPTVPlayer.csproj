@@ -139,6 +139,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Local channel logos are optional at build time. Copy them beside Stream.exe
+         when the user supplies Kanallogoer before building or publishing. -->
+    <Content Include="Kanallogoer/**/*"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('Kanallogoer')" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.8.5" />
     <PackageReference Include="LibVLCSharp.WinForms" Version="3.8.5" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
