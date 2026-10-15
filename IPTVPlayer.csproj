@@ -138,10 +138,14 @@
     <Content Include="er.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('er.png')" />
   </ItemGroup>
 
-  <!-- Publish every root-level image and icon used by the WinForms UI. -->
+  <!-- Publish UI images in the root and subfolders, preserving relative paths. -->
   <ItemGroup>
-    <None Update="*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Update="*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="**/*.png;**/*.jpg;**/*.jpeg;**/*.bmp;**/*.gif;**/*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="**/*.png;**/*.jpg;**/*.jpeg;**/*.bmp;**/*.gif;**/*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Kanallogoer/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('Kanallogoer')" />
   </ItemGroup>
 
   <ItemGroup>
