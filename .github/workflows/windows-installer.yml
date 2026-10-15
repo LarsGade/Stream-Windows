@@ -1,0 +1,44 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.cs'
+      - '**/*.csproj'
+      - 'installer/**'
+      - '.github/workflows/windows-installer.yml'
+      - 'build-exe.bat'
+      - 'assets/**'
+      - 'Resources/**'
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish Stream
+        shell: pwsh
+        run: |
+          dotnet restore IPTVPlayer.csproj
+          dotnet publish IPTVPlayer.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
+          if (!(Test-Path dist/win-x64/Stream.exe)) { throw "Stream.exe missing" }
+      - name: Build setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup 6 is not installed on runner" }
+          & $iscc "installer\Stream.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Stream-Windows-Setup
+          path: dist/installer/Stream-Setup.exe
+          if-no-files-found: error
