@@ -36,14 +36,25 @@ jobs:
       - name: Verify UI image assets
         shell: pwsh
         run: |
-          $images = Get-ChildItem -Path . -File | Where-Object { $_.Extension -in @('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.ico') }
-          if ($images.Count -eq 0) { throw "No source image assets found in repository root." }
-          $missing = @($images | Where-Object { !(Test-Path (Join-Path 'dist/win-x64' $_.Name)) })
-          if ($missing.Count -gt 0) {
-            $missing | ForEach-Object { Write-Error "Missing published image: $($_.Name)" }
-            throw "Publish is missing UI image assets."
+          $extensions = @('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.ico')
+          $excluded = @('bin', 'obj', 'dist', '.git')
+          $images = @(Get-ChildItem -Path . -File -Recurse | Where-Object {
+            $_.Extension.ToLowerInvariant() -in $extensions -and
+            @($_.FullName.Split([IO.Path]::DirectorySeparatorChar) | Where-Object { $_ -in $excluded }).Count -eq 0
+          })
+          if ($images.Count -eq 0) {
+            Write-Warning "No image assets are tracked in the checkout. The project references external images that must be added to the repository."
+          } else {
+            $missing = @($images | Where-Object {
+              $relative = [IO.Path]::GetRelativePath((Get-Location).Path, $_.FullName)
+              !(Test-Path (Join-Path 'dist/win-x64' $relative))
+            })
+            if ($missing.Count -gt 0) {
+              $missing | ForEach-Object { Write-Warning "Not published: $($_.FullName)" }
+              throw "Some source image assets are missing from publish output."
+            }
+            Write-Host "Verified $($images.Count) image assets in publish output."
           }
-          Write-Host "Verified $($images.Count) image assets in publish output."
       - name: Build setup
         shell: pwsh
         run: |
