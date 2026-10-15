@@ -12,6 +12,10 @@ on:
       - 'build-exe.bat'
       - 'assets/**'
       - 'Resources/**'
+      - '**/*.png'
+      - '**/*.jpg'
+      - '**/*.jpeg'
+      - '**/*.ico'
 
 jobs:
   installer:
@@ -29,6 +33,17 @@ jobs:
           dotnet restore IPTVPlayer.csproj
           dotnet publish IPTVPlayer.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
           if (!(Test-Path dist/win-x64/Stream.exe)) { throw "Stream.exe missing" }
+      - name: Verify UI image assets
+        shell: pwsh
+        run: |
+          $images = Get-ChildItem -Path . -File | Where-Object { $_.Extension -in @('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.ico') }
+          if ($images.Count -eq 0) { throw "No source image assets found in repository root." }
+          $missing = @($images | Where-Object { !(Test-Path (Join-Path 'dist/win-x64' $_.Name)) })
+          if ($missing.Count -gt 0) {
+            $missing | ForEach-Object { Write-Error "Missing published image: $($_.Name)" }
+            throw "Publish is missing UI image assets."
+          }
+          Write-Host "Verified $($images.Count) image assets in publish output."
       - name: Build setup
         shell: pwsh
         run: |
