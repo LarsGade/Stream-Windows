@@ -16,6 +16,7 @@ on:
       - '**/*.jpg'
       - '**/*.jpeg'
       - '**/*.ico'
+      - 'Stream-assets-*.zip'
 
 jobs:
   installer:
@@ -27,6 +28,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Extract bundled UI assets
+        shell: pwsh
+        run: |
+          $archives = @('Stream-assets-1.zip', 'Stream-assets-2.zip')
+          foreach ($archive in $archives) {
+            if (!(Test-Path $archive)) {
+              throw "Missing $archive. Upload both Stream asset archives to the repository root."
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath . -Force
+          }
+          if (!(Test-Path 'banner.png')) { throw "UI assets were not extracted correctly: banner.png missing." }
       - name: Publish Stream
         shell: pwsh
         run: |
