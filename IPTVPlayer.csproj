@@ -138,6 +138,12 @@
     <Content Include="er.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('er.png')" />
   </ItemGroup>
 
+  <!-- Publish every root-level image and icon used by the WinForms UI. -->
+  <ItemGroup>
+    <None Update="*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="LibVLCSharp" Version="3.8.5" />
     <PackageReference Include="LibVLCSharp.WinForms" Version="3.8.5" />
