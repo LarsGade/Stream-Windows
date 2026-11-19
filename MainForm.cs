@@ -9484,7 +9484,7 @@ public sealed class MainForm : Form, IMessageFilter
         var backColor = selected
             ? GetListSelectionBackColor()
             : isPlayingItem
-                ? (ReferenceEquals(list, _localVideosList) ? GetListSelectionBackColor() : GetNowPlayingListBackColor())
+                ? GetNowPlayingListBackColor()
                 : list.BackColor;
         using (var backBrush = new SolidBrush(backColor))
         {
@@ -15040,6 +15040,8 @@ public sealed class MainForm : Form, IMessageFilter
             }
             BeginInvokeIfReady(() => ApplyVolumeState());
             _currentPlayingItem = playable;
+            _lastLocalMediaPaintedPercent = -1;
+            _lastLocalMediaPaintTick = 0;
             RestartPlaybackListIdleTimer();
             if (playable.ItemType == PlaylistItemType.Radio || IsCurrentLocalAudioPlayback())
             {
@@ -23081,6 +23083,9 @@ public sealed class MainForm : Form, IMessageFilter
         return string.IsNullOrWhiteSpace(name) ? "video" : name;
     }
 
+    private int _lastLocalMediaPaintedPercent = -1;
+    private long _lastLocalMediaPaintTick;
+
     private void UpdatePlaybackProgress()
     {
         if (!_isSeekableContent)
@@ -23103,11 +23108,21 @@ public sealed class MainForm : Form, IMessageFilter
 
         ApplyPendingResumePosition(length);
         TrackCurrentEpisodeProgress(time, length);
-        if (IsCurrentLocalAudioPlayback() || string.Equals(_currentPlayingItem?.SourceKey, "local-videos", StringComparison.OrdinalIgnoreCase))
+        // The media timer fires twice a second. Repainting the owner-drawn row
+        // on every tick makes both the play/pause glyph and selection flash.
+        // Refresh the thin progress bar only when its displayed percentage changes.
+        if ((IsCurrentLocalAudioPlayback()
+             || string.Equals(_currentPlayingItem?.SourceKey, "local-videos", StringComparison.OrdinalIgnoreCase))
+            && _localVideosList.IsHandleCreated && !_localVideosList.IsDisposed)
         {
-            // Redraw only the active row, not the entire list every timer tick.
-            if (_localVideosList.IsHandleCreated && !_localVideosList.IsDisposed)
+            var progressPercent = (int)Math.Clamp(time * 100 / length, 0, 100);
+            if (_lastLocalMediaPaintedPercent != progressPercent
+                && Environment.TickCount64 - _lastLocalMediaPaintTick >= 5000)
+            {
+                _lastLocalMediaPaintedPercent = progressPercent;
+                _lastLocalMediaPaintTick = Environment.TickCount64;
                 InvalidateChangedPlaybackRows(_localVideosList, _currentPlayingItem, null);
+            }
         }
         StartNextEpisodeCountdownIfNearEnd(time, length);
         _progressLabel.Text = $"{FormatTime(_mediaPlayer.Time)} / {FormatTime(length)}";
