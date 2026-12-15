@@ -5,6 +5,9 @@ on:
   push:
     branches: [ "**" ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
@@ -31,9 +34,40 @@ jobs:
             throw "STREAM.exe was not generated."
           }
 
-      - name: Upload EXE artifact
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
+      - name: Package Windows app
+        shell: pwsh
+        run: |
+          foreach ($file in @('Stream.dll', 'libvlc/win-x64/libvlc.dll', 'WebView2Loader.dll', 'ikon.ico')) {
+            if (!(Test-Path "dist/win-x64/$file")) { throw "Missing $file" }
+          }
+          foreach ($station in @('P1','P2','P3','P4','P5','P6','P8','Radio4','r8dio')) {
+            if (!(Test-Path "dist/win-x64/Kanallogoer/$station-firkantet.png")) { throw "Missing $station" }
+          }
+          Compress-Archive -Path dist/win-x64/* -DestinationPath Stream-win-x64.zip
+
+      - uses: actions/upload-artifact@v4
         with:
           name: STREAM-win-x64
-          path: dist/win-x64/
+          path: Stream-win-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: STREAM-win-x64
+      - name: Publish Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -tq Stream-win-x64.zip
+          gh release create "windows-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" Stream-win-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Stream til Windows #$GITHUB_RUN_NUMBER" \
+            --notes "Hent Stream-win-x64.zip, pak hele mappen ud, og start Stream.exe."
