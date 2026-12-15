@@ -15596,7 +15596,7 @@ public sealed class MainForm : Form, IMessageFilter
         try
         {
             using var source = LoadBitmapCopy(dialog.FileName);
-            var pngBytes = ShowFavoriteImageEditor(source, selected.ItemType == PlaylistItemType.Radio ? L("Stationslogo", "Station logo") : L("Kanallogo", "Channel logo"));
+            var pngBytes = ShowFavoriteImageEditor(source, selected.ItemType == PlaylistItemType.Radio ? L("Stationslogo", "Station logo") : L("Kanallogo", "Channel logo"), square: selected.ItemType == PlaylistItemType.Radio);
             if (pngBytes is null)
             {
                 return;
@@ -15623,7 +15623,7 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private byte[]? ShowFavoriteImageEditor(Image source, string title = "Kanallogo", bool drawBorder = true)
+    private byte[]? ShowFavoriteImageEditor(Image source, string title = "Kanallogo", bool square = false)
     {
         using var editor = new Form
         {
@@ -15652,7 +15652,7 @@ public sealed class MainForm : Form, IMessageFilter
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
 
-        Image BuildPreviewImage() => CreateCircularFavoriteImage(source, zoom.Value / 100f, 128, drawBorder);
+        Image BuildPreviewImage() => CreateFavoriteImage(source, zoom.Value / 100f, 128, square);
         preview.Paint += (_, e) =>
         {
             using var circular = BuildPreviewImage();
@@ -15696,7 +15696,7 @@ public sealed class MainForm : Form, IMessageFilter
         return new Bitmap(image);
     }
 
-    private static Bitmap CreateCircularFavoriteImage(Image source, float zoom, int size, bool drawBorder = true)
+    private static Bitmap CreateFavoriteImage(Image source, float zoom, int size, bool square)
     {
         var output = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using var graphics = Graphics.FromImage(output);
@@ -15705,8 +15705,11 @@ public sealed class MainForm : Form, IMessageFilter
         graphics.Clear(Color.Transparent);
 
         using var path = new GraphicsPath();
-        path.AddEllipse(0, 0, size - 1, size - 1);
-        graphics.SetClip(path);
+        if (!square)
+        {
+            path.AddEllipse(0, 0, size - 1, size - 1);
+            graphics.SetClip(path);
+        }
 
         var scale = Math.Max(size / (float)source.Width, size / (float)source.Height) * Math.Max(1f, zoom);
         var drawWidth = source.Width * scale;
@@ -15714,7 +15717,7 @@ public sealed class MainForm : Form, IMessageFilter
         var dest = new RectangleF((size - drawWidth) / 2f, (size - drawHeight) / 2f, drawWidth, drawHeight);
         graphics.DrawImage(source, dest);
         graphics.ResetClip();
-        if (drawBorder)
+        if (!square)
         {
             using var border = new Pen(Color.FromArgb(180, Color.White), 1f);
             graphics.DrawEllipse(border, 0, 0, size - 1, size - 1);
@@ -15848,6 +15851,21 @@ public sealed class MainForm : Form, IMessageFilter
                     || string.Equals(Path.GetExtension(file), ".jpg", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(Path.GetExtension(file), ".jpeg", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
+
+            if (item.ItemType == PlaylistItemType.Radio)
+            {
+                var station = item.OriginalName ?? channelName;
+                var dr = Regex.Match(station, @"^(?:DR\s*)?(P[1-68])\b", RegexOptions.IgnoreCase);
+                var alias = dr.Success ? dr.Groups[1].Value
+                    : Normalize(station) == "RADIOIIII" ? "Radio4" : station;
+                foreach (var name in new[] { station, alias })
+                {
+                    var squareName = Normalize(name) + "FIRKANTET";
+                    var square = files.FirstOrDefault(file =>
+                        Normalize(Path.GetFileNameWithoutExtension(file)) == squareName);
+                    if (square is not null) return square;
+                }
+            }
 
             // Exact channel names must win: TV3.png and TV3+.png are different channels.
             var exact = files.FirstOrDefault(file => string.Equals(
@@ -16066,7 +16084,11 @@ public sealed class MainForm : Form, IMessageFilter
             return false;
         }
 
-        DrawCircularLogoSmooth(graphics, station, image, bounds);
+        var state = graphics.Save();
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        graphics.DrawImage(image, bounds);
+        graphics.Restore(state);
 
         return true;
     }

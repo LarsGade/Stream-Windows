@@ -59,7 +59,6 @@
     <Content Include="screen-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-graa.png')" />
     <Content Include="screen-rod.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-rod.png')" />
     <Content Include="screen-gul.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('screen-gul.png')" />
-    <Content Include="cast.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast.png')" />
     <Content Include="cast-stan.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-stan.png')" />
     <Content Include="cast-gron.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-gron.png')" />
     <Content Include="cast-graa.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('cast-graa.png')" />
