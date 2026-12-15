@@ -1,73 +1,46 @@
-# Stream (Windows)
+# Stream til Windows
 
-Windows streaming-app med Xtream credentials og LibVLC.
+Stream er en medieafspiller til Windows 10 og 11 (64-bit). Se TV, film og serier, lyt til radio, eller afspil lokale mediefiler.
 
-## Funktioner
+**[Hent Stream til Windows (ZIP)](https://github.com/LarsGade/Stream-Windows/releases/latest/download/Stream-win-x64.zip)** · [Alle udgivelser](https://github.com/LarsGade/Stream-Windows/releases)
 
-- Menulinjen i toppen har én samlet fane: **Indstillinger**
-- Under **Indstillinger** findes: streamingtjenesteopsætning, **TV-Guide** (Tilføj/Redigér/Opdatér), **Opdatér streamingtjeneste**, valg af startfane, Dark mode og Skjul/vis sidebjælke
-- Søgning er flyttet ud på fronten i en søgebjælke under menulinjen (kort udgave)
-- Mulighed for at vælge startfane: **Kanaler**, **Film**, **Serier** eller **Favoritter**
-- Dobbeltklik på video for fuldskærm (Esc for at gå tilbage)
-- Funktionslinje under afspilleren med:
-  - pause/play
-  - fuld skærm
-  - cast (vælg casting-enhed ved klik på Cast-knappen)
-  - lydstyrke-skyder + mute
-  - knap til undertekster (viser muligheder ved klik)
-  - knap til lydspor (viser muligheder ved klik)
-- Højreklik på en kanal for at tilføje den til en af fire TV-favoritlister
-- Knappen **Afspil tilsvarende kanal** skifter mellem kanaler med præcis samme navn på de fire TV-favoritlister
-- Højreklik på film/serie for at downloade
-- På Favoritter kan man højreklikke og: Omdøb, Se originalt navn, Flyt op, Flyt ned
-- På Favoritter afspilles kanal ved enkeltklik (omdøb sker kun via højreklik-menu)
-- Favoritter-visning med kanal + TV-Guide, hvor afspilleren vises over kanallisten
-- På Favoritter vises én samlet TV-Guide-liste i fuld bredde (ikke opdelt), med programbokse på tidslinjen
-- Kanalnavnet vises altid i venstre side, hvor man også kan højreklikke (Omdøb, Se originalt navn, Flyt op/ned, Fjern fra favoritter)
-- For hver kanal kan man se programmet nu med tidspunkt + titel
-- Den udsendelse der er i gang markeres med mørkegrøn baggrund i TV-Guide
-- Favoritter-TV-Guide viser 2 timer tilbage og 8 timer frem (standardvisning centreret ved nu)
-- Vandret scrolling sker via scrollbaren i bunden af TV-Guide-området og påvirker ikke kanalisten til venstre
-- TV-Guide-links tilføjes separat under **Indstillinger > TV-Guide > Tilføj TV-Guide**, og streamingtjenester kan derefter vælge én eller flere af disse TV-Guides
-- Nederst til højre vises teksten: **Udviklet af Lars Gade**
-- Download af film og serier (serie = første episode)
-- Indstillinger gemmes automatisk (credentials, dark mode, startfane og favoritter) ved lukning og gendannes ved næste start
-- Mere dynamisk layout, så kontroller/tekst bedre kan ses i forskellige vinduesstørrelser
+## Kom i gang
 
-## Krav
+1. Hent `Stream-win-x64.zip` via linket ovenfor.
+2. Højreklik på ZIP-filen i Stifinder, og vælg **Udpak alle**.
+3. Åbn den udpakkede mappe, og dobbeltklik på `Stream.exe`.
 
-- Windows 10/11
-- .NET 8 SDK (kun nødvendigt hvis du selv vil bygge)
+Behold hele mappen samlet. Programmet bruger de medfølgende filer til blandt andet afspilning, billeder og kanallogoer. Du behøver hverken installere .NET SDK eller køre `build-exe.bat`.
 
-## Byg og kør
+Hvis du bruger en streamingtjeneste med Xtream, kan du tilføje serveradresse, brugernavn og adgangskode under **Indstillinger**. TV-guide-links tilføjes separat og kan knyttes til en eller flere tjenester.
 
-Kør denne fil (ikke `build.exe`):
+## Radio og stationslogoer
 
-```bat
-build-exe.bat
-```
+Når du lytter til radio, viser afspilleren stationens logo centreret på sort baggrund. Under logoet står eksempelvis **Afspiller nu: DR P2**. Hvis stationen mangler et logo, viser afspilleren det almindelige radiobillede.
 
-Scriptet gør nu følgende:
-1. Finder projektmappen automatisk
-2. Kører `dotnet restore`
-3. Kører `dotnet publish`
-4. Verificerer at `dist/win-x64/Stream.exe` og CI-kompatibilitetskopien `dist/win-x64/STREAM.exe` findes
-5. Opretter en valgfri nulstillingshjælper i `dist/win-x64/Fjern alt.bat`
-6. Gemmer build-output i `build.log`
+Radiofavoritter vises med firkantede logoer. TV-logoer beholder deres runde form. Du kan skjule logoerne i radiolisten og stadig se den aktuelle stations logo i afspilleren.
 
-Build-scriptet sletter ikke længere automatisk gemte playlister, TV-Guides eller app-indstillinger. Brug kun `Fjern alt.bat`, hvis du selv vil nulstille appen efter build.
+Der følger firkantede logoer med til DR P1, P2, P3, P4, P5, P6, P8 Jazz, Radio4 og r8dio. Hvis du vil tilføje et logo, kan du lægge det i mappen `Kanallogoer` ved siden af `Stream.exe`. Brug stationens navn efterfulgt af `-firkantet.png`, fx `Min Radio-firkantet.png`. Stream bruger det lokale firkantede logo først.
 
-Hvis build fejler, stopper scriptet og viser fejl + `pause`, så du kan læse fejlen. Se også `build.log`.
+## Flere funktioner
 
-Output:
+- **TV og favoritter** – Søg efter kanaler, og højreklik for at føje dem til en af fire favoritlister. Du kan omdøbe, flytte og fjerne favoritter.
+- **TV-guide** – Se, hvad der vises nu, og rul gennem programmerne fra to timer tilbage til otte timer frem.
+- **Film og serier** – Søg i udvalget, og højreklik for at se downloadmuligheder.
+- **Afspilning** – Justér lydstyrken, vælg lydspor og undertekster, eller cast til en anden enhed. Dobbeltklik på videoen for fuld skærm, og tryk på Esc for at afslutte fuld skærm.
+- **Tilpasning** – Vælg startfane, skift mellem lyst og mørkt tema, og vis eller skjul sidebjælken.
 
-`dist/win-x64/Stream.exe`
+## Byg selv på Windows
 
-> Kør `Stream.exe` fra `dist/win-x64` sammen med de øvrige filer i mappen. `STREAM.exe` oprettes også som kompatibilitetskopi til eksisterende build/deployment-checks.
+Installér .NET 8 SDK, og kør `build-exe.bat` i projektmappen. Scriptet henter afhængighederne og bygger appen med LibVLC. Start `dist\win-x64\Stream.exe` fra den færdige mappe. Hvis noget fejler, kan du se detaljerne i `build.log`.
+
+Det lokale script opretter også `Fjern alt.bat` i outputmappen. Brug kun denne fil, hvis du vil nulstille gemte playlister, TV-guider og indstillinger.
+
+[GitHub Actions](https://github.com/LarsGade/Stream-Windows/actions/workflows/build-windows-exe.yml) bygger Windows-pakken automatisk. Ved en vellykket kørsel på `main` udgives `Stream-win-x64.zip` på GitHub Releases.
 
 ## Opret ny branch
 
-Kør scriptet med branch-navnet som argument:
+Angiv branch-navnet som argument til scriptet.
 
 ```bat
 create-branch.bat feature/min-nye-branch
