@@ -3558,7 +3558,28 @@ public sealed class MainForm : Form, IMessageFilter
         using var source = Image.FromFile(radioImagePath);
         var screen = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
         using var graphics = Graphics.FromImage(screen);
-        graphics.DrawImage(source, 0, 0, screen.Width, screen.Height);
+        var logo = station.ItemType == PlaylistItemType.Radio
+            ? GetFavoriteChannelImage(station, forPlayback: true)
+            : null;
+        if (logo is null)
+        {
+            graphics.DrawImage(source, 0, 0, screen.Width, screen.Height);
+        }
+        else
+        {
+            // The visible artwork in radio.png spans rows 148–729 on a 941px canvas.
+            const float artworkHeight = 582f / 941f;
+            const float artworkCenterY = (148f + 291f) / 941f;
+            var size = screen.Height * artworkHeight;
+            var ratio = size / Math.Max(logo.Width, logo.Height);
+            var width = logo.Width * ratio;
+            var height = logo.Height * ratio;
+            graphics.Clear(Color.Black);
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            graphics.DrawImage(logo, new RectangleF((screen.Width - width) / 2f,
+                screen.Height * artworkCenterY - height / 2f, width, height));
+        }
 
         if (!showStationName)
         {
@@ -15741,9 +15762,9 @@ public sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private Image? GetFavoriteChannelImage(PlaylistItem item)
+    private Image? GetFavoriteChannelImage(PlaylistItem item, bool forPlayback = false)
     {
-        if (item.ItemType == PlaylistItemType.Radio ? _hideRadioLogos : _hideTvLogos)
+        if (!forPlayback && (item.ItemType == PlaylistItemType.Radio ? _hideRadioLogos : _hideTvLogos))
         {
             return null;
         }
@@ -15961,6 +15982,11 @@ public sealed class MainForm : Form, IMessageFilter
                 // Repaint only rows that use this logo. Invalidating the complete
                 // list for every download makes all visible channel rows flash.
                 InvalidatePlaylistChannelLogoRows(logoUrl);
+                if (_radioImageBox.Visible && _currentPlayingItem is { ItemType: PlaylistItemType.Radio } station
+                    && string.Equals(GetPlaylistChannelLogoUrl(station), logoUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowRadioPlaybackImage(preserveZOrder: true);
+                }
             });
         }
         catch
